@@ -138,6 +138,7 @@ export interface TreatmentRecord {
   netPayable: number;
   isFullySettled?: boolean;
   insuranceName?: string;
+  insurerId?: string;
   tariffVersion: string;
   notes?: string;
   createdBy: string; // User who recorded this (independent from performing doctor)
