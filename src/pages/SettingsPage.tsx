@@ -22,7 +22,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, OFFICIAL_CALENDAR_METADATA } from '../utils/jalali';
+import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag } from '../types';
 
 export const SettingsPage: React.FC = () => {
@@ -104,7 +104,7 @@ export const SettingsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dr_saadat_backup_14040625_${Date.now()}.json`;
+    a.download = `dr_saadat_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
