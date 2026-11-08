@@ -25,7 +25,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText } from '../utils/jalali';
+import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_USERS,
@@ -248,7 +248,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ) => {
     const newLog: AuditLog = {
       id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-      timestampJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      timestampJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       actorId: currentUser ? currentUser.id : 'system',
       actorName: currentUser ? currentUser.fullName : 'سیستم',
       module,
@@ -377,7 +377,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: `p_${Date.now()}`,
       fileNumber: newFileNo,
       registrationDateJalali: '۱۴۰۴/۰۶/۲۵',
-      lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+      lastVisitJalali: getCurrentJalaliDate(),
       balance: 0,
       isActive: true,
     };
@@ -424,7 +424,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...aptData,
       id: `apt_${Date.now()}`,
       createdBy: currentUser ? currentUser.fullName : 'منشی',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+      createdAtJalali: getCurrentJalaliDate(),
     };
 
     setAppointments((prev) => [newApt, ...prev]);
@@ -448,7 +448,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...tData,
       id: `t_${Date.now()}`,
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
     setTreatments((prev) => [newTreatment, ...prev]);
 
@@ -482,7 +482,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         acceptedAmount: 0,
         rejectedAmount: 0,
         status: 'submitted',
-        submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
+        submissionDateJalali: getCurrentJalaliDate(),
       };
       setClaims((prev) => [newClaim, ...prev]);
     }
