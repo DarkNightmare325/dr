@@ -47,7 +47,8 @@ export const AppointmentsPage: React.FC = () => {
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
   const [currentYear, setCurrentYear] = useState(todayParts[0]);
   const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
-  const [selectedDate, setSelectedDate] = useState(todayJalali);
+  const todayDateKey = todayParts.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('/');
+  const [selectedDate, setSelectedDate] = useState(todayDateKey);
 
   // Filters
   const [doctorFilter, setDoctorFilter] = useState('');
@@ -88,7 +89,8 @@ export const AppointmentsPage: React.FC = () => {
 
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
-    const matchesDate = a.dateJalali === selectedDate;
+    const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    const matchesDate = normalizedAppointmentDate === selectedDate;
     const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
     const matchesStatus = !statusFilter || a.status === statusFilter;
     return matchesDate && matchesDoctor && matchesStatus;
