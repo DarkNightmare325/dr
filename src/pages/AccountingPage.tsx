@@ -19,7 +19,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits } from '../utils/jalali';
+import { formatToman, toPersianDigits, getCurrentJalaliDate } from '../utils/jalali';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -93,7 +93,7 @@ export const AccountingPage: React.FC = () => {
       return;
     }
     addExpense({
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       category: expenseCategory || 'سایر هزینه‌های پیش‌بینی نشده',
       amount,
       method: expenseMethod || 'کارتخوان مطب',

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffShift, User, UserRole, Permission } from '../types';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -183,7 +183,7 @@ export const StaffPage: React.FC = () => {
     addShift({
       staffId: selectedStaffId,
       staffName: staffObj ? staffObj.fullName : '',
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       startTime,
       endTime,
       doctorIds: selectedDoctorIds,
@@ -219,7 +219,7 @@ export const StaffPage: React.FC = () => {
       baseRate: parsedRate,
       doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
       status: 'active',
-      startDateJalali: '۱۴۰۴/۰۶/۲۵',
+      startDateJalali: getCurrentJalaliDate(),
       bankInfo: staffBankInfo.trim() || undefined,
       notes: staffNotesInput.trim() || undefined,
     });

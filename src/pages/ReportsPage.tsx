@@ -22,7 +22,7 @@ import {
   Gift,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, formatToman } from '../utils/jalali';
+import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 
 export const ReportsPage: React.FC = () => {
   const {
@@ -38,29 +38,39 @@ export const ReportsPage: React.FC = () => {
   } = useClinic();
 
   const [selectedReportType, setSelectedReportType] = useState<'daily' | 'doctor' | 'debtors' | 'claims'>('daily');
-  const [reportDate, setReportDate] = useState('۱۴۰۴/۰۶/۲۵');
+  const [reportDate, setReportDate] = useState(getCurrentJalaliDate());
 
   // Doctor-centric report state: Doctor selection FIRST (Section 14.15)
   const doctors = staffList.filter((s) => s.role === 'doctor');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || '');
-  const [selectedMonth, setSelectedMonth] = useState('شهریور ۱۴۰۴');
+  const todayParts = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+  const [selectedMonth, setSelectedMonth] = useState(`${todayParts[0]}/${String(todayParts[1]).padStart(2, '0')}`);
+  const monthOptions = Array.from({ length: 12 }, (_, index) => {
+    const monthIndex = todayParts[1] - index;
+    const year = todayParts[0] + Math.floor((monthIndex - 1) / 12);
+    const month = ((monthIndex - 1) % 12 + 12) % 12 + 1;
+    const adjustedYear = monthIndex <= 0 ? todayParts[0] - 1 : year;
+    return { value: `${adjustedYear}/${String(month).padStart(2, '0')}`, label: `${JALALI_MONTH_NAMES[month - 1]} ${toPersianDigits(adjustedYear)}` };
+  });
 
   // Permissions check
   const isManagerOrAdmin = currentUser?.role === 'manager' || currentUser?.role === 'tech_admin';
   const canViewExpenses = isManagerOrAdmin || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
 
   // 1. Daily Data
-  const dailyAppointments = appointments.filter((a) => a.dateJalali === reportDate);
-  const dailyTreatments = treatments.filter((t) => t.dateJalali === reportDate);
+  const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+  const reportDateKey = normalizeDate(reportDate);
+  const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
+  const dailyTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === reportDateKey);
   
   // Real payments (excluding 100% full discount zero receipts)
-  const dailyRealPayments = payments.filter((p) => p.dateJalali === reportDate && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
+  const dailyRealPayments = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
   
   // Discounts and zero receipts (Section 14.14 Table 4)
-  const dailyDiscountsAndZeros = payments.filter((p) => p.dateJalali === reportDate && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
+  const dailyDiscountsAndZeros = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
   
   // Daily expenses
-  const dailyExpenses = expenses.filter((e) => e.dateJalali === reportDate);
+  const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
 
   // Daily Totals (Section 14.14 Table 6)
   const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
@@ -76,7 +86,7 @@ export const ReportsPage: React.FC = () => {
 
   // 2. Doctor Performance Data (Section 14.15)
   const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0];
-  const doctorTreatments = treatments.filter((t) => t.doctorId === selectedDoctorId);
+  const doctorTreatments = treatments.filter((t) => t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth));
   const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
@@ -156,7 +166,7 @@ export const ReportsPage: React.FC = () => {
               onChange={(e) => setReportDate(e.target.value)}
               className="w-32 h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-2.5 text-center text-[#F4F3F8] font-bold tabular-nums"
             />
-            <span className="text-[11px] text-[#2EC4A6]">روز کاری جاری (۲۵ شهریور ۱۴۰۴)</span>
+            <span className="text-[11px] text-[#2EC4A6]">تاریخ انتخاب‌شده برای گزارش</span>
           </div>
         )}
 
@@ -185,9 +195,9 @@ export const ReportsPage: React.FC = () => {
                 onChange={(e) => setSelectedMonth(e.target.value)}
                 className="h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-[#F4F3F8] cursor-pointer"
               >
-                <option value="شهریور ۱۴۰۴">شهریور ۱۴۰۴</option>
-                <option value="مرداد ۱۴۰۴">مرداد ۱۴۰۴</option>
-                <option value="تیر ۱۴۰۴">تیر ۱۴۰۴</option>
+                {monthOptions.map((month) => (
+                  <option key={month.value} value={month.value}>{month.label}</option>
+                ))}
               </select>
             </div>
           </div>

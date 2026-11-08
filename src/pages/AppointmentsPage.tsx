@@ -28,6 +28,7 @@ import {
   formatToman,
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
+  getCurrentJalaliDate,
 } from '../utils/jalali';
 
 export const AppointmentsPage: React.FC = () => {
@@ -42,9 +43,12 @@ export const AppointmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [currentYear, setCurrentYear] = useState(1404);
-  const [currentMonth, setCurrentMonth] = useState(6);
-  const [selectedDate, setSelectedDate] = useState('۱۴۰۴/۰۶/۲۵');
+  const todayJalali = getCurrentJalaliDate();
+  const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+  const [currentYear, setCurrentYear] = useState(todayParts[0]);
+  const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
+  const todayDateKey = todayParts.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('/');
+  const [selectedDate, setSelectedDate] = useState(todayDateKey);
 
   // Filters
   const [doctorFilter, setDoctorFilter] = useState('');
@@ -76,11 +80,25 @@ export const AppointmentsPage: React.FC = () => {
   const followUpOptions = getOptionsFor('followUp');
 
   // Calendar days
-  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth);
+  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
+    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
+  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
+
+  const selectedPatientUpcomingAppointments = formData.fileNumber
+    ? appointments
+        .filter((appointment) => appointment.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString())) && appointment.status !== 'cancelled')
+        .filter((appointment) => appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) >= todayDateKey)
+        .sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time))
+        .slice(0, 5)
+    : [];
 
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
-    const matchesDate = a.dateJalali === selectedDate;
+    const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    const matchesDate = normalizedAppointmentDate === selectedDate;
     const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
     const matchesStatus = !statusFilter || a.status === statusFilter;
     return matchesDate && matchesDoctor && matchesStatus;
@@ -162,7 +180,7 @@ export const AppointmentsPage: React.FC = () => {
     const docName = docObj ? docObj.fullName : '';
 
     if (editingAptId) {
-      updateAppointment(editingAptId, {
+      const result = updateAppointment(editingAptId, {
         fileNumber: formData.fileNumber ? parseInt(formData.fileNumber, 10) : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
@@ -176,6 +194,10 @@ export const AppointmentsPage: React.FC = () => {
         status: formData.status,
         followUp: formData.followUp,
       });
+      if (!result.success) {
+        setFormError(result.conflictMessage || 'ویرایش نوبت انجام نشد.');
+        return;
+      }
       setIsModalOpen(false);
     } else {
       const result = addAppointment({
@@ -478,6 +500,19 @@ export const AppointmentsPage: React.FC = () => {
             )}
 
             <form onSubmit={handleSaveAppointment} className="space-y-4 text-xs">
+              {selectedPatientUpcomingAppointments.length > 0 && (
+                <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-3">
+                  <div className="font-semibold text-[#B9B8C8] mb-2">نوبت‌های آینده همین بیمار</div>
+                  <div className="space-y-1.5">
+                    {selectedPatientUpcomingAppointments.map((appointment) => (
+                      <div key={appointment.id} className="flex items-center justify-between text-[11px] text-[#B9B8C8]">
+                        <span>{appointment.dateJalali} — {appointment.time}</span>
+                        <span>{appointment.doctorName} · {appointment.reason || 'ویزیت'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پرونده (اختیاری جهت بارگذاری خودکار)</label>

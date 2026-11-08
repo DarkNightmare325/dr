@@ -51,6 +51,10 @@ export interface User {
   permissions: Permission[];
   isActive: boolean;
   lastLoginJalali?: string;
+  /** PBKDF2 password hash; never store plaintext passwords. */
+  passwordHash?: string;
+  /** Requires a unique password before the user can access clinic records. */
+  mustChangePassword?: boolean;
 }
 
 export interface Patient {
@@ -136,6 +140,7 @@ export interface TreatmentRecord {
   netPayable: number;
   isFullySettled?: boolean;
   insuranceName?: string;
+  insurerId?: string;
   tariffVersion: string;
   notes?: string;
   createdBy: string; // User who recorded this (independent from performing doctor)

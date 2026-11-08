@@ -197,30 +197,16 @@ export function generateJalaliMonthDays(
   }
 
   // Current month days
-  const todayStr = '1404/06/25'; // matches clinic canonical screenshot date
+  const todayStr = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
     const weekday = (firstDayOfWeek + d - 1) % 7;
     const isFri = weekday === 6;
 
-    // Special Iranian holidays/occasions in Shahrivar
-    let isHoliday = isFri;
-    let hasOccasion = false;
-    let occasionText = '';
-
-    if (month === 6) {
-      if (d === 6 || d === 13 || d === 20 || d === 27) {
-        isHoliday = true; // Fridays
-      }
-      if (d === 16) {
-        hasOccasion = true;
-        occasionText = 'روز کاری و درمان‌های رزرو شده';
-      }
-      if (d === 25) {
-        hasOccasion = true;
-        occasionText = 'امروز — نوبت‌های ثبت شده';
-      }
-    }
+    // Only mark weekly Fridays as holidays. National holidays must come from a verified calendar source.
+    const isHoliday = isFri;
+    const hasOccasion = false;
+    const occasionText = '';
 
     days.push({
       dayNumber: d,
@@ -229,7 +215,7 @@ export function generateJalaliMonthDays(
       isHoliday,
       hasOccasion,
       occasionText,
-      appointmentsCount: appointmentsMap[dateStr] || (d === 25 ? 18 : d === 16 ? 12 : d === 20 ? 0 : (d % 4 === 0 ? 5 : 0)),
+      appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }
@@ -309,3 +295,57 @@ export const OFFICIAL_CALENDAR_METADATA = {
   version: 'نسخه رسمی مصوب شورای تقویم ۱۴۰۴.۲',
   offlineStatus: 'داده‌ها محلی و آفلاین ذخیره شده‌اند (بدون وابستگی به اینترنت)',
 };
+
+
+/** Current Tehran-local Solar Hijri date in Persian digits (YYYY/MM/DD). */
+export function getCurrentJalaliDate(): string {
+  const parts = new Intl.DateTimeFormat('en-u-ca-persian', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values: Record<string, string> = {};
+  parts.forEach((part) => { if (part.type !== 'literal') values[part.type] = part.value; });
+  return toPersianDigits(`${values.year}/${values.month.padStart(2, '0')}/${values.day.padStart(2, '0')}`);
+}
+
+/** Current Tehran-local time in Persian digits (HH:mm). */
+export function getCurrentTehranTime(): string {
+  return new Intl.DateTimeFormat('fa-IR', {
+    timeZone: 'Asia/Tehran',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+}
+
+
+/** Hash a password with PBKDF2-SHA256 and a per-password random salt. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, key, 256);
+  const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+  return `pbkdf2$310000$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
+}
+
+/** Verify a PBKDF2 password hash without ever storing the plaintext password. */
+export async function verifyPassword(password: string, storedHash?: string): Promise<boolean> {
+  if (!storedHash) return false;
+  const [scheme, iterationText, saltText, expectedText] = storedHash.split('$');
+  if (scheme !== 'pbkdf2' || !iterationText || !saltText || !expectedText) return false;
+  try {
+    const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+    const salt = fromBase64(saltText);
+    const expected = fromBase64(expectedText);
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: Number(iterationText) }, key, 256));
+    if (bits.length !== expected.length) return false;
+    let difference = 0;
+    for (let i = 0; i < bits.length; i++) difference |= bits[i] ^ expected[i];
+    return difference === 0;
+  } catch {
+    return false;
+  }
+}

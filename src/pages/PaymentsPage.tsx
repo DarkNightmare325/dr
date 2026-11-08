@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { InstallmentPlan } from '../types';
 
 export const PaymentsPage: React.FC = () => {
@@ -51,8 +51,9 @@ export const PaymentsPage: React.FC = () => {
   const [planTotal, setPlanTotal] = useState('');
   const [planDownpayment, setPlanDownpayment] = useState('0');
   const [planCount, setPlanCount] = useState('4');
-  const [firstDueDate, setFirstDueDate] = useState('۱۴۰۴/۰۷/۱۵');
+  const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
   const [planNotes, setPlanNotes] = useState('');
+  const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -60,12 +61,12 @@ export const PaymentsPage: React.FC = () => {
   const paymentMethodOptions = getOptionsFor('paymentMethod');
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
+  const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
   const canManageInstallments =
     currentUser?.role === 'manager' ||
     currentUser?.role === 'accountant' ||
     currentUser?.role === 'tech_admin' ||
-    currentUser?.permissions?.includes('manage_installments') ||
-    currentUser?.permissions?.includes('manage_installments_restricted');
+    currentUser?.permissions?.includes('manage_installments');
 
   const handleLookup = () => {
     setLookupError('');
@@ -127,8 +128,8 @@ export const PaymentsPage: React.FC = () => {
       cardAmount: parsedCard,
       paymentMethod: isZeroReceipt ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)' : (paymentMethod || 'کارتخوان مطب'),
       trackingNumber,
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
-      time: '۱۶:۲۵',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
       notes: paymentNotes,
     });
 
@@ -160,13 +161,18 @@ export const PaymentsPage: React.FC = () => {
     const remaining = total - down;
     const basePerInstallment = Math.floor(remaining / count);
     const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
+    const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+    if (!startYear || !startMonth || !startDay || startMonth > 12 || startDay > 31) {
+      alert('تاریخ اولین قسط معتبر نیست.');
+      return;
+    }
 
     const installments = [];
     for (let i = 1; i <= count; i++) {
-      // monthly date progression
-      const monthNum = (7 + i - 1) <= 12 ? (7 + i - 1) : (7 + i - 1) - 12;
-      const yearNum = (7 + i - 1) <= 12 ? 1404 : 1405;
-      const dueJalali = `${yearNum}/${String(monthNum).padStart(2, '0')}/۱۵`;
+      const monthIndex = startMonth + i - 1;
+      const yearNum = startYear + Math.floor((monthIndex - 1) / 12);
+      const monthNum = ((monthIndex - 1) % 12) + 1;
+      const dueJalali = toPersianDigits(`${yearNum}/${String(monthNum).padStart(2, '0')}/${String(startDay).padStart(2, '0')}`);
 
       // Last installment reconciles rounding
       const amount = i === count ? basePerInstallment + remainder : basePerInstallment;
@@ -272,6 +278,7 @@ export const PaymentsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {canManageInstallments && (
             <button
               onClick={() => setIsPlanModalOpen(true)}
               className="h-9 px-3.5 bg-[#352746] hover:bg-[#352746]/80 text-[#9B70FA] text-xs font-semibold rounded-xl border border-[#8B5CF6]/40 flex items-center gap-1.5"
@@ -279,6 +286,7 @@ export const PaymentsPage: React.FC = () => {
               <Calendar size={13} />
               <span>ایجاد طرح اقساط</span>
             </button>
+            )}
 
             <button
               onClick={handleClearPatient}
@@ -402,6 +410,41 @@ export const PaymentsPage: React.FC = () => {
             </button>
           </div>
         </form>
+      )}
+
+      {canRecordRestrictedInstallments && !canManageInstallments && patientPlans.length > 0 && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
+          <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت پرداخت قسط</h3>
+          <p className="text-[11px] text-[#85869A]">نمای محدود پذیرش؛ فقط امکان ثبت مبلغ پرداختی هر قسط وجود دارد.</p>
+          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
+            <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
+              <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
+              <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} تومان</span>
+              <input
+                type="text"
+                value={installmentAmounts[inst.id] ?? ''}
+                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: e.target.value }))}
+                placeholder="مبلغ پرداختی (تومان)"
+                className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const amount = parseCurrencyNumber(installmentAmounts[inst.id] || '');
+                  if (amount <= 0 || amount > inst.amount - inst.paidAmount) {
+                    alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
+                    return;
+                  }
+                  payInstallment(plan.id, inst.id, amount);
+                  setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
+                }}
+                className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
+              >
+                ثبت مبلغ
+              </button>
+            </div>
+          )))}
+        </div>
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}

@@ -25,7 +25,10 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText } from '../utils/jalali';
+import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
+import { validatePasswordChange } from '../utils/passwordPolicy';
+import { parseClinicBackup } from '../utils/backup';
+import { findAppointmentConflict } from '../utils/appointmentConflict';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_USERS,
@@ -51,7 +54,8 @@ import {
 interface ClinicContextType {
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
-  login: (username: string, password?: string) => boolean;
+  login: (username: string, password: string) => Promise<boolean>;
+  changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
   addUser: (userData: Omit<User, 'id'>) => User;
@@ -79,7 +83,7 @@ interface ClinicContextType {
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
-  updateAppointment: (id: string, updates: Partial<Appointment>) => void;
+  updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
   cancelAppointment: (id: string, reason: string) => void;
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
@@ -170,7 +174,15 @@ function saveToStorage<T>(key: string, data: T): void {
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [users, setUsers] = useState<User[]>(() => loadFromStorage('users', INITIAL_USERS));
+  const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
+  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => {
+    const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+    return {
+      ...user,
+      passwordHash,
+      mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+    };
+  }));
   const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
@@ -248,7 +260,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ) => {
     const newLog: AuditLog = {
       id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
-      timestampJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      timestampJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       actorId: currentUser ? currentUser.id : 'system',
       actorName: currentUser ? currentUser.fullName : 'سیستم',
       module,
@@ -262,15 +274,35 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Login handler
-  const login = (username: string, password?: string): boolean => {
+  const login = async (username: string, password: string): Promise<boolean> => {
     const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.isActive);
-    if (user) {
+    if (user && await verifyPassword(password, user.passwordHash)) {
       setCurrentUser(user);
       logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${user.fullName} (${user.roleTitle}) وارد سیستم شد`);
       return true;
     }
     logAuditEvent('احراز هویت', 'ورود ناموفق', `تلاش ناموفق برای ورود با نام کاربری ${username}`, undefined, 'failure');
     return false;
+  };
+
+  const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
+
+    const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
+    if (policyError) return { success: false, message: policyError };
+    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) {
+      return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    }
+
+    const updatedUser: User = {
+      ...currentUser,
+      passwordHash: await hashPassword(newPassword),
+      mustChangePassword: false,
+    };
+    setUsers((prev) => prev.map((user) => user.id === updatedUser.id ? updatedUser : user));
+    setCurrentUser(updatedUser);
+    logAuditEvent('امنیت حساب', 'تغییر رمز عبور', `رمز عبور حساب ${updatedUser.username} تغییر یافت`);
+    return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
   };
 
   // Logout handler (Clears session & patient context - Section 13.3)
@@ -286,6 +318,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addUser = (userData: Omit<User, 'id'>): User => {
     const newUser: User = {
       ...userData,
+      passwordHash: userData.passwordHash || LEGACY_INITIAL_PASSWORD_HASH,
+      mustChangePassword: userData.mustChangePassword ?? !userData.passwordHash,
       id: `usr_${Date.now()}`,
     };
     setUsers((prev) => [...prev, newUser]);
@@ -376,8 +410,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...patientData,
       id: `p_${Date.now()}`,
       fileNumber: newFileNo,
-      registrationDateJalali: '۱۴۰۴/۰۶/۲۵',
-      lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+      registrationDateJalali: getCurrentJalaliDate(),
+      lastVisitJalali: getCurrentJalaliDate(),
       balance: 0,
       isActive: true,
     };
@@ -402,21 +436,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', `غیرفعال‌سازی با دلیل: ${reason}`, `شناسه ${patientId}`);
   };
 
-  // Add appointment with 30-min conflict checking
+  // Prevent overlapping appointments for the same doctor, including during edits.
   const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
-    // Check doctor time conflict
-    const hasConflict = appointments.some(
-      (a) =>
-        a.doctorId === aptData.doctorId &&
-        a.dateJalali === aptData.dateJalali &&
-        a.time === aptData.time &&
-        a.status !== 'cancelled'
-    );
-
-    if (hasConflict) {
+    const conflict = findAppointmentConflict(appointments, aptData);
+    if (conflict) {
       return {
         success: false,
-        conflictMessage: `پزشک مورد نظر در ساعت ${aptData.time} تاریخ ${aptData.dateJalali} نوبت دیگری دارد. تداخل نوبت شناسایی شد!`,
+        conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
       };
     }
 
@@ -424,7 +450,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...aptData,
       id: `apt_${Date.now()}`,
       createdBy: currentUser ? currentUser.fullName : 'منشی',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+      createdAtJalali: getCurrentJalaliDate(),
     };
 
     setAppointments((prev) => [newApt, ...prev]);
@@ -433,8 +459,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
-    logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', `تغییر مشخصات نوبت`, `شناسه ${id}`);
+    const existingAppointment = appointments.find((appointment) => appointment.id === id);
+    if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
+
+    const updatedAppointment = { ...existingAppointment, ...updates };
+    const scheduleChanged = 'doctorId' in updates || 'dateJalali' in updates || 'time' in updates || 'durationMinutes' in updates;
+    const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && updatedAppointment.status !== 'cancelled';
+    if (updatedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
+      const conflict = findAppointmentConflict(appointments, updatedAppointment, id);
+      if (conflict) {
+        return {
+          success: false,
+          conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
+        };
+      }
+    }
+
+    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? updatedAppointment : appointment));
+    logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', 'تغییر مشخصات نوبت', `شناسه ${id}`);
+    return { success: true };
   };
 
   const cancelAppointment = (id: string, reason: string) => {
@@ -448,7 +491,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...tData,
       id: `t_${Date.now()}`,
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
     setTreatments((prev) => [newTreatment, ...prev]);
 
@@ -459,7 +502,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return {
             ...p,
             balance: p.balance + tData.netPayable,
-            lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+            lastVisitJalali: getCurrentJalaliDate(),
           };
         }
         return p;
@@ -472,17 +515,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         id: `clm_${Date.now()}`,
         fileNumber: tData.fileNumber,
         patientName: tData.patientName,
-        insurerId: 'ins_gen',
+        insurerId: tData.insurerId || insurers.find((insurer) => insurer.name === tData.insuranceName)?.id || 'ins_gen',
         insurerName: tData.insuranceName,
         treatmentId: newTreatment.id,
         serviceName: tData.serviceName,
         postOpPhotoReceived: false,
-        submissionStatus: 'submitted',
+        submissionStatus: 'unsubmitted',
         claimedAmount: tData.insuranceShare,
         acceptedAmount: 0,
         rejectedAmount: 0,
         status: 'submitted',
-        submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
       };
       setClaims((prev) => [newClaim, ...prev]);
     }
@@ -543,7 +585,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       planNumber: newPlanNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+      createdAtJalali: getCurrentJalaliDate(),
     };
 
     setInstallmentPlans((prev) => [newPlan, ...prev]);
@@ -562,7 +604,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...inst,
             paidAmount: newPaid,
             status: (newPaid >= inst.amount ? 'paid' : 'partial') as 'paid' | 'partial',
-            paidDateJalali: '۱۴۰۴/۰۶/۲۵',
+            paidDateJalali: getCurrentJalaliDate(),
           };
         });
         const allPaid = updatedInsts.every((i) => i.status === 'paid');
@@ -617,7 +659,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? {
               ...c,
               submissionStatus: 'submitted',
-              submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
+              submissionDateJalali: getCurrentJalaliDate(),
               submittedBy: currentUser ? currentUser.fullName : 'کاربر بیمه',
               submissionBatchNo: batchNo,
             }
@@ -678,7 +720,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...itemData,
       id: `inv_${Date.now()}`,
       status,
-      lastRestockedJalali: '۱۴۰۴/۰۶/۲۵',
+      lastRestockedJalali: getCurrentJalaliDate(),
     };
     setInventory((prev) => [...prev, newItem]);
     logAuditEvent('انبار', 'افزودن کالا به انبار', newItem.name);
@@ -707,7 +749,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       itemName: targetItem.name,
       type,
       quantity,
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       description,
       createdBy: currentUser ? currentUser.fullName : 'مسئول انبار',
     };
@@ -762,7 +804,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return {
             ...f,
             isLocked: nextState,
-            lastModifiedJalali: '۱۴۰۴/۰۶/۲۵',
+            lastModifiedJalali: getCurrentJalaliDate(),
             modifiedBy: currentUser ? currentUser.fullName : 'مسئول فنی',
           };
         }
@@ -774,20 +816,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Work Day Management (Section 4.16)
   const closeWorkDay = () => {
     const snapshot = {
-      appointmentsCount: appointments.filter((a) => a.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
-      treatmentsCount: treatments.filter((t) => t.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
-      grossRevenue: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.netAmount, 0),
-      cashCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cashAmount, 0),
-      posCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cardAmount, 0),
-      expensesTotal: expenses.filter((e) => e.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, e) => s + e.amount, 0),
-      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
+      appointmentsCount: appointments.filter((a) => a.dateJalali === getCurrentJalaliDate()).length,
+      treatmentsCount: treatments.filter((t) => t.dateJalali === getCurrentJalaliDate()).length,
+      grossRevenue: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.netAmount, 0),
+      cashCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cashAmount, 0),
+      posCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cardAmount, 0),
+      expensesTotal: expenses.filter((e) => e.dateJalali === getCurrentJalaliDate()).reduce((s, e) => s + e.amount, 0),
+      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === getCurrentJalaliDate()).length,
     };
 
     setWorkDay({
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       isOpen: false,
-      openedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۰۸:۰۰',
-      closedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      openedAtJalali: `${getCurrentJalaliDate()} - ۰۸:۰۰`,
+      closedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       closedBy: currentUser ? currentUser.fullName : 'دکتر سعادت',
       snapshot,
     });
@@ -808,60 +850,54 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Backup & Restore
   const exportBackup = (): string => {
     const backupData = {
-      timestamp: new Date().toISOString(),
-      clinicIdentity,
-      patients,
-      appointments,
-      treatments,
-      payments,
-      installmentPlans,
-      insurers,
-      tariffs,
-      claims,
-      expenses,
-      staffList,
-      shifts,
-      inventory,
-      inventoryTransactions,
-      configurableOptions,
-      featureFlags,
-      auditLogs,
-      workDay,
+      schemaVersion: 2,
+      application: 'saadat-clinic-desktop',
+      exportedAt: new Date().toISOString(),
+      data: {
+        clinicIdentity, users, patients, appointments, treatments, payments,
+        installmentPlans, insurers, tariffs, claims, expenses, staffList, shifts,
+        inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
+      },
     };
-    logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ محلی', 'تولید فایل JSON کامل دیتابیس کلینیک');
+    logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ محلی', 'تولید نسخه پشتیبان نسخه‌دار از اطلاعات کلینیک');
     return JSON.stringify(backupData, null, 2);
   };
 
   const restoreBackup = (backupJson: string): boolean => {
-    try {
-      const data = JSON.parse(backupJson);
-      if (!data.patients || !data.appointments) return false;
-      if (data.identity) setClinicIdentity(data.identity);
-      if (data.patients) setPatients(data.patients);
-      if (data.appointments) setAppointments(data.appointments);
-      if (data.treatments) setTreatments(data.treatments);
-      if (data.payments) setPayments(data.payments);
-      if (data.installmentPlans) setInstallmentPlans(data.installmentPlans);
-      if (data.insurers) setInsurers(data.insurers);
-      if (data.tariffs) setTariffs(data.tariffs);
-      if (data.claims) setClaims(data.claims);
-      if (data.expenses) setExpenses(data.expenses);
-      if (data.staffList) setStaffList(data.staffList);
-      if (data.shifts) setShifts(data.shifts);
-      if (data.inventory) setInventory(data.inventory);
-      if (data.inventoryTransactions) setInventoryTransactions(data.inventoryTransactions);
-      if (data.configurableOptions) setConfigurableOptions(data.configurableOptions);
-      if (data.featureFlags) setFeatureFlags(data.featureFlags);
-      if (data.auditLogs) setAuditLogs(data.auditLogs);
-      if (data.workDay) setWorkDay(data.workDay);
-
-      logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'دیتابیس با موفقیت از فایل بکاپ بازنشانی شد.');
-      return true;
-    } catch (e) {
-      console.error('Failed to restore backup', e);
-      logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'فرمت فایل بکاپ نامعتبر بود', undefined, 'failure');
+    const data = parseClinicBackup(backupJson);
+    if (!data) {
+      logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'ساختار یا محتوای فایل پشتیبان معتبر نبود', undefined, 'failure');
       return false;
     }
+    const restoredIdentity = data.clinicIdentity ?? data.identity;
+    if (restoredIdentity) setClinicIdentity(restoredIdentity as ClinicIdentity);
+    if (data.users) setUsers((data.users as User[]).map((user) => {
+      const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+      return {
+        ...user,
+        passwordHash,
+        mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+      };
+    }));
+    setPatients(data.patients as Patient[]);
+    setAppointments(data.appointments as Appointment[]);
+    setTreatments(data.treatments as TreatmentRecord[]);
+    setPayments(data.payments as PaymentRecord[]);
+    setInstallmentPlans(data.installmentPlans as InstallmentPlan[]);
+    setInsurers(data.insurers as InsuranceCompany[]);
+    setTariffs(data.tariffs as TariffItem[]);
+    setClaims(data.claims as InsuranceClaim[]);
+    setExpenses(data.expenses as ExpenseRecord[]);
+    setStaffList(data.staffList as Staff[]);
+    setShifts(data.shifts as StaffShift[]);
+    setInventory(data.inventory as InventoryItem[]);
+    setInventoryTransactions(data.inventoryTransactions as InventoryTransaction[]);
+    setConfigurableOptions(data.configurableOptions as ConfigurableOption[]);
+    setFeatureFlags(data.featureFlags as FeatureFlag[]);
+    setAuditLogs(data.auditLogs as AuditLog[]);
+    setWorkDay(data.workDay as WorkDay);
+    logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
+    return true;
   };
 
   return (
@@ -869,6 +905,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       value={{
         currentUser,
         login,
+        changeOwnPassword,
         logout,
         users,
         addUser,
