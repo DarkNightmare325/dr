@@ -87,6 +87,14 @@ export const AppointmentsPage: React.FC = () => {
   }, {});
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
+  const selectedPatientUpcomingAppointments = formData.fileNumber
+    ? appointments
+        .filter((appointment) => appointment.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString())) && appointment.status !== 'cancelled')
+        .filter((appointment) => appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) >= todayDateKey)
+        .sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time))
+        .slice(0, 5)
+    : [];
+
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
@@ -488,6 +496,19 @@ export const AppointmentsPage: React.FC = () => {
             )}
 
             <form onSubmit={handleSaveAppointment} className="space-y-4 text-xs">
+              {selectedPatientUpcomingAppointments.length > 0 && (
+                <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-3">
+                  <div className="font-semibold text-[#B9B8C8] mb-2">نوبت‌های آینده همین بیمار</div>
+                  <div className="space-y-1.5">
+                    {selectedPatientUpcomingAppointments.map((appointment) => (
+                      <div key={appointment.id} className="flex items-center justify-between text-[11px] text-[#B9B8C8]">
+                        <span>{appointment.dateJalali} — {appointment.time}</span>
+                        <span>{appointment.doctorName} · {appointment.reason || 'ویزیت'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پرونده (اختیاری جهت بارگذاری خودکار)</label>
