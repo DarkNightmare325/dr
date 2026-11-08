@@ -23,7 +23,12 @@ export interface ClinicBackupData {
   configurableOptions: unknown[];
   featureFlags: unknown[];
   auditLogs: unknown[];
-  workDay: Record<string, unknown>;
+  workDay: {
+    dateJalali: string;
+    isOpen: boolean;
+    openedAtJalali: string;
+    [key: string]: unknown;
+  };
 }
 
 const REQUIRED_ARRAYS = [
@@ -54,7 +59,12 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
 
     if (!isRecord(data)) return null;
     if (!REQUIRED_ARRAYS.every((key) => Array.isArray(data[key]))) return null;
-    if (!isRecord(data.workDay)) return null;
+    if (
+      !isRecord(data.workDay) ||
+      typeof data.workDay.dateJalali !== 'string' ||
+      typeof data.workDay.isOpen !== 'boolean' ||
+      typeof data.workDay.openedAtJalali !== 'string'
+    ) return null;
 
     const identity = data.clinicIdentity ?? data.identity;
     if (identity !== undefined && !isRecord(identity)) return null;

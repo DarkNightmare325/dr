@@ -12,7 +12,7 @@ const arrays = [
 function validData() {
   return Object.fromEntries([
     ...arrays.map((key) => [key, []]),
-    ['workDay', { isOpen: true }],
+    ['workDay', { dateJalali: '1405/08/18', isOpen: true, openedAtJalali: '1405/08/18 - 08:00' }],
     ['clinicIdentity', { name: 'مطب آزمایشی' }],
     ['users', []],
   ]);
@@ -54,6 +54,12 @@ test('rejects unsupported versions and non-array users', () => {
 
   const invalid = validData() as Record<string, unknown>;
   invalid.users = {};
+  assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
+});
+
+test('rejects workday records that cannot be safely restored', () => {
+  const invalid = validData() as Record<string, unknown>;
+  invalid.workDay = { isOpen: true };
   assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
 });
 
