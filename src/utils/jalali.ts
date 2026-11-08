@@ -197,30 +197,13 @@ export function generateJalaliMonthDays(
   }
 
   // Current month days
-  const todayStr = '1404/06/25'; // matches clinic canonical screenshot date
+  const todayStr = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
     const weekday = (firstDayOfWeek + d - 1) % 7;
     const isFri = weekday === 6;
 
-    // Special Iranian holidays/occasions in Shahrivar
-    let isHoliday = isFri;
-    let hasOccasion = false;
-    let occasionText = '';
-
-    if (month === 6) {
-      if (d === 6 || d === 13 || d === 20 || d === 27) {
-        isHoliday = true; // Fridays
-      }
-      if (d === 16) {
-        hasOccasion = true;
-        occasionText = 'روز کاری و درمان‌های رزرو شده';
-      }
-      if (d === 25) {
-        hasOccasion = true;
-        occasionText = 'امروز — نوبت‌های ثبت شده';
-      }
-    }
+    // Only mark weekly Fridays as holidays. National holidays must come from a verified calendar source.\n    const isHoliday = isFri;\n    const hasOccasion = false;\n    const occasionText = '';
 
     days.push({
       dayNumber: d,
@@ -229,7 +212,7 @@ export function generateJalaliMonthDays(
       isHoliday,
       hasOccasion,
       occasionText,
-      appointmentsCount: appointmentsMap[dateStr] || (d === 25 ? 18 : d === 16 ? 12 : d === 20 ? 0 : (d % 4 === 0 ? 5 : 0)),
+      appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }
@@ -309,3 +292,27 @@ export const OFFICIAL_CALENDAR_METADATA = {
   version: 'نسخه رسمی مصوب شورای تقویم ۱۴۰۴.۲',
   offlineStatus: 'داده‌ها محلی و آفلاین ذخیره شده‌اند (بدون وابستگی به اینترنت)',
 };
+
+
+/** Current Tehran-local Solar Hijri date in Persian digits (YYYY/MM/DD). */
+export function getCurrentJalaliDate(): string {
+  const parts = new Intl.DateTimeFormat('en-u-ca-persian', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const values: Record<string, string> = {};
+  parts.forEach((part) => { if (part.type !== 'literal') values[part.type] = part.value; });
+  return toPersianDigits(`${values.year}/${values.month.padStart(2, '0')}/${values.day.padStart(2, '0')}`);
+}
+
+/** Current Tehran-local time in Persian digits (HH:mm). */
+export function getCurrentTehranTime(): string {
+  return new Intl.DateTimeFormat('fa-IR', {
+    timeZone: 'Asia/Tehran',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+}
