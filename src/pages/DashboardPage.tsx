@@ -28,6 +28,7 @@ import {
   toPersianDigits,
   formatToman,
   JALALI_WEEKDAY_NAMES,
+  getCurrentJalaliDate,
 } from '../utils/jalali';
 
 export const DashboardPage: React.FC = () => {
@@ -40,15 +41,23 @@ export const DashboardPage: React.FC = () => {
     cancelAppointment,
   } = useClinic();
 
-  const [currentYear, setCurrentYear] = useState(1404);
-  const [currentMonth, setCurrentMonth] = useState(6); // Shahrivar
-  const [selectedDay, setSelectedDay] = useState(16);
+  const todayJalali = getCurrentJalaliDate();
+  const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+  const todayKey = todayParts.map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('/');
+  const [currentYear, setCurrentYear] = useState(todayParts[0]);
+  const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
+  const [selectedDay, setSelectedDay] = useState(todayParts[2]);
 
+  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
+    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
   // Jalali Calendar Days matrix
-  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth);
+  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
-  // Today's appointments (25 Shahrivar)
-  const todayAppointments = appointments.filter((a) => a.dateJalali === '۱۴۰۴/۰۶/۲۵');
+  // Today's appointments
+  const todayAppointments = appointments.filter((a) => a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) === todayKey);
 
   // Next/prev month
   const handlePrevMonth = () => {
