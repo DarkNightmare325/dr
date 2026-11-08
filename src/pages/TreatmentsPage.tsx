@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
-import { toPersianDigits, formatToman } from '../utils/jalali';
+import { toPersianDigits, formatToman, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { TariffItem } from '../types';
 
 export const TreatmentsPage: React.FC = () => {
@@ -146,8 +146,8 @@ export const TreatmentsPage: React.FC = () => {
       serviceName: activeTariff ? activeTariff.serviceName : serviceCustomName || 'خدمت دندانپزشکی',
       toothNumber: selectedTooth,
       surfaces: selectedSurfaces,
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
-      time: '۱۶:۲۵',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
       grossAmount: gross,
       insuranceShare: insShare,
       patientShare: initialPatientShare,
