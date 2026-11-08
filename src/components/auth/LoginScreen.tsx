@@ -9,28 +9,24 @@ import { useClinic } from '../../context/ClinicContext';
 
 export const LoginScreen: React.FC = () => {
   const { login, clinicIdentity } = useClinic();
-  const [username, setUsername] = useState('reception');
-  const [password, setPassword] = useState('123456');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim()) {
       setErrorMessage('لطفاً نام کاربری را وارد کنید.');
       return;
     }
-    const success = login(username, password);
+    const success = await login(username, password);
     if (!success) {
       setErrorMessage('نام کاربری یا کلمه عبور اشتباه است.');
     }
   };
 
-  const handleQuickLogin = (userLogin: string) => {
-    setUsername(userLogin);
-    setPassword('123456');
-    login(userLogin, '123456');
-  };
+
 
   return (
     <div className="w-full h-full min-h-[600px] flex items-center justify-center bg-[#171821] p-6 select-none relative overflow-hidden">
@@ -119,41 +115,12 @@ export const LoginScreen: React.FC = () => {
           </button>
         </form>
 
-        {/* Quick Demo Switcher Accounts */}
-        <div className="mt-6 pt-5 border-t border-[#30323E]">
-          <p className="text-[11px] font-medium text-[#85869A] mb-2.5 text-center">
-            ورود سریع با نقش‌های کاربری از پیش تعریف شده:
-          </p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              onClick={() => handleQuickLogin('reception')}
-              className="p-2 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-right transition-colors"
-            >
-              <div className="font-semibold text-[#F4F3F8]">سارا احمدی</div>
-              <div className="text-[10px] text-[#8B5CF6]">منشی (نوبت و پرونده)</div>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('admin')}
-              className="p-2 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-right transition-colors"
-            >
-              <div className="font-semibold text-[#F4F3F8]">دکتر سعادت</div>
-              <div className="text-[10px] text-[#2EC4A6]">مدیر کلینیک (دسترسی کامل)</div>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('doctor')}
-              className="p-2 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-right transition-colors"
-            >
-              <div className="font-semibold text-[#F4F3F8]">دکتر رضایی</div>
-              <div className="text-[10px] text-[#59A7F5]">دندان‌پزشک (ثبت درمان)</div>
-            </button>
-            <button
-              onClick={() => handleQuickLogin('tech')}
-              className="p-2 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-right transition-colors"
-            >
-              <div className="font-semibold text-[#F4F3F8]">مهندس بهرامی</div>
-              <div className="text-[10px] text-[#F5B544]">مسئول فنی (قفل قابلیت‌ها)</div>
-            </button>
-          </div>
+        <div className="mt-6 pt-4 border-t border-[#30323E] text-center text-[11px] leading-6 text-[#85869A]">
+          حساب‌های اولیه: <span dir="ltr">admin / reception / doctor / tech</span>
+          <br />
+          رمز عبور اولیه: <span dir="ltr" className="font-bold text-[#F5B544]">123456</span>
+          <br />
+          پس از ورود، رمز اولیه را برای استفاده واقعی تغییر دهید.
         </div>
       </div>
     </div>
