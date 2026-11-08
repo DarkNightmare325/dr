@@ -64,8 +64,7 @@ export const PaymentsPage: React.FC = () => {
     currentUser?.role === 'manager' ||
     currentUser?.role === 'accountant' ||
     currentUser?.role === 'tech_admin' ||
-    currentUser?.permissions?.includes('manage_installments') ||
-    currentUser?.permissions?.includes('manage_installments_restricted');
+    currentUser?.permissions?.includes('manage_installments');
 
   const handleLookup = () => {
     setLookupError('');
@@ -277,6 +276,7 @@ export const PaymentsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {canManageInstallments && (
             <button
               onClick={() => setIsPlanModalOpen(true)}
               className="h-9 px-3.5 bg-[#352746] hover:bg-[#352746]/80 text-[#9B70FA] text-xs font-semibold rounded-xl border border-[#8B5CF6]/40 flex items-center gap-1.5"
@@ -284,6 +284,7 @@ export const PaymentsPage: React.FC = () => {
               <Calendar size={13} />
               <span>ایجاد طرح اقساط</span>
             </button>
+            )}
 
             <button
               onClick={handleClearPatient}
