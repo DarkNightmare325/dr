@@ -25,7 +25,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
+import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, verifyPassword } from '../utils/jalali';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_USERS,
@@ -51,7 +51,7 @@ import {
 interface ClinicContextType {
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
-  login: (username: string, password?: string) => boolean;
+  login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
   users: User[];
   addUser: (userData: Omit<User, 'id'>) => User;
@@ -170,7 +170,7 @@ function saveToStorage<T>(key: string, data: T): void {
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [users, setUsers] = useState<User[]>(() => loadFromStorage('users', INITIAL_USERS));
+  const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';\n  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => ({ ...user, passwordHash: user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH })));
   const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
@@ -262,9 +262,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Login handler
-  const login = (username: string, password?: string): boolean => {
+  const login = async (username: string, password: string): Promise<boolean> => {
     const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.isActive);
-    if (user) {
+    if (user && await verifyPassword(password, user.passwordHash)) {
       setCurrentUser(user);
       logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${user.fullName} (${user.roleTitle}) وارد سیستم شد`);
       return true;
