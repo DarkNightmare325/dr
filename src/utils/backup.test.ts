@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseClinicBackup } from './backup';
+
+const arrays = [
+  'patients', 'appointments', 'treatments', 'payments', 'installmentPlans',
+  'insurers', 'tariffs', 'claims', 'expenses', 'staffList', 'shifts',
+  'inventory', 'inventoryTransactions', 'configurableOptions', 'featureFlags',
+  'auditLogs',
+] as const;
+
+function validData() {
+  return Object.fromEntries([
+    ...arrays.map((key) => [key, []]),
+    ['workDay', { isOpen: true }],
+    ['clinicIdentity', { name: 'مطب آزمایشی' }],
+    ['users', []],
+  ]);
+}
+
+test('accepts a versioned backup', () => {
+  const result = parseClinicBackup(JSON.stringify({
+    schemaVersion: 2,
+    application: 'saadat-clinic-desktop',
+    exportedAt: '2026-11-09T00:00:00.000Z',
+    data: validData(),
+  }));
+  assert.ok(result);
+  assert.deepEqual(result.patients, []);
+});
+
+test('accepts legacy backups and their identity field', () => {
+  const result = parseClinicBackup(JSON.stringify({
+    ...validData(),
+    identity: { name: 'مطب قدیمی' },
+  }));
+  assert.ok(result);
+  assert.equal((result.identity as { name: string }).name, 'مطب قدیمی');
+});
+
+test('rejects missing required collections and malformed JSON', () => {
+  const incomplete = validData() as Record<string, unknown>;
+  delete incomplete.payments;
+  assert.equal(parseClinicBackup(JSON.stringify(incomplete)), null);
+  assert.equal(parseClinicBackup('{not-json'), null);
+});
+
+test('rejects unsupported versions and non-array users', () => {
+  assert.equal(parseClinicBackup(JSON.stringify({
+    schemaVersion: 99,
+    application: 'saadat-clinic-desktop',
+    data: validData(),
+  })), null);
+
+  const invalid = validData() as Record<string, unknown>;
+  invalid.users = {};
+  assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
+});
+
+test('rejects oversized backup payloads', () => {
+  assert.equal(parseClinicBackup('x'.repeat(100 * 1024 * 1024 + 1)), null);
+});
