@@ -135,7 +135,7 @@ export const Sidebar: React.FC = () => {
 
     // Dashboard requires explicit view_dashboard permission or manager/tech_admin
     if (item.id === 'dashboard') {
-      if (currentUser?.role === 'manager' || currentUser?.role === 'tech_admin') return true;
+      if (currentUser?.role === 'manager' || currentUser?.role === 'tech_admin' || currentUser?.role === 'accountant') return true;
       return currentUser?.permissions?.includes('view_dashboard');
     }
 
