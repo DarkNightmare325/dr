@@ -376,7 +376,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...patientData,
       id: `p_${Date.now()}`,
       fileNumber: newFileNo,
-      registrationDateJalali: '۱۴۰۴/۰۶/۲۵',
+      registrationDateJalali: getCurrentJalaliDate(),
       lastVisitJalali: getCurrentJalaliDate(),
       balance: 0,
       isActive: true,
@@ -459,7 +459,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return {
             ...p,
             balance: p.balance + tData.netPayable,
-            lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+            lastVisitJalali: getCurrentJalaliDate(),
           };
         }
         return p;
@@ -543,7 +543,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       planNumber: newPlanNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
-      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+      createdAtJalali: getCurrentJalaliDate(),
     };
 
     setInstallmentPlans((prev) => [newPlan, ...prev]);
@@ -562,7 +562,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             ...inst,
             paidAmount: newPaid,
             status: (newPaid >= inst.amount ? 'paid' : 'partial') as 'paid' | 'partial',
-            paidDateJalali: '۱۴۰۴/۰۶/۲۵',
+            paidDateJalali: getCurrentJalaliDate(),
           };
         });
         const allPaid = updatedInsts.every((i) => i.status === 'paid');
@@ -617,7 +617,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? {
               ...c,
               submissionStatus: 'submitted',
-              submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
+              submissionDateJalali: getCurrentJalaliDate(),
               submittedBy: currentUser ? currentUser.fullName : 'کاربر بیمه',
               submissionBatchNo: batchNo,
             }
@@ -678,7 +678,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...itemData,
       id: `inv_${Date.now()}`,
       status,
-      lastRestockedJalali: '۱۴۰۴/۰۶/۲۵',
+      lastRestockedJalali: getCurrentJalaliDate(),
     };
     setInventory((prev) => [...prev, newItem]);
     logAuditEvent('انبار', 'افزودن کالا به انبار', newItem.name);
@@ -707,7 +707,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       itemName: targetItem.name,
       type,
       quantity,
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       description,
       createdBy: currentUser ? currentUser.fullName : 'مسئول انبار',
     };
@@ -762,7 +762,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return {
             ...f,
             isLocked: nextState,
-            lastModifiedJalali: '۱۴۰۴/۰۶/۲۵',
+            lastModifiedJalali: getCurrentJalaliDate(),
             modifiedBy: currentUser ? currentUser.fullName : 'مسئول فنی',
           };
         }
@@ -774,17 +774,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Work Day Management (Section 4.16)
   const closeWorkDay = () => {
     const snapshot = {
-      appointmentsCount: appointments.filter((a) => a.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
-      treatmentsCount: treatments.filter((t) => t.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
-      grossRevenue: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.netAmount, 0),
-      cashCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cashAmount, 0),
-      posCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cardAmount, 0),
-      expensesTotal: expenses.filter((e) => e.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, e) => s + e.amount, 0),
-      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
+      appointmentsCount: appointments.filter((a) => a.dateJalali === getCurrentJalaliDate()).length,
+      treatmentsCount: treatments.filter((t) => t.dateJalali === getCurrentJalaliDate()).length,
+      grossRevenue: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.netAmount, 0),
+      cashCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cashAmount, 0),
+      posCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cardAmount, 0),
+      expensesTotal: expenses.filter((e) => e.dateJalali === getCurrentJalaliDate()).reduce((s, e) => s + e.amount, 0),
+      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === getCurrentJalaliDate()).length,
     };
 
     setWorkDay({
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      dateJalali: getCurrentJalaliDate(),
       isOpen: false,
       openedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۰۸:۰۰',
       closedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
