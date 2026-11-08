@@ -787,8 +787,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setWorkDay({
       dateJalali: getCurrentJalaliDate(),
       isOpen: false,
-      openedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۰۸:۰۰',
-      closedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      openedAtJalali: `${getCurrentJalaliDate()} - ۰۸:۰۰`,
+      closedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       closedBy: currentUser ? currentUser.fullName : 'دکتر سعادت',
       snapshot,
     });
