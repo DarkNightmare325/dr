@@ -26,6 +26,7 @@ import {
   WorkDay,
 } from '../types';
 import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, verifyPassword } from '../utils/jalali';
+import { parseClinicBackup } from '../utils/backup';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_USERS,
@@ -175,58 +176,36 @@ interface ClinicContextType {
   };
 
   const restoreBackup = (backupJson: string): boolean => {
-    try {
-      if (backupJson.length > 100 * 1024 * 1024) return false;
-      const parsed: unknown = JSON.parse(backupJson);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-
-      const root = parsed as Record<string, unknown>;
-      const isVersioned = root.schemaVersion === 2 && root.application === 'saadat-clinic-desktop';
-      const data = (isVersioned ? root.data : root) as Record<string, unknown> | undefined;
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
-
-      const requiredArrays = [
-        'patients', 'appointments', 'treatments', 'payments', 'installmentPlans',
-        'insurers', 'tariffs', 'claims', 'expenses', 'staffList', 'shifts',
-        'inventory', 'inventoryTransactions', 'configurableOptions', 'featureFlags',
-        'auditLogs',
-      ];
-      if (!requiredArrays.every((key) => Array.isArray(data[key]))) return false;
-      if (!data.workDay || typeof data.workDay !== 'object' || Array.isArray(data.workDay)) return false;
-
-      const restoredIdentity = data.clinicIdentity ?? data.identity;
-      if (restoredIdentity !== undefined &&
-          (!restoredIdentity || typeof restoredIdentity !== 'object' || Array.isArray(restoredIdentity))) return false;
-      if (data.users !== undefined && !Array.isArray(data.users)) return false;
-
-      // Apply only after the complete structure has passed validation.
-      if (restoredIdentity) setClinicIdentity(restoredIdentity as ClinicIdentity);
-      if (Array.isArray(data.users)) setUsers(data.users as User[]);
-      setPatients(data.patients as Patient[]);
-      setAppointments(data.appointments as Appointment[]);
-      setTreatments(data.treatments as TreatmentRecord[]);
-      setPayments(data.payments as PaymentRecord[]);
-      setInstallmentPlans(data.installmentPlans as InstallmentPlan[]);
-      setInsurers(data.insurers as InsuranceCompany[]);
-      setTariffs(data.tariffs as TariffItem[]);
-      setClaims(data.claims as InsuranceClaim[]);
-      setExpenses(data.expenses as ExpenseRecord[]);
-      setStaffList(data.staffList as Staff[]);
-      setShifts(data.shifts as StaffShift[]);
-      setInventory(data.inventory as InventoryItem[]);
-      setInventoryTransactions(data.inventoryTransactions as InventoryTransaction[]);
-      setConfigurableOptions(data.configurableOptions as ConfigurableOption[]);
-      setFeatureFlags(data.featureFlags as FeatureFlag[]);
-      setAuditLogs(data.auditLogs as AuditLog[]);
-      setWorkDay(data.workDay as WorkDay);
-
-      logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
-      return true;
-    } catch (e) {
-      console.error('Failed to restore backup', e);
+    const data = parseClinicBackup(backupJson);
+    if (!data) {
       logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'ساختار یا محتوای فایل پشتیبان معتبر نبود', undefined, 'failure');
       return false;
     }
+
+    // Apply only after the complete structure has passed validation.
+    const restoredIdentity = data.clinicIdentity ?? data.identity;
+    if (restoredIdentity) setClinicIdentity(restoredIdentity as ClinicIdentity);
+    if (data.users) setUsers(data.users as User[]);
+    setPatients(data.patients as Patient[]);
+    setAppointments(data.appointments as Appointment[]);
+    setTreatments(data.treatments as TreatmentRecord[]);
+    setPayments(data.payments as PaymentRecord[]);
+    setInstallmentPlans(data.installmentPlans as InstallmentPlan[]);
+    setInsurers(data.insurers as InsuranceCompany[]);
+    setTariffs(data.tariffs as TariffItem[]);
+    setClaims(data.claims as InsuranceClaim[]);
+    setExpenses(data.expenses as ExpenseRecord[]);
+    setStaffList(data.staffList as Staff[]);
+    setShifts(data.shifts as StaffShift[]);
+    setInventory(data.inventory as InventoryItem[]);
+    setInventoryTransactions(data.inventoryTransactions as InventoryTransaction[]);
+    setConfigurableOptions(data.configurableOptions as ConfigurableOption[]);
+    setFeatureFlags(data.featureFlags as FeatureFlag[]);
+    setAuditLogs(data.auditLogs as AuditLog[]);
+    setWorkDay(data.workDay as WorkDay);
+
+    logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
+    return true;
   };
 
   return (
