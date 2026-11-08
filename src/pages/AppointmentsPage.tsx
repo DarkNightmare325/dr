@@ -43,9 +43,11 @@ export const AppointmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [currentYear, setCurrentYear] = useState(1404);
-  const [currentMonth, setCurrentMonth] = useState(6);
-  const [selectedDate, setSelectedDate] = useState('۱۴۰۴/۰۶/۲۵');
+  const todayJalali = getCurrentJalaliDate();
+  const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+  const [currentYear, setCurrentYear] = useState(todayParts[0]);
+  const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
+  const [selectedDate, setSelectedDate] = useState(todayJalali);
 
   // Filters
   const [doctorFilter, setDoctorFilter] = useState('');
@@ -77,7 +79,12 @@ export const AppointmentsPage: React.FC = () => {
   const followUpOptions = getOptionsFor('followUp');
 
   // Calendar days
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {\n    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());\n    counts[key] = (counts[key] || 0) + 1;\n    return counts;\n  }, {});\n  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
+  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
+    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    counts[key] = (counts[key] || 0) + 1;
+    return counts;
+  }, {});
+  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
