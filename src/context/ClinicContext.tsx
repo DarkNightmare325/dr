@@ -479,12 +479,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         treatmentId: newTreatment.id,
         serviceName: tData.serviceName,
         postOpPhotoReceived: false,
-        submissionStatus: 'submitted',
+        submissionStatus: 'unsubmitted',
         claimedAmount: tData.insuranceShare,
         acceptedAmount: 0,
         rejectedAmount: 0,
         status: 'submitted',
-        submissionDateJalali: getCurrentJalaliDate(),
       };
       setClaims((prev) => [newClaim, ...prev]);
     }
