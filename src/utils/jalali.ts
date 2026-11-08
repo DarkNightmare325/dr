@@ -203,7 +203,10 @@ export function generateJalaliMonthDays(
     const weekday = (firstDayOfWeek + d - 1) % 7;
     const isFri = weekday === 6;
 
-    // Only mark weekly Fridays as holidays. National holidays must come from a verified calendar source.\n    const isHoliday = isFri;\n    const hasOccasion = false;\n    const occasionText = '';
+    // Only mark weekly Fridays as holidays. National holidays must come from a verified calendar source.
+    const isHoliday = isFri;
+    const hasOccasion = false;
+    const occasionText = '';
 
     days.push({
       dayNumber: d,
