@@ -130,7 +130,7 @@ export const Sidebar: React.FC = () => {
 
     // Settings is strictly for manager and tech_admin
     if (item.id === 'settings') {
-      return currentUser?.role === 'manager' || currentUser?.role === 'tech_admin';
+      return currentUser?.role === 'manager';
     }
 
     // Dashboard requires explicit view_dashboard permission or manager/tech_admin
