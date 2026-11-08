@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { InstallmentPlan } from '../types';
 
 export const PaymentsPage: React.FC = () => {
@@ -51,7 +51,7 @@ export const PaymentsPage: React.FC = () => {
   const [planTotal, setPlanTotal] = useState('');
   const [planDownpayment, setPlanDownpayment] = useState('0');
   const [planCount, setPlanCount] = useState('4');
-  const [firstDueDate, setFirstDueDate] = useState('۱۴۰۴/۰۷/۱۵');
+  const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
   const [planNotes, setPlanNotes] = useState('');
 
   // Printable Receipt Modal State
@@ -127,8 +127,8 @@ export const PaymentsPage: React.FC = () => {
       cardAmount: parsedCard,
       paymentMethod: isZeroReceipt ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)' : (paymentMethod || 'کارتخوان مطب'),
       trackingNumber,
-      dateJalali: '۱۴۰۴/۰۶/۲۵',
-      time: '۱۶:۲۵',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
       notes: paymentNotes,
     });
 
@@ -160,13 +160,18 @@ export const PaymentsPage: React.FC = () => {
     const remaining = total - down;
     const basePerInstallment = Math.floor(remaining / count);
     const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
+    const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+    if (!startYear || !startMonth || !startDay || startMonth > 12 || startDay > 31) {
+      alert('تاریخ اولین قسط معتبر نیست.');
+      return;
+    }
 
     const installments = [];
     for (let i = 1; i <= count; i++) {
-      // monthly date progression
-      const monthNum = (7 + i - 1) <= 12 ? (7 + i - 1) : (7 + i - 1) - 12;
-      const yearNum = (7 + i - 1) <= 12 ? 1404 : 1405;
-      const dueJalali = `${yearNum}/${String(monthNum).padStart(2, '0')}/۱۵`;
+      const monthIndex = startMonth + i - 1;
+      const yearNum = startYear + Math.floor((monthIndex - 1) / 12);
+      const monthNum = ((monthIndex - 1) % 12) + 1;
+      const dueJalali = toPersianDigits(`${yearNum}/${String(monthNum).padStart(2, '0')}/${String(startDay).padStart(2, '0')}`);
 
       // Last installment reconciles rounding
       const amount = i === count ? basePerInstallment + remainder : basePerInstallment;
