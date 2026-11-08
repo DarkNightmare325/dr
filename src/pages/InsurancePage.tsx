@@ -198,7 +198,7 @@ export const InsurancePage: React.FC = () => {
       insuranceShare: ishare,
       patientShare: pshare,
       version: tariffVersion,
-      validFromJalali: '۱۴۰۴/۰۶/۲۵',
+      validFromJalali: getCurrentJalaliDate(),
     });
 
     alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
@@ -454,7 +454,7 @@ export const InsurancePage: React.FC = () => {
                           {c.submissionStatus === 'submitted' ? (
                             <div className="space-y-0.5">
                               <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">
-                                ارسال شده ({toPersianDigits(c.submissionDateJalali || '۱۴۰۴/۰۶/۲۵')})
+                                ارسال شده ({toPersianDigits(c.submissionDateJalali || getCurrentJalaliDate())})
                               </span>
                               {c.submissionBatchNo && (
                                 <span className="block text-[10px] text-[#85869A] font-mono">دسته: {c.submissionBatchNo}</span>
