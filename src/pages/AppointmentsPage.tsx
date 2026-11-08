@@ -28,6 +28,7 @@ import {
   formatToman,
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
+  getCurrentJalaliDate,
 } from '../utils/jalali';
 
 export const AppointmentsPage: React.FC = () => {
