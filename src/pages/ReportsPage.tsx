@@ -166,7 +166,7 @@ export const ReportsPage: React.FC = () => {
               onChange={(e) => setReportDate(e.target.value)}
               className="w-32 h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-2.5 text-center text-[#F4F3F8] font-bold tabular-nums"
             />
-            <span className="text-[11px] text-[#2EC4A6]">روز کاری جاری (۲۵ شهریور ۱۴۰۴)</span>
+            <span className="text-[11px] text-[#2EC4A6]">تاریخ انتخاب‌شده برای گزارش</span>
           </div>
         )}
 
