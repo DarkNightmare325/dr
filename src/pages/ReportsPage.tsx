@@ -1,0 +1,817 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import {
+  BarChart3,
+  Printer,
+  Calendar,
+  Filter,
+  CheckCircle,
+  FileText,
+  DollarSign,
+  TrendingUp,
+  User,
+  Shield,
+  Clock,
+  Layers,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Gift,
+} from 'lucide-react';
+import { useClinic } from '../context/ClinicContext';
+import { toPersianDigits, formatToman } from '../utils/jalali';
+
+export const ReportsPage: React.FC = () => {
+  const {
+    appointments,
+    treatments,
+    payments,
+    expenses,
+    staffList,
+    patients,
+    claims,
+    clinicIdentity,
+    currentUser,
+  } = useClinic();
+
+  const [selectedReportType, setSelectedReportType] = useState<'daily' | 'doctor' | 'debtors' | 'claims'>('daily');
+  const [reportDate, setReportDate] = useState('۱۴۰۴/۰۶/۲۵');
+
+  // Doctor-centric report state: Doctor selection FIRST (Section 14.15)
+  const doctors = staffList.filter((s) => s.role === 'doctor');
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || '');
+  const [selectedMonth, setSelectedMonth] = useState('شهریور ۱۴۰۴');
+
+  // Permissions check
+  const isManagerOrAdmin = currentUser?.role === 'manager' || currentUser?.role === 'tech_admin';
+  const canViewExpenses = isManagerOrAdmin || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
+
+  // 1. Daily Data
+  const dailyAppointments = appointments.filter((a) => a.dateJalali === reportDate);
+  const dailyTreatments = treatments.filter((t) => t.dateJalali === reportDate);
+  
+  // Real payments (excluding 100% full discount zero receipts)
+  const dailyRealPayments = payments.filter((p) => p.dateJalali === reportDate && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
+  
+  // Discounts and zero receipts (Section 14.14 Table 4)
+  const dailyDiscountsAndZeros = payments.filter((p) => p.dateJalali === reportDate && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
+  
+  // Daily expenses
+  const dailyExpenses = expenses.filter((e) => e.dateJalali === reportDate);
+
+  // Daily Totals (Section 14.14 Table 6)
+  const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
+  const totalCardCollected = dailyRealPayments.reduce((s, p) => s + (p.cardAmount || 0), 0);
+  const totalReceived = totalCashCollected + totalCardCollected;
+  const totalTreatmentsGross = dailyTreatments.reduce((s, t) => s + t.grossAmount, 0);
+  const totalTreatmentsDiscounts = dailyTreatments.reduce((s, t) => s + (t.discount || 0), 0) +
+    dailyDiscountsAndZeros.reduce((s, p) => s + (p.isFullDiscountZeroReceipt ? (p.discount || 0) : 0), 0);
+  const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
+  const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
+  const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((s, e) => s + e.amount, 0) : 0;
+  const netDailyCashFlow = totalReceived - totalExpensesAmount;
+
+  // 2. Doctor Performance Data (Section 14.15)
+  const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0];
+  const doctorTreatments = treatments.filter((t) => t.doctorId === selectedDoctorId);
+  const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
+  const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
+  const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
+  const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
+  const commissionPercent = currentSelectedDoctor?.doctorCommissionRate || 40;
+  const docCommissionEarnings = Math.round((docNetTotal * commissionPercent) / 100);
+
+  // 3. Debtors
+  const debtorPatients = patients.filter((p) => p.balance > 0);
+
+  return (
+    <div className="space-y-4">
+      {/* Top Header */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-[#F4F3F8]">مرکز گزارش‌گیری و هوش مالی مطب</h2>
+          <p className="text-xs text-[#B9B8C8]">
+            گزارش جامع ۶ گانه روزانه، کارکرد ماهانه پزشکان معالج با محاسبه کارانه، مطالبات بیمه و صورت بدهکاران
+          </p>
+        </div>
+
+        <button
+          onClick={() => window.print()}
+          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+        >
+          <Printer size={15} />
+          <span>چاپ رسمی این گزارش (A4)</span>
+        </button>
+      </div>
+
+      {/* Report Switcher Tabs */}
+      <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium overflow-x-auto">
+        <button
+          onClick={() => setSelectedReportType('daily')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            selectedReportType === 'daily' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Calendar size={14} />
+          <span>گزارش جامع ۶ گانه فعالیت روزانه</span>
+        </button>
+        <button
+          onClick={() => setSelectedReportType('doctor')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            selectedReportType === 'doctor' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <User size={14} />
+          <span>عملکرد و تسویه‌حساب پزشک معالج</span>
+        </button>
+        <button
+          onClick={() => setSelectedReportType('debtors')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            selectedReportType === 'debtors' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <span>صورت بیماران بدهکار ({toPersianDigits(debtorPatients.length)})</span>
+        </button>
+        <button
+          onClick={() => setSelectedReportType('claims')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            selectedReportType === 'claims' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <span>تحلیل مطالبات و اسناد بیمه‌ها ({toPersianDigits(claims.length)})</span>
+        </button>
+      </div>
+
+      {/* Filter Toolbar */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        {selectedReportType === 'daily' && (
+          <div className="flex items-center gap-3">
+            <span className="text-[#85869A] font-medium">تاریخ گزارش روز:</span>
+            <input
+              type="text"
+              value={reportDate}
+              onChange={(e) => setReportDate(e.target.value)}
+              className="w-32 h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-2.5 text-center text-[#F4F3F8] font-bold tabular-nums"
+            />
+            <span className="text-[11px] text-[#2EC4A6]">روز کاری جاری (۲۵ شهریور ۱۴۰۴)</span>
+          </div>
+        )}
+
+        {selectedReportType === 'doctor' && (
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Section 14.15: Doctor Selector FIRST */}
+            <div className="flex items-center gap-2">
+              <span className="text-[#8B5CF6] font-bold">انتخاب دندان‌پزشک معالج *:</span>
+              <select
+                value={selectedDoctorId}
+                onChange={(e) => setSelectedDoctorId(e.target.value)}
+                className="h-10 bg-[#343644] border border-[#8B5CF6] rounded-xl px-4 text-[#F4F3F8] font-bold cursor-pointer"
+              >
+                {doctors.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.fullName} (کارانه {toPersianDigits(d.doctorCommissionRate || 40)}٪)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[#85869A]">دوره ماهانه:</span>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+                className="h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-[#F4F3F8] cursor-pointer"
+              >
+                <option value="شهریور ۱۴۰۴">شهریور ۱۴۰۴</option>
+                <option value="مرداد ۱۴۰۴">مرداد ۱۴۰۴</option>
+                <option value="تیر ۱۴۰۴">تیر ۱۴۰۴</option>
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="text-left text-[11px] text-[#85869A]">
+          واحد مبالغ مالی: <strong className="text-[#F4F3F8]">تومان ایران</strong>
+        </div>
+      </div>
+
+      {/* ========================================================
+          REPORT 1: 6-TABLE DAILY COMPREHENSIVE REPORT (Section 14.14)
+         ======================================================== */}
+      {selectedReportType === 'daily' && (
+        <div className="space-y-6">
+          {/* Letterhead */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] flex items-center justify-center font-bold">
+                DS
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">{clinicIdentity.name} — گزارش جامع فعالیت روزانه</h3>
+                <p className="text-xs text-[#85869A]">پروانه طبابت: {clinicIdentity.licenseNumber} | تاریخ روز: {toPersianDigits(reportDate)}</p>
+              </div>
+            </div>
+            <div className="text-left text-xs text-[#85869A]">
+              <div>استخراج کننده: <span className="text-[#F4F3F8] font-bold">{currentUser?.fullName || 'کاربر سیستم'}</span></div>
+            </div>
+          </div>
+
+          {/* TABLE 6: DAILY TOTALS SUMMARY (Section 14.14 Item 6) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="text-[#2EC4A6]" size={18} />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  جدول ۶: جمع‌های تفکیک‌شده کل روز (Financial Reconciliation)
+                </h3>
+              </div>
+              <span className="text-xs text-[#85869A]">تطبیق حسابداری صندوق، درآمد و بیمه</span>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۱. دریافتی نقد صندوق</span>
+                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalCashCollected)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۲. دریافتی پوز (کارت)</span>
+                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalCardCollected)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۳. جمع کل خدمات (ناخالص)</span>
+                <div className="text-sm font-bold text-[#F4F3F8] tabular-nums">{formatToman(totalTreatmentsGross)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۴. جمع تخفیفات اعمالی</span>
+                <div className="text-sm font-bold text-amber-400 tabular-nums">{formatToman(totalTreatmentsDiscounts)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۵. جمع سهم بیمه</span>
+                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatToman(totalTreatmentsInsShare)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۶. جمع سهم بیماران</span>
+                <div className="text-sm font-bold text-[#8B5CF6] tabular-nums">{formatToman(totalTreatmentsPatientShare)} ت</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
+                <span className="text-[#85869A] text-[11px]">۷. هزینه‌های روز</span>
+                <div className="text-sm font-bold text-[#EF5B6B] tabular-nums">
+                  {canViewExpenses ? `${formatToman(totalExpensesAmount)} ت` : 'محرمانه'}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 bg-[#1F212C] rounded-xl border border-[#30323E] flex flex-wrap items-center justify-between text-xs font-semibold">
+              <span className="text-[#B9B8C8]">
+                مجموع دریافتی کل صندوق و کارت‌خوان: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(totalReceived)} تومان</strong>
+              </span>
+              {canViewExpenses && (
+                <span className="text-[#B9B8C8]">
+                  تراز نقدینگی خالص امروز (دریافتی منهای هزینه):{' '}
+                  <strong className={netDailyCashFlow >= 0 ? 'text-[#2EC4A6] tabular-nums' : 'text-[#EF5B6B] tabular-nums'}>
+                    {formatToman(netDailyCashFlow)} تومان
+                  </strong>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* TABLE 1: APPOINTMENTS BREAKDOWN (Section 14.14 Item 1) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+              <div className="flex items-center gap-2">
+                <Clock className="text-[#8B5CF6]" size={16} />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailyAppointments.length)} نوبت)
+                </h3>
+              </div>
+              <span className="text-xs text-[#85869A]">شامل ساعت، نام بیمار، پزشک، وضعیت و ثبت‌کننده</span>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2">ساعت</th>
+                    <th className="py-2">شماره پرونده</th>
+                    <th className="py-2">نام بیمار</th>
+                    <th className="py-2">پزشک معالج</th>
+                    <th className="py-2">خدمت برنامه‌ریزی شده</th>
+                    <th className="py-2">وضعیت حضور</th>
+                    <th className="py-2">وضعیت پیگیری</th>
+                    <th className="py-2">ثبت‌کننده نوبت</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {dailyAppointments.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-4 text-center text-[#85869A]">نوبتی برای این روز ثبت نشده است.</td>
+                    </tr>
+                  ) : (
+                    dailyAppointments.map((apt) => (
+                      <tr key={apt.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-2.5 font-bold tabular-nums text-[#8B5CF6]">{toPersianDigits(apt.time)}</td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">#{toPersianDigits(apt.fileNumber)}</td>
+                        <td className="py-2.5 font-bold text-[#F4F3F8]">{apt.patientName}</td>
+                        <td className="py-2.5 text-[#B9B8C8]">{apt.doctorName}</td>
+                        <td className="py-2.5 text-[#85869A]">{apt.reason || 'معاینه / درمان'}</td>
+                        <td className="py-2.5">
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                            apt.status === 'done'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : apt.status === 'cancelled'
+                              ? 'bg-red-500/20 text-red-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}>
+                            {apt.status === 'done' ? 'انجام شد' : apt.status === 'cancelled' ? 'لغو شد' : 'در انتظار / نوبت'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 text-[#B9B8C8]">{apt.followUp || '—'}</td>
+                        <td className="py-2.5 font-medium text-[#2EC4A6]">{apt.createdBy || 'منشی'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* TABLE 2: TREATMENTS BREAKDOWN (Section 14.14 Item 2) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+              <div className="flex items-center gap-2">
+                <FileText className="text-[#8B5CF6]" size={16} />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailyTreatments.length)} مورد)
+                </h3>
+              </div>
+              <span className="text-xs text-[#85869A]">تفکیک پزشک معالج، ثبت‌کننده سند و سهم‌های مالی</span>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2">پرونده</th>
+                    <th className="py-2">نام بیمار</th>
+                    <th className="py-2">دندان و سطح</th>
+                    <th className="py-2">خدمت</th>
+                    <th className="py-2">پزشک انجام‌دهنده</th>
+                    <th className="py-2">ثبت‌کننده سند (createdBy)</th>
+                    <th className="py-2">مبلغ کل</th>
+                    <th className="py-2">سهم بیمه</th>
+                    <th className="py-2">سهم بیمار</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {dailyTreatments.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-4 text-center text-[#85869A]">درمانی برای این روز ثبت نشده است.</td>
+                    </tr>
+                  ) : (
+                    dailyTreatments.map((t) => (
+                      <tr key={t.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-2.5 tabular-nums text-[#8B5CF6] font-semibold">#{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-2.5 font-bold text-[#F4F3F8]">{t.patientName}</td>
+                        <td className="py-2.5 font-bold text-[#9B70FA] tabular-nums">
+                          #{toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                        </td>
+                        <td className="py-2.5 text-[#F4F3F8]">{t.serviceName}</td>
+                        <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
+                        <td className="py-2.5">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            t.createdBy.includes('نامشخص') ? 'bg-amber-500/20 text-amber-300' : 'bg-[#2B2D39] text-[#2EC4A6]'
+                          }`}>
+                            {t.createdBy}
+                          </span>
+                        </td>
+                        <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ت</td>
+                        <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>
+                        <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ت</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* TABLE 3: RECEIPTS (CASH & POS) (Section 14.14 Item 3) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+              <div className="flex items-center gap-2">
+                <DollarSign className="text-[#2EC4A6]" size={16} />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailyRealPayments.length)} تراکنش وصولی)
+                </h3>
+              </div>
+              <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای تخفیف صفر)</span>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2">شماره رسید</th>
+                    <th className="py-2">نام بیمار</th>
+                    <th className="py-2">پرونده</th>
+                    <th className="py-2">روش دریافت</th>
+                    <th className="py-2">مبلغ نقد</th>
+                    <th className="py-2">مبلغ پوز / کارت</th>
+                    <th className="py-2">مجموع دریافتی</th>
+                    <th className="py-2">ثبت‌کننده صندوق</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {dailyRealPayments.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-4 text-center text-[#85869A]">دریافتی در این روز ثبت نشده است.</td>
+                    </tr>
+                  ) : (
+                    dailyRealPayments.map((p) => (
+                      <tr key={p.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">#{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
+                        <td className="py-2.5 tabular-nums text-[#85869A]">#{toPersianDigits(p.fileNumber)}</td>
+                        <td className="py-2.5">
+                          <span className="px-2 py-0.5 rounded bg-[#2B2D39] text-[#B9B8C8] text-[11px]">
+                            {p.paymentMethod === 'pos' ? 'دستگاه کارت‌خوان' : p.paymentMethod === 'cash' ? 'وجه نقد' : 'ترکیبی'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatToman(p.cashAmount)} ت</td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatToman(p.cardAmount)} ت</td>
+                        <td className="py-2.5 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(p.netAmount)} تومان</td>
+                        <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* TABLE 4: DISCOUNTS & ZERO RECEIPTS (Section 14.14 Item 4) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+              <div className="flex items-center gap-2">
+                <Gift className="text-amber-400" size={16} />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد)
+                </h3>
+              </div>
+              <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ تخفیف (بدون اضافه شدن به مانده صندوق)</span>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2">شماره رسید</th>
+                    <th className="py-2">نام بیمار</th>
+                    <th className="py-2">نوع تخفیف</th>
+                    <th className="py-2">مبلغ تخفیف</th>
+                    <th className="py-2">مبلغ دریافتی صندوق</th>
+                    <th className="py-2">دلیل / توجیه تخفیف</th>
+                    <th className="py-2">ثبت‌کننده سند</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {dailyDiscountsAndZeros.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-4 text-center text-[#85869A]">تخفیف یا رسید صفری در این روز ثبت نشده است.</td>
+                    </tr>
+                  ) : (
+                    dailyDiscountsAndZeros.map((p) => (
+                      <tr key={p.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">#{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
+                        <td className="py-2.5">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            p.isFullDiscountZeroReceipt
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              : 'bg-blue-500/20 text-blue-300'
+                          }`}>
+                            {p.isFullDiscountZeroReceipt ? 'تخفیف کامل ۱۰۰٪ (رسید صفر)' : 'تخفیف جزئی'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 font-bold text-amber-400 tabular-nums">
+                          {formatToman(p.discount || 0)} تومان
+                        </td>
+                        <td className="py-2.5 font-bold text-[#85869A] tabular-nums">
+                          {p.isFullDiscountZeroReceipt ? '۰ تومان' : `${formatToman(p.netAmount)} ت`}
+                        </td>
+                        <td className="py-2.5 text-[#B9B8C8]">{p.discountReason || 'مساعدت پزشک معالج'}</td>
+                        <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* TABLE 5: EXPENSES BREAKDOWN (Section 14.14 Item 5 - Authorized Roles Only) */}
+          {canViewExpenses ? (
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="text-[#EF5B6B]" size={16} />
+                  <h3 className="text-sm font-bold text-[#F4F3F8]">
+                    جدول ۵: ریز هزینه‌های پرداخت‌شده مطب ({toPersianDigits(dailyExpenses.length)} هزینه)
+                  </h3>
+                </div>
+                <span className="text-xs text-[#2EC4A6] flex items-center gap-1">
+                  <Shield size={12} />
+                  <span>دسترسی محرمانه مدیر / حسابدار</span>
+                </span>
+              </div>
+
+              <div className="overflow-x-auto text-xs">
+                <table className="w-full text-right">
+                  <thead>
+                    <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                      <th className="py-2">سرفصل هزینه</th>
+                      <th className="py-2">شرح هزینه</th>
+                      <th className="py-2">نحوه پرداخت</th>
+                      <th className="py-2">مبلغ پرداختی</th>
+                      <th className="py-2">ثبت‌کننده هزینه</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#30323E]/50">
+                    {dailyExpenses.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-4 text-center text-[#85869A]">هزینه‌ای برای این روز ثبت نشده است.</td>
+                      </tr>
+                    ) : (
+                      dailyExpenses.map((exp) => (
+                        <tr key={exp.id} className="hover:bg-[#2B2D39]/40">
+                          <td className="py-2.5 font-bold text-[#F4F3F8]">{exp.category}</td>
+                          <td className="py-2.5 text-[#B9B8C8]">{exp.description}</td>
+                          <td className="py-2.5 text-[#85869A]">{exp.method}</td>
+                          <td className="py-2.5 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatToman(exp.amount)} تومان</td>
+                          <td className="py-2.5 font-medium text-[#2EC4A6]">{exp.createdBy}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-[#242631]/50 border border-dashed border-[#3D4050] rounded-2xl p-4 text-center text-xs text-[#85869A] flex items-center justify-center gap-2">
+              <Shield size={14} className="text-amber-400" />
+              <span>جدول ۵ (ریز هزینه‌ها) به دلیل سطح دسترسی برای نقش منشی قابل نمایش نیست.</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================
+          REPORT 2: DOCTOR-CENTRIC MONTHLY PERFORMANCE (Section 14.15)
+         ======================================================== */}
+      {selectedReportType === 'doctor' && (
+        <div className="space-y-5">
+          {/* Doctor Header & Settlement Summary */}
+          <div className="bg-[#242631] border border-[#8B5CF6]/40 rounded-2xl p-5 shadow-lg space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#30323E]">
+              <div>
+                <span className="text-[11px] text-[#8B5CF6] font-bold">صورت عملکرد و کارانه پزشک معالج:</span>
+                <h3 className="text-base font-bold text-[#F4F3F8] mt-0.5">
+                  {currentSelectedDoctor?.fullName} — {selectedMonth}
+                </h3>
+                <span className="text-xs text-[#85869A]">
+                  مدل پرداخت: کارانه درصدی معادل <strong className="text-[#8B5CF6]">{toPersianDigits(commissionPercent)}٪</strong> از خالص خدمات انجام شده
+                </span>
+              </div>
+
+              <div className="bg-[#171821] p-3 rounded-xl border border-[#30323E] text-left">
+                <span className="text-[11px] text-[#85869A]">مبلغ خالص قابل تسویه پزشک:</span>
+                <div className="text-lg font-bold text-[#2EC4A6] tabular-nums mt-0.5">
+                  {formatToman(docCommissionEarnings)} تومان
+                </div>
+              </div>
+            </div>
+
+            {/* Financial metrics */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
+                <span className="text-[#85869A]">تعداد کل درمان‌ها:</span>
+                <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
+                  {toPersianDigits(doctorTreatments.length)} خدمت
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
+                <span className="text-[#85869A]">کل کارکرد ناخالص تعرفه:</span>
+                <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
+                  {formatToman(docGrossTotal)} ت
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
+                <span className="text-[#85869A]">مجموع تخفیفات:</span>
+                <div className="text-base font-bold text-amber-400 mt-1 tabular-nums">
+                  {formatToman(docDiscountTotal)} ت
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
+                <span className="text-[#85869A]">تعهد سهم بیمه‌ها:</span>
+                <div className="text-base font-bold text-[#59A7F5] mt-1 tabular-nums">
+                  {formatToman(docInsShareTotal)} ت
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
+                <span className="text-[#85869A]">سهم خالص بیمار:</span>
+                <div className="text-base font-bold text-[#2EC4A6] mt-1 tabular-nums">
+                  {formatToman(docNetTotal)} ت
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Full Doctor Treatments Breakdown (Section 14.15) */}
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+              <h4 className="text-sm font-bold text-[#F4F3F8]">
+                ریز کامل اسناد و درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorTreatments.length)} مورد)
+              </h4>
+              <span className="text-xs text-[#85869A]">تفکیک ناخالص، تخفیف، سهم بیمه و ثبت‌کننده</span>
+            </div>
+
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2.5">تاریخ</th>
+                    <th className="py-2.5">پرونده</th>
+                    <th className="py-2.5">نام بیمار</th>
+                    <th className="py-2.5">دندان و سطوح</th>
+                    <th className="py-2.5">نام خدمت</th>
+                    <th className="py-2.5">مبلغ ناخالص</th>
+                    <th className="py-2.5">تخفیف</th>
+                    <th className="py-2.5">سهم بیمه</th>
+                    <th className="py-2.5">سهم بیمار</th>
+                    <th className="py-2.5">وضعیت تسویه</th>
+                    <th className="py-2.5">ثبت‌کننده سند</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {doctorTreatments.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-4 text-center text-[#85869A]">
+                        هیچ درمانی برای این پزشک معالج ثبت نشده است.
+                      </td>
+                    </tr>
+                  ) : (
+                    doctorTreatments.map((t) => (
+                      <tr key={t.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(t.dateJalali)}</td>
+                        <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">#{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-3 font-bold text-[#F4F3F8]">{t.patientName}</td>
+                        <td className="py-3 font-bold text-[#9B70FA] tabular-nums">
+                          #{toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                        </td>
+                        <td className="py-3 text-[#F4F3F8]">{t.serviceName}</td>
+                        <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ت</td>
+                        <td className="py-3 tabular-nums text-amber-400">
+                          {t.discount && t.discount > 0 ? `${formatToman(t.discount)} ت` : '—'}
+                        </td>
+                        <td className="py-3 text-[#59A7F5] tabular-nums">
+                          {t.insuranceShare > 0 ? `${formatToman(t.insuranceShare)} ت` : '—'}
+                        </td>
+                        <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
+                          {formatToman(t.netPayable)} ت
+                        </td>
+                        <td className="py-3">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                            t.isFullySettled ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-amber-500/20 text-amber-300'
+                          }`}>
+                            {t.isFullySettled ? 'تسویه شده' : 'مانده‌حساب'}
+                          </span>
+                        </td>
+                        <td className="py-3">
+                          <span className={`px-2 py-0.5 rounded text-[11px] ${
+                            t.createdBy.includes('نامشخص') ? 'bg-amber-500/20 text-amber-300' : 'bg-[#2B2D39] text-[#2EC4A6]'
+                          }`}>
+                            {t.createdBy}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          REPORT 3: DEBTORS LIST
+         ======================================================== */}
+      {selectedReportType === 'debtors' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <h4 className="text-sm font-bold text-[#EF5B6B]">
+              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorPatients.length)} پرونده)
+            </h4>
+            <span className="text-xs text-[#85869A]">
+              مجموع کل مطالبات از بیماران:{' '}
+              <strong className="text-[#EF5B6B] tabular-nums">
+                {formatToman(debtorPatients.reduce((s, p) => s + p.balance, 0))} تومان
+              </strong>
+            </span>
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">پرونده</th>
+                  <th className="py-2.5">نام بیمار</th>
+                  <th className="py-2.5">شماره همراه</th>
+                  <th className="py-2.5">پزشک معالج</th>
+                  <th className="py-2.5">آخرین مراجعه</th>
+                  <th className="py-2.5">مبلغ بدهی (تومان)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {debtorPatients.map((p) => (
+                  <tr key={p.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.fileNumber)}</td>
+                    <td className="py-3 font-bold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
+                    <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
+                    <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
+                    <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatToman(p.balance)} تومان</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================
+          REPORT 4: INSURANCE CLAIMS & DEDUCTIONS
+         ======================================================== */}
+      {selectedReportType === 'claims' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <h4 className="text-sm font-bold text-[#59A7F5]">
+              گزارش تفکیکی اسناد و مطالبات ارسالی به شرکت‌های بیمه ({toPersianDigits(claims.length)} سند)
+            </h4>
+            <span className="text-xs text-[#85869A]">وضعیت ارسال، عکس پایان کار، وصولی و کسورات</span>
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">شرکت بیمه</th>
+                  <th className="py-2.5">پرونده و بیمار</th>
+                  <th className="py-2.5">خدمت درمانی</th>
+                  <th className="py-2.5">وضعیت ارسال</th>
+                  <th className="py-2.5">عکس مدارک</th>
+                  <th className="py-2.5">مبلغ ادعا شده</th>
+                  <th className="py-2.5">مبلغ تایید شده</th>
+                  <th className="py-2.5">کسورات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {claims.map((c) => (
+                  <tr key={c.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-3 font-bold text-[#F4F3F8]">{c.insurerName}</td>
+                    <td className="py-3">
+                      <span className="font-bold text-[#F4F3F8]">{c.patientName}</span>
+                      <span className="text-[#85869A] text-[11px] block">پرونده #{toPersianDigits(c.fileNumber)}</span>
+                    </td>
+                    <td className="py-3 text-[#B9B8C8]">{c.serviceName}</td>
+                    <td className="py-3">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        c.submissionStatus === 'submitted' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-amber-500/20 text-amber-300'
+                      }`}>
+                        {c.submissionStatus === 'submitted' ? 'ارسال شده' : 'ارسال نشده'}
+                      </span>
+                    </td>
+                    <td className="py-3 text-[11px]">
+                      {c.postOpPhotoReceived ? (
+                        <span className="text-[#2EC4A6]">✓ عکس موجود است</span>
+                      ) : (
+                        <span className="text-amber-400">✗ فاقد عکس</span>
+                      )}
+                    </td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.claimedAmount)} ت</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ت</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ت</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

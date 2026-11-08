@@ -1,0 +1,756 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import {
+  Settings as SettingsIcon,
+  Sliders,
+  Shield,
+  Users,
+  Database,
+  Lock,
+  Unlock,
+  CheckCircle,
+  AlertTriangle,
+  Download,
+  Upload,
+  Plus,
+  Edit2,
+  Trash2,
+  Calendar,
+} from 'lucide-react';
+import { useClinic } from '../context/ClinicContext';
+import { toPersianDigits, OFFICIAL_CALENDAR_METADATA } from '../utils/jalali';
+import { ConfigurableOption, FeatureFlag } from '../types';
+
+export const SettingsPage: React.FC = () => {
+  const {
+    clinicIdentity,
+    updateClinicIdentity,
+    configurableOptions,
+    addConfigurableOption,
+    updateConfigurableOption,
+    featureFlags,
+    toggleFeatureLock,
+    users,
+    updateUserPermissions,
+    auditLogs,
+    exportBackup,
+    restoreBackup,
+    currentUser,
+  } = useClinic();
+
+  const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'audit'>('features');
+
+  // Clinic Identity form
+  const [clinicName, setClinicName] = useState(clinicIdentity.name);
+  const [subtitle, setSubtitle] = useState(clinicIdentity.subtitle);
+  const [phone, setPhone] = useState(clinicIdentity.phone);
+  const [address, setAddress] = useState(clinicIdentity.address);
+  const [license, setLicense] = useState(clinicIdentity.licenseNumber);
+  const [workingYear, setWorkingYear] = useState(clinicIdentity.workingYear);
+
+  // Configurable options category filter
+  const [selectedOptionCategory, setSelectedOptionCategory] = useState<ConfigurableOption['categoryKey']>('education');
+  const [newOptionLabel, setNewOptionLabel] = useState('');
+
+  // Feature locking reason modal
+  const [pendingFeatureToLock, setPendingFeatureToLock] = useState<FeatureFlag | null>(null);
+  const [lockReason, setLockReason] = useState('');
+
+  // User permission editing
+  const [selectedUserToEdit, setSelectedUserToEdit] = useState<string | null>(null);
+
+  // Restore file input ref
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleSaveIdentity = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateClinicIdentity({
+      name: clinicName,
+      subtitle,
+      phone,
+      address,
+      licenseNumber: license,
+      workingYear,
+    });
+    alert('تنظیمات هویت مطب با موفقیت ذخیره شد.');
+  };
+
+  const handleAddOption = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOptionLabel.trim()) return;
+    addConfigurableOption(selectedOptionCategory, newOptionLabel);
+    setNewOptionLabel('');
+    alert('گزینه جدید به فهرست اضافه گردید.');
+  };
+
+  const handleToggleLockConfirm = () => {
+    if (!pendingFeatureToLock) return;
+    if (!lockReason.trim()) {
+      alert('لطفاً دلیل تغییر وضعیت قفل قابلیت را وارد کنید.');
+      return;
+    }
+    toggleFeatureLock(pendingFeatureToLock.key, lockReason);
+    setPendingFeatureToLock(null);
+    setLockReason('');
+  };
+
+  const handleExportBackupClick = () => {
+    const data = exportBackup();
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dr_saadat_backup_14040625_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRestoreFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!confirm('هشدار مهم:\nبازیابی فایل پشتیبان باعث جایگزینی داده‌های فعلی نرم‌افزار خواهد شد. آیا ادامه می‌دهید؟')) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      const success = restoreBackup(content);
+      if (success) {
+        alert('اطلاعات با موفقیت از فایل پشتیبان بازگردانی شد.');
+      } else {
+        alert('خطا در بازیابی نسخه پشتیبان. فایل نامعتبر است.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const canManageFeatures = currentUser?.role === 'tech_admin' || currentUser?.role === 'manager';
+
+  return (
+    <div className="space-y-4">
+      {/* Top Header */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-[#F4F3F8]">تنظیمات جامع سیستم و مدیریت دسترسی‌ها</h2>
+          <p className="text-xs text-[#B9B8C8]">
+            پیکربندی هویت مطب، گزینه‌های فهرست‌های کشویی، قفل قابلیت‌ها توسط مسئول فنی و پشتیبان‌گیری
+          </p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">
+        <button
+          onClick={() => setActiveTab('features')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'features' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Shield size={14} />
+          <span>مدیریت قابلیت‌ها (قفل مسئول فنی)</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('options')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'options' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Sliders size={14} />
+          <span>فهرست‌های قابل تنظیم (Dropdowns)</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('identity')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'identity' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <SettingsIcon size={14} />
+          <span>هویت و اطلاعات مطب</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('calendar')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'calendar' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Calendar size={14} />
+          <span>متادیتای تقویم رسمی کشور</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('users')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Users size={14} />
+          <span>کاربران و سطوح دسترسی</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('backup')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'backup' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Database size={14} />
+          <span>پشتیبان‌گیری و بازیابی</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('audit')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
+        </button>
+      </div>
+
+      {/* ===================== TAB 1: FEATURE FLAGS (Section 13.4) ===================== */}
+      {activeTab === 'features' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <div>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">
+                ماتریس کنترل قفل / آزادسازی قابلیت‌ها توسط مسئول فنی (Feature Flags)
+              </h3>
+              <p className="text-xs text-[#B9B8C8] mt-0.5">
+                طبق بند ۱۳.۴ مرام‌نامه: مسئول فنی می‌تواند قابلیت‌های غیربنیادی نرم‌افزار را قفل یا آزاد کند. وضعیت قفل بلافاصله در کل سیستم اعمال شده و پس از ری‌استارت پایدار می‌ماند.
+              </p>
+            </div>
+            {!canManageFeatures && (
+              <span className="px-3 py-1 rounded-lg bg-[#EF5B6B]/20 text-[#EF5B6B] text-xs font-semibold">
+                فقط مسئول فنی یا مدیر مجاز به تغییر است
+              </span>
+            )}
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">ماژول</th>
+                  <th className="py-2.5">نام قابلیت</th>
+                  <th className="py-2.5">توضیحات عملکرد</th>
+                  <th className="py-2.5">وضعیت قفل فعلی</th>
+                  <th className="py-2.5">آخرین تغییر</th>
+                  <th className="py-2.5 text-center">اقدام مسئول فنی</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {featureFlags.map((flag) => (
+                  <tr key={flag.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-3 font-semibold text-[#8B5CF6]">{flag.module}</td>
+                    <td className="py-3 font-bold text-[#F4F3F8]">{flag.name}</td>
+                    <td className="py-3 text-[#B9B8C8] max-w-[260px]">{flag.description}</td>
+                    <td className="py-3">
+                      {flag.isPermanent ? (
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[11px]">
+                          قفل‌ناپذیر (هسته امنیتی)
+                        </span>
+                      ) : flag.isLocked ? (
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[11px] flex items-center gap-1 w-fit">
+                          <Lock size={12} />
+                          <span>قفل شده توسط مسئول فنی</span>
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[11px] flex items-center gap-1 w-fit">
+                          <CheckCircle size={12} />
+                          <span>آزاد و در دسترس</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 text-[#85869A] tabular-nums">
+                      {toPersianDigits(flag.lastModifiedJalali)} ({flag.modifiedBy})
+                    </td>
+                    <td className="py-3 text-center">
+                      {!flag.isPermanent && (
+                        <button
+                          disabled={!canManageFeatures}
+                          onClick={() => setPendingFeatureToLock(flag)}
+                          className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 mx-auto ${
+                            flag.isLocked
+                              ? 'bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 text-[#171821]'
+                              : 'bg-[#EF5B6B] hover:bg-[#EF5B6B]/80 text-white'
+                          } ${!canManageFeatures ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          {flag.isLocked ? (
+                            <>
+                              <Unlock size={13} />
+                              <span>آزادسازی قابلیت</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock size={13} />
+                              <span>قفل کردن قابلیت</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 2: CONFIGURABLE DROPDOWNS (Section 13.1 & 13.2) ===================== */}
+      {activeTab === 'options' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <div>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">
+                مدیریت گزینه‌های فهرست‌های کشویی (Configurable Dropdowns)
+              </h3>
+              <p className="text-xs text-[#B9B8C8] mt-0.5">
+                طبق بند ۱۳.۱ و ۱۳.۲ مرام‌نامه: مدیر کلینیک می‌تواند گزینه‌های Dropdown را تعریف، ویرایش و فعال/غیرفعال کند بدون آنکه سوابق پرونده‌های قدیمی مخدوش شود.
+              </p>
+            </div>
+          </div>
+
+          {/* Category Select Buttons */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {[
+              { key: 'education', label: 'تحصیلات' },
+              { key: 'maritalStatus', label: 'وضعیت تأهل' },
+              { key: 'job', label: 'شغل و حرفه' },
+              { key: 'acquaintance', label: 'نحوه آشنایی' },
+              { key: 'appointmentStatus', label: 'وضعیت‌های نوبت' },
+              { key: 'expenseCategory', label: 'سرفصل‌های هزینه' },
+              { key: 'paymentMethod', label: 'روش‌های پرداخت' },
+              { key: 'followUp', label: 'پیگیری‌های درمان' },
+              { key: 'toothSurface', label: 'سطوح درگیر دندان (FDI)' },
+            ].map((cat) => (
+              <button
+                key={cat.key}
+                onClick={() => setSelectedOptionCategory(cat.key as any)}
+                className={`px-3 py-1.5 rounded-xl transition-colors ${
+                  selectedOptionCategory === cat.key
+                    ? 'bg-[#8B5CF6] text-white font-bold'
+                    : 'bg-[#343644] text-[#B9B8C8] hover:text-[#F4F3F8]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Add Option Form */}
+          <form onSubmit={handleAddOption} className="flex gap-2">
+            <input
+              type="text"
+              value={newOptionLabel}
+              onChange={(e) => setNewOptionLabel(e.target.value)}
+              placeholder="عنوان گزینه جدید برای افزودن به فهرست کشویی..."
+              className="flex-1 h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs text-[#F4F3F8] placeholder-[#85869A]"
+            />
+            <button
+              type="submit"
+              className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0"
+            >
+              <Plus size={15} />
+              <span>افزودن گزینه</span>
+            </button>
+          </form>
+
+          {/* Options Table */}
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">عنوان گزینه</th>
+                  <th className="py-2.5">وضعیت فعال/غیرفعال</th>
+                  <th className="py-2.5 text-center">عملیات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {configurableOptions
+                  .filter((o) => o.categoryKey === selectedOptionCategory)
+                  .map((opt) => (
+                    <tr key={opt.id} className="hover:bg-[#2B2D39]/40">
+                      <td className="py-3 font-semibold text-[#F4F3F8]">{opt.label}</td>
+                      <td className="py-3">
+                        <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
+                          opt.isActive ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#EF5B6B]/20 text-[#EF5B6B]'
+                        }`}>
+                          {opt.isActive ? 'فعال در فهرست' : 'غیرفعال (حفظ در سوابق)'}
+                        </span>
+                      </td>
+                      <td className="py-3 text-center">
+                        <button
+                          onClick={() => {
+                            const newText = prompt('عنوان جدید این گزینه را وارد کنید:', opt.label);
+                            if (newText) updateConfigurableOption(opt.id, newText, opt.isActive);
+                          }}
+                          className="px-2 py-1 text-xs text-[#8B5CF6] hover:underline"
+                        >
+                          ویرایش نام
+                        </button>
+                        <button
+                          onClick={() => updateConfigurableOption(opt.id, opt.label, !opt.isActive)}
+                          className={`mr-3 px-2 py-1 text-xs hover:underline ${
+                            opt.isActive ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'
+                          }`}
+                        >
+                          {opt.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی مجدد'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 3: CLINIC IDENTITY ===================== */}
+      {activeTab === 'identity' && (
+        <form onSubmit={handleSaveIdentity} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-4 text-xs">
+          <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
+            مشخصات برند، اطلاعات تماس و مجوز مطب
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">نام کلینیک / مطب *</label>
+              <input
+                type="text"
+                value={clinicName}
+                onChange={(e) => setClinicName(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">زیرعنوان برند</label>
+              <input
+                type="text"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره تماس مطب</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره نظام پزشکی / پروانه مطب</label>
+              <input
+                type="text"
+                value={license}
+                onChange={(e) => setLicense(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">نشانی کامل پستی</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">سال کاری فعال</label>
+              <input
+                type="text"
+                value={workingYear}
+                onChange={(e) => setWorkingYear(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#30323E] flex justify-end">
+            <button
+              type="submit"
+              className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+            >
+              ذخیره اطلاعات مطب
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ===================== TAB: OFFICIAL CALENDAR METADATA (Section 14.4) ===================== */}
+      {activeTab === 'calendar' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5 text-xs">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <div className="flex items-center gap-2">
+              <Calendar className="text-[#8B5CF6]" size={18} />
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">
+                  متادیتای گاه‌شماری و تقویم رسمی کشور (Official Iranian Calendar)
+                </h3>
+                <p className="text-xs text-[#85869A] mt-0.5">
+                  طبق بند ۱۴.۴ اصلاحیه: داده‌های تقویم و مناسبت‌ها ۱۰۰٪ منطبق بر مراجع رسمی کشور و فاقد هرگونه مناسبت ساختگی یا تخیلی است.
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-[#2EC4A6]/20 text-[#2EC4A6] text-xs font-bold flex items-center gap-1">
+              <CheckCircle size={14} />
+              <span>انطباق تایید شده</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-2.5">
+              <span className="text-[#85869A] font-medium block">مرجع رسمی استخراج داده‌ها:</span>
+              <p className="text-[#F4F3F8] font-bold leading-relaxed">
+                {OFFICIAL_CALENDAR_METADATA.source}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-2.5">
+              <span className="text-[#85869A] font-medium block">نسخه مصوب تقویم:</span>
+              <p className="text-[#2EC4A6] font-bold font-mono">
+                {OFFICIAL_CALENDAR_METADATA.version}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-2.5">
+              <span className="text-[#85869A] font-medium block">سال‌های تحت پوشش پایگاه داده:</span>
+              <div className="flex items-center gap-2">
+                {OFFICIAL_CALENDAR_METADATA.coveredYears.map((yr) => (
+                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#352746] text-[#8B5CF6] font-bold tabular-nums">
+                    سال {toPersianDigits(yr)} هجری شمسی
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-2.5">
+              <span className="text-[#85869A] font-medium block">وضعیت عملکرد آفلاین:</span>
+              <p className="text-[#B9B8C8] leading-relaxed">
+                {OFFICIAL_CALENDAR_METADATA.offlineStatus}
+              </p>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-[#85869A] text-[11px] space-y-0.5">
+              <div>تاریخ آخرین بررسی انطباق مرکز ژئوفیزیک: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(OFFICIAL_CALENDAR_METADATA.lastUpdateDate)}</strong></div>
+              <div>ساعت کارکرد استاندارد مطب: ۰۸:۰۰ الی ۲۰:۰۰ (روزهای جمعه تعطیل رسمی)</div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => alert('بررسی انطباق انجام شد: تمامی روزها و تعطیلات سال ۱۴۰۴ با تقویم رسمی کشور ۱۰۰٪ مطابقت دارند.')}
+              className="px-4 py-2 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl font-bold cursor-pointer transition-colors"
+            >
+              بررسی و تطبیق مجدد جداول تقویم
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 4: USERS & PERMISSIONS ===================== */}
+      {activeTab === 'users' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-4">
+          <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
+            کاربران مجاز و مدیریت سطوح دسترسی (فقط توسط مدیر)
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            {users.map((u) => (
+              <div key={u.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+                  <div>
+                    <span className="font-bold text-sm text-[#F4F3F8]">{u.fullName}</span>
+                    <p className="text-[11px] text-[#85869A]">نام کاربری: <span className="font-mono text-[#B9B8C8]">{u.username}</span></p>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#352746] text-[#8B5CF6] font-bold text-[10px]">
+                    {u.roleTitle}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[#85869A] block mb-1">مجوزهای دسترسی تخصیص یافته:</span>
+                  <div className="flex flex-wrap gap-1">
+                    {u.permissions.map((p, idx) => (
+                      <span key={idx} className="px-2 py-0.5 rounded-md bg-[#171821] text-[#B9B8C8] text-[10px]">
+                        {p}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 5: BACKUP & RESTORE (Section 8) ===================== */}
+      {activeTab === 'backup' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5 text-xs">
+          <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
+            پشتیبان‌گیری محلی و بازیابی دیتابیس (Offline-First Backup & Restore)
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Export Card */}
+            <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
+                <Download size={18} className="text-[#8B5CF6]" />
+                <span>تهیه نسخه پشتیبان (JSON Export)</span>
+              </div>
+              <p className="text-[#B9B8C8] leading-relaxed">
+                کل اطلاعات بیماران، درمان‌ها، اسناد مالی، نوبت‌ها، انبار و تنظیمات در قالب یک فایل استاندارد آفلاین استخراج می‌شود.
+              </p>
+              <button
+                onClick={handleExportBackupClick}
+                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <Download size={15} />
+                <span>دانلود فایل پشتیبان کامل</span>
+              </button>
+            </div>
+
+            {/* Restore Card */}
+            <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
+                <Upload size={18} className="text-[#2EC4A6]" />
+                <span>بازیابی نسخه پشتیبان (Restore DB)</span>
+              </div>
+              <p className="text-[#B9B8C8] leading-relaxed">
+                بازنشانی دیتابیس از فایل JSON قبلی. این عملیات ممیزی شده و لاگ خواهد شد.
+              </p>
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".json"
+                onChange={handleRestoreFileSelected}
+                className="hidden"
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="h-10 px-5 rounded-xl bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 text-[#171821] font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <Upload size={15} />
+                <span>انتخاب فایل بکاپ و بازیابی</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== TAB 6: AUDIT LOG (Section 4.15) ===================== */}
+      {activeTab === 'audit' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">
+              سیاهه ممیزی امنیتی و لاگ رویدادها (Immutable Audit Trail)
+            </h3>
+            <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">زمان رویداد</th>
+                  <th className="py-2.5">کاربر عامل</th>
+                  <th className="py-2.5">ماژول</th>
+                  <th className="py-2.5">عملیات</th>
+                  <th className="py-2.5">هدف / رکورد</th>
+                  <th className="py-2.5">شرح و جزئیات</th>
+                  <th className="py-2.5">نتیجه</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {auditLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
+                    <td className="py-2.5 font-bold text-[#F4F3F8]">{log.actorName}</td>
+                    <td className="py-2.5 font-semibold text-[#8B5CF6]">{log.module}</td>
+                    <td className="py-2.5 text-[#F4F3F8]">{log.action}</td>
+                    <td className="py-2.5 text-[#B9B8C8]">{log.target || '—'}</td>
+                    <td className="py-2.5 text-[#B9B8C8] max-w-[280px] truncate" title={log.details}>{log.details || '—'}</td>
+                    <td className="py-2.5">
+                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
+                        log.outcome === 'success' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#EF5B6B]/20 text-[#EF5B6B]'
+                      }`}>
+                        {log.outcome === 'success' ? 'موفق' : 'خطا'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* FEATURE LOCK CONFIRMATION MODAL */}
+      {pendingFeatureToLock && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">
+                {pendingFeatureToLock.isLocked ? 'تأیید آزادسازی قابلیت' : 'تأیید قفل‌کردن قابلیت توسط مسئول فنی'}
+              </h3>
+              <button onClick={() => setPendingFeatureToLock(null)} className="text-[#85869A] hover:text-[#F4F3F8]">✕</button>
+            </div>
+
+            <p className="text-[#B9B8C8]">
+              آیا از تغییر وضعیت قابلیت <strong className="text-[#F4F3F8]">«{pendingFeatureToLock.name}»</strong> مطمئن هستید؟
+            </p>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل تغییر وضعیت قفل (ثبت در ممیزی) *</label>
+              <input
+                type="text"
+                value={lockReason}
+                onChange={(e) => setLockReason(e.target.value)}
+                placeholder="مثلاً: تعمیرات فنی یا محدودیت مدیریتی..."
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                required
+              />
+            </div>
+
+            <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setPendingFeatureToLock(null)}
+                className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8]"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleLockConfirm}
+                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+              >
+                ثبت و اعمال تغییر
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,1046 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import {
+  Users,
+  UserCheck,
+  Calendar,
+  Clock,
+  Plus,
+  CheckCircle2,
+  AlertCircle,
+  FileText,
+  DollarSign,
+  Shield,
+  KeyRound,
+  Edit2,
+  Power,
+  Search,
+  CheckSquare,
+  Square,
+  UserPlus,
+} from 'lucide-react';
+import { useClinic } from '../context/ClinicContext';
+import { Staff, StaffShift, User, UserRole, Permission } from '../types';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+
+// Permission groups for easy toggling
+const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
+  {
+    groupName: 'داشبورد و گزارش‌ها',
+    permissions: [
+      { key: 'view_dashboard', label: 'مشاهده داشبورد آماری' },
+      { key: 'view_reports', label: 'مشاهده گزارش‌های عملکرد و روزانه' },
+      { key: 'print_documents', label: 'چاپ پرونده و گواهی و اسناد' },
+    ],
+  },
+  {
+    groupName: 'پرونده بیماران',
+    permissions: [
+      { key: 'view_patients', label: 'مشاهده پرونده بیماران' },
+      { key: 'view_all_patients', label: 'مشاهده کل لیست بیماران (بدون جستجو)' },
+      { key: 'create_patients', label: 'تشکیل پرونده بیمار جدید' },
+      { key: 'edit_patients', label: 'ویرایش مشخصات پرونده' },
+      { key: 'delete_patients', label: 'حذف یا غیرفعال‌سازی پرونده' },
+      { key: 'view_financial_balance', label: 'مشاهده مانده‌حساب و بدهی در پرونده' },
+    ],
+  },
+  {
+    groupName: 'نوبت‌دهی',
+    permissions: [
+      { key: 'view_appointments', label: 'مشاهده جدول نوبت‌ها' },
+      { key: 'create_appointments', label: 'ثبت نوبت جدید' },
+      { key: 'edit_appointments', label: 'ویرایش نوبت و تغییر وضعیت' },
+      { key: 'cancel_appointments', label: 'لغو نوبت بیمار' },
+    ],
+  },
+  {
+    groupName: 'ثبت خدمات و درمان',
+    permissions: [
+      { key: 'view_treatments', label: 'مشاهده درمان‌های ثبت شده' },
+      { key: 'create_treatments', label: 'ثبت درمان و خدمت دندان‌پزشکی' },
+      { key: 'edit_treatments', label: 'ویرایش درمان‌های قبلی' },
+    ],
+  },
+  {
+    groupName: 'صندوق، مالی و اقساط',
+    permissions: [
+      { key: 'view_payments', label: 'مشاهده صندوق و تراکنش‌ها' },
+      { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
+      { key: 'manage_installments', label: 'مشاهده و تعریف طرح‌های اقساط (مدیر/حسابدار)' },
+      { key: 'manage_installments_restricted', label: 'مشاهده اقساط محدود (منشی)' },
+      { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
+      { key: 'manage_expenses', label: 'ثبت و مدیریت هزینه‌های مطب' },
+      { key: 'settle_doctors', label: 'تسویه‌حساب و کارانه پزشکان' },
+    ],
+  },
+  {
+    groupName: 'بیمه، پرسنل و انبار',
+    permissions: [
+      { key: 'view_insurance', label: 'مشاهده کارتابل بیمه و ارسال پرونده‌ها' },
+      { key: 'manage_tariffs', label: 'تنظیم و ویرایش تعرفه‌های بیمه' },
+      { key: 'view_staff', label: 'مشاهده پرسنل و شیفت‌ها' },
+      { key: 'manage_shifts', label: 'ثبت و مدیریت شیفت‌های دستیاران' },
+      { key: 'manage_staff', label: 'افزودن و ویرایش پرسنل و حقوق' },
+      { key: 'view_inventory', label: 'مشاهده موجودی انبار' },
+      { key: 'manage_inventory', label: 'ورود و خروج و کسری کالاها' },
+    ],
+  },
+  {
+    groupName: 'تنظیمات و امنیت سیستم',
+    permissions: [
+      { key: 'manage_settings', label: 'مدیریت تنظیمات کلی کلینیک' },
+      { key: 'manage_features', label: 'قفل و کنترل قابلیت‌های نرم‌افزار' },
+      { key: 'view_audit', label: 'مشاهده لاگ‌های امنیتی و ممیزی' },
+      { key: 'close_workday', label: 'بستن و بازگشایی روز کاری' },
+    ],
+  },
+];
+
+export const StaffPage: React.FC = () => {
+  const {
+    staffList,
+    addStaff,
+    updateStaff,
+    shifts,
+    addShift,
+    updateShiftPresence,
+    currentUser,
+    users,
+    addUser,
+    updateUser,
+    updateUserPermissions,
+  } = useClinic();
+
+  const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>('shifts');
+
+  // New Shift Modal
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [selectedDoctorIds, setSelectedDoctorIds] = useState<string[]>([]);
+  const [startTime, setStartTime] = useState('۰۸:۳۰');
+  const [endTime, setEndTime] = useState('۱۴:۳۰');
+  const [overtimeHours, setOvertimeHours] = useState('0');
+  const [shiftNotes, setShiftNotes] = useState('');
+
+  // Add Staff Modal
+  const [isAddStaffModalOpen, setIsAddStaffModalOpen] = useState(false);
+  const [staffFullName, setStaffFullName] = useState('');
+  const [staffNationalId, setStaffNationalId] = useState('');
+  const [staffPhone, setStaffPhone] = useState('');
+  const [staffRole, setStaffRole] = useState<Staff['role']>('assistant');
+  const [staffPayModel, setStaffPayModel] = useState<Staff['payModel']>('shift');
+  const [staffBaseRate, setStaffBaseRate] = useState('۴۵۰,۰۰۰');
+  const [staffCommission, setStaffCommission] = useState('۴۰');
+  const [staffBankInfo, setStaffBankInfo] = useState('');
+  const [staffNotesInput, setStaffNotesInput] = useState('');
+  const [createLoginUser, setCreateLoginUser] = useState(true);
+  const [newUsername, setNewUsername] = useState('');
+  const [selectedNewPermissions, setSelectedNewPermissions] = useState<Permission[]>([
+    'view_appointments',
+    'view_treatments',
+    'view_staff',
+  ]);
+
+  // Edit User Permissions Modal
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editPermissions, setEditPermissions] = useState<Permission[]>([]);
+
+  const doctors = staffList.filter((s) => s.role === 'doctor');
+  const assistants = staffList.filter((s) => s.role === 'assistant');
+
+  // Toggle Doctor coverage (Section 4.10: covering 2 doctors = 2 shift units)
+  const handleToggleDoctor = (docId: string) => {
+    if (selectedDoctorIds.includes(docId)) {
+      setSelectedDoctorIds(selectedDoctorIds.filter((id) => id !== docId));
+    } else {
+      setSelectedDoctorIds([...selectedDoctorIds, docId]);
+    }
+  };
+
+  const handleCreateShift = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStaffId) {
+      alert('لطفاً دستیار مورد نظر را انتخاب کنید.');
+      return;
+    }
+    if (selectedDoctorIds.length === 0) {
+      alert('لطفاً حداقل یک پزشک تحت پوشش را انتخاب کنید.');
+      return;
+    }
+
+    const staffObj = staffList.find((s) => s.id === selectedStaffId);
+    const doctorNames = doctors
+      .filter((d) => selectedDoctorIds.includes(d.id))
+      .map((d) => d.fullName);
+
+    // Rule: if assistant covers 2 doctors, shiftUnits = 2
+    const shiftUnits = selectedDoctorIds.length;
+
+    addShift({
+      staffId: selectedStaffId,
+      staffName: staffObj ? staffObj.fullName : '',
+      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      startTime,
+      endTime,
+      doctorIds: selectedDoctorIds,
+      doctorNames,
+      shiftUnits,
+      presence: 'present',
+      overtimeHours: parseInt(overtimeHours, 10) || 0,
+      notes: shiftNotes,
+    });
+
+    alert(`شیفت با موفقیت ثبت شد (${shiftUnits} واحد شیفت به ازای پوشش ${shiftUnits} پزشک).`);
+    setIsShiftModalOpen(false);
+    setSelectedDoctorIds([]);
+    setShiftNotes('');
+  };
+
+  const handleCreateStaff = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffFullName.trim()) {
+      alert('لطفاً نام و نام خانوادگی را وارد کنید.');
+      return;
+    }
+
+    const parsedRate = parseCurrencyNumber(staffBaseRate);
+    const parsedCommission = parseInt(staffCommission, 10) || 0;
+
+    const newStaff = addStaff({
+      fullName: staffFullName.trim(),
+      nationalId: staffNationalId.trim(),
+      phone: staffPhone.trim(),
+      role: staffRole,
+      payModel: staffPayModel,
+      baseRate: parsedRate,
+      doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
+      status: 'active',
+      startDateJalali: '۱۴۰۴/۰۶/۲۵',
+      bankInfo: staffBankInfo.trim() || undefined,
+      notes: staffNotesInput.trim() || undefined,
+    });
+
+    if (createLoginUser) {
+      const uName = newUsername.trim() || `user_${Date.now().toString().slice(-4)}`;
+      const roleTitles: Record<UserRole, string> = {
+        manager: 'مدیر کلینیک',
+        doctor: 'دندان‌پزشک',
+        receptionist: 'منشی و پذیرش',
+        accountant: 'حسابدار',
+        assistant: 'دستیار دندان‌پزشک',
+        tech_admin: 'مسئول فنی',
+      };
+      addUser({
+        username: uName,
+        fullName: staffFullName.trim(),
+        role: staffRole,
+        roleTitle: roleTitles[staffRole],
+        permissions: selectedNewPermissions,
+        isActive: true,
+      });
+    }
+
+    alert(`پرسنل "${staffFullName}" با موفقیت تعریف شد.`);
+    setIsAddStaffModalOpen(false);
+    // Reset
+    setStaffFullName('');
+    setStaffNationalId('');
+    setStaffPhone('');
+    setStaffBankInfo('');
+    setStaffNotesInput('');
+    setNewUsername('');
+  };
+
+  const handleOpenPermissionsModal = (user: User) => {
+    setEditingUser(user);
+    setEditPermissions([...user.permissions]);
+  };
+
+  const handleSavePermissions = () => {
+    if (!editingUser) return;
+    updateUserPermissions(editingUser.id, editPermissions);
+    alert(`مجوزهای کاربر "${editingUser.fullName}" با موفقیت ذخیره شد.`);
+    setEditingUser(null);
+  };
+
+  const handleTogglePermission = (permKey: Permission) => {
+    if (editPermissions.includes(permKey)) {
+      setEditPermissions(editPermissions.filter((p) => p !== permKey));
+    } else {
+      setEditPermissions([...editPermissions, permKey]);
+    }
+  };
+
+  const handleToggleNewPermission = (permKey: Permission) => {
+    if (selectedNewPermissions.includes(permKey)) {
+      setSelectedNewPermissions(selectedNewPermissions.filter((p) => p !== permKey));
+    } else {
+      setSelectedNewPermissions([...selectedNewPermissions, permKey]);
+    }
+  };
+
+  const handleToggleUserActive = (user: User) => {
+    updateUser(user.id, { isActive: !user.isActive });
+  };
+
+  const handleToggleStaffActive = (staff: Staff) => {
+    updateStaff(staff.id, { status: staff.status === 'active' ? 'inactive' : 'active' });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Header */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-[#F4F3F8]">مدیریت پرسنل، دسترسی‌ها و شیفت‌ها</h2>
+          <p className="text-xs text-[#B9B8C8]">
+            تعریف پرسنل جدید، کنترل دقیق مجوزها (Checkboxes)، وضعیت فعال/غیرفعال، شیفت دستیاران و کارکرد
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsAddStaffModalOpen(true)}
+            className="h-10 px-4 bg-[#2EC4A6] hover:bg-[#25b094] text-[#171821] text-xs font-bold rounded-xl flex items-center gap-2 shadow-md cursor-pointer transition-colors"
+          >
+            <UserPlus size={16} />
+            <span>تعریف پرسنل جدید</span>
+          </button>
+          <button
+            onClick={() => setIsShiftModalOpen(true)}
+            className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
+          >
+            <Plus size={16} />
+            <span>ثبت شیفت دستیار</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('shifts')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+            activeTab === 'shifts' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          شیفت‌های کاری و حضور و غیاب
+        </button>
+        <button
+          onClick={() => setActiveTab('directory')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+            activeTab === 'directory' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          فهرست پرسنل مطب ({toPersianDigits(staffList.length)})
+        </button>
+        <button
+          onClick={() => setActiveTab('users')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+            activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Shield size={14} />
+          <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.length)})</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('payroll')}
+          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+            activeTab === 'payroll' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          محاسبه کارکرد و حقوق دستیاران
+        </button>
+      </div>
+
+      {/* TAB 1: SHIFTS */}
+      {activeTab === 'shifts' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">جدول شیفت‌های کاری ثبت شده</h3>
+            <span className="text-xs text-[#85869A]">قانون: پوشش همزمان ۲ پزشک = ۲ واحد شیفت</span>
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">تاریخ</th>
+                  <th className="py-2.5">نام دستیار / پرسنل</th>
+                  <th className="py-2.5">ساعت کار</th>
+                  <th className="py-2.5">پزشک(های) تحت پوشش</th>
+                  <th className="py-2.5">واحد شیفت محاسباتی</th>
+                  <th className="py-2.5">اضافه‌کاری</th>
+                  <th className="py-2.5">وضعیت حضور</th>
+                  <th className="py-2.5">توضیحات</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {shifts.map((sh) => (
+                  <tr key={sh.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-3 font-medium tabular-nums">{toPersianDigits(sh.dateJalali)}</td>
+                    <td className="py-3 font-bold text-[#F4F3F8]">{sh.staffName}</td>
+                    <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(sh.startTime)} الی {toPersianDigits(sh.endTime)}</td>
+                    <td className="py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {sh.doctorNames.map((dName, i) => (
+                          <span key={i} className="px-2 py-0.5 rounded-md bg-[#2B2D39] text-[#F4F3F8] border border-[#3D4050]">
+                            {dName}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-3">
+                      <span className={`px-2 py-0.5 rounded-md font-bold tabular-nums ${
+                        sh.shiftUnits > 1 ? 'bg-[#8B5CF6]/20 text-[#8B5CF6] border border-[#8B5CF6]/30' : 'text-[#F4F3F8]'
+                      }`}>
+                        {toPersianDigits(sh.shiftUnits)} واحد شیفت
+                      </span>
+                    </td>
+                    <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(sh.overtimeHours)} ساعت</td>
+                    <td className="py-3">
+                      <select
+                        value={sh.presence}
+                        onChange={(e) => updateShiftPresence(sh.id, e.target.value as any)}
+                        className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] cursor-pointer"
+                      >
+                        <option value="present">حاضر در مطب</option>
+                        <option value="absent">غایب</option>
+                        <option value="leave">مرخصی</option>
+                        <option value="delay">تأخیر</option>
+                      </select>
+                    </td>
+                    <td className="py-3 text-[#85869A] text-[11px]">{sh.notes || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: STAFF DIRECTORY */}
+      {activeTab === 'directory' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">
+              راهنمای پرسنل مطب، وضعیت فعالیت و مدل‌های پرداخت
+            </h3>
+            <button
+              onClick={() => setIsAddStaffModalOpen(true)}
+              className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>افزودن پرسنل جدید</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            {staffList.map((st) => (
+              <div key={st.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="font-bold text-sm text-[#F4F3F8]">{st.fullName}</h4>
+                    <span className="text-[11px] text-[#85869A]">تاریخ شروع: {toPersianDigits(st.startDateJalali)}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                      st.role === 'doctor'
+                        ? 'bg-[#352746] text-[#8B5CF6]'
+                        : st.role === 'assistant'
+                        ? 'bg-blue-500/20 text-blue-300'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                    }`}>
+                      {st.role === 'doctor' ? 'دندان‌پزشک' : st.role === 'assistant' ? 'دستیار دندان‌پزشک' : 'کادر اداری / مالی'}
+                    </span>
+                    <button
+                      onClick={() => handleToggleStaffActive(st)}
+                      title={st.status === 'active' ? 'غیرفعال‌سازی پرسنل' : 'فعال‌سازی پرسنل'}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                        st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
+                      }`}
+                    >
+                      {st.status === 'active' ? 'فعال' : 'غیرفعال'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-[#85869A] space-y-1.5 pt-2 border-t border-[#3D4050]/50">
+                  <div className="flex justify-between">
+                    <span>کد ملی:</span>
+                    <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.nationalId)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>شماره تماس:</span>
+                    <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.phone)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>مدل پرداخت:</span>
+                    <span className="text-[#F4F3F8] font-semibold">
+                      {st.payModel === 'shift' ? 'حقوق بر مبنای شیفت' : st.payModel === 'fixed' ? 'حقوق ثابت ماهیانه' : 'ساعتی'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>نرخ پایه:</span>
+                    <span className="text-[#2EC4A6] font-bold tabular-nums">
+                      {st.baseRate > 0 ? `${formatToman(st.baseRate)} تومان` : 'کارانه درصدی'}
+                    </span>
+                  </div>
+                  {st.doctorCommissionRate !== undefined && (
+                    <div className="flex justify-between">
+                      <span>درصد کارانه دندان‌پزشک:</span>
+                      <span className="text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(st.doctorCommissionRate)}٪</span>
+                    </div>
+                  )}
+                  {st.bankInfo && (
+                    <div className="flex justify-between text-[11px]">
+                      <span>اطلاعات حساب:</span>
+                      <span className="text-[#B9B8C8] truncate max-w-[150px]">{st.bankInfo}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: USERS & PERMISSIONS (Section 14.13) */}
+      {activeTab === 'users' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#30323E]">
+            <div>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">
+                کاربران سیستم و مدیریت دسترسی‌ها (Permission Matrix)
+              </h3>
+              <p className="text-xs text-[#85869A]">
+                تعیین نقش، وضعیت فعال/غیرفعال، و تخصیص دقیق مجوزها با چک‌باکس‌های اختصاصی
+              </p>
+            </div>
+            <button
+              onClick={() => setIsAddStaffModalOpen(true)}
+              className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+            >
+              <UserPlus size={14} />
+              <span>تعریف کاربر جدید</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">نام و نام خانوادگی</th>
+                  <th className="py-2.5">نام کاربری</th>
+                  <th className="py-2.5">نقش سیستمی</th>
+                  <th className="py-2.5">تعداد مجوزهای فعال</th>
+                  <th className="py-2.5">وضعیت حساب</th>
+                  <th className="py-2.5 text-center">عملیات دسترسی</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {users.map((usr) => (
+                  <tr key={usr.id} className="hover:bg-[#2B2D39]/40">
+                    <td className="py-3 font-bold text-[#F4F3F8]">{usr.fullName}</td>
+                    <td className="py-3 font-mono text-[#8B5CF6]">{usr.username}</td>
+                    <td className="py-3">
+                      <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#8B5CF6] text-[11px] font-semibold">
+                        {usr.roleTitle}
+                      </span>
+                    </td>
+                    <td className="py-3">
+                      <span className="px-2 py-0.5 rounded-md bg-[#2B2D39] text-[#2EC4A6] font-bold tabular-nums border border-[#3D4050]">
+                        {toPersianDigits(usr.permissions.length)} مجوز
+                      </span>
+                    </td>
+                    <td className="py-3">
+                      <button
+                        onClick={() => handleToggleUserActive(usr)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${
+                          usr.isActive
+                            ? 'bg-[#2EC4A6]/20 text-[#2EC4A6] hover:bg-[#2EC4A6]/30'
+                            : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
+                        }`}
+                      >
+                        <Power size={12} />
+                        <span>{usr.isActive ? 'حساب فعال' : 'غیرفعال'}</span>
+                      </button>
+                    </td>
+                    <td className="py-3 text-center">
+                      <button
+                        onClick={() => handleOpenPermissionsModal(usr)}
+                        className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
+                      >
+                        <Shield size={13} className="text-[#8B5CF6]" />
+                        <span>ویرایش مجوزها (چک‌باکس‌ها)</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PAYROLL */}
+      {activeTab === 'payroll' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
+            محاسبه حقوق و کارکرد ماهیانه دستیاران بر مبنای شیفت
+          </h3>
+
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead>
+                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2.5">نام دستیار</th>
+                  <th className="py-2.5">مجموع شیفت‌های ساده</th>
+                  <th className="py-2.5">شیفت‌های ۲ پزشکه (مضاعف)</th>
+                  <th className="py-2.5">مجموع واحدهای شیفت</th>
+                  <th className="py-2.5">نرخ هر شیفت (تومان)</th>
+                  <th className="py-2.5">حقوق قابل پرداخت (تومان)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {assistants.map((ast) => {
+                  const astShifts = shifts.filter((s) => s.staffId === ast.id && s.presence === 'present');
+                  const singleShifts = astShifts.filter((s) => s.shiftUnits === 1).length;
+                  const dualShifts = astShifts.filter((s) => s.shiftUnits >= 2).length;
+                  const totalUnits = astShifts.reduce((s, sh) => s + sh.shiftUnits, 0);
+                  const rate = ast.baseRate || 450000;
+                  const totalPay = totalUnits * rate;
+
+                  return (
+                    <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
+                      <td className="py-3 font-bold text-[#F4F3F8]">{ast.fullName}</td>
+                      <td className="py-3 tabular-nums">{toPersianDigits(singleShifts)} شیفت</td>
+                      <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{toPersianDigits(dualShifts)} شیفت (معادل {toPersianDigits(dualShifts * 2)} واحد)</td>
+                      <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{toPersianDigits(totalUnits)} واحد</td>
+                      <td className="py-3 tabular-nums text-[#B9B8C8]">{formatToman(rate)}</td>
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(totalPay)} تومان</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 1: ADD STAFF & USER (Section 14.13) */}
+      {isAddStaffModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4 my-8">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف پرسنل جدید و حساب کاربری</h3>
+                <p className="text-[11px] text-[#85869A]">ثبت مشخصات، تعیین مدل پرداخت و انتخاب مجوزهای دسترسی</p>
+              </div>
+              <button onClick={() => setIsAddStaffModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateStaff} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">نام و نام خانوادگی *</label>
+                  <input
+                    type="text"
+                    required
+                    value={staffFullName}
+                    onChange={(e) => setStaffFullName(e.target.value)}
+                    placeholder="مثال: مریم قاسمی"
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی</label>
+                  <input
+                    type="text"
+                    value={staffNationalId}
+                    onChange={(e) => setStaffNationalId(e.target.value)}
+                    placeholder="۱۰ رقم بدون خط تیره"
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">شماره تماس</label>
+                  <input
+                    type="text"
+                    value={staffPhone}
+                    onChange={(e) => setStaffPhone(e.target.value)}
+                    placeholder="۰۹۱۲..."
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">نقش سازمانی *</label>
+                  <select
+                    value={staffRole}
+                    onChange={(e) => setStaffRole(e.target.value as any)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
+                  >
+                    <option value="assistant">دستیار دندان‌پزشک</option>
+                    <option value="receptionist">منشی و پذیرش</option>
+                    <option value="doctor">دندان‌پزشک</option>
+                    <option value="accountant">حسابدار</option>
+                    <option value="manager">مدیر کلینیک</option>
+                    <option value="tech_admin">مسئول فنی</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">مدل پرداخت حقوق</label>
+                  <select
+                    value={staffPayModel}
+                    onChange={(e) => setStaffPayModel(e.target.value as any)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
+                  >
+                    <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
+                    <option value="fixed">ثابت ماهیانه</option>
+                    <option value="hourly">ساعتی</option>
+                    <option value="fixed_overtime">ثابت به همراه اضافه‌کاری</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ پایه / حقوق هر شیفت (تومان)</label>
+                  <input
+                    type="text"
+                    value={staffBaseRate}
+                    onChange={(e) => setStaffBaseRate(formatCurrencyWithCommas(e.target.value))}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
+                  />
+                </div>
+
+                {staffRole === 'doctor' && (
+                  <div>
+                    <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
+                    <input
+                      type="number"
+                      value={staffCommission}
+                      onChange={(e) => setStaffCommission(e.target.value)}
+                      className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">اطلاعات بانکی (شماره شبا یا کارت)</label>
+                  <input
+                    type="text"
+                    value={staffBankInfo}
+                    onChange={(e) => setStaffBankInfo(e.target.value)}
+                    placeholder="IR..."
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+              </div>
+
+              {/* Login Account Option */}
+              <div className="pt-3 border-t border-[#30323E] space-y-3">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createLoginUser}
+                    onChange={(e) => setCreateLoginUser(e.target.checked)}
+                    className="w-4 h-4 rounded text-[#8B5CF6]"
+                  />
+                  <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
+                </label>
+
+                {createLoginUser && (
+                  <div className="bg-[#2B2D39] p-4 rounded-2xl border border-[#3D4050] space-y-3">
+                    <div>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">نام کاربری جهت ورود به برنامه</label>
+                      <input
+                        type="text"
+                        value={newUsername}
+                        onChange={(e) => setNewUsername(e.target.value)}
+                        placeholder="مثال: maryam_gh"
+                        className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
+                        {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
+                          const isChecked = selectedNewPermissions.includes(p.key);
+                          return (
+                            <label
+                              key={p.key}
+                              className="flex items-center gap-2 p-1.5 rounded hover:bg-[#2B2D39] cursor-pointer text-[11px]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggleNewPermission(p.key)}
+                                className="w-3.5 h-3.5 rounded text-[#8B5CF6]"
+                              />
+                              <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
+                                {p.label}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setIsAddStaffModalOpen(false)}
+                  className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] hover:bg-[#3D4050] cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="h-10 px-5 rounded-xl bg-[#2EC4A6] hover:bg-[#25b094] text-[#171821] font-bold cursor-pointer transition-colors"
+                >
+                  ثبت پرسنل
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: EDIT USER PERMISSIONS (Section 14.13 Checkboxes) */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4 my-8 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E] shrink-0">
+              <div className="flex items-center gap-2">
+                <Shield className="text-[#8B5CF6]" size={18} />
+                <div>
+                  <h3 className="text-sm font-bold text-[#F4F3F8]">
+                    تنظیم دقیق مجوزها: {editingUser.fullName} ({editingUser.roleTitle})
+                  </h3>
+                  <span className="text-[11px] text-[#85869A]">نام کاربری: {editingUser.username}</span>
+                </div>
+              </div>
+              <button onClick={() => setEditingUser(null)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">✕</button>
+            </div>
+
+            <div className="overflow-y-auto pr-1 space-y-4 flex-1">
+              <div className="flex items-center justify-between bg-[#2B2D39] p-3 rounded-xl border border-[#3D4050]">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#F4F3F8]">وضعیت حساب کاربری:</span>
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                    editingUser.isActive ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
+                  }`}>
+                    {editingUser.isActive ? 'فعال' : 'غیرفعال'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleUserActive(editingUser);
+                    setEditingUser({ ...editingUser, isActive: !editingUser.isActive });
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-xs font-semibold text-[#F4F3F8] cursor-pointer"
+                >
+                  {editingUser.isActive ? 'غیرفعال‌سازی این کاربر' : 'فعال‌سازی این کاربر'}
+                </button>
+              </div>
+
+              {/* Permission Categories */}
+              {PERMISSION_GROUPS.map((group, gIdx) => (
+                <div key={gIdx} className="bg-[#1F212C] border border-[#3D4050]/60 rounded-2xl p-4 space-y-2">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#30323E]/60">
+                    <h4 className="font-bold text-[#8B5CF6] text-xs">{group.groupName}</h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allGroupKeys = group.permissions.map((p) => p.key);
+                        const allActive = allGroupKeys.every((k) => editPermissions.includes(k));
+                        if (allActive) {
+                          setEditPermissions(editPermissions.filter((k) => !allGroupKeys.includes(k)));
+                        } else {
+                          const union = Array.from(new Set([...editPermissions, ...allGroupKeys]));
+                          setEditPermissions(union);
+                        }
+                      }}
+                      className="text-[10px] text-[#85869A] hover:text-[#F4F3F8] cursor-pointer"
+                    >
+                      انتخاب همه / هیچکدام
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {group.permissions.map((perm) => {
+                      const isChecked = editPermissions.includes(perm.key);
+                      return (
+                        <div
+                          key={perm.key}
+                          onClick={() => handleTogglePermission(perm.key)}
+                          className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-[#352746]/70 border-[#8B5CF6]/60 text-white'
+                              : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A] hover:border-[#3D4050]'
+                          }`}
+                        >
+                          <span className="text-[11px] font-medium">{perm.label}</span>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            readOnly
+                            className="w-4 h-4 rounded text-[#8B5CF6] cursor-pointer"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-3 border-t border-[#30323E] flex items-center justify-between shrink-0">
+              <span className="text-xs text-[#85869A]">
+                مجموع مجوزهای انتخاب شده: <strong className="text-[#2EC4A6]">{toPersianDigits(editPermissions.length)}</strong>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] hover:bg-[#3D4050] cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePermissions}
+                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer transition-colors"
+                >
+                  ذخیره مجوزها
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: NEW SHIFT MODAL */}
+      {isShiftModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت شیفت کاری دستیار</h3>
+              <button onClick={() => setIsShiftModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">✕</button>
+            </div>
+
+            <form onSubmit={handleCreateShift} className="space-y-4">
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">انتخاب دستیار *</label>
+                <select
+                  value={selectedStaffId}
+                  onChange={(e) => setSelectedStaffId(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
+                  required
+                >
+                  <option value="">-- انتخاب دستیار دندان‌پزشک --</option>
+                  {assistants.map((a) => (
+                    <option key={a.id} value={a.id}>{a.fullName}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[#B9B8C8] mb-1.5 font-medium">
+                  پزشک‌های تحت پوشش در این شیفت (انتخاب هر دو = محاسبه ۲ واحد شیفت) *
+                </label>
+                <div className="space-y-2">
+                  {doctors.map((doc) => {
+                    const isChecked = selectedDoctorIds.includes(doc.id);
+                    return (
+                      <div
+                        key={doc.id}
+                        onClick={() => handleToggleDoctor(doc.id)}
+                        className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
+                          isChecked ? 'bg-[#352746] border-[#8B5CF6] text-white' : 'bg-[#343644] border-[#3D4050] text-[#B9B8C8]'
+                        }`}
+                      >
+                        <span className="font-semibold">{doc.fullName}</span>
+                        <input type="checkbox" checked={isChecked} readOnly className="w-4 h-4 text-[#8B5CF6] rounded" />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">ساعت شروع</label>
+                  <input
+                    type="text"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">ساعت پایان</label>
+                  <input
+                    type="text"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">اضافه‌کاری (ساعت)</label>
+                <input
+                  type="number"
+                  value={overtimeHours}
+                  onChange={(e) => setOvertimeHours(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات شیفت</label>
+                <input
+                  type="text"
+                  value={shiftNotes}
+                  onChange={(e) => setShiftNotes(e.target.value)}
+                  placeholder="مثال: پوشش همزمان دو یونیت در ساعات شلوغی"
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setIsShiftModalOpen(false)}
+                  className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+                >
+                  ثبت شیفت
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

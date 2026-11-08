@@ -1,0 +1,948 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  ClinicIdentity,
+  User,
+  Patient,
+  Appointment,
+  TreatmentRecord,
+  PaymentRecord,
+  InstallmentPlan,
+  InsuranceCompany,
+  TariffItem,
+  InsuranceClaim,
+  ExpenseRecord,
+  Staff,
+  StaffShift,
+  InventoryItem,
+  InventoryTransaction,
+  ConfigurableOption,
+  FeatureFlag,
+  AuditLog,
+  WorkDay,
+} from '../types';
+import { normalizePersianText } from '../utils/jalali';
+import {
+  INITIAL_CLINIC_IDENTITY,
+  INITIAL_USERS,
+  INITIAL_PATIENTS,
+  INITIAL_APPOINTMENTS,
+  INITIAL_TREATMENTS,
+  INITIAL_PAYMENTS,
+  INITIAL_INSTALLMENT_PLANS,
+  INITIAL_EXPENSES,
+  INITIAL_STAFF,
+  INITIAL_SHIFTS,
+  INITIAL_INVENTORY,
+  INITIAL_INVENTORY_TRANSACTIONS,
+  INITIAL_INSURERS,
+  INITIAL_TARIFFS,
+  INITIAL_INSURANCE_CLAIMS,
+  INITIAL_CONFIGURABLE_OPTIONS,
+  INITIAL_FEATURE_FLAGS,
+  INITIAL_AUDIT_LOGS,
+  INITIAL_WORK_DAY,
+} from '../data/initialData';
+
+interface ClinicContextType {
+  // Authentication & Session (Section 13.3)
+  currentUser: User | null;
+  login: (username: string, password?: string) => boolean;
+  logout: () => void;
+  users: User[];
+  addUser: (userData: Omit<User, 'id'>) => User;
+  updateUser: (userId: string, updates: Partial<User>) => void;
+  updateUserPermissions: (userId: string, permissions: User['permissions']) => void;
+
+  // Clinic Identity & Config
+  clinicIdentity: ClinicIdentity;
+  updateClinicIdentity: (newIdentity: Partial<ClinicIdentity>) => void;
+
+  // Navigation & Active View
+  activeModule: string;
+  setActiveModule: (module: string) => void;
+
+  // Patient Management (Section 4.3, 12.1, 12.2, 14.2)
+  patients: Patient[];
+  activePatient: Patient | null;
+  setActivePatient: (patient: Patient | null) => void;
+  searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
+  searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
+  addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient;
+  updatePatient: (patientId: string, updates: Partial<Patient>) => void;
+  softDeletePatient: (patientId: string, reason: string) => void;
+
+  // Appointments (Section 4.4, 14.3, 14.5)
+  appointments: Appointment[];
+  addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
+  updateAppointment: (id: string, updates: Partial<Appointment>) => void;
+  cancelAppointment: (id: string, reason: string) => void;
+
+  // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
+  treatments: TreatmentRecord[];
+  addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord;
+
+  // Payments & Installments (Section 4.7, 14.6, 14.7)
+  payments: PaymentRecord[];
+  addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord;
+  installmentPlans: InstallmentPlan[];
+  addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan;
+  payInstallment: (planId: string, installmentId: string, amount: number) => void;
+
+  // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
+  insurers: InsuranceCompany[];
+  tariffs: TariffItem[];
+  claims: InsuranceClaim[];
+  addInsuranceCompany: (insurer: Omit<InsuranceCompany, 'id'>) => void;
+  updateInsuranceCompany: (id: string, updates: Partial<InsuranceCompany>) => void;
+  addTariff: (tariff: Omit<TariffItem, 'id'>) => void;
+  updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => void;
+  updateClaimPhotos: (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
+  submitClaimBatch: (claimIds: string[], batchNo: string) => void;
+
+  // Accounting & Expenses (Section 4.9)
+  expenses: ExpenseRecord[];
+  addExpense: (expense: Omit<ExpenseRecord, 'id' | 'createdBy'>) => ExpenseRecord;
+
+  // Staff & Shifts (Section 4.10, 14.13)
+  staffList: Staff[];
+  shifts: StaffShift[];
+  addStaff: (staff: Omit<Staff, 'id'>) => Staff;
+  updateStaff: (id: string, updates: Partial<Staff>) => void;
+  addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift;
+  updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
+
+  // Inventory (Section 4.11)
+  inventory: InventoryItem[];
+  inventoryTransactions: InventoryTransaction[];
+  addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => void;
+  recordStockMovement: (itemId: string, type: 'in' | 'out', quantity: number, description: string) => boolean;
+
+  // Configurable Options (Section 13.1, 13.2)
+  configurableOptions: ConfigurableOption[];
+  getOptionsFor: (categoryKey: ConfigurableOption['categoryKey']) => ConfigurableOption[];
+  addConfigurableOption: (categoryKey: ConfigurableOption['categoryKey'], label: string) => void;
+  updateConfigurableOption: (id: string, label: string, isActive: boolean) => void;
+
+  // Feature Flags & Lock Management (Section 13.4)
+  featureFlags: FeatureFlag[];
+  isFeatureLocked: (featureKey: string) => boolean;
+  toggleFeatureLock: (featureKey: string, reason: string) => void;
+
+  // Audit Logs (Section 4.15)
+  auditLogs: AuditLog[];
+  logAuditEvent: (module: string, action: string, details?: string, target?: string, outcome?: 'success' | 'failure', reason?: string) => void;
+
+  // WorkDay Management (Section 4.16)
+  workDay: WorkDay;
+  closeWorkDay: () => void;
+  reopenWorkDay: (reason: string) => void;
+
+  // Backup & Restore (Section 8)
+  exportBackup: () => string;
+  restoreBackup: (backupJson: string) => boolean;
+}
+
+const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(`saadat_${key}`);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {
+    console.error(`Error loading ${key}`, e);
+  }
+  return fallback;
+}
+
+function saveToStorage<T>(key: string, data: T): void {
+  try {
+    localStorage.setItem(`saadat_${key}`, JSON.stringify(data));
+  } catch (e) {
+    console.error(`Error saving ${key}`, e);
+  }
+}
+
+export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Section 13.3: First run always starts on Login Screen!
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [users, setUsers] = useState<User[]>(() => loadFromStorage('users', INITIAL_USERS));
+  const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
+  const [activeModule, setActiveModule] = useState<string>('dashboard');
+
+  // Active Patient Context (Starts null - Rule 12.1)
+  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage('patients', INITIAL_PATIENTS));
+  const [activePatient, setActivePatient] = useState<Patient | null>(null);
+
+  // Appointments
+  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage('appointments', INITIAL_APPOINTMENTS));
+
+  // Treatments & Dental
+  const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage('treatments', INITIAL_TREATMENTS));
+
+  // Payments & Installments
+  const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage('payments', INITIAL_PAYMENTS));
+  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage('installment_plans', INITIAL_INSTALLMENT_PLANS));
+
+  // Insurance & Tariffs
+  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage('insurers', INITIAL_INSURERS));
+  const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage('tariffs', INITIAL_TARIFFS));
+  const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage('claims', INITIAL_INSURANCE_CLAIMS));
+
+  // Accounting & Expenses
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage('expenses', INITIAL_EXPENSES));
+
+  // Staff & Shifts
+  const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage('staff', INITIAL_STAFF));
+  const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage('shifts', INITIAL_SHIFTS));
+
+  // Inventory
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage('inventory', INITIAL_INVENTORY));
+  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage('inventory_tx', INITIAL_INVENTORY_TRANSACTIONS));
+
+  // Configurable Dropdowns
+  const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
+
+  // Feature Flags (Section 13.4)
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
+
+  // Audit Logs (Section 4.15)
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage('audit', INITIAL_AUDIT_LOGS));
+
+  // Work Day (Section 4.16)
+  const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage('workday', INITIAL_WORK_DAY));
+
+  // Save changes to localStorage
+  useEffect(() => saveToStorage('users', users), [users]);
+  useEffect(() => saveToStorage('identity', clinicIdentity), [clinicIdentity]);
+  useEffect(() => saveToStorage('patients', patients), [patients]);
+  useEffect(() => saveToStorage('appointments', appointments), [appointments]);
+  useEffect(() => saveToStorage('treatments', treatments), [treatments]);
+  useEffect(() => saveToStorage('payments', payments), [payments]);
+  useEffect(() => saveToStorage('installment_plans', installmentPlans), [installmentPlans]);
+  useEffect(() => saveToStorage('insurers', insurers), [insurers]);
+  useEffect(() => saveToStorage('tariffs', tariffs), [tariffs]);
+  useEffect(() => saveToStorage('claims', claims), [claims]);
+  useEffect(() => saveToStorage('expenses', expenses), [expenses]);
+  useEffect(() => saveToStorage('staff', staffList), [staffList]);
+  useEffect(() => saveToStorage('shifts', shifts), [shifts]);
+  useEffect(() => saveToStorage('inventory', inventory), [inventory]);
+  useEffect(() => saveToStorage('inventory_tx', inventoryTransactions), [inventoryTransactions]);
+  useEffect(() => saveToStorage('options', configurableOptions), [configurableOptions]);
+  useEffect(() => saveToStorage('features', featureFlags), [featureFlags]);
+  useEffect(() => saveToStorage('audit', auditLogs), [auditLogs]);
+  useEffect(() => saveToStorage('workday', workDay), [workDay]);
+
+  // Helper for audit logging
+  const logAuditEvent = (
+    module: string,
+    action: string,
+    details?: string,
+    target?: string,
+    outcome: 'success' | 'failure' = 'success',
+    reason?: string
+  ) => {
+    const newLog: AuditLog = {
+      id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      timestampJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      actorId: currentUser ? currentUser.id : 'system',
+      actorName: currentUser ? currentUser.fullName : 'سیستم',
+      module,
+      action,
+      target,
+      details,
+      outcome,
+      reason,
+    };
+    setAuditLogs((prev) => [newLog, ...prev]);
+  };
+
+  // Login handler
+  const login = (username: string, password?: string): boolean => {
+    const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.isActive);
+    if (user) {
+      setCurrentUser(user);
+      logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${user.fullName} (${user.roleTitle}) وارد سیستم شد`);
+      return true;
+    }
+    logAuditEvent('احراز هویت', 'ورود ناموفق', `تلاش ناموفق برای ورود با نام کاربری ${username}`, undefined, 'failure');
+    return false;
+  };
+
+  // Logout handler (Clears session & patient context - Section 13.3)
+  const logout = () => {
+    if (currentUser) {
+      logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
+    }
+    setCurrentUser(null);
+    setActivePatient(null);
+    setActiveModule('dashboard');
+  };
+
+  const addUser = (userData: Omit<User, 'id'>): User => {
+    const newUser: User = {
+      ...userData,
+      id: `usr_${Date.now()}`,
+    };
+    setUsers((prev) => [...prev, newUser]);
+    logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `کاربر ${newUser.fullName} با نقش ${newUser.roleTitle}`);
+    return newUser;
+  };
+
+  const updateUser = (userId: string, updates: Partial<User>) => {
+    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...updates } : u)));
+    logAuditEvent('مدیریت کاربران', 'ویرایش کاربر', `کاربر ${userId} به‌روزرسانی شد`);
+  };
+
+  const updateUserPermissions = (userId: string, permissions: User['permissions']) => {
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, permissions } : u))
+    );
+    logAuditEvent('مدیریت کاربران', 'ویرایش مجوزها', `مجوزهای کاربر ${userId} به‌روزرسانی شد`);
+  };
+
+  const updateClinicIdentity = (newIdentity: Partial<ClinicIdentity>) => {
+    setClinicIdentity((prev) => ({ ...prev, ...newIdentity }));
+    logAuditEvent('تنظیمات', 'ویرایش هویت مطب', 'اطلاعات هویت مطب و تنظیمات کلینیک تغییر کرد');
+  };
+
+  // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
+  const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
+    const rawCleaned = query.trim();
+    if (!rawCleaned) {
+      return { found: false, patients: [], error: 'لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.' };
+    }
+    const digitConverted = rawCleaned.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    const normalizedQuery = normalizePersianText(rawCleaned);
+
+    // 1. Try exact file number match
+    const asFileNum = parseInt(digitConverted, 10);
+    if (!isNaN(asFileNum) && asFileNum > 0 && digitConverted.length <= 6) {
+      const match = patients.filter((p) => p.fileNumber === asFileNum);
+      if (match.length > 0) {
+        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', `جستجو با شماره پرونده ${asFileNum}`, `پرونده ${asFileNum}`);
+        return { found: true, patients: match };
+      }
+    }
+
+    // 2. Try national ID match
+    if (/^\d+$/.test(digitConverted)) {
+      const byNational = patients.filter((p) => p.nationalId.includes(digitConverted));
+      if (byNational.length > 0) {
+        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', `جستجو با کد ملی ${digitConverted}`, `یافت شده: ${byNational.length} مورد`);
+        return { found: true, patients: byNational };
+      }
+    }
+
+    // 3. Name, Last Name, or Full Name match with Persian normalization
+    const byName = patients.filter((p) => {
+      const normFirst = normalizePersianText(p.firstName);
+      const normLast = normalizePersianText(p.lastName);
+      const normFull = normalizePersianText(`${p.firstName} ${p.lastName}`);
+      return (
+        normFirst.includes(normalizedQuery) ||
+        normLast.includes(normalizedQuery) ||
+        normFull.includes(normalizedQuery)
+      );
+    });
+
+    if (byName.length > 0) {
+      logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', `جستجو با عبارت "${rawCleaned}"`, `یافت شده: ${byName.length} مورد`);
+      return { found: true, patients: byName };
+    }
+
+    return { found: false, patients: [], error: 'پرونده‌ای با این مشخصات یافت نشد.' };
+  };
+
+  const searchPatient = (query: string): { found: boolean; patient?: Patient; error?: string } => {
+    const res = searchPatients(query);
+    if (res.found && res.patients.length > 0) {
+      return { found: true, patient: res.patients[0] };
+    }
+    return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
+  };
+
+  // Add Patient (Auto sequential fileNumber, unique nationalId)
+  const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient => {
+    // Generate next unique file number (starts at 1001, never recycled)
+    const maxFileNo = patients.reduce((max, p) => (p.fileNumber > max ? p.fileNumber : max), 1000);
+    const newFileNo = maxFileNo + 1;
+
+    const newPatient: Patient = {
+      ...patientData,
+      id: `p_${Date.now()}`,
+      fileNumber: newFileNo,
+      registrationDateJalali: '۱۴۰۴/۰۶/۲۵',
+      lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+      balance: 0,
+      isActive: true,
+    };
+
+    setPatients((prev) => [newPatient, ...prev]);
+    logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', `بیمار ${newPatient.firstName} ${newPatient.lastName}`, `پرونده ${newFileNo}`);
+    return newPatient;
+  };
+
+  const updatePatient = (patientId: string, updates: Partial<Patient>) => {
+    setPatients((prev) =>
+      prev.map((p) => (p.id === patientId ? { ...p, ...updates } : p))
+    );
+    if (activePatient && activePatient.id === patientId) {
+      setActivePatient((prev) => (prev ? { ...prev, ...updates } : null));
+    }
+    logAuditEvent('پرونده بیماران', 'ویرایش پرونده', `به‌روزرسانی اطلاعات بیمار`, `شناسه ${patientId}`);
+  };
+
+  const softDeletePatient = (patientId: string, reason: string) => {
+    updatePatient(patientId, { isActive: false });
+    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', `غیرفعال‌سازی با دلیل: ${reason}`, `شناسه ${patientId}`);
+  };
+
+  // Add appointment with 30-min conflict checking
+  const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
+    // Check doctor time conflict
+    const hasConflict = appointments.some(
+      (a) =>
+        a.doctorId === aptData.doctorId &&
+        a.dateJalali === aptData.dateJalali &&
+        a.time === aptData.time &&
+        a.status !== 'cancelled'
+    );
+
+    if (hasConflict) {
+      return {
+        success: false,
+        conflictMessage: `پزشک مورد نظر در ساعت ${aptData.time} تاریخ ${aptData.dateJalali} نوبت دیگری دارد. تداخل نوبت شناسایی شد!`,
+      };
+    }
+
+    const newApt: Appointment = {
+      ...aptData,
+      id: `apt_${Date.now()}`,
+      createdBy: currentUser ? currentUser.fullName : 'منشی',
+      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+    };
+
+    setAppointments((prev) => [newApt, ...prev]);
+    logAuditEvent('نوبت‌دهی', 'ثبت نوبت', `نوبت بیمار ${newApt.patientName} نزد ${newApt.doctorName}`, `ساعت ${newApt.time}`);
+    return { success: true, appointment: newApt };
+  };
+
+  const updateAppointment = (id: string, updates: Partial<Appointment>) => {
+    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
+    logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', `تغییر مشخصات نوبت`, `شناسه ${id}`);
+  };
+
+  const cancelAppointment = (id: string, reason: string) => {
+    updateAppointment(id, { status: 'cancelled', cancelReason: reason });
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', `لغو نوبت به دلیل: ${reason}`, `شناسه ${id}`);
+  };
+
+  // Treatments
+  const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord => {
+    const newTreatment: TreatmentRecord = {
+      ...tData,
+      id: `t_${Date.now()}`,
+      createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
+      createdAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+    };
+    setTreatments((prev) => [newTreatment, ...prev]);
+
+    // Update patient balance & last visit
+    setPatients((prev) =>
+      prev.map((p) => {
+        if (p.fileNumber === tData.fileNumber) {
+          return {
+            ...p,
+            balance: p.balance + tData.netPayable,
+            lastVisitJalali: '۱۴۰۴/۰۶/۲۵',
+          };
+        }
+        return p;
+      })
+    );
+
+    // If insurance covered, add claim
+    if (tData.insuranceShare > 0 && tData.insuranceName) {
+      const newClaim: InsuranceClaim = {
+        id: `clm_${Date.now()}`,
+        fileNumber: tData.fileNumber,
+        patientName: tData.patientName,
+        insurerId: 'ins_gen',
+        insurerName: tData.insuranceName,
+        treatmentId: newTreatment.id,
+        serviceName: tData.serviceName,
+        postOpPhotoReceived: false,
+        submissionStatus: 'submitted',
+        claimedAmount: tData.insuranceShare,
+        acceptedAmount: 0,
+        rejectedAmount: 0,
+        status: 'submitted',
+        submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
+      };
+      setClaims((prev) => [newClaim, ...prev]);
+    }
+
+    logAuditEvent('ثبت درمان', 'ثبت درمان دندانپزشکی', `${tData.serviceName} دندان ${tData.toothNumber}`, `پرونده ${tData.fileNumber}`);
+    return newTreatment;
+  };
+
+  // Payments (Section 4.7 & 14.7)
+  const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord => {
+    const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
+    const newReceipt = maxReceipt + 1;
+
+    const newPayment: PaymentRecord = {
+      ...pData,
+      id: `pay_${Date.now()}`,
+      receiptNumber: newReceipt,
+      createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
+    };
+
+    setPayments((prev) => [newPayment, ...prev]);
+
+    // Deduct patient balance: 100% discount reduces balance by discount amount without receipt cash flow
+    setPatients((prev) =>
+      prev.map((p) => {
+        if (p.fileNumber === pData.fileNumber) {
+          const deductTotal = pData.isFullDiscountZeroReceipt
+            ? (pData.discount || 0)
+            : (pData.netAmount + (pData.discount || 0));
+          return {
+            ...p,
+            balance: Math.max(0, p.balance - deductTotal),
+          };
+        }
+        return p;
+      })
+    );
+
+    logAuditEvent(
+      'پرداخت',
+      pData.isFullDiscountZeroReceipt ? 'ثبت خدمت با تخفیف کامل (رسید صفر)' : 'دریافت وجه',
+      pData.isFullDiscountZeroReceipt
+        ? `رسید تخفیف کامل ۱۰۰٪ - مبلغ دریافتی ۰ تومان (بدون اضافه شدن به صندوق)`
+        : `مبلغ ${pData.netAmount} تومان - ${pData.paymentMethod}`,
+      `رسید ${newReceipt}`
+    );
+    return newPayment;
+  };
+
+  // Installment Plans
+  const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan => {
+    const maxPlan = installmentPlans.reduce((max, p) => (p.planNumber > max ? p.planNumber : max), 200);
+    const newPlanNo = maxPlan + 1;
+
+    const newPlan: InstallmentPlan = {
+      ...planData,
+      id: `plan_${Date.now()}`,
+      planNumber: newPlanNo,
+      status: 'active',
+      createdBy: currentUser ? currentUser.fullName : 'حسابدار',
+      createdAtJalali: '۱۴۰۴/۰۶/۲۵',
+    };
+
+    setInstallmentPlans((prev) => [newPlan, ...prev]);
+    logAuditEvent('اقساط', 'ایجاد برنامه اقساط', `${planData.installmentCount} قسط برای بیمار ${planData.patientName}`, `طرح ${newPlanNo}`);
+    return newPlan;
+  };
+
+  const payInstallment = (planId: string, installmentId: string, amount: number) => {
+    setInstallmentPlans((prev) =>
+      prev.map((plan) => {
+        if (plan.id !== planId) return plan;
+        const updatedInsts = plan.installments.map((inst) => {
+          if (inst.id !== installmentId) return inst;
+          const newPaid = inst.paidAmount + amount;
+          return {
+            ...inst,
+            paidAmount: newPaid,
+            status: (newPaid >= inst.amount ? 'paid' : 'partial') as 'paid' | 'partial',
+            paidDateJalali: '۱۴۰۴/۰۶/۲۵',
+          };
+        });
+        const allPaid = updatedInsts.every((i) => i.status === 'paid');
+        return {
+          ...plan,
+          installments: updatedInsts,
+          status: allPaid ? 'completed' : 'active',
+        };
+      })
+    );
+    logAuditEvent('اقساط', 'پرداخت قسط', `مبلغ ${amount} تومان برای قسط ${installmentId}`, `طرح ${planId}`);
+  };
+
+  // Insurance
+  const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>) => {
+    const newIns: InsuranceCompany = { ...insData, id: `ins_${Date.now()}` };
+    setInsurers((prev) => [...prev, newIns]);
+    logAuditEvent('بیمه و تعرفه', 'افزودن شرکت بیمه', newIns.name);
+  };
+
+  const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>) => {
+    setInsurers((prev) => prev.map((ins) => (ins.id === id ? { ...ins, ...updates } : ins)));
+    logAuditEvent('بیمه و تعرفه', 'ویرایش شرکت بیمه', `شناسه ${id}`);
+  };
+
+  const addTariff = (tData: Omit<TariffItem, 'id'>) => {
+    const newTariff: TariffItem = { ...tData, id: `tar_${Date.now()}` };
+    setTariffs((prev) => [...prev, newTariff]);
+    logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${tData.serviceName} (${tData.version})`);
+  };
+
+  const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => {
+    setClaims((prev) =>
+      prev.map((c) => (c.id === claimId ? { ...c, managerDecision: decision, decisionNotes: notes } : c))
+    );
+    logAuditEvent('بیمه و تعرفه', 'تصمیم مدیر در مورد کسورات بیمه', `تصمیم: ${decision}`, `سند ${claimId}`);
+  };
+
+  // Update claim photo persistent checkboxes (Section 14.9)
+  const updateClaimPhotos = (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
+    setClaims((prev) =>
+      prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
+    );
+    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', `تصویر پایان کار یا CBCT ادعای ${claimId} ذخیره گردید`);
+  };
+
+  // Submit claim batch (Section 14.9)
+  const submitClaimBatch = (claimIds: string[], batchNo: string) => {
+    setClaims((prev) =>
+      prev.map((c) =>
+        claimIds.includes(c.id)
+          ? {
+              ...c,
+              submissionStatus: 'submitted',
+              submissionDateJalali: '۱۴۰۴/۰۶/۲۵',
+              submittedBy: currentUser ? currentUser.fullName : 'کاربر بیمه',
+              submissionBatchNo: batchNo,
+            }
+          : c
+      )
+    );
+    logAuditEvent('بیمه و تعرفه', 'ارسال پرونده‌ها به بیمه', `ارسال ${claimIds.length} پرونده با شناسه دسته ${batchNo}`);
+  };
+
+  // Expenses
+  const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord => {
+    const newExp: ExpenseRecord = {
+      ...expData,
+      id: `exp_${Date.now()}`,
+      createdBy: currentUser ? currentUser.fullName : 'حسابدار',
+    };
+    setExpenses((prev) => [newExp, ...prev]);
+    logAuditEvent('حسابداری', 'ثبت هزینه جدید', `${expData.category}: ${expData.description} - ${expData.amount} تومان`);
+    return newExp;
+  };
+
+  // Staff & Shifts (Section 4.10 & 14.13)
+  const addStaff = (staffData: Omit<Staff, 'id'>): Staff => {
+    const newStaff: Staff = {
+      ...staffData,
+      id: `staff_${Date.now()}`,
+    };
+    setStaffList((prev) => [newStaff, ...prev]);
+    logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `${newStaff.fullName} (${newStaff.role})`);
+    return newStaff;
+  };
+
+  const updateStaff = (id: string, updates: Partial<Staff>) => {
+    setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
+    logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
+  };
+
+  const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift => {
+    const newShift: StaffShift = {
+      ...sData,
+      id: `sh_${Date.now()}`,
+      createdBy: currentUser ? currentUser.fullName : 'مسئول پرسنل',
+    };
+    setShifts((prev) => [newShift, ...prev]);
+    logAuditEvent('مدیریت پرسنل', 'ثبت شیفت کاری', `${newShift.staffName} (${newShift.shiftUnits} واحد شیفت)`);
+    return newShift;
+  };
+
+  const updateShiftPresence = (id: string, presence: StaffShift['presence']) => {
+    setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
+    logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
+  };
+
+  // Inventory
+  const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>) => {
+    const status = itemData.quantity <= 0 ? 'depleted' : itemData.quantity <= itemData.alertThreshold ? 'low' : 'normal';
+    const newItem: InventoryItem = {
+      ...itemData,
+      id: `inv_${Date.now()}`,
+      status,
+      lastRestockedJalali: '۱۴۰۴/۰۶/۲۵',
+    };
+    setInventory((prev) => [...prev, newItem]);
+    logAuditEvent('انبار', 'افزودن کالا به انبار', newItem.name);
+  };
+
+  const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
+    const targetItem = inventory.find((i) => i.id === itemId);
+    if (!targetItem) return false;
+
+    // Prevent negative stock
+    if (type === 'out' && targetItem.quantity < quantity) {
+      logAuditEvent('انبار', 'خطای کسری موجودی', `موجودی ناکافی برای ${targetItem.name}`, undefined, 'failure');
+      return false;
+    }
+
+    const newQty = type === 'in' ? targetItem.quantity + quantity : targetItem.quantity - quantity;
+    const newStatus = newQty <= 0 ? 'depleted' : newQty <= targetItem.alertThreshold ? 'low' : 'normal';
+
+    setInventory((prev) =>
+      prev.map((i) => (i.id === itemId ? { ...i, quantity: newQty, status: newStatus } : i))
+    );
+
+    const newTx: InventoryTransaction = {
+      id: `tx_${Date.now()}`,
+      itemId,
+      itemName: targetItem.name,
+      type,
+      quantity,
+      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      description,
+      createdBy: currentUser ? currentUser.fullName : 'مسئول انبار',
+    };
+    setInventoryTransactions((prev) => [newTx, ...prev]);
+
+    logAuditEvent('انبار', type === 'in' ? 'ورود به انبار' : 'خروج از انبار', `${quantity} ${targetItem.unit} از ${targetItem.name}: ${description}`);
+    return true;
+  };
+
+  // Configurable Options
+  const getOptionsFor = (categoryKey: ConfigurableOption['categoryKey']): ConfigurableOption[] => {
+    return configurableOptions.filter((o) => o.categoryKey === categoryKey && o.isActive);
+  };
+
+  const addConfigurableOption = (categoryKey: ConfigurableOption['categoryKey'], label: string) => {
+    const sameCat = configurableOptions.filter((o) => o.categoryKey === categoryKey);
+    const newOpt: ConfigurableOption = {
+      id: `opt_${Date.now()}`,
+      categoryKey,
+      label,
+      sortOrder: sameCat.length + 1,
+      isActive: true,
+    };
+    setConfigurableOptions((prev) => [...prev, newOpt]);
+    logAuditEvent('تنظیمات', 'افزودن گزینه فهرست', `گزینه "${label}" به دسته ${categoryKey}`);
+  };
+
+  const updateConfigurableOption = (id: string, label: string, isActive: boolean) => {
+    setConfigurableOptions((prev) =>
+      prev.map((o) => (o.id === id ? { ...o, label, isActive } : o))
+    );
+    logAuditEvent('تنظیمات', 'ویرایش گزینه فهرست', `گزینه ${id} تغییر یافت`);
+  };
+
+  // Feature Flags (Section 13.4 - Technical Supervisor Lock/Unlock)
+  const isFeatureLocked = (featureKey: string): boolean => {
+    const flag = featureFlags.find((f) => f.key === featureKey);
+    return flag ? flag.isLocked : false;
+  };
+
+  const toggleFeatureLock = (featureKey: string, reason: string) => {
+    setFeatureFlags((prev) =>
+      prev.map((f) => {
+        if (f.key === featureKey && !f.isPermanent) {
+          const nextState = !f.isLocked;
+          logAuditEvent(
+            'مدیریت قابلیت‌ها',
+            nextState ? 'قفل قابلیت' : 'آزادسازی قابلیت',
+            `قابلیت "${f.name}" ${nextState ? 'قفل' : 'آزاد'} شد. دلیل: ${reason}`,
+            f.key
+          );
+          return {
+            ...f,
+            isLocked: nextState,
+            lastModifiedJalali: '۱۴۰۴/۰۶/۲۵',
+            modifiedBy: currentUser ? currentUser.fullName : 'مسئول فنی',
+          };
+        }
+        return f;
+      })
+    );
+  };
+
+  // Work Day Management (Section 4.16)
+  const closeWorkDay = () => {
+    const snapshot = {
+      appointmentsCount: appointments.filter((a) => a.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
+      treatmentsCount: treatments.filter((t) => t.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
+      grossRevenue: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.netAmount, 0),
+      cashCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cashAmount, 0),
+      posCollected: payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, p) => s + p.cardAmount, 0),
+      expensesTotal: expenses.filter((e) => e.dateJalali === '۱۴۰۴/۰۶/۲۵').reduce((s, e) => s + e.amount, 0),
+      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === '۱۴۰۴/۰۶/۲۵').length,
+    };
+
+    setWorkDay({
+      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      isOpen: false,
+      openedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۰۸:۰۰',
+      closedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۱۶:۲۵',
+      closedBy: currentUser ? currentUser.fullName : 'دکتر سعادت',
+      snapshot,
+    });
+
+    logAuditEvent('بستن روز کاری', 'بستن روز کاری', 'روز کاری ۲۵ شهریور ۱۴۰۴ با موفقیت بسته شد و اسناد قفل شدند.');
+  };
+
+  const reopenWorkDay = (reason: string) => {
+    setWorkDay((prev) => ({
+      ...prev,
+      isOpen: true,
+      reopenReason: reason,
+      reopenedBy: currentUser ? currentUser.fullName : 'مدیر کلینیک',
+    }));
+    logAuditEvent('بستن روز کاری', 'بازگشایی مجدد روز کاری', `دلیل بازگشایی: ${reason}`);
+  };
+
+  // Backup & Restore
+  const exportBackup = (): string => {
+    const backupData = {
+      timestamp: new Date().toISOString(),
+      clinicIdentity,
+      patients,
+      appointments,
+      treatments,
+      payments,
+      installmentPlans,
+      insurers,
+      tariffs,
+      claims,
+      expenses,
+      staffList,
+      shifts,
+      inventory,
+      inventoryTransactions,
+      configurableOptions,
+      featureFlags,
+      auditLogs,
+      workDay,
+    };
+    logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ محلی', 'تولید فایل JSON کامل دیتابیس کلینیک');
+    return JSON.stringify(backupData, null, 2);
+  };
+
+  const restoreBackup = (backupJson: string): boolean => {
+    try {
+      const data = JSON.parse(backupJson);
+      if (!data.patients || !data.appointments) return false;
+      if (data.identity) setClinicIdentity(data.identity);
+      if (data.patients) setPatients(data.patients);
+      if (data.appointments) setAppointments(data.appointments);
+      if (data.treatments) setTreatments(data.treatments);
+      if (data.payments) setPayments(data.payments);
+      if (data.installmentPlans) setInstallmentPlans(data.installmentPlans);
+      if (data.insurers) setInsurers(data.insurers);
+      if (data.tariffs) setTariffs(data.tariffs);
+      if (data.claims) setClaims(data.claims);
+      if (data.expenses) setExpenses(data.expenses);
+      if (data.staffList) setStaffList(data.staffList);
+      if (data.shifts) setShifts(data.shifts);
+      if (data.inventory) setInventory(data.inventory);
+      if (data.inventoryTransactions) setInventoryTransactions(data.inventoryTransactions);
+      if (data.configurableOptions) setConfigurableOptions(data.configurableOptions);
+      if (data.featureFlags) setFeatureFlags(data.featureFlags);
+      if (data.auditLogs) setAuditLogs(data.auditLogs);
+      if (data.workDay) setWorkDay(data.workDay);
+
+      logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'دیتابیس با موفقیت از فایل بکاپ بازنشانی شد.');
+      return true;
+    } catch (e) {
+      console.error('Failed to restore backup', e);
+      logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'فرمت فایل بکاپ نامعتبر بود', undefined, 'failure');
+      return false;
+    }
+  };
+
+  return (
+    <ClinicContext.Provider
+      value={{
+        currentUser,
+        login,
+        logout,
+        users,
+        addUser,
+        updateUser,
+        updateUserPermissions,
+        clinicIdentity,
+        updateClinicIdentity,
+        activeModule,
+        setActiveModule,
+        patients,
+        activePatient,
+        setActivePatient,
+        searchPatient,
+        searchPatients,
+        addPatient,
+        updatePatient,
+        softDeletePatient,
+        appointments,
+        addAppointment,
+        updateAppointment,
+        cancelAppointment,
+        treatments,
+        addTreatment,
+        payments,
+        addPayment,
+        installmentPlans,
+        addInstallmentPlan,
+        payInstallment,
+        insurers,
+        tariffs,
+        claims,
+        addInsuranceCompany,
+        updateInsuranceCompany,
+        addTariff,
+        updateClaimDecision,
+        updateClaimPhotos,
+        submitClaimBatch,
+        expenses,
+        addExpense,
+        staffList,
+        addStaff,
+        updateStaff,
+        shifts,
+        addShift,
+        updateShiftPresence,
+        inventory,
+        inventoryTransactions,
+        addInventoryItem,
+        recordStockMovement,
+        configurableOptions,
+        getOptionsFor,
+        addConfigurableOption,
+        updateConfigurableOption,
+        featureFlags,
+        isFeatureLocked,
+        toggleFeatureLock,
+        auditLogs,
+        logAuditEvent,
+        workDay,
+        closeWorkDay,
+        reopenWorkDay,
+        exportBackup,
+        restoreBackup,
+      }}
+    >
+      {children}
+    </ClinicContext.Provider>
+  );
+};
+
+export const useClinic = () => {
+  const context = useContext(ClinicContext);
+  if (!context) {
+    throw new Error('useClinic must be used within a ClinicProvider');
+  }
+  return context;
+};

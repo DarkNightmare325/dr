@@ -1,0 +1,715 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import {
+  CreditCard,
+  Wallet,
+  Receipt,
+  Printer,
+  Plus,
+  AlertTriangle,
+  RotateCcw,
+  CheckCircle,
+  Calendar,
+  X,
+} from 'lucide-react';
+import { useClinic } from '../context/ClinicContext';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+import { InstallmentPlan } from '../types';
+
+export const PaymentsPage: React.FC = () => {
+  const {
+    activePatient,
+    setActivePatient,
+    searchPatient,
+    payments,
+    addPayment,
+    installmentPlans,
+    addInstallmentPlan,
+    payInstallment,
+    getOptionsFor,
+    currentUser,
+  } = useClinic();
+
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupError, setLookupError] = useState('');
+
+  // Payment Form State (starts blank)
+  const [cashAmount, setCashAmount] = useState('');
+  const [cardAmount, setCardAmount] = useState('');
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [discountReason, setDiscountReason] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [paymentNotes, setPaymentNotes] = useState('');
+
+  // Installment Plan Modal State
+  const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
+  const [planTotal, setPlanTotal] = useState('');
+  const [planDownpayment, setPlanDownpayment] = useState('0');
+  const [planCount, setPlanCount] = useState('4');
+  const [firstDueDate, setFirstDueDate] = useState('۱۴۰۴/۰۷/۱۵');
+  const [planNotes, setPlanNotes] = useState('');
+
+  // Printable Receipt Modal State
+  const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
+
+  const paymentMethodOptions = getOptionsFor('paymentMethod');
+
+  // Section 14.6: Secretary restriction - only manager and accountant see full installment management
+  const canManageInstallments =
+    currentUser?.role === 'manager' ||
+    currentUser?.role === 'accountant' ||
+    currentUser?.role === 'tech_admin' ||
+    currentUser?.permissions?.includes('manage_installments') ||
+    currentUser?.permissions?.includes('manage_installments_restricted');
+
+  const handleLookup = () => {
+    setLookupError('');
+    if (!lookupQuery.trim()) {
+      setLookupError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
+      return;
+    }
+    const res = searchPatient(lookupQuery);
+    if (res.found && res.patient) {
+      setActivePatient(res.patient);
+      if (res.patient.balance > 0) {
+        setCardAmount(formatCurrencyWithCommas(res.patient.balance));
+      }
+    } else {
+      setLookupError(res.error || 'بیمار یافت نشد.');
+    }
+  };
+
+  const handleClearPatient = () => {
+    setActivePatient(null);
+    setLookupQuery('');
+    setLookupError('');
+    setCashAmount('');
+    setCardAmount('');
+    setDiscountAmount('0');
+    setDiscountReason('');
+    setPaymentMethod('');
+  };
+
+  const parsedCash = parseCurrencyNumber(cashAmount);
+  const parsedCard = parseCurrencyNumber(cardAmount);
+  const parsedDiscount = parseCurrencyNumber(discountAmount);
+  const totalPaid = parsedCash + parsedCard;
+
+  // Submit payment (Section 14.7: Support 100% discount zero receipt)
+  const handleRecordPayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatient) {
+      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده بارگذاری کنید.');
+      return;
+    }
+
+    const isZeroReceipt = totalPaid === 0 && parsedDiscount > 0;
+
+    if (totalPaid <= 0 && parsedDiscount <= 0) {
+      alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
+      return;
+    }
+
+    const recorded = addPayment({
+      fileNumber: activePatient.fileNumber,
+      patientName: `${activePatient.firstName} ${activePatient.lastName}`,
+      grossAmount: totalPaid + parsedDiscount,
+      discount: parsedDiscount,
+      discountReason: discountReason || (isZeroReceipt ? 'تخفیف کامل ۱۰۰٪ با تأیید مدیریت' : ''),
+      isFullDiscountZeroReceipt: isZeroReceipt,
+      netAmount: totalPaid,
+      cashAmount: parsedCash,
+      cardAmount: parsedCard,
+      paymentMethod: isZeroReceipt ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)' : (paymentMethod || 'کارتخوان مطب'),
+      trackingNumber,
+      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      time: '۱۶:۲۵',
+      notes: paymentNotes,
+    });
+
+    setPrintedReceipt(recorded);
+    setCashAmount('');
+    setCardAmount('');
+    setDiscountAmount('0');
+    setDiscountReason('');
+    setPaymentNotes('');
+    setTrackingNumber('');
+  };
+
+  // Create Installment Plan (with rounding reconciliation on last installment)
+  const handleCreatePlan = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatient) {
+      alert('لطفاً پرونده بیمار را مشخص کنید.');
+      return;
+    }
+    const total = parseInt(planTotal, 10);
+    const down = parseInt(planDownpayment, 10) || 0;
+    const count = parseInt(planCount, 10) || 3;
+
+    if (!total || total <= down) {
+      alert('مبلغ کل اقساط باید بیشتر از پیش‌پرداخت باشد.');
+      return;
+    }
+
+    const remaining = total - down;
+    const basePerInstallment = Math.floor(remaining / count);
+    const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
+
+    const installments = [];
+    for (let i = 1; i <= count; i++) {
+      // monthly date progression
+      const monthNum = (7 + i - 1) <= 12 ? (7 + i - 1) : (7 + i - 1) - 12;
+      const yearNum = (7 + i - 1) <= 12 ? 1404 : 1405;
+      const dueJalali = `${yearNum}/${String(monthNum).padStart(2, '0')}/۱۵`;
+
+      // Last installment reconciles rounding
+      const amount = i === count ? basePerInstallment + remainder : basePerInstallment;
+
+      installments.push({
+        id: `inst_${Date.now()}_${i}`,
+        installmentIndex: i,
+        dueDateJalali: dueJalali,
+        amount,
+        paidAmount: 0,
+        status: 'unpaid' as const,
+      });
+    }
+
+    addInstallmentPlan({
+      fileNumber: activePatient.fileNumber,
+      patientName: `${activePatient.firstName} ${activePatient.lastName}`,
+      totalAmount: total,
+      downpayment: down,
+      installmentCount: count,
+      firstDueDateJalali: firstDueDate,
+      status: 'active',
+      notes: planNotes,
+      installments,
+    });
+
+    alert('برنامه اقساط با موفقیت ایجاد شد.');
+    setIsPlanModalOpen(false);
+  };
+
+  const patientPayments = activePatient
+    ? payments.filter((p) => p.fileNumber === activePatient.fileNumber)
+    : payments;
+
+  const patientPlans = activePatient
+    ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
+    : installmentPlans;
+
+  return (
+    <div className="space-y-4">
+      {/* ===================== TOP LOOKUP BAR ===================== */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-[#F4F3F8]">پرداخت، صندوق و اقساط ماهانه</h2>
+            <p className="text-xs text-[#B9B8C8]">
+              تسویه حساب بیمار، ثبت دریافتی کارتخوان و نقد، و صدور برنامه تقسیط منظم
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
+              placeholder="شماره پرونده یا کد ملی..."
+              className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            />
+            <button
+              onClick={handleLookup}
+              className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
+            >
+              بارگذاری مالی
+            </button>
+          </div>
+        </div>
+
+        {lookupError && (
+          <div className="mt-3 text-xs text-[#EF5B6B] flex items-center gap-1.5">
+            <AlertTriangle size={14} />
+            <span>{lookupError}</span>
+          </div>
+        )}
+      </div>
+
+      {/* ===================== PATIENT FINANCIAL BAR ===================== */}
+      {activePatient ? (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-4 text-xs">
+            <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] font-bold flex items-center justify-center">
+              #{toPersianDigits(activePatient.fileNumber)}
+            </div>
+            <div>
+              <div className="font-bold text-sm text-[#F4F3F8]">
+                {activePatient.firstName} {activePatient.lastName}
+              </div>
+              <div className="text-[#85869A] mt-0.5 flex gap-4">
+                <span>تلفن: <strong className="text-[#B9B8C8] tabular-nums">{toPersianDigits(activePatient.mobile)}</strong></span>
+                <span>پزشک معالج: <strong className="text-[#B9B8C8]">{activePatient.primaryDoctorName}</strong></span>
+                <span>
+                  وضعیت مانده حساب:{' '}
+                  <strong className={`font-bold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
+                    {activePatient.balance > 0
+                      ? `${formatToman(activePatient.balance)} تومان بدهکار`
+                      : activePatient.balance < 0
+                      ? `${formatToman(Math.abs(activePatient.balance))} تومان بستانکار`
+                      : 'تسویه کامل (صفر)'}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsPlanModalOpen(true)}
+              className="h-9 px-3.5 bg-[#352746] hover:bg-[#352746]/80 text-[#9B70FA] text-xs font-semibold rounded-xl border border-[#8B5CF6]/40 flex items-center gap-1.5"
+            >
+              <Calendar size={13} />
+              <span>ایجاد طرح اقساط</span>
+            </button>
+
+            <button
+              onClick={handleClearPatient}
+              className="h-9 px-3 bg-[#2B2D39] hover:bg-[#343644] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium rounded-xl border border-[#3D4050] flex items-center gap-1"
+            >
+              <RotateCcw size={12} />
+              <span>تغییر پرونده</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-[#2B2D39]/50 border border-[#3D4050] text-center text-xs text-[#85869A]">
+          برای ثبت دریافت وجه یا تعریف اقساط بیمار، لطفاً ابتدا شماره پرونده را در کادر بالا بارگذاری نمایید.
+        </div>
+      )}
+
+      {/* ===================== PAYMENT FORM & SUMMARY ===================== */}
+      {activePatient && (
+        <form onSubmit={handleRecordPayment} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4 text-xs">
+          <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
+            ثبت دریافت وجه جدید (صندوق / پوز)
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ واریز کارتخوان / پوز (تومان)</label>
+              <input
+                type="text"
+                value={cardAmount}
+                onChange={(e) => setCardAmount(formatCurrencyWithCommas(e.target.value))}
+                placeholder="۰ تومان"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ نقدی / صندوق (تومان)</label>
+              <input
+                type="text"
+                value={cashAmount}
+                onChange={(e) => setCashAmount(formatCurrencyWithCommas(e.target.value))}
+                placeholder="۰ تومان"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف پزشک / تخفیف ۱۰۰٪ (تومان)</label>
+              <input
+                type="text"
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
+                placeholder="۰ تومان"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">درگاه / دستگاه کارتخوان</label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              >
+                <option value="">-- انتخاب روش پرداخت --</option>
+                {paymentMethodOptions.map((opt) => (
+                  <option key={opt.id} value={opt.label}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل تخفیف (در صورت اعمال تخفیف یا تخفیف ۱۰۰٪)</label>
+              <input
+                type="text"
+                value={discountReason}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                placeholder="مثال: تخفیف کامل طبق دستور دکتر سعادت به مناسبت روز پزشک"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان (اختیاری)</label>
+              <input
+                type="text"
+                value={trackingNumber}
+                onChange={(e) => setTrackingNumber(e.target.value)}
+                placeholder="مثلاً: POS-98432"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                dir="ltr"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و بابت</label>
+              <input
+                type="text"
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                placeholder="مثال: تسویه قسط اول کامپوزیت زیبایی یا پیش‌پرداخت روکش"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E] flex items-center justify-between">
+            <span className="text-xs text-[#B9B8C8]">
+              مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalPaid)} تومان</strong>
+              {totalPaid === 0 && parsedDiscount > 0 && (
+                <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با تخفیف ۱۰۰٪ — رسید مبلغ ۰ تومان)</span>
+              )}
+            </span>
+
+            <button
+              type="submit"
+              className="h-10 px-6 rounded-xl bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 text-[#171821] text-xs font-bold flex items-center gap-2 cursor-pointer shadow-md shadow-[#2EC4A6]/20"
+            >
+              <Receipt size={16} />
+              <span>{totalPaid === 0 && parsedDiscount > 0 ? 'ثبت خدمت با تخفیف کامل (رسید ۰)' : 'ثبت دریافت و صدور رسید'}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
+      {canManageInstallments && patientPlans.length > 0 && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">
+              مدیریت و پیگیری اقساط بیمار (نمای مجاز مدیر و حسابداری)
+            </h3>
+            <span className="text-xs text-[#85869A]">محرمانه — غیرقابل رویت برای منشی</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {patientPlans.map((plan) => (
+              <div key={plan.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
+                <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+                  <div>
+                    <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
+                    <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان تخصصی'}</p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
+                    plan.status === 'completed' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#F5B544]/20 text-[#F5B544]'
+                  }`}>
+                    {plan.status === 'completed' ? 'تسویه شده' : 'در حال پرداخت'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-[#85869A]">
+                  <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ت</strong></div>
+                  <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ت</strong></div>
+                  <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
+                </div>
+
+                {/* Installments table */}
+                <div className="space-y-1.5 pt-2 border-t border-[#30323E]">
+                  {plan.installments.map((inst) => (
+                    <div key={inst.id} className="flex items-center justify-between p-2 rounded-lg bg-[#171821] text-[11px]">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}:</span>
+                        <span className="text-[#85869A] tabular-nums">سررسید {toPersianDigits(inst.dueDateJalali)}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-bold text-[#F4F3F8] tabular-nums">{formatToman(inst.amount)} تومان</span>
+                        {inst.status === 'paid' ? (
+                          <span className="text-[#2EC4A6] font-semibold flex items-center gap-1">
+                            <CheckCircle size={12} />
+                            <span>پرداخت شد</span>
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => payInstallment(plan.id, inst.id, inst.amount)}
+                            className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            ثبت پرداخت
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== PAYMENTS HISTORY TABLE ===================== */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+        <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E] mb-3">
+          {activePatient ? `رسیدهای پرداخت پرونده ${activePatient.firstName} ${activePatient.lastName}` : 'آخرین پرداخت‌های ثبت شده در کلینیک'}
+        </h3>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-xs">
+            <thead>
+              <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                <th className="py-2.5">رسید #</th>
+                <th className="py-2.5">تاریخ و ساعت</th>
+                <th className="py-2.5">نام بیمار</th>
+                <th className="py-2.5">مبلغ پرداختی</th>
+                <th className="py-2.5">روش پرداخت</th>
+                <th className="py-2.5">پیگیری فیش</th>
+                <th className="py-2.5">صندوق‌دار</th>
+                <th className="py-2.5 text-center">چاپ مجدد</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#30323E]/50">
+              {patientPayments.map((p) => (
+                <tr key={p.id} className="hover:bg-[#2B2D39]/40">
+                  <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.receiptNumber)}</td>
+                  <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
+                  <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
+                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} تومان</td>
+                  <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
+                  <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
+                  <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
+                  <td className="py-3 text-center">
+                    <button
+                      onClick={() => setPrintedReceipt(p)}
+                      className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors"
+                      title="چاپ رسید رسمی"
+                    >
+                      <Printer size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ===================== NEW INSTALLMENT PLAN MODAL ===================== */}
+      {isPlanModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف طرح تقسیط ماهانه درمان</h3>
+              <button onClick={() => setIsPlanModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8]">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreatePlan} className="space-y-4">
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ کل هزینه درمان (تومان) *</label>
+                <input
+                  type="number"
+                  value={planTotal}
+                  onChange={(e) => setPlanTotal(e.target.value)}
+                  placeholder="مثلاً: ۱۵,۰۰۰,۰۰۰"
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ پیش‌پرداخت (تومان)</label>
+                  <input
+                    type="number"
+                    value={planDownpayment}
+                    onChange={(e) => setPlanDownpayment(e.target.value)}
+                    placeholder="۰"
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">تعداد اقساط ماهانه</label>
+                  <select
+                    value={planCount}
+                    onChange={(e) => setPlanCount(e.target.value)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  >
+                    <option value="2">۲ قسط (۲ ماهه)</option>
+                    <option value="3">۳ قسط (۳ ماهه)</option>
+                    <option value="4">۴ قسط (۴ ماهه)</option>
+                    <option value="6">۶ قسط (۶ ماهه)</option>
+                    <option value="10">۱۰ قسط (۱۰ ماهه)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ سررسید اولین قسط (شمسی)</label>
+                <input
+                  type="text"
+                  value={firstDueDate}
+                  onChange={(e) => setFirstDueDate(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">بابت / توضیحات قرارداد اقساط</label>
+                <input
+                  type="text"
+                  value={planNotes}
+                  onChange={(e) => setPlanNotes(e.target.value)}
+                  placeholder="مثال: هزینه ارتودنسی یا ایمپلنت دندان"
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setIsPlanModalOpen(false)}
+                  className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8]"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+                >
+                  ایجاد برنامه اقساط
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== PRINT RECEIPT MODAL (Section 4.7 & 4.13) ===================== */}
+      {printedReceipt && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">پیش‌نمایش قبض رسید صندوق مطب</h3>
+              <button onClick={() => setPrintedReceipt(null)} className="text-[#85869A] hover:text-[#F4F3F8]">
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Receipt Preview Box */}
+            <div className="p-4 rounded-2xl bg-white text-slate-900 border border-slate-300 font-sans space-y-3">
+              <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                <h4 className="font-bold text-sm">مطب دندان‌پزشکی دکتر سعادت</h4>
+                <p className="text-[10px] font-semibold text-slate-600 mt-0.5">
+                  {printedReceipt.isFullDiscountZeroReceipt
+                    ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ تومان'
+                    : 'رسید دریافت وجه صندوق مطب'}
+                </p>
+              </div>
+
+              <div className="space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">شماره رسید رسمی:</span>
+                  <span className="font-bold tabular-nums">#{toPersianDigits(printedReceipt.receiptNumber)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">شماره پرونده:</span>
+                  <span className="font-bold tabular-nums">#{toPersianDigits(printedReceipt.fileNumber)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">نام بیمار:</span>
+                  <span className="font-bold">{printedReceipt.patientName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">تاریخ و ساعت:</span>
+                  <span className="tabular-nums">{toPersianDigits(printedReceipt.dateJalali)} - {toPersianDigits(printedReceipt.time)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">نوع تراکنش:</span>
+                  <span className="font-medium">{printedReceipt.paymentMethod}</span>
+                </div>
+                {printedReceipt.discount > 0 && (
+                  <div className="flex justify-between text-amber-700">
+                    <span>مبلغ تخفیف اعطا شده:</span>
+                    <span className="font-bold tabular-nums">{formatToman(printedReceipt.discount)} تومان</span>
+                  </div>
+                )}
+                {printedReceipt.discountReason && (
+                  <div className="flex justify-between text-slate-600 text-[10px]">
+                    <span>دلیل تخفیف:</span>
+                    <span>{printedReceipt.discountReason}</span>
+                  </div>
+                )}
+                {printedReceipt.trackingNumber && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">کد پیگیری:</span>
+                    <span className="font-mono">{printedReceipt.trackingNumber}</span>
+                  </div>
+                )}
+                <div className={`flex justify-between pt-2 border-t border-slate-200 text-sm font-bold ${
+                  printedReceipt.isFullDiscountZeroReceipt ? 'text-amber-800' : 'text-emerald-700'
+                }`}>
+                  <span>مبلغ دریافت شده از بیمار:</span>
+                  <span className="tabular-nums">
+                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ تومان' : `${formatToman(printedReceipt.netAmount)} تومان`}
+                  </span>
+                </div>
+
+                {printedReceipt.isFullDiscountZeroReceipt && (
+                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 text-center font-medium">
+                    توجه: این تراکنش جهت اعمال تخفیف کامل ۱۰۰٪ ثبت شده و به موجودی صندوق نقد/کارتخوان اضافه نمی‌شود.
+                  </div>
+                )}
+              </div>
+
+              <div className="text-center pt-2 border-t border-dashed border-slate-300 text-[10px] text-slate-400">
+                صادر شده توسط کاربر: {printedReceipt.createdBy} — با آرزوی لبخندی درخشان
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <button
+                onClick={() => setPrintedReceipt(null)}
+                className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8]"
+              >
+                بستن
+              </button>
+              <button
+                onClick={() => {
+                  window.print();
+                  setPrintedReceipt(null);
+                }}
+                className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2"
+              >
+                <Printer size={15} />
+                <span>چاپ فیش پرینتر</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

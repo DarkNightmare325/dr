@@ -1,0 +1,442 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import {
+  Sparkles,
+  Search,
+  Check,
+  AlertTriangle,
+  User,
+  Shield,
+  FileText,
+  RotateCcw,
+  Plus,
+} from 'lucide-react';
+import { useClinic } from '../context/ClinicContext';
+import { DentalChart } from '../components/dental/DentalChart';
+import { toPersianDigits, formatToman } from '../utils/jalali';
+import { TariffItem } from '../types';
+
+export const TreatmentsPage: React.FC = () => {
+  const {
+    activePatient,
+    setActivePatient,
+    searchPatient,
+    treatments,
+    addTreatment,
+    staffList,
+    insurers,
+    tariffs,
+    logAuditEvent,
+  } = useClinic();
+
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookupError, setLookupError] = useState('');
+
+  // Selected tooth & surfaces
+  const [selectedTooth, setSelectedTooth] = useState<number | null>(46);
+  const [selectedSurfaces, setSelectedSurfaces] = useState<('O' | 'M' | 'D' | 'B' | 'L')[]>(['O', 'M']);
+
+  // Doctors & Assistants
+  const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
+  const assistants = staffList.filter((s) => s.role === 'assistant' && s.status === 'active');
+
+  // Treatment Form state (starts blank per Rule 12.1)
+  const [selectedInsurerId, setSelectedInsurerId] = useState('');
+  const [selectedTariffId, setSelectedTariffId] = useState('');
+  const [performingDoctorId, setPerformingDoctorId] = useState('');
+  const [assistantId, setAssistantId] = useState('');
+  const [discountAmount, setDiscountAmount] = useState('0');
+  const [notes, setNotes] = useState('');
+  const [serviceCustomName, setServiceCustomName] = useState('');
+  const [serviceCustomPrice, setServiceCustomPrice] = useState('0');
+
+  // Search patient handler
+  const handleLookup = () => {
+    setLookupError('');
+    if (!lookupQuery.trim()) {
+      setLookupError('لطفاً شماره پرونده یا کد ملی بیمار را وارد کنید.');
+      return;
+    }
+    const res = searchPatient(lookupQuery);
+    if (res.found && res.patient) {
+      setActivePatient(res.patient);
+      setPerformingDoctorId(res.patient.primaryDoctorId);
+      // Auto find matching insurer if patient has one
+      const matchIns = insurers.find((i) => i.name === res.patient?.insuranceType);
+      if (matchIns) setSelectedInsurerId(matchIns.id);
+    } else {
+      setLookupError(res.error || 'پرونده بیمار یافت نشد.');
+    }
+  };
+
+  const handleClearPatient = () => {
+    setActivePatient(null);
+    setLookupQuery('');
+    setLookupError('');
+  };
+
+  const handleToggleSurface = (surf: 'O' | 'M' | 'D' | 'B' | 'L') => {
+    if (selectedSurfaces.includes(surf)) {
+      setSelectedSurfaces(selectedSurfaces.filter((s) => s !== surf));
+    } else {
+      setSelectedSurfaces([...selectedSurfaces, surf]);
+    }
+  };
+
+  // Filter tariffs by selected insurer
+  const availableTariffs = tariffs.filter((t) => !selectedInsurerId || t.insuranceId === selectedInsurerId);
+  const activeTariff = tariffs.find((t) => t.id === selectedTariffId);
+
+  // Computations
+  const gross = activeTariff ? activeTariff.contractPrice : parseInt(serviceCustomPrice, 10) || 0;
+  const insShare = activeTariff ? activeTariff.insuranceShare : 0;
+  const initialPatientShare = activeTariff ? activeTariff.patientShare : gross;
+  const discount = parseInt(discountAmount, 10) || 0;
+  const netPayable = Math.max(0, initialPatientShare - discount);
+
+  // Save treatment record
+  const handleSaveTreatment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatient) {
+      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده بارگذاری کنید.');
+      return;
+    }
+    if (!selectedTooth) {
+      alert('لطفاً شماره دندان تحت درمان را از چارت انتخاب کنید.');
+      return;
+    }
+    if (!performingDoctorId) {
+      alert('انتخاب پزشک انجام‌دهنده درمان الزامی است.');
+      return;
+    }
+
+    // Check if performing doctor differs from primary doctor (Section 4.5)
+    if (performingDoctorId !== activePatient.primaryDoctorId) {
+      const confirmDiff = confirm(
+        'هشدار سیستم:\nپزشک انجام‌دهنده با پزشک اصلی پرونده متفاوت است. آیا از ثبت این درمان با پزشک حاضر مطمئن هستید؟'
+      );
+      if (!confirmDiff) return;
+      logAuditEvent(
+        'ثبت درمان',
+        'تأیید پزشک غیرهمکار',
+        `درمان با پزشک ${performingDoctorId} به جای ${activePatient.primaryDoctorName} تأیید شد.`
+      );
+    }
+
+    const doctorObj = doctors.find((d) => d.id === performingDoctorId);
+    const doctorName = doctorObj ? doctorObj.fullName : '';
+
+    const assistantObj = assistants.find((a) => a.id === assistantId);
+    const assistantName = assistantObj ? assistantObj.fullName : undefined;
+
+    const insurerObj = insurers.find((i) => i.id === selectedInsurerId);
+
+    addTreatment({
+      fileNumber: activePatient.fileNumber,
+      patientName: `${activePatient.firstName} ${activePatient.lastName}`,
+      doctorId: performingDoctorId,
+      doctorName,
+      assistantId,
+      assistantName,
+      serviceCode: activeTariff ? activeTariff.serviceCode : 'GEN-01',
+      serviceName: activeTariff ? activeTariff.serviceName : serviceCustomName || 'خدمت دندانپزشکی',
+      toothNumber: selectedTooth,
+      surfaces: selectedSurfaces,
+      dateJalali: '۱۴۰۴/۰۶/۲۵',
+      time: '۱۶:۲۵',
+      grossAmount: gross,
+      insuranceShare: insShare,
+      patientShare: initialPatientShare,
+      discount,
+      netPayable,
+      insuranceName: insurerObj ? insurerObj.name : 'آزاد',
+      tariffVersion: activeTariff ? activeTariff.version : 'تعرفه پایه ۱۴۰۴',
+      notes,
+    });
+
+    alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
+    setNotes('');
+  };
+
+  // Get teeth with treatments for this patient
+  const patientTreatments = activePatient
+    ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
+    : treatments;
+  const teethHistory = patientTreatments.map((t) => t.toothNumber);
+
+  return (
+    <div className="space-y-4">
+      {/* ===================== TOP LOOKUP BAR (Rule 12.2 & 12.3) ===================== */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-bold text-[#F4F3F8]">ثبت درمان و چارت دندانی FDI</h2>
+            <p className="text-xs text-[#B9B8C8]">
+              انتخاب گرافیکی دندان و سطوح درگیر، تطبیق تعرفه بیمه و ثبت کارکرد پزشک
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
+              placeholder="شماره پرونده یا کد ملی..."
+              className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            />
+            <button
+              onClick={handleLookup}
+              className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
+            >
+              بارگذاری پرونده
+            </button>
+          </div>
+        </div>
+
+        {lookupError && (
+          <div className="mt-3 text-xs text-[#EF5B6B] flex items-center gap-1.5">
+            <AlertTriangle size={14} />
+            <span>{lookupError}</span>
+          </div>
+        )}
+      </div>
+
+      {/* ===================== PATIENT BAR OR EMPTY STATE ===================== */}
+      {activePatient ? (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-4 text-xs">
+            <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] font-bold flex items-center justify-center">
+              #{toPersianDigits(activePatient.fileNumber)}
+            </div>
+            <div>
+              <div className="font-bold text-sm text-[#F4F3F8]">
+                {activePatient.firstName} {activePatient.lastName}
+              </div>
+              <div className="text-[#85869A] mt-0.5 flex gap-3">
+                <span>پزشک معالج اصلی: <strong className="text-[#B9B8C8]">{activePatient.primaryDoctorName}</strong></span>
+                <span>بیمه: <strong className="text-[#B9B8C8]">{activePatient.insuranceType || 'آزاد'}</strong></span>
+                {activePatient.drugAllergies && (
+                  <span className="text-[#EF5B6B] font-semibold">حساسیت: {activePatient.drugAllergies}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={handleClearPatient}
+            className="text-xs text-[#B9B8C8] hover:text-[#F4F3F8] bg-[#2B2D39] px-3 py-1.5 rounded-lg border border-[#3D4050] flex items-center gap-1"
+          >
+            <RotateCcw size={12} />
+            <span>تغییر پرونده</span>
+          </button>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-[#2B2D39]/50 border border-[#3D4050] text-center text-xs text-[#85869A]">
+          برای ثبت درمان اختصاصی و به‌روزرسانی سوابق، لطفاً ابتدا پرونده بیمار را با شماره پرونده در بالا جستجو کنید.
+        </div>
+      )}
+
+      {/* ===================== GRAPHICAL DENTAL CHART ===================== */}
+      <DentalChart
+        selectedTooth={selectedTooth}
+        onSelectTooth={(t) => setSelectedTooth(t)}
+        selectedSurfaces={selectedSurfaces}
+        onToggleSurface={handleToggleSurface}
+        teethWithTreatments={teethHistory}
+      />
+
+      {/* ===================== TREATMENT RECORDING FORM ===================== */}
+      <form onSubmit={handleSaveTreatment} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5 text-xs">
+        <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
+          مشخصات درمان و محاسبات مالی
+        </h3>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Insurer selection */}
+          <div>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">پوشش بیمه / قرارداد</label>
+            <select
+              value={selectedInsurerId}
+              onChange={(e) => {
+                setSelectedInsurerId(e.target.value);
+                setSelectedTariffId('');
+              }}
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            >
+              <option value="">-- انتخاب بیمه طرف قرارداد --</option>
+              {insurers.map((ins) => (
+                <option key={ins.id} value={ins.id}>{ins.name}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Service Tariff selection */}
+          <div className="md:col-span-2">
+            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت دندان‌پزشکی و تعرفه مصوب</label>
+            <select
+              value={selectedTariffId}
+              onChange={(e) => setSelectedTariffId(e.target.value)}
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            >
+              <option value="">-- انتخاب خدمت از لیست تعرفه --</option>
+              {availableTariffs.map((tar) => (
+                <option key={tar.id} value={tar.id}>
+                  {tar.serviceName} ({tar.serviceCode}) — قیمت مصوب: {formatToman(tar.contractPrice)} ت (سهم بیمه: {formatToman(tar.insuranceShare)} ت)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Doctors */}
+          <div>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">دندان‌پزشک معالج (انجام‌دهنده) *</label>
+            <select
+              value={performingDoctorId}
+              onChange={(e) => setPerformingDoctorId(e.target.value)}
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            >
+              <option value="">-- انتخاب پزشک انجام‌دهنده --</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>{d.fullName}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Assistant */}
+          <div>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">دستیار یونیت (اختیاری)</label>
+            <select
+              value={assistantId}
+              onChange={(e) => setAssistantId(e.target.value)}
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            >
+              <option value="">-- بدون دستیار یا انتخاب از لیست --</option>
+              {assistants.map((a) => (
+                <option key={a.id} value={a.id}>{a.fullName}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Discount */}
+          <div>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف (تومان)</label>
+            <input
+              type="number"
+              value={discountAmount}
+              onChange={(e) => setDiscountAmount(e.target.value)}
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            />
+          </div>
+        </div>
+
+        {/* Calculation Summary Card */}
+        <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div>
+            <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
+            <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} تومان</div>
+          </div>
+          <div>
+            <span className="text-[#85869A]">سهم تعهد بیمه:</span>
+            <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} تومان</div>
+          </div>
+          <div>
+            <span className="text-[#85869A]">تخفیف پزشک:</span>
+            <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} تومان</div>
+          </div>
+          <div>
+            <span className="text-[#85869A]">سهم خالص بیمار (قابل پرداخت):</span>
+            <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} تومان</div>
+          </div>
+        </div>
+
+        {/* Notes */}
+        <div>
+          <label className="block text-[#B9B8C8] mb-1 font-medium">یادداشت تخصصی درمان و نکات پیگیری</label>
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="مثلاً: پاکسازی کانال‌ها تا طول کارکرد ۲۱mm، پانسمان با کویت و کلسیم هیدروکساید..."
+            className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+          />
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            className="h-11 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
+          >
+            <Check size={16} />
+            <span>ثبت نهایی درمان دندانپزشکی</span>
+          </button>
+        </div>
+      </form>
+
+      {/* ===================== TREATMENTS HISTORY TABLE ===================== */}
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+        <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E] mb-3">
+          {activePatient ? `سوابق درمان پرونده ${activePatient.firstName} ${activePatient.lastName}` : 'آخرین درمان‌های ثبت شده در کلینیک'}
+        </h3>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-xs">
+            <thead>
+              <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                <th className="py-2.5 font-medium">تاریخ و ساعت</th>
+                <th className="py-2.5 font-medium">بیمار</th>
+                <th className="py-2.5 font-medium">دندان و سطوح</th>
+                <th className="py-2.5 font-medium">شرح خدمت</th>
+                <th className="py-2.5 font-medium">پزشک انجام‌دهنده</th>
+                <th className="py-2.5 font-medium">کاربر ثبت‌کننده</th>
+                <th className="py-2.5 font-medium">مبلغ کل</th>
+                <th className="py-2.5 font-medium">سهم بیمه</th>
+                <th className="py-2.5 font-medium">تخفیف</th>
+                <th className="py-2.5 font-medium">سهم خالص بیمار</th>
+                <th className="py-2.5 font-medium">تعرفه</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#30323E]/50">
+              {patientTreatments.map((t) => (
+                <tr key={t.id} className="hover:bg-[#2B2D39]/40">
+                  <td className="py-3 font-medium tabular-nums">{toPersianDigits(t.dateJalali)} - {toPersianDigits(t.time)}</td>
+                  <td className="py-3 font-semibold text-[#F4F3F8]">
+                    {t.patientName} <span className="text-[10px] text-[#85869A]">#{toPersianDigits(t.fileNumber)}</span>
+                  </td>
+                  <td className="py-3">
+                    <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold tabular-nums">
+                      #{toPersianDigits(t.toothNumber)}
+                    </span>
+                    {t.surfaces && t.surfaces.length > 0 && (
+                      <span className="mr-1.5 text-[10px] text-[#85869A]">({t.surfaces.join('')})</span>
+                    )}
+                  </td>
+                  <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
+                  <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
+                  <td className="py-3 text-[11px] text-[#9B70FA] font-medium">
+                    {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
+                  </td>
+                  <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ت</td>
+                  <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>
+                  <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ت` : '—'}</td>
+                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
+                    {t.netPayable === 0 && t.discount > 0 ? (
+                      <span className="text-[#F5B544]">۰ تومان (تخفیف کامل)</span>
+                    ) : (
+                      `${formatToman(t.netPayable)} ت`
+                    )}
+                  </td>
+                  <td className="py-3 text-[#85869A] text-[11px]">{t.tariffVersion}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

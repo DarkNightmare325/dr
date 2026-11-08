@@ -1,0 +1,389 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export type UserRole = 'manager' | 'receptionist' | 'doctor' | 'accountant' | 'assistant' | 'tech_admin';
+
+export type Permission =
+  | 'view_dashboard'
+  | 'view_patients'
+  | 'view_all_patients'
+  | 'create_patients'
+  | 'edit_patients'
+  | 'delete_patients'
+  | 'view_financial_balance'
+  | 'view_appointments'
+  | 'create_appointments'
+  | 'edit_appointments'
+  | 'cancel_appointments'
+  | 'view_treatments'
+  | 'create_treatments'
+  | 'edit_treatments'
+  | 'view_payments'
+  | 'create_payments'
+  | 'manage_installments'
+  | 'manage_installments_restricted'
+  | 'view_accounting'
+  | 'manage_expenses'
+  | 'settle_doctors'
+  | 'view_insurance'
+  | 'manage_tariffs'
+  | 'view_staff'
+  | 'manage_shifts'
+  | 'manage_staff'
+  | 'view_inventory'
+  | 'manage_inventory'
+  | 'view_reports'
+  | 'print_documents'
+  | 'manage_settings'
+  | 'manage_features'
+  | 'view_audit'
+  | 'close_workday';
+
+export interface User {
+  id: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  roleTitle: string;
+  avatar?: string;
+  permissions: Permission[];
+  isActive: boolean;
+  lastLoginJalali?: string;
+}
+
+export interface Patient {
+  id: string;
+  fileNumber: number; // sequential, never recycled
+  nationalId: string; // unique 10 digits
+  firstName: string;
+  lastName: string;
+  fatherName?: string;
+  birthDateJalali?: string;
+  gender: 'مرد' | 'زن' | '';
+  phone?: string;
+  mobile: string;
+  address?: string;
+  job?: string;
+  education?: string;
+  maritalStatus?: string;
+  acquaintance?: string;
+  referrer?: string;
+  primaryDoctorId: string;
+  primaryDoctorName: string;
+  insuranceType?: string;
+  insuranceNumber?: string;
+  insuranceExpiry?: string;
+  drugAllergies?: string;
+  chronicDiseases?: string;
+  currentMedications?: string;
+  imagingHandedToReception: boolean;
+  registrationDateJalali: string;
+  lastVisitJalali: string;
+  balance: number; // positive = patient owes (debtor), negative = patient credit, 0 = settled
+  isActive: boolean;
+  notes?: string;
+}
+
+export type AppointmentStatus = 'done' | 'visiting' | 'registered' | 'waiting' | 'cancelled';
+
+export interface Appointment {
+  id: string;
+  fileNumber?: number;
+  patientName: string;
+  patientPhone: string;
+  doctorId: string;
+  doctorName: string;
+  dateJalali: string; // e.g. 1404/06/25
+  time: string; // e.g. 09:00
+  durationMinutes: number; // default 30
+  reason: string;
+  amount?: number;
+  status: AppointmentStatus;
+  followUp?: string;
+  createdBy: string;
+  createdAtJalali: string;
+  cancelReason?: string;
+}
+
+export interface ToothSurfaceSelection {
+  toothNumber: number;
+  surfaces: ('O' | 'M' | 'D' | 'B' | 'L')[]; // Occlusal, Mesial, Distal, Buccal, Lingual
+}
+
+export interface TreatmentRecord {
+  id: string;
+  fileNumber: number;
+  patientName: string;
+  doctorId: string;
+  doctorName: string;
+  assistantId?: string;
+  assistantName?: string;
+  serviceCode: string;
+  serviceName: string;
+  toothNumber: number;
+  surfaces?: string[];
+  toothSurface?: string;
+  dateJalali: string;
+  time: string;
+  grossAmount: number;
+  insuranceShare: number;
+  patientShare: number;
+  discount: number;
+  discountReason?: string;
+  isFullDiscount?: boolean;
+  netPayable: number;
+  isFullySettled?: boolean;
+  insuranceName?: string;
+  tariffVersion: string;
+  notes?: string;
+  createdBy: string; // User who recorded this (independent from performing doctor)
+  createdAtJalali: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  receiptNumber: number;
+  fileNumber: number;
+  patientName: string;
+  grossAmount: number;
+  discount: number;
+  discountReason?: string;
+  isFullDiscountZeroReceipt?: boolean; // Section 14.7: 100% discount, zero receipt, not added to cash register
+  netAmount: number;
+  cashAmount: number;
+  cardAmount: number;
+  paymentMethod: string;
+  trackingNumber?: string;
+  dateJalali: string;
+  time: string;
+  notes?: string;
+  createdBy: string;
+}
+
+export interface InstallmentItem {
+  id: string;
+  installmentIndex: number;
+  dueDateJalali: string;
+  amount: number;
+  paidAmount: number;
+  status: 'unpaid' | 'paid' | 'partial';
+  paidDateJalali?: string;
+}
+
+export interface InstallmentPlan {
+  id: string;
+  planNumber: number;
+  fileNumber: number;
+  patientName: string;
+  totalAmount: number;
+  downpayment: number;
+  installmentCount: number;
+  firstDueDateJalali: string;
+  status: 'active' | 'completed' | 'voided';
+  notes?: string;
+  installments: InstallmentItem[];
+  createdBy: string;
+  createdAtJalali: string;
+}
+
+export interface InsuranceCompany {
+  id: string;
+  name: string;
+  contractNumber: string;
+  validityJalali: string;
+  capAmount?: number | null; // Section 14.12: Optional / nullable - empty means no cap
+  isActive: boolean;
+  notes?: string;
+}
+
+export interface TariffItem {
+  id: string;
+  insuranceId: string;
+  serviceCode: string;
+  serviceName: string;
+  freePrice: number;
+  contractPrice: number;
+  insuranceShare: number;
+  patientShare: number;
+  version: string;
+  validFromJalali: string;
+}
+
+export interface InsuranceClaim {
+  id: string;
+  fileNumber: number;
+  patientName: string;
+  patientNationalId?: string;
+  patientPhone?: string;
+  insurerId: string;
+  insurerName: string;
+  treatmentId: string;
+  serviceName: string;
+  isImplant?: boolean; // Section 14.9
+  letterOfIntroDateJalali?: string; // تاریخ معرفی‌نامه
+  postOpPhotoReceived: boolean; // عکس پایان کار دریافت شد
+  cbctPhotoReceived?: boolean; // برای بیمار ایمپلنت: عکس CBCT دریافت شد
+  submissionStatus: 'unsubmitted' | 'submitted'; // ارسال نشده / ارسال شده
+  submissionDateJalali?: string;
+  submittedBy?: string;
+  submissionBatchNo?: string;
+  claimedAmount: number;
+  acceptedAmount: number;
+  rejectedAmount: number;
+  status: 'submitted' | 'accepted' | 'rejected' | 'paid';
+  managerDecision?: 'transfer_to_patient' | 'discount' | 'remain_receivable';
+  decisionNotes?: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  dateJalali: string;
+  category: string;
+  amount: number;
+  method: string;
+  description: string;
+  createdBy: string;
+}
+
+export interface Staff {
+  id: string;
+  fullName: string;
+  nationalId: string;
+  phone: string;
+  role: 'doctor' | 'assistant' | 'receptionist' | 'accountant' | 'manager' | 'tech_admin';
+  payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime';
+  baseRate: number; // Monthly fixed or per shift rate or hourly rate
+  doctorCommissionRate?: number; // percentage e.g. 40% for doctors
+  status: 'active' | 'inactive';
+  startDateJalali: string;
+  bankInfo?: string;
+  notes?: string;
+}
+
+export interface StaffShift {
+  id: string;
+  staffId: string;
+  staffName: string;
+  dateJalali: string;
+  startTime: string;
+  endTime: string;
+  doctorIds: string[]; // can cover 2 doctors -> counts as 2 shift units
+  doctorNames: string[];
+  shiftUnits: number; // e.g. 1 or 2
+  presence: 'present' | 'absent' | 'leave' | 'delay';
+  overtimeHours: number;
+  createdBy: string;
+  notes?: string;
+}
+
+export interface StaffAdvance {
+  id: string;
+  staffId: string;
+  staffName: string;
+  amount: number;
+  dateJalali: string;
+  reason: string;
+  createdBy: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  category: 'consumables' | 'tools';
+  categoryLabel: string;
+  quantity: number;
+  alertThreshold: number;
+  unit: string;
+  status: 'normal' | 'low' | 'depleted';
+  lastRestockedJalali?: string;
+}
+
+export interface InventoryTransaction {
+  id: string;
+  itemId: string;
+  itemName: string;
+  type: 'in' | 'out';
+  quantity: number;
+  dateJalali: string;
+  description: string;
+  createdBy: string;
+}
+
+export interface ConfigurableOption {
+  id: string;
+  categoryKey:
+    | 'education'
+    | 'maritalStatus'
+    | 'job'
+    | 'acquaintance'
+    | 'referrer'
+    | 'insuranceType'
+    | 'appointmentStatus'
+    | 'expenseCategory'
+    | 'itemCategory'
+    | 'paymentMethod'
+    | 'followUp'
+    | 'toothSurface';
+  label: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface FeatureFlag {
+  id: string;
+  key: string;
+  name: string;
+  module: string;
+  isLocked: boolean; // locked by technical supervisor
+  description: string;
+  lastModifiedJalali: string;
+  modifiedBy: string;
+  isPermanent?: boolean; // permanent core features cannot be locked
+}
+
+export interface AuditLog {
+  id: string;
+  timestampJalali: string;
+  actorId: string;
+  actorName: string;
+  module: string;
+  action: string;
+  target?: string;
+  details?: string;
+  reason?: string;
+  outcome: 'success' | 'failure';
+}
+
+export interface WorkDay {
+  dateJalali: string;
+  isOpen: boolean;
+  openedAtJalali: string;
+  closedAtJalali?: string;
+  closedBy?: string;
+  reopenReason?: string;
+  reopenedBy?: string;
+  snapshot?: {
+    appointmentsCount: number;
+    treatmentsCount: number;
+    grossRevenue: number;
+    cashCollected: number;
+    posCollected: number;
+    expensesTotal: number;
+    inventoryChanges: number;
+  };
+}
+
+export interface ClinicIdentity {
+  name: string;
+  subtitle: string;
+  phone: string;
+  address: string;
+  website?: string;
+  licenseNumber: string;
+  backupAuto: boolean;
+  backupTime: string;
+  lastBackupJalali: string;
+  workingYear: string;
+}
