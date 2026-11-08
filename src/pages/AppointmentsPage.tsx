@@ -180,7 +180,7 @@ export const AppointmentsPage: React.FC = () => {
     const docName = docObj ? docObj.fullName : '';
 
     if (editingAptId) {
-      updateAppointment(editingAptId, {
+      const result = updateAppointment(editingAptId, {
         fileNumber: formData.fileNumber ? parseInt(formData.fileNumber, 10) : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
@@ -194,6 +194,10 @@ export const AppointmentsPage: React.FC = () => {
         status: formData.status,
         followUp: formData.followUp,
       });
+      if (!result.success) {
+        setFormError(result.conflictMessage || 'ویرایش نوبت انجام نشد.');
+        return;
+      }
       setIsModalOpen(false);
     } else {
       const result = addAppointment({

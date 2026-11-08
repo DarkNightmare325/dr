@@ -28,6 +28,7 @@ import {
 import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { parseClinicBackup } from '../utils/backup';
+import { findAppointmentConflict } from '../utils/appointmentConflict';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_USERS,
@@ -82,7 +83,7 @@ interface ClinicContextType {
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
-  updateAppointment: (id: string, updates: Partial<Appointment>) => void;
+  updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
   cancelAppointment: (id: string, reason: string) => void;
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
@@ -435,21 +436,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', `غیرفعال‌سازی با دلیل: ${reason}`, `شناسه ${patientId}`);
   };
 
-  // Add appointment with 30-min conflict checking
+  // Prevent overlapping appointments for the same doctor, including during edits.
   const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
-    // Check doctor time conflict
-    const hasConflict = appointments.some(
-      (a) =>
-        a.doctorId === aptData.doctorId &&
-        a.dateJalali === aptData.dateJalali &&
-        a.time === aptData.time &&
-        a.status !== 'cancelled'
-    );
-
-    if (hasConflict) {
+    const conflict = findAppointmentConflict(appointments, aptData);
+    if (conflict) {
       return {
         success: false,
-        conflictMessage: `پزشک مورد نظر در ساعت ${aptData.time} تاریخ ${aptData.dateJalali} نوبت دیگری دارد. تداخل نوبت شناسایی شد!`,
+        conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
       };
     }
 
@@ -466,8 +459,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
-    logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', `تغییر مشخصات نوبت`, `شناسه ${id}`);
+    const existingAppointment = appointments.find((appointment) => appointment.id === id);
+    if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
+
+    const updatedAppointment = { ...existingAppointment, ...updates };
+    const scheduleChanged = 'doctorId' in updates || 'dateJalali' in updates || 'time' in updates || 'durationMinutes' in updates;
+    const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && updatedAppointment.status !== 'cancelled';
+    if (updatedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
+      const conflict = findAppointmentConflict(appointments, updatedAppointment, id);
+      if (conflict) {
+        return {
+          success: false,
+          conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
+        };
+      }
+    }
+
+    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? updatedAppointment : appointment));
+    logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', 'تغییر مشخصات نوبت', `شناسه ${id}`);
+    return { success: true };
   };
 
   const cancelAppointment = (id: string, reason: string) => {
