@@ -41,6 +41,7 @@ export const INITIAL_USERS: User[] = [
   {
     id: 'user_reception',
     username: 'reception',
+    passwordHash: 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=',
     fullName: 'سارا احمدی',
     role: 'receptionist',
     roleTitle: 'منشی پذیرش',
@@ -64,6 +65,7 @@ export const INITIAL_USERS: User[] = [
   {
     id: 'user_admin',
     username: 'admin',
+    passwordHash: 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=',
     fullName: 'دکتر محمد سعادت',
     role: 'manager',
     roleTitle: 'مدیر کلینیک و دندان‌پزشک',
@@ -105,6 +107,7 @@ export const INITIAL_USERS: User[] = [
   {
     id: 'user_doctor',
     username: 'doctor',
+    passwordHash: 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=',
     fullName: 'دکتر کیان رضایی',
     role: 'doctor',
     roleTitle: 'متخصص پروتز و زیبایی',
@@ -122,6 +125,7 @@ export const INITIAL_USERS: User[] = [
   {
     id: 'user_tech',
     username: 'tech',
+    passwordHash: 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=',
     fullName: 'مهندس بهرامی',
     role: 'tech_admin',
     roleTitle: 'مسئول فنی و پشتیبانی سیستم',
