@@ -242,7 +242,7 @@ export const DocumentsPage: React.FC = () => {
                 <p className="text-xs text-slate-600">فهرست بیماران و خدمات ارسالی به بیمه درمان</p>
               </div>
               <div className="text-left text-xs text-slate-600">
-                <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">${getCurrentJalaliDate()}</span></div>
+                <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">{getCurrentJalaliDate()}</span></div>
                 <div>کد مرکز درمانی: <span className="font-mono">CL-4491</span></div>
               </div>
             </div>
