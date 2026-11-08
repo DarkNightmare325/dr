@@ -14,7 +14,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, formatToman } from '../utils/jalali';
+import { toPersianDigits, formatToman, getCurrentJalaliDate } from '../utils/jalali';
 
 export const DocumentsPage: React.FC = () => {
   const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments } = useClinic();
@@ -146,7 +146,7 @@ export const DocumentsPage: React.FC = () => {
                 </div>
               </div>
               <div className="text-left text-xs text-slate-600 space-y-1">
-                <div>تاریخ صدور: <span className="font-bold tabular-nums">۱۴۰۴/۰۶/۲۵</span></div>
+                <div>تاریخ صدور: <span className="font-bold tabular-nums">{getCurrentJalaliDate()}</span></div>
                 <div>شماره سند: <span className="font-bold tabular-nums">TR-98432</span></div>
                 <div>پیوست: <span className="font-bold">ندارد</span></div>
               </div>
@@ -242,7 +242,7 @@ export const DocumentsPage: React.FC = () => {
                 <p className="text-xs text-slate-600">فهرست بیماران و خدمات ارسالی به بیمه درمان</p>
               </div>
               <div className="text-left text-xs text-slate-600">
-                <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">۱۴۰۴/۰۶/۲۵</span></div>
+                <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">${getCurrentJalaliDate()}</span></div>
                 <div>کد مرکز درمانی: <span className="font-mono">CL-4491</span></div>
               </div>
             </div>
@@ -307,7 +307,7 @@ export const DocumentsPage: React.FC = () => {
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">تاریخ مراجعه:</span>
                 <span className="font-bold text-slate-900 tabular-nums">
-                  {toPersianDigits(patientAppointments[0]?.dateJalali || '۱۴۰۴/۰۶/۲۵')}
+                  {toPersianDigits(patientAppointments[0]?.dateJalali || getCurrentJalaliDate())}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
