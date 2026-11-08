@@ -474,7 +474,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         id: `clm_${Date.now()}`,
         fileNumber: tData.fileNumber,
         patientName: tData.patientName,
-        insurerId: 'ins_gen',
+        insurerId: tData.insurerId || insurers.find((insurer) => insurer.name === tData.insuranceName)?.id || 'ins_gen',
         insurerName: tData.insuranceName,
         treatmentId: newTreatment.id,
         serviceName: tData.serviceName,
