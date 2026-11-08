@@ -118,9 +118,7 @@ export const LoginScreen: React.FC = () => {
         <div className="mt-6 pt-4 border-t border-[#30323E] text-center text-[11px] leading-6 text-[#85869A]">
           حساب‌های اولیه: <span dir="ltr">admin / reception / doctor / tech</span>
           <br />
-          رمز عبور اولیه: <span dir="ltr" className="font-bold text-[#F5B544]">123456</span>
-          <br />
-          این رمز آزمایشی است؛ قبل از ورود اطلاعات واقعی بیماران باید سازوکار رمز اختصاصی فعال شود.
+          در اولین ورود، برای حساب خود باید رمز اختصاصی تعیین کنید.
         </div>
       </div>
     </div>

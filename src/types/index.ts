@@ -53,6 +53,8 @@ export interface User {
   lastLoginJalali?: string;
   /** PBKDF2 password hash; never store plaintext passwords. */
   passwordHash?: string;
+  /** Requires a unique password before the user can access clinic records. */
+  mustChangePassword?: boolean;
 }
 
 export interface Patient {

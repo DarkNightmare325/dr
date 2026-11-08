@@ -10,6 +10,7 @@ import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
+import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 
 // Pages
@@ -37,6 +38,17 @@ const AppContent: React.FC = () => {
         <WindowFrame />
         <div className="flex-1 overflow-auto">
           <LoginScreen />
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          <PasswordChangeScreen />
         </div>
       </div>
     );

@@ -25,7 +25,8 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, verifyPassword } from '../utils/jalali';
+import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
+import { validatePasswordChange } from '../utils/passwordPolicy';
 import { parseClinicBackup } from '../utils/backup';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -53,6 +54,7 @@ interface ClinicContextType {
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   login: (username: string, password: string) => Promise<boolean>;
+  changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
   addUser: (userData: Omit<User, 'id'>) => User;
@@ -172,7 +174,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
-  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => ({ ...user, passwordHash: user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH })));
+  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => {
+    const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+    return {
+      ...user,
+      passwordHash,
+      mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+    };
+  }));
   const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
@@ -275,6 +284,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return false;
   };
 
+  const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
+
+    const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
+    if (policyError) return { success: false, message: policyError };
+    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) {
+      return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    }
+
+    const updatedUser: User = {
+      ...currentUser,
+      passwordHash: await hashPassword(newPassword),
+      mustChangePassword: false,
+    };
+    setUsers((prev) => prev.map((user) => user.id === updatedUser.id ? updatedUser : user));
+    setCurrentUser(updatedUser);
+    logAuditEvent('امنیت حساب', 'تغییر رمز عبور', `رمز عبور حساب ${updatedUser.username} تغییر یافت`);
+    return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
+  };
+
   // Logout handler (Clears session & patient context - Section 13.3)
   const logout = () => {
     if (currentUser) {
@@ -289,6 +318,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newUser: User = {
       ...userData,
       passwordHash: userData.passwordHash || LEGACY_INITIAL_PASSWORD_HASH,
+      mustChangePassword: userData.mustChangePassword ?? !userData.passwordHash,
       id: `usr_${Date.now()}`,
     };
     setUsers((prev) => [...prev, newUser]);
@@ -831,7 +861,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const restoredIdentity = data.clinicIdentity ?? data.identity;
     if (restoredIdentity) setClinicIdentity(restoredIdentity as ClinicIdentity);
-    if (data.users) setUsers(data.users as User[]);
+    if (data.users) setUsers((data.users as User[]).map((user) => {
+      const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+      return {
+        ...user,
+        passwordHash,
+        mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+      };
+    }));
     setPatients(data.patients as Patient[]);
     setAppointments(data.appointments as Appointment[]);
     setTreatments(data.treatments as TreatmentRecord[]);
@@ -858,6 +895,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       value={{
         currentUser,
         login,
+        changeOwnPassword,
         logout,
         users,
         addUser,
