@@ -51,6 +51,8 @@ export interface User {
   permissions: Permission[];
   isActive: boolean;
   lastLoginJalali?: string;
+  /** PBKDF2 password hash; never store plaintext passwords. */
+  passwordHash?: string;
 }
 
 export interface Patient {
