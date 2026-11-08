@@ -316,3 +316,33 @@ export function getCurrentTehranTime(): string {
     hour12: false,
   }).format(new Date());
 }
+
+
+/** Hash a password with PBKDF2-SHA256 and a per-password random salt. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, key, 256);
+  const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+  return `pbkdf2$310000$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
+}
+
+/** Verify a PBKDF2 password hash without ever storing the plaintext password. */
+export async function verifyPassword(password: string, storedHash?: string): Promise<boolean> {
+  if (!storedHash) return false;
+  const [scheme, iterationText, saltText, expectedText] = storedHash.split('$');
+  if (scheme !== 'pbkdf2' || !iterationText || !saltText || !expectedText) return false;
+  try {
+    const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+    const salt = fromBase64(saltText);
+    const expected = fromBase64(expectedText);
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: Number(iterationText) }, key, 256));
+    if (bits.length !== expected.length) return false;
+    let difference = 0;
+    for (let i = 0; i < bits.length; i++) difference |= bits[i] ^ expected[i];
+    return difference === 0;
+  } catch {
+    return false;
+  }
+}
