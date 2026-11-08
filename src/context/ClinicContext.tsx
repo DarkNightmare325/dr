@@ -170,7 +170,8 @@ function saveToStorage<T>(key: string, data: T): void {
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';\n  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => ({ ...user, passwordHash: user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH })));
+  const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
+  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => ({ ...user, passwordHash: user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH })));
   const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
