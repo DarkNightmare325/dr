@@ -1,6 +1,14 @@
 name: Windows Installer
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'electron/**'
+      - 'package.json'
+      - 'vite.config.ts'
+      - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
   push:
     branches: [main]
