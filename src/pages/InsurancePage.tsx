@@ -19,7 +19,7 @@ import {
   Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber } from '../utils/jalali';
+import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, InsuranceClaim } from '../types';
 
 export const InsurancePage: React.FC = () => {
@@ -71,17 +71,22 @@ export const InsurancePage: React.FC = () => {
   const [claimDecision, setClaimDecision] = useState<'transfer_to_patient' | 'discount' | 'remain_receivable'>('transfer_to_patient');
   const [decisionNotes, setDecisionNotes] = useState('');
 
-  // 20-Day Overdue Calculation Helper
-  // Today is simulated as 1404/06/25. If letterOfIntroDateJalali is older than 20 days (e.g. before 1404/06/05), flag it!
+  // Flag introduction letters that are at least 20 calendar days old (Tehran local date).
   const isOverdue20Days = (dateJalali?: string) => {
     if (!dateJalali) return false;
-    const parts = dateJalali.split('/').map((p) => parseInt(p.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()), 10));
-    if (parts.length !== 3) return false;
-    const [y, m, d] = parts;
-    // Current simulated date: 1404, month 6, day 25
-    const todayTotalDays = 1404 * 365 + 6 * 30 + 25;
-    const introTotalDays = y * 365 + m * 30 + d;
-    return (todayTotalDays - introTotalDays) >= 20;
+    const parse = (value: string) => value.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
+    const [year, month, day] = parse(dateJalali);
+    const [todayYear, todayMonth, todayDay] = parse(getCurrentJalaliDate());
+    if (!year || !month || !day || month > 12 || day > 31) return false;
+    try {
+      const [gy, gm, gd] = jalaliToGregorian(year, month, day);
+      const [ty, tm, td] = jalaliToGregorian(todayYear, todayMonth, todayDay);
+      const introUtc = Date.UTC(gy, gm - 1, gd);
+      const todayUtc = Date.UTC(ty, tm - 1, td);
+      return Math.floor((todayUtc - introUtc) / 86400000) >= 20;
+    } catch {
+      return false;
+    }
   };
 
   // Filtered claims for currently selected insurer
