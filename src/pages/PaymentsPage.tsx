@@ -53,6 +53,7 @@ export const PaymentsPage: React.FC = () => {
   const [planCount, setPlanCount] = useState('4');
   const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
   const [planNotes, setPlanNotes] = useState('');
+  const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -60,6 +61,7 @@ export const PaymentsPage: React.FC = () => {
   const paymentMethodOptions = getOptionsFor('paymentMethod');
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
+  const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
   const canManageInstallments =
     currentUser?.role === 'manager' ||
     currentUser?.role === 'accountant' ||
@@ -408,6 +410,41 @@ export const PaymentsPage: React.FC = () => {
             </button>
           </div>
         </form>
+      )}
+
+      {canRecordRestrictedInstallments && !canManageInstallments && patientPlans.length > 0 && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
+          <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت پرداخت قسط</h3>
+          <p className="text-[11px] text-[#85869A]">نمای محدود پذیرش؛ فقط امکان ثبت مبلغ پرداختی هر قسط وجود دارد.</p>
+          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
+            <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
+              <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
+              <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} تومان</span>
+              <input
+                type="text"
+                value={installmentAmounts[inst.id] ?? ''}
+                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: e.target.value }))}
+                placeholder="مبلغ پرداختی (تومان)"
+                className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const amount = parseCurrencyNumber(installmentAmounts[inst.id] || '');
+                  if (amount <= 0 || amount > inst.amount - inst.paidAmount) {
+                    alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
+                    return;
+                  }
+                  payInstallment(plan.id, inst.id, amount);
+                  setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
+                }}
+                className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
+              >
+                ثبت مبلغ
+              </button>
+            </div>
+          )))}
+        </div>
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
