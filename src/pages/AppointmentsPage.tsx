@@ -76,7 +76,7 @@ export const AppointmentsPage: React.FC = () => {
   const followUpOptions = getOptionsFor('followUp');
 
   // Calendar days
-  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth);
+  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {\n    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());\n    counts[key] = (counts[key] || 0) + 1;\n    return counts;\n  }, {});\n  const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
