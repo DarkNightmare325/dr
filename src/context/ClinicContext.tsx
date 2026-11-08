@@ -286,6 +286,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addUser = (userData: Omit<User, 'id'>): User => {
     const newUser: User = {
       ...userData,
+      passwordHash: userData.passwordHash || LEGACY_INITIAL_PASSWORD_HASH,
       id: `usr_${Date.now()}`,
     };
     setUsers((prev) => [...prev, newUser]);
