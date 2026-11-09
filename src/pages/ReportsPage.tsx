@@ -22,6 +22,7 @@ import {
   Gift,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 
 export const ReportsPage: React.FC = () => {
@@ -96,6 +97,14 @@ export const ReportsPage: React.FC = () => {
 
   // 3. Debtors
   const debtorPatients = patients.filter((p) => p.balance > 0);
+
+  if (!hasPermission(currentUser, 'view_accounting')) {
+    return (
+      <div role="alert" className="rounded-2xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-6 text-sm text-[#F4B3BA]">
+        برای مشاهده گزارش‌های مالی، مجوز «مشاهده حسابداری» لازم است.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

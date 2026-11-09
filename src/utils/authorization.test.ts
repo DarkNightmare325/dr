@@ -29,3 +29,10 @@ test('accountants can manage installments while technical administrators need ex
   assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), false);
   assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), true);
 });
+
+
+test('financial reports require explicit accounting permission', () => {
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['view_reports'] }, 'view_accounting'), false);
+  assert.equal(hasPermission({ role: 'accountant', permissions: ['view_reports', 'view_accounting'] }, 'view_accounting'), true);
+  assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'view_accounting'), true);
+});

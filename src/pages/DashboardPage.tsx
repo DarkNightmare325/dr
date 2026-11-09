@@ -23,6 +23,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { hasPermission } from '../utils/authorization';
 import {
   generateJalaliMonthDays,
   toPersianDigits,
@@ -42,7 +43,11 @@ export const DashboardPage: React.FC = () => {
     expenses,
     setActiveModule,
     cancelAppointment,
+    currentUser,
   } = useClinic();
+
+  const canViewAccounting = hasPermission(currentUser, 'view_accounting');
+  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -137,6 +142,8 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
+        {canViewAccounting && (
+          <>
         {/* Card 3: Today's Income */}
         <div
           onClick={() => setActiveModule('payments')}
@@ -153,6 +160,11 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
+          </>
+        )}
+
+        {canViewPatientBalances && (
+          <>
         {/* Card 4: Patients Debt */}
         <div
           onClick={() => setActiveModule('patients')}
@@ -168,6 +180,9 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+          </>
+        )}
 
         {/* Card 5: Inventory Stock */}
         <div
@@ -444,6 +459,8 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
+        {canViewAccounting && (
+          <>
         {/* Center: Financial Month Summary Chart (Area/Line) */}
         <div className="md:col-span-6 bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-2">
@@ -501,6 +518,9 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
+          </>
+        )}
+
         {/* Left: System Status & Security */}
         <div className="md:col-span-3 bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col justify-between">
           <div>
@@ -523,7 +543,7 @@ export const DashboardPage: React.FC = () => {
                   <CheckCircle2 size={13} className="text-[#2EC4A6]" />
                   <span>وضعیت امنیت:</span>
                 </div>
-                <span className="font-semibold text-[#F5B544]">بکاپ دستی؛ رمزنگاری نشده</span>
+                <span className="font-semibold text-[#2EC4A6]">پشتیبان رمزنگاری‌شده؛ تهیه دستی</span>
               </div>
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
@@ -531,7 +551,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.0.0</span>
+                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.1.0</span>
               </div>
             </div>
           </div>
