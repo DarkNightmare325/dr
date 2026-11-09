@@ -156,6 +156,7 @@ interface ClinicContextType {
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
+let hasStorageReadFailure = false;
 
 declare global {
   interface Window {
@@ -176,9 +177,10 @@ function loadFromStorage<T>(key: string, fallback: T): T {
       // then remove the plaintext browser copy only after encryption succeeds.
       const legacyValue = localStorage.getItem(`saadat_${key}`);
       if (legacyValue !== null) {
+        const migratedValue = JSON.parse(legacyValue) as T;
         window.clinicStorage.setItem(key, legacyValue);
         localStorage.removeItem(`saadat_${key}`);
-        return JSON.parse(legacyValue) as T;
+        return migratedValue;
       }
       return fallback;
     }
@@ -187,12 +189,15 @@ function loadFromStorage<T>(key: string, fallback: T): T {
     if (saved) return JSON.parse(saved) as T;
   } catch (e) {
     console.error(`Error loading ${key}`, e);
+    hasStorageReadFailure = true;
     initialStorageReadError = initialStorageReadError || key;
   }
   return fallback;
 }
 
 function saveToStorage<T>(key: string, data: T): void {
+  // Never overwrite an unreadable store with fallback/empty React state.
+  if (hasStorageReadFailure) return;
   try {
     const serialized = JSON.stringify(data);
     if (window.clinicStorage) {
