@@ -38,11 +38,11 @@ export const DocumentsPage: React.FC = () => {
 
   const patientTreatments = activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : treatments.slice(0, 3);
+    : [];
 
   const patientAppointments = activePatient
     ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber)
-    : appointments.slice(0, 1);
+    : [];
 
   return (
     <div className="space-y-4">
@@ -130,8 +130,15 @@ export const DocumentsPage: React.FC = () => {
 
       {/* ===================== DOCUMENT PREVIEW (Styled as authentic Iranian medical paper) ===================== */}
       <div className="bg-[#171821] p-6 rounded-2xl flex justify-center">
+        {selectedTemplate !== 'insurance_list' && !activePatient ? (
+          <div className="w-full max-w-3xl rounded-2xl border border-dashed border-[#55586A] bg-[#242631] p-10 text-center space-y-3">
+            <FileText size={32} className="mx-auto text-[#8B5CF6]" />
+            <h3 className="text-sm font-bold text-[#F4F3F8]">ابتدا پرونده بیمار را انتخاب کنید</h3>
+            <p className="text-xs text-[#B9B8C8]">برای جلوگیری از نمایش اطلاعات نمونه یا بیمار اشتباه، پیش‌نمایش اسناد درمان و کارت نوبت فقط پس از انتخاب پرونده نمایش داده می‌شود.</p>
+          </div>
+        ) : null}
         {/* TEMPLATE 1: TREATMENT SHEET */}
-        {selectedTemplate === 'treatment_sheet' && (
+        {selectedTemplate === 'treatment_sheet' && activePatient && (
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             {/* Letterhead Header */}
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
@@ -147,7 +154,7 @@ export const DocumentsPage: React.FC = () => {
               </div>
               <div className="text-left text-xs text-slate-600 space-y-1">
                 <div>تاریخ صدور: <span className="font-bold tabular-nums">{getCurrentJalaliDate()}</span></div>
-                <div>شماره سند: <span className="font-bold tabular-nums">TR-98432</span></div>
+                <div>شماره سند: <span className="font-bold tabular-nums">پس از ثبت در سامانه صادر می‌شود</span></div>
                 <div>پیوست: <span className="font-bold">ندارد</span></div>
               </div>
             </div>
@@ -164,25 +171,25 @@ export const DocumentsPage: React.FC = () => {
               <div>
                 <span className="text-slate-500">نام و نام خانوادگی:</span>
                 <div className="font-bold text-slate-900 mt-0.5">
-                  {activePatient ? `${activePatient.firstName} ${activePatient.lastName}` : 'علی رضایی'}
+                  {`${activePatient.firstName} ${activePatient.lastName}`}
                 </div>
               </div>
               <div>
                 <span className="text-slate-500">شماره پرونده:</span>
                 <div className="font-bold tabular-nums text-purple-800 mt-0.5">
-                  #{toPersianDigits(activePatient ? activePatient.fileNumber : 1001)}
+                  #{toPersianDigits(activePatient.fileNumber)}
                 </div>
               </div>
               <div>
                 <span className="text-slate-500">کد ملی بیمار:</span>
                 <div className="font-bold tabular-nums text-slate-900 mt-0.5">
-                  {toPersianDigits(activePatient ? activePatient.nationalId : '0012345678')}
+                  {toPersianDigits(activePatient.nationalId)}
                 </div>
               </div>
               <div>
                 <span className="text-slate-500">پوشش بیمه:</span>
                 <div className="font-bold text-slate-900 mt-0.5">
-                  {activePatient ? (activePatient.insuranceType || 'آزاد') : 'بیمه ایران'}
+                  {activePatient.insuranceType || 'آزاد'}
                 </div>
               </div>
             </div>
@@ -243,7 +250,7 @@ export const DocumentsPage: React.FC = () => {
               </div>
               <div className="text-left text-xs text-slate-600">
                 <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">{getCurrentJalaliDate()}</span></div>
-                <div>کد مرکز درمانی: <span className="font-mono">CL-4491</span></div>
+                <div>شناسه نظام پزشکی: <span className="font-mono">{clinicIdentity.licenseNumber || '—'}</span></div>
               </div>
             </div>
 
@@ -266,7 +273,7 @@ export const DocumentsPage: React.FC = () => {
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(i + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold">#{toPersianDigits(c.fileNumber)}</td>
                       <td className="p-2 border border-slate-300 font-bold">{c.patientName}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums">0012345678</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(c.patientNationalId || '—')}</td>
                       <td className="p-2 border border-slate-300">{c.insurerName}</td>
                       <td className="p-2 border border-slate-300">{c.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-emerald-800">{formatToman(c.claimedAmount)} تومان</td>
@@ -284,7 +291,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {/* TEMPLATE 3: APPOINTMENT CARD */}
-        {selectedTemplate === 'appointment_card' && (
+        {selectedTemplate === 'appointment_card' && activePatient && (
           <div className="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 font-sans border-2 border-purple-300">
             <div className="text-center pb-3 border-b border-purple-200">
               <h3 className="font-extrabold text-base text-purple-900">{clinicIdentity.name}</h3>
@@ -301,19 +308,19 @@ export const DocumentsPage: React.FC = () => {
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">دندان‌پزشک معالج:</span>
                 <span className="font-bold text-purple-800">
-                  {patientAppointments[0]?.doctorName || 'دکتر سعادت'}
+                  {patientAppointments[0]?.doctorName || 'ثبت نشده'}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">تاریخ مراجعه:</span>
                 <span className="font-bold text-slate-900 tabular-nums">
-                  {toPersianDigits(patientAppointments[0]?.dateJalali || getCurrentJalaliDate())}
+                  {toPersianDigits(patientAppointments[0]?.dateJalali || '—')}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">ساعت حضور در مطب:</span>
                 <span className="font-bold text-emerald-700 text-sm tabular-nums">
-                  {toPersianDigits(patientAppointments[0]?.time || '۰۹:۰۰')}
+                  {toPersianDigits(patientAppointments[0]?.time || '—')}
                 </span>
               </div>
             </div>
