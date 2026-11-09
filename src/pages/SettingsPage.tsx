@@ -106,12 +106,17 @@ export const SettingsPage: React.FC = () => {
     a.href = url;
     a.download = `dr_saadat_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleRestoreFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 100 * 1024 * 1024) {
+      alert('حجم فایل پشتیبان نمی‌تواند بیشتر از ۱۰۰ مگابایت باشد.');
+      e.target.value = '';
+      return;
+    }
 
     if (!confirm('هشدار مهم:\nبازیابی فایل پشتیبان باعث جایگزینی داده‌های فعلی نرم‌افزار خواهد شد. آیا ادامه می‌دهید؟')) {
       return;
@@ -126,6 +131,11 @@ export const SettingsPage: React.FC = () => {
       } else {
         alert('خطا در بازیابی نسخه پشتیبان. فایل نامعتبر است.');
       }
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+    reader.onerror = () => {
+      alert('خواندن فایل پشتیبان ناموفق بود. لطفاً فایل دیگری انتخاب کنید.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
     };
     reader.readAsText(file);
   };
