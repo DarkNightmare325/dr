@@ -372,7 +372,10 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3">
                           <select
                             value={apt.status}
-                            onChange={(e) => updateAppointment(apt.id, { status: e.target.value as AppointmentStatus })}
+                            onChange={(e) => {
+                              const result = updateAppointment(apt.id, { status: e.target.value as AppointmentStatus });
+                              if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
+                            }}
                             className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer"
                           >
                             <option value="registered">ثبت شده</option>
@@ -385,7 +388,10 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3">
                           <select
                             value={apt.followUp || ''}
-                            onChange={(e) => updateAppointment(apt.id, { followUp: e.target.value })}
+                            onChange={(e) => {
+                              const result = updateAppointment(apt.id, { followUp: e.target.value });
+                              if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
+                            }}
                             className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] max-w-[150px] cursor-pointer truncate"
                           >
                             <option value="">-- بدون پیگیری --</option>
