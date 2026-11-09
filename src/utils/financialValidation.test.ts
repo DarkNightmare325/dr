@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  validateInstallmentPlanAmounts,
+  validatePaymentAmounts,
+  validateTreatmentAmounts,
+} from './financialValidation';
+
+const treatment = {
+  fileNumber: 1001, patientName: 'بیمار آزمایشی', doctorId: 'doc1', doctorName: 'پزشک',
+  serviceCode: 'S1', serviceName: 'درمان', toothNumber: 16, dateJalali: '1405/08/18',
+  time: '09:00', grossAmount: 1000, insuranceShare: 200, patientShare: 800,
+  discount: 100, netPayable: 700, tariffVersion: '1',
+};
+const payment = {
+  fileNumber: 1001, patientName: 'بیمار آزمایشی', grossAmount: 1000, discount: 100,
+  isFullDiscountZeroReceipt: false, netAmount: 900, cashAmount: 500, cardAmount: 400,
+  paymentMethod: 'ترکیبی', dateJalali: '1405/08/18', time: '09:00',
+};
+const plan = {
+  fileNumber: 1001, patientName: 'بیمار آزمایشی', totalAmount: 1000, downpayment: 200,
+  installmentCount: 2, firstDueDateJalali: '1405/09/01', status: 'active' as const,
+  installments: [
+    { id: 'i1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 400, paidAmount: 0, status: 'unpaid' as const },
+    { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' as const },
+  ],
+};
+
+test('accepts internally consistent treatment amounts', () => {
+  assert.equal(validateTreatmentAmounts(treatment), null);
+});
+
+test('rejects inconsistent treatment shares, discounts and tooth numbers', () => {
+  assert.ok(validateTreatmentAmounts({ ...treatment, netPayable: 800 }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, insuranceShare: 900 }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: 33 }));
+});
+
+test('accepts a payment whose cash, card, discount and gross totals reconcile', () => {
+  assert.equal(validatePaymentAmounts(payment, 1500), null);
+});
+
+test('rejects payment totals that do not reconcile and unsafe amounts', () => {
+  assert.ok(validatePaymentAmounts({ ...payment, cashAmount: 600 }, 1500));
+  assert.ok(validatePaymentAmounts({ ...payment, grossAmount: Number.MAX_SAFE_INTEGER + 1 }, 1500));
+});
+
+test('accepts a zero-cash full-discount receipt', () => {
+  assert.equal(validatePaymentAmounts({
+    ...payment, grossAmount: 1000, discount: 1000, netAmount: 0,
+    cashAmount: 0, cardAmount: 0, isFullDiscountZeroReceipt: true,
+  }, 1000), null);
+});
+
+test('accepts an installment plan whose installments reconcile to the balance', () => {
+  assert.equal(validateInstallmentPlanAmounts(plan), null);
+});
+
+test('rejects installment plans with a wrong sum, duplicate ids or paid starter installments', () => {
+  assert.ok(validateInstallmentPlanAmounts({ ...plan, totalAmount: 1100 }));
+  assert.ok(validateInstallmentPlanAmounts({ ...plan, installments: [plan.installments[0], { ...plan.installments[1], id: 'i1' }] }));
+  assert.ok(validateInstallmentPlanAmounts({ ...plan, installments: [ { ...plan.installments[0], paidAmount: 50 }, plan.installments[1] ] }));
+});

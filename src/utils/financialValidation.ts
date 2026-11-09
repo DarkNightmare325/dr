@@ -1,0 +1,88 @@
+import { InstallmentPlan, PaymentRecord, TreatmentRecord } from '../types';
+
+type NewTreatment = Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>;
+type NewPayment = Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>;
+type NewInstallmentPlan = Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>;
+
+const isSafeNonNegativeInteger = (value: number): boolean =>
+  Number.isSafeInteger(value) && value >= 0;
+
+export function validateTreatmentAmounts(data: NewTreatment): string | null {
+  const amounts = [data.grossAmount, data.insuranceShare, data.patientShare, data.discount, data.netPayable];
+  if (!amounts.every(isSafeNonNegativeInteger) || data.grossAmount <= 0) {
+    return 'مبالغ درمان باید اعداد صحیح و غیرمنفی و مبلغ کل بزرگ‌تر از صفر باشد.';
+  }
+  const split = data.insuranceShare + data.patientShare;
+  if (!Number.isSafeInteger(split) || split > data.grossAmount) {
+    return 'مجموع سهم بیمه و بیمار نمی‌تواند از مبلغ کل درمان بیشتر باشد.';
+  }
+  if (data.discount > data.patientShare || data.netPayable !== data.patientShare - data.discount) {
+    return 'تخفیف یا مبلغ نهایی قابل پرداخت با سهم بیمار سازگار نیست.';
+  }
+  if (!Number.isSafeInteger(data.toothNumber) || data.toothNumber < 1 || data.toothNumber > 32) {
+    return 'شماره دندان برای ثبت درمان معتبر نیست.';
+  }
+  return null;
+}
+
+export function validatePaymentAmounts(data: NewPayment, patientBalance: number): string | null {
+  const amounts = [data.grossAmount, data.discount, data.netAmount, data.cashAmount, data.cardAmount];
+  if (!amounts.every(isSafeNonNegativeInteger) || data.grossAmount <= 0) {
+    return 'مبالغ پرداخت باید اعداد صحیح و غیرمنفی باشند.';
+  }
+  const paid = data.cashAmount + data.cardAmount;
+  const gross = data.netAmount + data.discount;
+  if (!Number.isSafeInteger(paid) || paid !== data.netAmount || !Number.isSafeInteger(gross) || gross !== data.grossAmount) {
+    return 'جمع نقد و کارتخوان، مبلغ خالص و تخفیف با مبلغ کل رسید مطابقت ندارد.';
+  }
+  if (data.isFullDiscountZeroReceipt) {
+    if (data.netAmount !== 0 || data.cashAmount !== 0 || data.cardAmount !== 0 || data.discount <= 0) {
+      return 'رسید تخفیف کامل باید بدون دریافت وجه و با تخفیف مثبت باشد.';
+    }
+  } else if (data.netAmount <= 0) {
+    return 'رسید عادی باید شامل دریافت وجه مثبت باشد.';
+  }
+  if (!Number.isSafeInteger(patientBalance) || !Number.isSafeInteger(patientBalance - gross)) {
+    return 'مانده حساب بیمار خارج از محدوده عددی مجاز است.';
+  }
+  return null;
+}
+
+export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string | null {
+  if (
+    !isSafeNonNegativeInteger(data.totalAmount) ||
+    !isSafeNonNegativeInteger(data.downpayment) ||
+    !Number.isSafeInteger(data.installmentCount) ||
+    data.totalAmount <= 0 ||
+    data.downpayment >= data.totalAmount ||
+    data.installmentCount < 1 ||
+    data.installmentCount > 60 ||
+    !Array.isArray(data.installments) ||
+    data.installments.length !== data.installmentCount
+  ) return 'مبلغ کل، پیش‌پرداخت یا تعداد اقساط معتبر نیست.';
+
+  const ids = new Set<string>();
+  let sum = 0;
+  for (const installment of data.installments) {
+    if (
+      !installment.id ||
+      ids.has(installment.id) ||
+      !Number.isSafeInteger(installment.amount) ||
+      installment.amount <= 0 ||
+      installment.paidAmount !== 0 ||
+      installment.status !== 'unpaid' ||
+      !Number.isSafeInteger(installment.installmentIndex) ||
+      installment.installmentIndex < 1 ||
+      installment.installmentIndex > data.installmentCount ||
+      typeof installment.dueDateJalali !== 'string' ||
+      !installment.dueDateJalali.trim()
+    ) return 'اطلاعات یکی از اقساط معتبر نیست.';
+    ids.add(installment.id);
+    sum += installment.amount;
+    if (!Number.isSafeInteger(sum)) return 'مجموع اقساط از محدوده عددی مجاز بیشتر است.';
+  }
+  if (sum !== data.totalAmount - data.downpayment) {
+    return 'جمع اقساط باید دقیقاً برابر مانده مبلغ پس از پیش‌پرداخت باشد.';
+  }
+  return null;
+}

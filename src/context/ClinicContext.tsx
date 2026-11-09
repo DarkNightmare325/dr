@@ -30,6 +30,7 @@ import { normalizePersianText, toEnglishDigits, getCurrentJalaliDate, getCurrent
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
+import { validateInstallmentPlanAmounts, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -703,9 +704,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
+    const patient = patients.find((item) => item.fileNumber === tData.fileNumber && item.isActive);
+    const validationError = validateTreatmentAmounts(tData);
+    if (!patient || !validationError && !Number.isSafeInteger(patient.balance + tData.netPayable)) {
+      logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده بیمار یافت نشد یا مانده حساب از محدوده مجاز خارج می‌شود.', undefined, 'failure');
+      return null;
+    }
+    if (validationError) {
+      logAuditEvent('ثبت درمان', 'رد مبلغ درمان نامعتبر', validationError, undefined, 'failure');
+      return null;
+    }
+    if (tData.insuranceShare > 0 && (!tData.insurerId || !insurers.some((item) => item.id === tData.insurerId))) {
+      logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه معتبر انتخاب شود.', undefined, 'failure');
+      return null;
+    }
     const newTreatment: TreatmentRecord = {
       ...tData,
-      id: `t_${Date.now()}`,
+      id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
       createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
@@ -728,7 +743,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // If insurance covered, add claim
     if (tData.insuranceShare > 0 && tData.insuranceName) {
       const newClaim: InsuranceClaim = {
-        id: `clm_${Date.now()}`,
+        id: `clm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         fileNumber: tData.fileNumber,
         patientName: tData.patientName,
         insurerId: tData.insurerId || insurers.find((insurer) => insurer.name === tData.insuranceName)?.id || 'ins_gen',
@@ -755,12 +770,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
+    const patient = patients.find((item) => item.fileNumber === pData.fileNumber && item.isActive);
+    const validationError = patient
+      ? validatePaymentAmounts(pData, patient.balance)
+      : 'پرونده فعال بیمار برای این دریافت پیدا نشد.';
+    if (validationError || !pData.paymentMethod.trim()) {
+      logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', validationError || 'روش پرداخت معتبر نیست.', undefined, 'failure');
+      return null;
+    }
     const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
     const newReceipt = maxReceipt + 1;
+    if (!Number.isSafeInteger(newReceipt)) {
+      logAuditEvent('پرداخت', 'رد صدور رسید', 'شماره رسید از محدوده مجاز خارج شده است.', undefined, 'failure');
+      return null;
+    }
 
     const newPayment: PaymentRecord = {
       ...pData,
-      id: `pay_${Date.now()}`,
+      id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       receiptNumber: newReceipt,
       createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
     };
@@ -776,7 +803,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : (pData.netAmount + (pData.discount || 0));
           return {
             ...p,
-            balance: Math.max(0, p.balance - deductTotal),
+            balance: p.balance - deductTotal,
           };
         }
         return p;
@@ -800,12 +827,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
+    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const validationError = validateInstallmentPlanAmounts(planData);
+    if (!patient || validationError) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', validationError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
+      return null;
+    }
     const maxPlan = installmentPlans.reduce((max, p) => (p.planNumber > max ? p.planNumber : max), 200);
     const newPlanNo = maxPlan + 1;
+    if (!Number.isSafeInteger(newPlanNo)) {
+      logAuditEvent('اقساط', 'رد شماره‌گذاری طرح', 'شماره طرح از محدوده مجاز خارج شده است.', undefined, 'failure');
+      return null;
+    }
 
     const newPlan: InstallmentPlan = {
       ...planData,
-      id: `plan_${Date.now()}`,
+      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       planNumber: newPlanNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
@@ -831,7 +868,31 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
+    if (plan.status !== 'active' || !Number.isSafeInteger(installment.paidAmount) || installment.paidAmount < 0) {
+      logAuditEvent('اقساط', 'رد پرداخت قسط', 'وضعیت طرح یا مانده قسط معتبر نیست.', `طرح ${planId}`, 'failure');
+      return false;
+    }
     const newPaid = installment.paidAmount + amount;
+    if (!Number.isSafeInteger(newPaid)) return false;
+
+    // Record the financial receipt first; never mark an installment paid if the ledger rejects it.
+    const receipt = addPayment({
+      fileNumber: plan.fileNumber,
+      patientName: plan.patientName,
+      grossAmount: amount,
+      discount: 0,
+      isFullDiscountZeroReceipt: false,
+      netAmount: amount,
+      cashAmount: amount,
+      cardAmount: 0,
+      paymentMethod: 'دریافت قسط',
+      trackingNumber: '',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
+      notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
+    });
+    if (!receipt) return false;
+
     setInstallmentPlans((prev) =>
       prev.map((currentPlan) => {
         if (currentPlan.id !== planId) return currentPlan;
@@ -852,23 +913,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       })
     );
-
-    // Every installment collection must also appear in the cash ledger and patient balance.
-    addPayment({
-      fileNumber: plan.fileNumber,
-      patientName: plan.patientName,
-      grossAmount: amount,
-      discount: 0,
-      isFullDiscountZeroReceipt: false,
-      netAmount: amount,
-      cashAmount: amount,
-      cardAmount: 0,
-      paymentMethod: 'دریافت قسط',
-      trackingNumber: '',
-      dateJalali: getCurrentJalaliDate(),
-      time: getCurrentTehranTime(),
-      notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
-    });
     logAuditEvent('اقساط', 'پرداخت قسط', 'پرداخت قسط ثبت شد', `طرح ${planId} / قسط ${installmentId}`);
     return true;
   };
