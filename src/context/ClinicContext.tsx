@@ -78,7 +78,7 @@ interface ClinicContextType {
   setActivePatient: (patient: Patient | null) => void;
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
-  addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient;
+  addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => void;
   softDeletePatient: (patientId: string, reason: string) => void;
 
@@ -429,7 +429,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
-  const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient => {
+  const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
+    const normalizedNationalId = toEnglishDigits(String(patientData.nationalId || '')).replace(/\D/g, '');
+    const duplicateNationalId = normalizedNationalId
+      ? patients.some((patient) => toEnglishDigits(String(patient.nationalId || '')).replace(/\D/g, '') === normalizedNationalId)
+      : false;
+
+    // Enforce uniqueness in the data layer as well as in the form.
+    if (duplicateNationalId) {
+      logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی قبلاً در سیستم ثبت شده است', normalizedNationalId);
+      return null;
+    }
+
     // Generate next unique file number (starts at 1001, never recycled)
     const maxFileNo = patients.reduce((max, p) => (p.fileNumber > max ? p.fileNumber : max), 1000);
     const newFileNo = maxFileNo + 1;
