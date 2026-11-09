@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Patient } from '../types';
-import { toPersianDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
 
 export const PatientsPage: React.FC = () => {
   const {
@@ -164,9 +164,10 @@ export const PatientsPage: React.FC = () => {
     setSearchError('');
     setFormErrors({});
 
-    const looksLikeNational = searchInput.length === 10 && /^\d+$/.test(searchInput);
+    const normalizedSearch = toEnglishDigits(searchInput.trim());
+    const looksLikeNational = normalizedSearch.length === 10 && /^\d+$/.test(normalizedSearch);
     setFormData({
-      nationalId: looksLikeNational ? searchInput : '',
+      nationalId: looksLikeNational ? normalizedSearch : '',
       firstName: '',
       lastName: '',
       fatherName: '',
@@ -215,14 +216,14 @@ export const PatientsPage: React.FC = () => {
     if (!formData.mobile.trim()) errors.mobile = 'شماره تلفن همراه الزامی است';
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
-    const normalizedNationalId = formData.nationalId.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+    const normalizedNationalId = toEnglishDigits(formData.nationalId.trim());
     if (!normalizedNationalId.trim()) {
       errors.nationalId = 'کد ملی ۱۰ رقمی الزامی است';
     } else if (normalizedNationalId.length !== 10) {
       errors.nationalId = 'کد ملی باید دقیقاً ۱۰ رقم باشد';
     } else if (!isValidIranianNationalId(normalizedNationalId)) {
       errors.nationalId = 'کد ملی واردشده معتبر نیست';
-    } else if (patients.some((patient) => patient.nationalId === normalizedNationalId && patient.id !== activePatient?.id)) {
+    } else if (patients.some((patient) => toEnglishDigits(patient.nationalId.trim()) === normalizedNationalId && patient.id !== activePatient?.id)) {
       errors.nationalId = 'این کد ملی قبلاً برای بیمار دیگری ثبت شده است';
     }
 
@@ -237,6 +238,7 @@ export const PatientsPage: React.FC = () => {
     if (isCreatingNew) {
       const created = addPatient({
         ...formData,
+        nationalId: normalizedNationalId,
         primaryDoctorName: doctorName,
       });
       alert(`پرونده بیمار با موفقیت ایجاد شد! شماره پرونده: ${created.fileNumber}`);
@@ -246,6 +248,7 @@ export const PatientsPage: React.FC = () => {
     } else if (activePatient) {
       updatePatient(activePatient.id, {
         ...formData,
+        nationalId: normalizedNationalId,
         primaryDoctorName: doctorName,
       });
       alert('اطلاعات پرونده بیمار با موفقیت ذخیره شد.');
