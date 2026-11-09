@@ -215,10 +215,13 @@ export const PatientsPage: React.FC = () => {
     if (!formData.mobile.trim()) errors.mobile = 'شماره تلفن همراه الزامی است';
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
-    if (!formData.nationalId.trim()) {
+    const normalizedNationalId = formData.nationalId.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+    if (!normalizedNationalId.trim()) {
       errors.nationalId = 'کد ملی ۱۰ رقمی الزامی است';
-    } else if (formData.nationalId.length !== 10) {
+    } else if (normalizedNationalId.length !== 10) {
       errors.nationalId = 'کد ملی باید دقیقاً ۱۰ رقم باشد';
+    } else if (!isValidIranianNationalId(normalizedNationalId)) {
+      errors.nationalId = 'کد ملی واردشده معتبر نیست';
     }
 
     if (Object.keys(errors).length > 0) {
