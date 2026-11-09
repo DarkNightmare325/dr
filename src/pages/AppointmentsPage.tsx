@@ -30,6 +30,7 @@ import {
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
+  getDaysInJalaliMonth,
 } from '../utils/jalali';
 
 export const AppointmentsPage: React.FC = () => {
@@ -177,19 +178,62 @@ export const AppointmentsPage: React.FC = () => {
       return;
     }
 
+    const normalizedDate = toEnglishDigits(formData.dateJalali.trim());
+    const [year, month, day] = normalizedDate.split('/').map(Number);
+    if (
+      !Number.isInteger(year) || year < 1 ||
+      !Number.isInteger(month) || month < 1 || month > 12 ||
+      !Number.isInteger(day) || day < 1 || day > getDaysInJalaliMonth(year, month)
+    ) {
+      setFormError('تاریخ شمسی واردشده معتبر نیست.');
+      return;
+    }
+
+    const normalizedTime = toEnglishDigits(formData.time.trim());
+    if (!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(normalizedTime)) {
+      setFormError('ساعت نوبت را به شکل ساعت:دقیقه وارد کنید.');
+      return;
+    }
+
+    const fileNumberValue = formData.fileNumber.trim()
+      ? Number(toEnglishDigits(formData.fileNumber.trim()))
+      : undefined;
+    if (fileNumberValue !== undefined && (!Number.isSafeInteger(fileNumberValue) || fileNumberValue <= 0)) {
+      setFormError('شماره پرونده باید یک عدد صحیح مثبت باشد.');
+      return;
+    }
+
+    const amountValue = formData.amount.trim()
+      ? Number(toEnglishDigits(formData.amount.replace(/[,،\\s]/g, '')))
+      : undefined;
+    if (amountValue !== undefined && (!Number.isFinite(amountValue) || amountValue < 0)) {
+      setFormError('مبلغ نوبت باید عددی معتبر و غیرمنفی باشد.');
+      return;
+    }
+
+    const durationMinutes = Number(formData.durationMinutes);
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 480) {
+      setFormError('مدت نوبت باید بین ۵ دقیقه تا ۸ ساعت باشد.');
+      return;
+    }
+
     const docObj = doctors.find((d) => d.id === formData.doctorId);
-    const docName = docObj ? docObj.fullName : '';
+    if (!docObj) {
+      setFormError('لطفاً یک پزشک فعال را انتخاب کنید.');
+      return;
+    }
+    const docName = docObj.fullName;
 
     if (editingAptId) {
       const result = updateAppointment(editingAptId, {
-        fileNumber: formData.fileNumber ? parseInt(toEnglishDigits(formData.fileNumber), 10) : undefined,
+        fileNumber: formData.fileNumber ? fileNumberValue : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
         doctorName: docName,
         dateJalali: formData.dateJalali,
         time: formData.time,
-        durationMinutes: formData.durationMinutes,
+        durationMinutes,
         reason: formData.reason,
         amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
         status: formData.status,
@@ -202,14 +246,14 @@ export const AppointmentsPage: React.FC = () => {
       setIsModalOpen(false);
     } else {
       const result = addAppointment({
-        fileNumber: formData.fileNumber ? parseInt(toEnglishDigits(formData.fileNumber), 10) : undefined,
+        fileNumber: formData.fileNumber ? fileNumberValue : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
         doctorName: docName,
         dateJalali: formData.dateJalali,
         time: formData.time,
-        durationMinutes: formData.durationMinutes,
+        durationMinutes,
         reason: formData.reason,
         amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
         status: formData.status,
@@ -639,7 +683,7 @@ export const AppointmentsPage: React.FC = () => {
                 const futureAppointments = appointments.filter((a) => {
                   if (a.status === 'cancelled') return false;
                   if (editingAptId && a.id === editingAptId) return false;
-                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === parseInt(toEnglishDigits(formData.fileNumber), 10);
+                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === fileNumberValue;
                   const matchName = formData.patientName.trim() && a.patientName.trim().length > 2 && a.patientName.trim() === formData.patientName.trim();
                   return matchFile || matchName;
                 });
