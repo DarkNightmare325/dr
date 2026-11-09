@@ -125,8 +125,8 @@ export const Sidebar: React.FC = () => {
 
   // Section 14.8: Strict Role-Based Visibility (completely remove unauthorized items from navigation)
   const visibleNavItems = allNavItems.filter((item) => {
-    // Hide disabled modules entirely and keep the old standalone accounting screen out of navigation.
-    if (item.id === 'accounting' || (item.featureKey && isFeatureLocked(item.featureKey))) return false;
+    // Hide modules disabled by the technical supervisor.
+    if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
 
     // Settings is strictly for manager and tech_admin
     if (item.id === 'settings') {
