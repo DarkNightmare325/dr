@@ -32,7 +32,7 @@ const AppContent: React.FC = () => {
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
   const storageAlert = storageWarning ? (
     <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
-      <span>هشدار ذخیره‌سازی: ذخیره اطلاعات «{storageWarning}» ناموفق بود. ممکن است آخرین تغییرات روی دستگاه ثبت نشده باشند؛ فوراً از بخش پشتیبان‌گیری یک نسخه خروجی بگیرید.</span>
+      <span>هشدار ذخیره‌سازی: خواندن یا ذخیره اطلاعات «{storageWarning}» با خطا مواجه شد. ممکن است اطلاعات ناقص یا تغییرات ثبت‌نشده باشند؛ پیش از ادامه کار، وضعیت پشتیبان را بررسی کنید.</span>
       <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
     </div>
   ) : null;
