@@ -26,8 +26,6 @@ on:
 jobs:
   build-installer:
     runs-on: windows-latest
-    env:
-      ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,6 +39,8 @@ jobs:
           path: ${{ runner.temp }}/electron-cache
           key: electron-${{ runner.os }}-${{ hashFiles('package.json') }}
       - name: Install dependencies
+        env:
+          ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
         shell: pwsh
         run: |
           $maxAttempts = 3
@@ -58,6 +58,8 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Build Windows installer
+        env:
+          ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
         run: npm run dist:win
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
