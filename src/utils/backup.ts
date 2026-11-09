@@ -58,7 +58,9 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
     }
 
     if (!isRecord(data)) return null;
-    if (!REQUIRED_ARRAYS.every((key) => Array.isArray(data[key]))) return null;
+    if (!REQUIRED_ARRAYS.every((key) =>
+      Array.isArray(data[key]) && (data[key] as unknown[]).every(isRecord)
+    )) return null;
     if (
       !isRecord(data.workDay) ||
       typeof data.workDay.dateJalali !== 'string' ||
@@ -68,7 +70,7 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
 
     const identity = data.clinicIdentity ?? data.identity;
     if (identity !== undefined && !isRecord(identity)) return null;
-    if (data.users !== undefined && !Array.isArray(data.users)) return null;
+    if (data.users !== undefined && (!Array.isArray(data.users) || !data.users.every(isRecord))) return null;
 
     return data as unknown as ClinicBackupData;
   } catch {
