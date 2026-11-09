@@ -695,7 +695,7 @@ export const AppointmentsPage: React.FC = () => {
                 const futureAppointments = appointments.filter((a) => {
                   if (a.status === 'cancelled') return false;
                   if (editingAptId && a.id === editingAptId) return false;
-                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === fileNumberValue;
+                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()));
                   const matchName = formData.patientName.trim() && a.patientName.trim().length > 2 && a.patientName.trim() === formData.patientName.trim();
                   return matchFile || matchName;
                 });

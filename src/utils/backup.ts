@@ -97,6 +97,12 @@ function decodeBase64(value: string): Uint8Array {
   return bytes;
 }
 
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 async function deriveBackupKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey(
     'raw',
@@ -106,7 +112,7 @@ async function deriveBackupKey(password: string, salt: Uint8Array): Promise<Cryp
     ['deriveKey']
   );
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: BACKUP_ENCRYPTION_ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: asArrayBuffer(salt), iterations: BACKUP_ENCRYPTION_ITERATIONS, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -126,9 +132,9 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveBackupKey(password, salt);
   const encrypted = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: asArrayBuffer(iv) },
     key,
-    new TextEncoder().encode(backupJson)
+    asArrayBuffer(new TextEncoder().encode(backupJson))
   );
   return JSON.stringify({
     schemaVersion: 3,
@@ -169,7 +175,7 @@ export async function decryptClinicBackup(raw: string, password?: string): Promi
     if (salt.length !== 16 || iv.length !== 12 || ciphertext.length > MAX_BACKUP_TEXT_LENGTH + 32) return null;
 
     const key = await deriveBackupKey(password, salt);
-    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: asArrayBuffer(iv) }, key, asArrayBuffer(ciphertext));
     const plaintext = new TextDecoder().decode(decrypted);
     return parseClinicBackup(plaintext) ? plaintext : null;
   } catch {
