@@ -262,11 +262,15 @@ export const PatientsPage: React.FC = () => {
       setIsCreatingNew(false);
       setActiveTab('summary');
     } else if (activePatient) {
-      updatePatient(activePatient.id, {
+      const updated = updatePatient(activePatient.id, {
         ...formData,
         nationalId: normalizedNationalId,
         primaryDoctorName: doctorName,
       });
+      if (!updated) {
+        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        return;
+      }
       alert('اطلاعات پرونده بیمار با موفقیت ذخیره شد.');
       setActiveTab('summary');
     }
