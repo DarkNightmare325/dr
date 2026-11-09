@@ -28,13 +28,15 @@ import {
 export const INITIAL_CLINIC_IDENTITY: ClinicIdentity = {
   name: 'مطب دکتر سعادت',
   subtitle: 'مدیریت هوشمند مطب دندان‌پزشکی',
-  phone: '۰۲۱-۸۸۲۲۳۳۴۴',
-  address: 'تهران، خیابان ولیعصر، بالاتر از میدان ونک، برج نگین، طبقه ۴',
-  licenseNumber: 'نظام پزشکی: ۹۸۳۴۲-د',
-  backupAuto: true,
+  // Real clinic contact and license details must be entered during first-time setup.
+  phone: '',
+  address: '',
+  licenseNumber: '',
+  // Do not claim that automatic backups are enabled before a verified scheduler exists.
+  backupAuto: false,
   backupTime: '۲۳:۳۰',
-  lastBackupJalali: '۲۴ شهریور – ۰۲:۱۵',
-  workingYear: '۱۴۰۴',
+  lastBackupJalali: '',
+  workingYear: '۱۴۰۵',
 };
 
 export const INITIAL_USERS: User[] = [
