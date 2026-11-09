@@ -7,6 +7,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   ClinicIdentity,
   User,
+  Permission,
   Patient,
   Appointment,
   TreatmentRecord,
@@ -31,7 +32,6 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { findAppointmentConflict } from '../utils/appointmentConflict';
 import {
   INITIAL_CLINIC_IDENTITY,
-  INITIAL_USERS,
   INITIAL_PATIENTS,
   INITIAL_APPOINTMENTS,
   INITIAL_TREATMENTS,
@@ -60,6 +60,7 @@ interface ClinicContextType {
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
+  initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => boolean;
   addUser: (userData: Omit<User, 'id'>) => User | null;
   updateUser: (userId: string, updates: Partial<User>) => boolean;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
@@ -238,7 +239,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_reports',
   ];
   const SAFE_TECH_ADMIN_PERMISSIONS: User['permissions'] = ['view_dashboard', 'manage_features', 'view_audit'];
-  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => {
+  const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', []).map((user) => {
     const hasLegacyTechAdminPermissions = user.role === 'tech_admin' &&
       user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
       LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
@@ -384,6 +385,48 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setCurrentUser(null);
     setActivePatient(null);
     setActiveModule('dashboard');
+  };
+
+  const initializeFirstManager = (data: { username: string; fullName: string; passwordHash: string }): boolean => {
+    if (users.length !== 0 || hasStorageReadFailure || hasStorageWriteFailure) return false;
+    const username = data.username.trim().toLowerCase();
+    const fullName = data.fullName.trim();
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !data.passwordHash) return false;
+    const permissions: Permission[] = [
+      'view_dashboard', 'view_patients', 'view_all_patients', 'create_patients', 'edit_patients',
+      'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
+      'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
+      'edit_treatments', 'view_payments', 'create_payments', 'manage_installments',
+      'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
+      'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
+      'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
+      'manage_settings', 'manage_features', 'view_audit', 'close_workday',
+    ];
+    const firstManager: User = {
+      id: `usr_manager_${Date.now()}`,
+      username,
+      fullName,
+      role: 'manager',
+      roleTitle: 'مدیر مطب',
+      permissions,
+      isActive: true,
+      passwordHash: data.passwordHash,
+      mustChangePassword: false,
+    };
+    try {
+      const serialized = JSON.stringify([firstManager]);
+      if (window.clinicStorage) window.clinicStorage.setItem('users', serialized);
+      else localStorage.setItem('saadat_users', serialized);
+    } catch (error) {
+      hasStorageWriteFailure = true;
+      console.error('Unable to persist the first clinic manager:', error);
+      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'users' }));
+      return false;
+    }
+    setUsers([firstManager]);
+    setCurrentUser(firstManager);
+    logAuditEvent('راه‌اندازی اولیه', 'ایجاد مدیر اصلی', 'اولین حساب مدیر با رمز اختصاصی ایجاد شد.');
+    return true;
   };
 
   const addUser = (userData: Omit<User, 'id'>): User | null => {
@@ -1156,6 +1199,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         changeOwnPassword,
         logout,
         users,
+        initializeFirstManager,
         addUser,
         updateUser,
         updateUserPermissions,

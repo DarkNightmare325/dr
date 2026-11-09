@@ -10,6 +10,7 @@ import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
+import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 
@@ -28,7 +29,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppContent: React.FC = () => {
-  const { currentUser, activeModule, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+  const { currentUser, users, activeModule, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
   const storageAlert = storageWarning ? (
     <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
@@ -44,7 +45,7 @@ const AppContent: React.FC = () => {
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
-          <LoginScreen />
+          {users.length === 0 ? <FirstRunSetup /> : <LoginScreen />}
         </div>
       </div>
     );
