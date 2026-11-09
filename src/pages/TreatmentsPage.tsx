@@ -163,7 +163,7 @@ export const TreatmentsPage: React.FC = () => {
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
       insurerId: selectedInsurerId || undefined,
-      tariffVersion: activeTariff ? activeTariff.version : 'تعرفه پایه ۱۴۰۴',
+      tariffVersion: activeTariff ? activeTariff.version : 'بدون تعرفه ثبت‌شده',
       notes,
     });
 
