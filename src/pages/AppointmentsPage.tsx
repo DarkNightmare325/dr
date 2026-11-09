@@ -24,6 +24,7 @@ import { useClinic } from '../context/ClinicContext';
 import { Appointment, AppointmentStatus } from '../types';
 import {
   generateJalaliMonthDays,
+  toEnglishDigits,
   toPersianDigits,
   formatToman,
   JALALI_WEEKDAY_NAMES,
@@ -107,7 +108,7 @@ export const AppointmentsPage: React.FC = () => {
   // Patient lookup by file number inside modal
   const handleFileNumberLookup = (val: string) => {
     setFormData((prev) => ({ ...prev, fileNumber: val }));
-    const num = parseInt(val, 10);
+    const num = parseInt(toEnglishDigits(val), 10);
     if (!isNaN(num)) {
       const match = patients.find((p) => p.fileNumber === num);
       if (match) {
@@ -181,7 +182,7 @@ export const AppointmentsPage: React.FC = () => {
 
     if (editingAptId) {
       const result = updateAppointment(editingAptId, {
-        fileNumber: formData.fileNumber ? parseInt(formData.fileNumber, 10) : undefined,
+        fileNumber: formData.fileNumber ? parseInt(toEnglishDigits(formData.fileNumber), 10) : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
@@ -190,7 +191,7 @@ export const AppointmentsPage: React.FC = () => {
         time: formData.time,
         durationMinutes: formData.durationMinutes,
         reason: formData.reason,
-        amount: formData.amount ? parseInt(formData.amount, 10) : undefined,
+        amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
         status: formData.status,
         followUp: formData.followUp,
       });
@@ -201,7 +202,7 @@ export const AppointmentsPage: React.FC = () => {
       setIsModalOpen(false);
     } else {
       const result = addAppointment({
-        fileNumber: formData.fileNumber ? parseInt(formData.fileNumber, 10) : undefined,
+        fileNumber: formData.fileNumber ? parseInt(toEnglishDigits(formData.fileNumber), 10) : undefined,
         patientName: formData.patientName,
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
@@ -210,7 +211,7 @@ export const AppointmentsPage: React.FC = () => {
         time: formData.time,
         durationMinutes: formData.durationMinutes,
         reason: formData.reason,
-        amount: formData.amount ? parseInt(formData.amount, 10) : undefined,
+        amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
         status: formData.status,
         followUp: formData.followUp,
       });
@@ -638,7 +639,7 @@ export const AppointmentsPage: React.FC = () => {
                 const futureAppointments = appointments.filter((a) => {
                   if (a.status === 'cancelled') return false;
                   if (editingAptId && a.id === editingAptId) return false;
-                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === parseInt(formData.fileNumber, 10);
+                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === parseInt(toEnglishDigits(formData.fileNumber), 10);
                   const matchName = formData.patientName.trim() && a.patientName.trim().length > 2 && a.patientName.trim() === formData.patientName.trim();
                   return matchFile || matchName;
                 });
