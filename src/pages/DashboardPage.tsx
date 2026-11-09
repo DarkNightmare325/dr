@@ -79,6 +79,7 @@ export const DashboardPage: React.FC = () => {
 
   // Next/prev month
   const handlePrevMonth = () => {
+    setSelectedDay(1);
     if (currentMonth === 1) {
       setCurrentMonth(12);
       setCurrentYear((y) => y - 1);
@@ -88,6 +89,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleNextMonth = () => {
+    setSelectedDay(1);
     if (currentMonth === 12) {
       setCurrentMonth(1);
       setCurrentYear((y) => y + 1);
@@ -224,7 +226,11 @@ export const DashboardPage: React.FC = () => {
                       registered: { label: 'ثبت شده', color: 'text-[#F5B544]', dot: 'bg-[#F5B544]' },
                       waiting: { label: 'در انتظار', color: 'text-[#85869A]', dot: 'bg-[#85869A]' },
                       cancelled: { label: 'لغو شده', color: 'text-[#EF5B6B]', dot: 'bg-[#EF5B6B]' },
-                    }[apt.status];
+                    }[apt.status] || {
+                      label: apt.status || 'نامشخص',
+                      color: 'text-[#85869A]',
+                      dot: 'bg-[#85869A]',
+                    };
 
                     return (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/60 transition-colors group">
@@ -317,7 +323,7 @@ export const DashboardPage: React.FC = () => {
 
             {/* Calendar Days Matrix */}
             <div className="grid grid-cols-7 gap-1 text-center text-xs">
-              {calendarDays.slice(0, 35).map((day, idx) => {
+              {calendarDays.map((day, idx) => {
                 const isSelected = day.dayNumber === selectedDay && day.isCurrentMonth;
                 const isFri = day.isHoliday;
 
