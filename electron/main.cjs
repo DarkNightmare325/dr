@@ -2,6 +2,9 @@ const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('node:path');
 
 function getSenderWindow(event) {
+  // Only accept window controls from the top-level application frame.
+  // Embedded or navigated frames must never be able to control the native window.
+  if (event.senderFrame !== event.sender.mainFrame) return null;
   return BrowserWindow.fromWebContents(event.sender);
 }
 
@@ -34,7 +37,10 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false
     }
   });
 
