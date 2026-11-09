@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
