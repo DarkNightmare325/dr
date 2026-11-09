@@ -169,17 +169,33 @@ declare global {
   }
 }
 
+function isStoredRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseStoredValue<T>(serialized: string, fallback: T): T {
+  const parsed: unknown = JSON.parse(serialized);
+  if (Array.isArray(fallback)) {
+    if (!Array.isArray(parsed) || !parsed.every(isStoredRecord)) {
+      throw new Error('ساختار مجموعه ذخیره‌شده معتبر نیست.');
+    }
+  } else if (fallback !== null && typeof fallback === 'object' && !isStoredRecord(parsed)) {
+    throw new Error('ساختار رکورد ذخیره‌شده معتبر نیست.');
+  }
+  return parsed as T;
+}
+
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     if (window.clinicStorage) {
       const encryptedValue = window.clinicStorage.getItem(key);
-      if (encryptedValue !== null) return JSON.parse(encryptedValue) as T;
+      if (encryptedValue !== null) return parseStoredValue(encryptedValue, fallback);
 
       // One-time migration: copy legacy browser data into encrypted app storage,
       // then remove the plaintext browser copy only after encryption succeeds.
       const legacyValue = localStorage.getItem(`saadat_${key}`);
       if (legacyValue !== null) {
-        const migratedValue = JSON.parse(legacyValue) as T;
+        const migratedValue = parseStoredValue<T>(legacyValue, fallback);
         window.clinicStorage.setItem(key, legacyValue);
         localStorage.removeItem(`saadat_${key}`);
         return migratedValue;
@@ -188,7 +204,7 @@ function loadFromStorage<T>(key: string, fallback: T): T {
     }
 
     const saved = localStorage.getItem(`saadat_${key}`);
-    if (saved) return JSON.parse(saved) as T;
+    if (saved !== null) return parseStoredValue(saved, fallback);
   } catch (e) {
     console.error(`Error loading ${key}`, e);
     hasStorageReadFailure = true;
