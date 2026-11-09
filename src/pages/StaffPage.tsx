@@ -268,7 +268,7 @@ export const StaffPage: React.FC = () => {
         assistant: 'دستیار دندان‌پزشک',
         tech_admin: 'مسئول فنی',
       };
-      addUser({
+      const createdUser = addUser({
         username: loginUsername,
         fullName: staffFullName.trim(),
         role: staffRole,
