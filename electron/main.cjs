@@ -25,7 +25,6 @@ ipcMain.on('clinic-window:close', (event) => {
 
 
 const fs = require('node:fs');
-const { safeStorage } = require('electron');
 
 const STORAGE_KEYS = new Set([
   'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
