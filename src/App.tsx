@@ -71,6 +71,7 @@ const AppContent: React.FC = () => {
     treatments: 'view_treatments',
     payments: 'view_payments',
     insurance: 'view_insurance',
+    accounting: 'view_accounting',
     staff: 'view_staff',
     inventory: 'view_inventory',
     reports: 'view_reports',
@@ -82,6 +83,7 @@ const AppContent: React.FC = () => {
     treatments: 'module_treatments',
     payments: 'module_payments',
     insurance: 'module_insurance',
+    accounting: 'module_accounting',
     staff: 'module_staff',
     inventory: 'module_inventory',
     reports: 'module_reports',
@@ -92,9 +94,7 @@ const AppContent: React.FC = () => {
       ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
         ? manager
-        : activeModule === 'accounting'
-          ? false
-          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+        : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
