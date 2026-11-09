@@ -34,8 +34,6 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        env:
-          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
         run: npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
       - name: Type-check
         run: npm run lint
