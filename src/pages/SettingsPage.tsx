@@ -128,8 +128,8 @@ export const SettingsPage: React.FC = () => {
   const handleRestoreFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 100 * 1024 * 1024) {
-      alert('حجم فایل پشتیبان نمی‌تواند بیشتر از ۱۰۰ مگابایت باشد.');
+    if (file.size > 140 * 1024 * 1024) {
+      alert('حجم فایل پشتیبان رمزنگاری‌شده نمی‌تواند بیشتر از ۱۴۰ مگابایت باشد.');
       e.target.value = '';
       return;
     }
