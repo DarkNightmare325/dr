@@ -21,4 +21,8 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     const result = ipcRenderer.sendSync('clinic-storage:set-many', values);
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره یکپارچه اطلاعات ناموفق بود.');
   },
+  replaceAll: (values) => {
+    const result = ipcRenderer.sendSync('clinic-storage:replace-all', values);
+    if (!result || !result.ok) throw new Error(result?.error || 'بازیابی کامل اطلاعات ناموفق بود.');
+  },
 });

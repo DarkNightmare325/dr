@@ -79,7 +79,7 @@ function readEncryptedStore() {
   throw new Error('فایل اطلاعات مطب قابل خواندن نیست. برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
 }
 
-function writeEncryptedStore(store) {
+function writeEncryptedStore(store, options = {}) {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
   }
@@ -88,7 +88,7 @@ function writeEncryptedStore(store) {
   fs.mkdirSync(directory, { recursive: true });
   const encrypted = safeStorage.encryptString(JSON.stringify(store));
   const temporary = file + '.tmp';
-  if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
+  if (options.rotateBackup !== false && fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
   fs.writeFileSync(temporary, encrypted, { mode: 0o600 });
   fs.renameSync(temporary, file);
 }
@@ -103,6 +103,43 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     event.returnValue = { ok: true, value: Object.prototype.hasOwnProperty.call(store, key) ? String(store[key]) : null };
   } catch (error) {
     console.error('Secure clinic storage read failed:', error);
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-storage:replace-all', (event, values) => {
+  if (!isTrustedStorageSender(event) || !values || typeof values !== 'object' || Array.isArray(values)) {
+    event.returnValue = { ok: false, error: 'درخواست جایگزینی کامل اطلاعات معتبر نیست.' };
+    return;
+  }
+  const entries = Object.entries(values);
+  let totalBytes = 0;
+  const store = {};
+  for (const [key, value] of entries) {
+    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') {
+      event.returnValue = { ok: false, error: 'کلید یا مقدار اطلاعات بازیابی‌شده معتبر نیست.' };
+      return;
+    }
+    const bytes = Buffer.byteLength(value, 'utf8');
+    totalBytes += bytes;
+    if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) {
+      event.returnValue = { ok: false, error: 'حجم اطلاعات بازیابی‌شده بیش از حد مجاز است.' };
+      return;
+    }
+    try {
+      JSON.parse(value);
+    } catch {
+      event.returnValue = { ok: false, error: 'ساختار یکی از مجموعه‌های بازیابی‌شده معتبر نیست.' };
+      return;
+    }
+    store[key] = value;
+  }
+  try {
+    // A user-confirmed restore must not read the damaged store or rotate over its last good backup.
+    writeEncryptedStore(store, { rotateBackup: false });
+    event.returnValue = { ok: true };
+  } catch (error) {
+    console.error('Full encrypted clinic restore failed:', error);
     event.returnValue = { ok: false, error: error.message };
   }
 });

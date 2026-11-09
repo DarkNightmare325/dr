@@ -167,6 +167,7 @@ declare global {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
       setMany: (values: Record<string, string>) => void;
+      replaceAll: (values: Record<string, string>) => void;
     };
   }
 }
@@ -1303,9 +1304,72 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'رمز نادرست یا ساختار فایل پشتیبان نامعتبر بود', undefined, 'failure');
       return false;
     }
-    const restoredIdentity = data.clinicIdentity ?? data.identity;
-    if (restoredIdentity) setClinicIdentity(restoredIdentity as ClinicIdentity);
-    if (data.users) setUsers((data.users as User[]).map((user) => {
+
+    const restoredIdentity = data.clinicIdentity ?? data.identity ?? INITIAL_CLINIC_IDENTITY;
+    const restoredUsers = (data.users ?? []) as User[];
+    const restoredPatients = data.patients as Patient[];
+    const restoredAppointments = data.appointments as Appointment[];
+    const restoredTreatments = data.treatments as TreatmentRecord[];
+    const restoredPayments = data.payments as PaymentRecord[];
+    const restoredPlans = data.installmentPlans as InstallmentPlan[];
+    const restoredInsurers = data.insurers as InsuranceCompany[];
+    const restoredTariffs = data.tariffs as TariffItem[];
+    const restoredClaims = data.claims as InsuranceClaim[];
+    const restoredExpenses = data.expenses as ExpenseRecord[];
+    const restoredStaff = data.staffList as Staff[];
+    const restoredShifts = data.shifts as StaffShift[];
+    const restoredInventory = data.inventory as InventoryItem[];
+    const restoredInventoryTransactions = data.inventoryTransactions as InventoryTransaction[];
+    const restoredOptions = data.configurableOptions as ConfigurableOption[];
+    const restoredFeatures = data.featureFlags as FeatureFlag[];
+    const restoredAudit = data.auditLogs as AuditLog[];
+    const restoredWorkDay = data.workDay as WorkDay;
+
+    const serialized = Object.fromEntries(Object.entries({
+      users: restoredUsers,
+      identity: restoredIdentity,
+      patients: restoredPatients,
+      appointments: restoredAppointments,
+      treatments: restoredTreatments,
+      payments: restoredPayments,
+      installment_plans: restoredPlans,
+      insurers: restoredInsurers,
+      tariffs: restoredTariffs,
+      claims: restoredClaims,
+      expenses: restoredExpenses,
+      staff: restoredStaff,
+      shifts: restoredShifts,
+      inventory: restoredInventory,
+      inventory_tx: restoredInventoryTransactions,
+      options: restoredOptions,
+      features: restoredFeatures,
+      audit: restoredAudit,
+      workday: restoredWorkDay,
+    }).map(([key, value]) => [key, JSON.stringify(value)]));
+
+    try {
+      if (window.clinicStorage) {
+        window.clinicStorage.replaceAll(serialized);
+      } else {
+        for (const [key, value] of Object.entries(serialized)) {
+          localStorage.setItem(`saadat_${key}`, value);
+        }
+      }
+    } catch (error) {
+      console.error('Unable to persist restored clinic backup:', error);
+      hasStorageWriteFailure = true;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
+      }
+      return false;
+    }
+
+    // Update in-memory state only after the complete restored snapshot is durable.
+    hasStorageReadFailure = false;
+    hasStorageWriteFailure = false;
+    initialStorageReadError = null;
+    setClinicIdentity(restoredIdentity as ClinicIdentity);
+    setUsers(restoredUsers.map((user) => {
       const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
       return {
         ...user,
@@ -1313,23 +1377,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
       };
     }));
-    setPatients(data.patients as Patient[]);
-    setAppointments(data.appointments as Appointment[]);
-    setTreatments(data.treatments as TreatmentRecord[]);
-    setPayments(data.payments as PaymentRecord[]);
-    setInstallmentPlans(data.installmentPlans as InstallmentPlan[]);
-    setInsurers(data.insurers as InsuranceCompany[]);
-    setTariffs(data.tariffs as TariffItem[]);
-    setClaims(data.claims as InsuranceClaim[]);
-    setExpenses(data.expenses as ExpenseRecord[]);
-    setStaffList(data.staffList as Staff[]);
-    setShifts(data.shifts as StaffShift[]);
-    setInventory(data.inventory as InventoryItem[]);
-    setInventoryTransactions(data.inventoryTransactions as InventoryTransaction[]);
-    setConfigurableOptions(data.configurableOptions as ConfigurableOption[]);
-    setFeatureFlags(data.featureFlags as FeatureFlag[]);
-    setAuditLogs(data.auditLogs as AuditLog[]);
-    setWorkDay(data.workDay as WorkDay);
+    setPatients(restoredPatients);
+    setAppointments(restoredAppointments);
+    setTreatments(restoredTreatments);
+    setPayments(restoredPayments);
+    setInstallmentPlans(restoredPlans);
+    setInsurers(restoredInsurers);
+    setTariffs(restoredTariffs);
+    setClaims(restoredClaims);
+    setExpenses(restoredExpenses);
+    setStaffList(restoredStaff);
+    setShifts(restoredShifts);
+    setInventory(restoredInventory);
+    setInventoryTransactions(restoredInventoryTransactions);
+    setConfigurableOptions(restoredOptions);
+    setFeatureFlags(restoredFeatures);
+    setAuditLogs(restoredAudit);
+    setWorkDay(restoredWorkDay);
     logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
     setActivePatient(null);
     setActiveModule('dashboard');
