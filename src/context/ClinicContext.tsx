@@ -90,13 +90,13 @@ interface ClinicContextType {
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
-  addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord;
+  addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
-  addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord;
+  addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   installmentPlans: InstallmentPlan[];
-  addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan;
+  addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   payInstallment: (planId: string, installmentId: string, amount: number) => void;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
@@ -112,7 +112,7 @@ interface ClinicContextType {
 
   // Accounting & Expenses (Section 4.9)
   expenses: ExpenseRecord[];
-  addExpense: (expense: Omit<ExpenseRecord, 'id' | 'createdBy'>) => ExpenseRecord;
+  addExpense: (expense: Omit<ExpenseRecord, 'id' | 'createdBy'>) => ExpenseRecord | null;
 
   // Staff & Shifts (Section 4.10, 14.13)
   staffList: Staff[];
@@ -531,6 +531,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Prevent overlapping appointments for the same doctor, including during edits.
   const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
+    if (!workDay.isOpen && aptData.dateJalali === getCurrentJalaliDate()) {
+      logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
+      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
+    }
     const conflict = findAppointmentConflict(appointments, aptData);
     if (conflict) {
       return {
@@ -554,6 +558,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
     const existingAppointment = appointments.find((appointment) => appointment.id === id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
+    if (!workDay.isOpen && existingAppointment.dateJalali === getCurrentJalaliDate()) {
+      logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
+      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
+    }
 
     const updatedAppointment = { ...existingAppointment, ...updates };
     const scheduleChanged = 'doctorId' in updates || 'dateJalali' in updates || 'time' in updates || 'durationMinutes' in updates;
@@ -579,6 +587,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
       return;
     }
+    if (!workDay.isOpen && appointment.dateJalali === getCurrentJalaliDate()) {
+      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
+      return;
+    }
     setAppointments((prev) => prev.map((item) =>
       item.id === id ? { ...item, status: 'cancelled', cancelReason: reason } : item
     ));
@@ -586,7 +598,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Treatments
-  const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord => {
+  const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
+    if (!workDay.isOpen) {
+      logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
+      return null;
+    }
     const newTreatment: TreatmentRecord = {
       ...tData,
       id: `t_${Date.now()}`,
@@ -634,7 +650,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Payments (Section 4.7 & 14.7)
-  const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord => {
+  const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
+    if (!workDay.isOpen) {
+      logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
+      return null;
+    }
     const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
     const newReceipt = maxReceipt + 1;
 
@@ -675,7 +695,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Installment Plans
-  const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan => {
+  const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan | null => {
+    if (!workDay.isOpen) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
+      return null;
+    }
     const maxPlan = installmentPlans.reduce((max, p) => (p.planNumber > max ? p.planNumber : max), 200);
     const newPlanNo = maxPlan + 1;
 
@@ -694,6 +718,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number) => {
+    if (!workDay.isOpen) {
+      logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
+      return;
+    }
     const plan = installmentPlans.find((item) => item.id === planId);
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
@@ -796,7 +824,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Expenses
-  const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord => {
+  const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
+    if (!workDay.isOpen) {
+      logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
+      return null;
+    }
     const newExp: ExpenseRecord = {
       ...expData,
       id: `exp_${Date.now()}`,
@@ -865,6 +897,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
+    if (!workDay.isOpen) {
+      logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
+      return false;
+    }
     const targetItem = inventory.find((i) => i.id === itemId);
     if (!targetItem) {
       logAuditEvent('انبار', 'خطای ثبت گردش کالا', 'قلم انتخاب‌شده در انبار وجود ندارد', itemId, 'failure');
