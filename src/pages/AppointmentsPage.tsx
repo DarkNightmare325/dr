@@ -190,7 +190,7 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     const normalizedTime = toEnglishDigits(formData.time.trim());
-    if (!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(normalizedTime)) {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(normalizedTime)) {
       setFormError('ساعت نوبت را به شکل ساعت:دقیقه وارد کنید.');
       return;
     }
@@ -204,7 +204,7 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     const amountValue = formData.amount.trim()
-      ? Number(toEnglishDigits(formData.amount.replace(/[,،\\s]/g, '')))
+      ? Number(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')))
       : undefined;
     if (amountValue !== undefined && (!Number.isFinite(amountValue) || amountValue < 0)) {
       setFormError('مبلغ نوبت باید عددی معتبر و غیرمنفی باشد.');
