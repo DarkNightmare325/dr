@@ -29,6 +29,7 @@ export const PaymentsPage: React.FC = () => {
     addPayment,
     installmentPlans,
     addInstallmentPlan,
+    createInstallmentPlanWithDownpayment,
     payInstallment,
     getOptionsFor,
     currentUser,
@@ -212,7 +213,7 @@ export const PaymentsPage: React.FC = () => {
       });
     }
 
-    const createdPlan = addInstallmentPlan({
+    const result = createInstallmentPlanWithDownpayment({
       fileNumber: activePatient.fileNumber,
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       totalAmount: total,
@@ -222,38 +223,28 @@ export const PaymentsPage: React.FC = () => {
       status: 'active',
       notes: planNotes,
       installments,
-    });
+    }, down > 0 ? {
+      fileNumber: activePatient.fileNumber,
+      patientName: `${activePatient.firstName} ${activePatient.lastName}`,
+      grossAmount: down,
+      discount: 0,
+      isFullDiscountZeroReceipt: false,
+      netAmount: down,
+      cashAmount: planDownpaymentMethod === 'نقدی' ? down : 0,
+      cardAmount: planDownpaymentMethod === 'کارتخوان' ? down : 0,
+      paymentMethod: `پیش‌پرداخت اقساط - ${planDownpaymentMethod}`,
+      trackingNumber: planDownpaymentMethod === 'کارتخوان' ? planDownpaymentTracking.trim() : '',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
+      notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
+    } : null);
 
-    if (!createdPlan) {
-      alert('روز کاری بسته است؛ برای ایجاد طرح اقساط ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+    if (!result) {
+      alert('ایجاد طرح یا ثبت پیش‌پرداخت انجام نشد. هیچ بخشی از طرح ثبت نشد؛ مانده حساب و وضعیت روز کاری را بررسی کنید.');
       return;
     }
-
-    // The downpayment is collected now, so it must create a receipt and reduce the patient's balance.
-    if (down > 0) {
-      const receipt = addPayment({
-        fileNumber: activePatient.fileNumber,
-        patientName: `${activePatient.firstName} ${activePatient.lastName}`,
-        grossAmount: down,
-        discount: 0,
-        isFullDiscountZeroReceipt: false,
-        netAmount: down,
-        cashAmount: planDownpaymentMethod === 'نقدی' ? down : 0,
-        cardAmount: planDownpaymentMethod === 'کارتخوان' ? down : 0,
-        paymentMethod: `پیش‌پرداخت اقساط - ${planDownpaymentMethod}`,
-        trackingNumber: planDownpaymentMethod === 'کارتخوان' ? planDownpaymentTracking.trim() : '',
-        dateJalali: getCurrentJalaliDate(),
-        time: getCurrentTehranTime(),
-        notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
-      });
-      if (!receipt) {
-        alert('ثبت پیش‌پرداخت انجام نشد؛ طرح اقساط ایجاد شده است اما باید دریافت وجه پس از بازگشایی روز کاری ثبت شود.');
-        return;
-      }
-      setPrintedReceipt(receipt);
-    }
-
-    alert('برنامه اقساط با موفقیت ایجاد شد.');
+    if (result.receipt) setPrintedReceipt(result.receipt);
+    alert('برنامه اقساط و پیش‌پرداخت با موفقیت ثبت شدند.');
     setIsPlanModalOpen(false);
   };
 

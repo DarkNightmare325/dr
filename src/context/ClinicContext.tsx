@@ -99,6 +99,7 @@ interface ClinicContextType {
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   installmentPlans: InstallmentPlan[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
+  createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
   payInstallment: (planId: string, installmentId: string, amount: number) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
@@ -854,6 +855,63 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newPlan;
   };
 
+  const createInstallmentPlanWithDownpayment = (
+    planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>,
+    downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
+  ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
+    if (!workDay.isOpen) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
+      return null;
+    }
+    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const planError = validateInstallmentPlanAmounts(planData);
+    if (!patient || planError || planData.downpayment > patient.balance) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || 'پرونده فعال بیمار پیدا نشد یا پیش‌پرداخت از مانده حساب بیشتر است.', undefined, 'failure');
+      return null;
+    }
+    if ((planData.downpayment > 0) !== Boolean(downpaymentPayment)) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح', 'اطلاعات رسید پیش‌پرداخت با مبلغ طرح سازگار نیست.', undefined, 'failure');
+      return null;
+    }
+    let receipt: PaymentRecord | null = null;
+    if (downpaymentPayment) {
+      const paymentError = validatePaymentAmounts(downpaymentPayment, patient.balance);
+      if (paymentError || downpaymentPayment.fileNumber !== planData.fileNumber ||
+        downpaymentPayment.netAmount !== planData.downpayment || downpaymentPayment.discount !== 0 ||
+        downpaymentPayment.isFullDiscountZeroReceipt) {
+        logAuditEvent('اقساط', 'رد پیش‌پرداخت طرح', paymentError || 'رسید پیش‌پرداخت با مبلغ و پرونده طرح مطابقت ندارد.', undefined, 'failure');
+        return null;
+      }
+      const receiptNo = payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000) + 1;
+      if (!Number.isSafeInteger(receiptNo)) return null;
+      receipt = {
+        ...downpaymentPayment,
+        id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        receiptNumber: receiptNo,
+        createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
+      };
+    }
+    const planNo = installmentPlans.reduce((max, item) => Math.max(max, item.planNumber), 200) + 1;
+    if (!Number.isSafeInteger(planNo)) return null;
+    const plan: InstallmentPlan = {
+      ...planData,
+      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      planNumber: planNo,
+      status: 'active',
+      createdBy: currentUser ? currentUser.fullName : 'حسابدار',
+      createdAtJalali: getCurrentJalaliDate(),
+    };
+    setInstallmentPlans((prev) => [plan, ...prev]);
+    if (receipt) {
+      setPayments((prev) => [receipt!, ...prev]);
+      setPatients((prev) => prev.map((item) => item.id === patient.id
+        ? { ...item, balance: item.balance - planData.downpayment }
+        : item));
+    }
+    logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'طرح و پیش‌پرداخت آن در یک عملیات ثبت شد.', `طرح ${planNo}`);
+    return { plan, receipt };
+  };
+
   const payInstallment = (planId: string, installmentId: string, amount: number): boolean => {
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
@@ -1292,6 +1350,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPayment,
         installmentPlans,
         addInstallmentPlan,
+        createInstallmentPlanWithDownpayment,
         payInstallment,
         insurers,
         tariffs,
