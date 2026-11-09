@@ -222,6 +222,8 @@ export const PatientsPage: React.FC = () => {
       errors.nationalId = 'کد ملی باید دقیقاً ۱۰ رقم باشد';
     } else if (!isValidIranianNationalId(normalizedNationalId)) {
       errors.nationalId = 'کد ملی واردشده معتبر نیست';
+    } else if (patients.some((patient) => patient.nationalId === normalizedNationalId && patient.id !== activePatient?.id)) {
+      errors.nationalId = 'این کد ملی قبلاً برای بیمار دیگری ثبت شده است';
     }
 
     if (Object.keys(errors).length > 0) {
