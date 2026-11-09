@@ -121,7 +121,7 @@ export const AccountingPage: React.FC = () => {
         <div>
           <h2 className="text-base font-bold text-[#F4F3F8]">حسابداری و مدیریت مالی مطب</h2>
           <p className="text-xs text-[#B9B8C8]">
-            صندوق، گزارش درآمد و هزینه‌ها، فهرست بدهکاران و ریالسویه کارانه درصدی پزشکان
+            صندوق، گزارش درآمد و هزینه‌ها، فهرست بدهکاران و تسویه کارانه درصدی پزشکان
           </p>
         </div>
 
@@ -187,7 +187,7 @@ export const AccountingPage: React.FC = () => {
               activeTab === 'patient_account' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
             }`}
           >
-            ریالراکنش‌های پرونده {activePatient.firstName}
+            تراکنش‌های پرونده {activePatient.firstName}
           </button>
         )}
 
@@ -215,7 +215,7 @@ export const AccountingPage: React.FC = () => {
             activeTab === 'settlements' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          ریالسویه کارانه پزشکان
+          تسویه کارانه پزشکان
         </button>
 
         <button
@@ -435,7 +435,7 @@ export const AccountingPage: React.FC = () => {
                         }}
                         className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[11px] font-semibold"
                       >
-                        مشاهده و ریالسویه
+                        مشاهده و تسویه
                       </button>
                     </td>
                   </tr>
@@ -451,14 +451,14 @@ export const AccountingPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div>
-              <h3 className="text-sm font-bold text-[#F4F3F8]">محاسبه کارانه و ریالسویه درصدی پزشکان</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">محاسبه کارانه و تسویه درصدی پزشکان</h3>
               <p className="text-xs text-[#85869A] mt-0.5">
-                مبنای ریالسویه: سهم دریافتی بیمار ماهانه + سهم بیمه فصلی
+                مبنای تسویه: سهم دریافتی بیمار ماهانه + سهم بیمه فصلی
               </p>
             </div>
             <button onClick={() => window.print()} className="text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
               <Printer size={13} />
-              <span>چاپ فیش ریالسویه</span>
+              <span>چاپ فیش تسویه</span>
             </button>
           </div>
 
@@ -476,7 +476,7 @@ export const AccountingPage: React.FC = () => {
                   <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                     <div>
                       <h4 className="font-bold text-sm text-[#F4F3F8]">{doc.fullName}</h4>
-                      <p className="text-[11px] text-[#8B5CF6] mt-0.5">درصد ریالوافق شده کارانه: {toPersianDigits(rate)}٪</p>
+                      <p className="text-[11px] text-[#8B5CF6] mt-0.5">درصد توافق شده کارانه: {toPersianDigits(rate)}٪</p>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] text-[10px] font-bold">
                       چرخه: ماهانه
@@ -493,7 +493,7 @@ export const AccountingPage: React.FC = () => {
                       <span className="tabular-nums font-semibold text-[#F4F3F8]">{formatToman(totalGross)} ریال</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>خالص دریافتی (پس از کسر ریالخفیف):</span>
+                      <span>خالص دریافتی (پس از کسر تخفیف):</span>
                       <span className="tabular-nums font-semibold text-[#F4F3F8]">{formatToman(totalNet)} ریال</span>
                     </div>
                     <div className="flex justify-between pt-2 border-t border-[#30323E] text-[#2EC4A6] font-bold text-sm">
@@ -510,7 +510,7 @@ export const AccountingPage: React.FC = () => {
                     onClick={() => alert(`تسویه حساب ${doc.fullName} به مبلغ ${formatToman(doctorShare)} ریال ثبت شد.`)}
                     className="w-full mt-2 h-9 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
                   >
-                    صدور سند ریالسویه پزشک
+                    صدور سند تسویه پزشک
                   </button>
                 </div>
               );
@@ -538,7 +538,7 @@ export const AccountingPage: React.FC = () => {
                   <th className="py-2.5">شرکت بیمه</th>
                   <th className="py-2.5">شرح خدمت</th>
                   <th className="py-2.5">مبلغ ادعایی</th>
-                  <th className="py-2.5">مبلغ ریالأیید شده</th>
+                  <th className="py-2.5">مبلغ تأیید شده</th>
                   <th className="py-2.5">وضعیت</th>
                 </tr>
               </thead>
@@ -599,7 +599,7 @@ export const AccountingPage: React.FC = () => {
                   type="number"
                   value={expenseAmount}
                   onChange={(e) => setExpenseAmount(e.target.value)}
-                  placeholder="مبلغ به ریال"
+                  placeholder="مبلغ به ت"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required
                 />
@@ -625,7 +625,7 @@ export const AccountingPage: React.FC = () => {
                   type="text"
                   value={expenseDesc}
                   onChange={(e) => setExpenseDesc(e.target.value)}
-                  placeholder="مثلاً: خرید کامپوزیت ریالوکویاما از پخش صبا"
+                  placeholder="مثلاً: خرید کامپوزیت توکویاما از پخش صبا"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 />
               </div>

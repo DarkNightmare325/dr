@@ -195,7 +195,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">موجودی انبار</span>
             <div className="text-base font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(activeInventoryItems)} قلم <span className="text-xs text-[#F5B544] font-medium">({toPersianDigits(lowStockItems.length)} مورد نیازمند ریالأمین)</span>
+              {toPersianDigits(activeInventoryItems)} قلم <span className="text-xs text-[#F5B544] font-medium">({toPersianDigits(lowStockItems.length)} مورد نیازمند تأمین)</span>
             </div>
           </div>
         </div>
@@ -279,7 +279,7 @@ export const DashboardPage: React.FC = () => {
                             <button
                               onClick={() => {
                                 if (confirm(`آیا از لغو نوبت ${apt.patientName} مطمئن هستید؟`)) {
-                                  cancelAppointment(apt.id, 'لغو ریالوسط منشی در داشبورد');
+                                  cancelAppointment(apt.id, 'لغو توسط منشی در داشبورد');
                                 }
                               }}
                               className="text-[#85869A] hover:text-[#EF5B6B] transition-colors"
@@ -543,7 +543,7 @@ export const DashboardPage: React.FC = () => {
                   <CheckCircle2 size={13} className="text-[#2EC4A6]" />
                   <span>وضعیت امنیت:</span>
                 </div>
-                <span className="font-semibold text-[#2EC4A6]">پشتیبان رمزنگاری‌شده؛ ریالهیه دستی</span>
+                <span className="font-semibold text-[#2EC4A6]">پشتیبان رمزنگاری‌شده؛ تهیه دستی</span>
               </div>
 
               <div className="flex items-center justify-between text-[#B9B8C8]">

@@ -144,7 +144,7 @@ export const ReportsPage: React.FC = () => {
           }`}
         >
           <User size={14} />
-          <span>عملکرد و ریالسویه‌حساب پزشک معالج</span>
+          <span>عملکرد و تسویه‌حساب پزشک معالج</span>
         </button>
         <button
           onClick={() => setSelectedReportType('debtors')}
@@ -230,7 +230,7 @@ export const ReportsPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-[#F4F3F8]">{clinicIdentity.name} — گزارش جامع فعالیت روزانه</h3>
-                <p className="text-xs text-[#85869A]">پروانه طبابت: {clinicIdentity.licenseNumber} | ریالاریخ روز: {toPersianDigits(reportDate)}</p>
+                <p className="text-xs text-[#85869A]">پروانه طبابت: {clinicIdentity.licenseNumber} | تاریخ روز: {toPersianDigits(reportDate)}</p>
               </div>
             </div>
             <div className="text-left text-xs text-[#85869A]">
@@ -244,7 +244,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <BarChart3 className="text-[#2EC4A6]" size={18} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۶: جمع‌های ریالفکیک‌شده کل روز (Financial Reconciliation)
+                  جدول ۶: جمع‌های تفکیک‌شده کل روز (Financial Reconciliation)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">تطبیق حسابداری صندوق، درآمد و بیمه</span>
@@ -264,7 +264,7 @@ export const ReportsPage: React.FC = () => {
                 <div className="text-sm font-bold text-[#F4F3F8] tabular-nums">{formatToman(totalTreatmentsGross)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
-                <span className="text-[#85869A] text-[11px]">۴. جمع ریالخفیفات اعمالی</span>
+                <span className="text-[#85869A] text-[11px]">۴. جمع تخفیفات اعمالی</span>
                 <div className="text-sm font-bold text-amber-400 tabular-nums">{formatToman(totalTreatmentsDiscounts)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
@@ -289,7 +289,7 @@ export const ReportsPage: React.FC = () => {
               </span>
               {canViewExpenses && (
                 <span className="text-[#B9B8C8]">
-                  ریالراز نقدینگی خالص امروز (دریافتی منهای هزینه):{' '}
+                  تراز نقدینگی خالص امروز (دریافتی منهای هزینه):{' '}
                   <strong className={netDailyCashFlow >= 0 ? 'text-[#2EC4A6] tabular-nums' : 'text-[#EF5B6B] tabular-nums'}>
                     {formatToman(netDailyCashFlow)} ریال
                   </strong>
@@ -427,7 +427,7 @@ export const ReportsPage: React.FC = () => {
                   جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailyRealPayments.length)} ریالراکنش وصولی)
                 </h3>
               </div>
-              <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای ریالخفیف صفر)</span>
+              <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای تخفیف صفر)</span>
             </div>
 
             <div className="overflow-x-auto text-xs">
@@ -478,10 +478,10 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Gift className="text-amber-400" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۴: ریز ریالخفیف‌ها و ریالسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد)
+                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد)
                 </h3>
               </div>
-              <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ ریالخفیف (بدون اضافه شدن به مانده صندوق)</span>
+              <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ تخفیف (بدون اضافه شدن به مانده صندوق)</span>
             </div>
 
             <div className="overflow-x-auto text-xs">
@@ -490,10 +490,10 @@ export const ReportsPage: React.FC = () => {
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
                     <th className="py-2">شماره رسید</th>
                     <th className="py-2">نام بیمار</th>
-                    <th className="py-2">نوع ریالخفیف</th>
-                    <th className="py-2">مبلغ ریالخفیف</th>
+                    <th className="py-2">نوع تخفیف</th>
+                    <th className="py-2">مبلغ تخفیف</th>
                     <th className="py-2">مبلغ دریافتی صندوق</th>
-                    <th className="py-2">دلیل / ریالوجیه ریالخفیف</th>
+                    <th className="py-2">دلیل / توجیه تخفیف</th>
                     <th className="py-2">ثبت‌کننده سند</th>
                   </tr>
                 </thead>
@@ -520,7 +520,7 @@ export const ReportsPage: React.FC = () => {
                           {formatToman(p.discount || 0)} ریال
                         </td>
                         <td className="py-2.5 font-bold text-[#85869A] tabular-nums">
-                          {p.isFullDiscountZeroReceipt ? '۰ ریال' : `${formatToman(p.netAmount)} ریال`}
+                          {p.isFullDiscountZeroReceipt ? '۰ ت' : `${formatToman(p.netAmount)} ریال`}
                         </td>
                         <td className="py-2.5 text-[#B9B8C8]">{p.discountReason || 'مساعدت پزشک معالج'}</td>
                         <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
@@ -607,7 +607,7 @@ export const ReportsPage: React.FC = () => {
               </div>
 
               <div className="bg-[#171821] p-3 rounded-xl border border-[#30323E] text-left">
-                <span className="text-[11px] text-[#85869A]">مبلغ خالص قابل ریالسویه پزشک:</span>
+                <span className="text-[11px] text-[#85869A]">مبلغ خالص قابل تسویه پزشک:</span>
                 <div className="text-lg font-bold text-[#2EC4A6] tabular-nums mt-0.5">
                   {formatToman(docCommissionEarnings)} ریال
                 </div>
@@ -623,13 +623,13 @@ export const ReportsPage: React.FC = () => {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
-                <span className="text-[#85869A]">کل کارکرد ناخالص ریالعرفه:</span>
+                <span className="text-[#85869A]">کل کارکرد ناخالص تعرفه:</span>
                 <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
                   {formatToman(docGrossTotal)} ریال
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
-                <span className="text-[#85869A]">مجموع ریالخفیفات:</span>
+                <span className="text-[#85869A]">مجموع تخفیفات:</span>
                 <div className="text-base font-bold text-amber-400 mt-1 tabular-nums">
                   {formatToman(docDiscountTotal)} ریال
                 </div>
@@ -655,7 +655,7 @@ export const ReportsPage: React.FC = () => {
               <h4 className="text-sm font-bold text-[#F4F3F8]">
                 ریز کامل اسناد و درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorTreatments.length)} مورد)
               </h4>
-              <span className="text-xs text-[#85869A]">تفکیک ناخالص، ریالخفیف، سهم بیمه و ثبت‌کننده</span>
+              <span className="text-xs text-[#85869A]">تفکیک ناخالص، تخفیف، سهم بیمه و ثبت‌کننده</span>
             </div>
 
             <div className="overflow-x-auto text-xs">
@@ -671,7 +671,7 @@ export const ReportsPage: React.FC = () => {
                     <th className="py-2.5">تخفیف</th>
                     <th className="py-2.5">سهم بیمه</th>
                     <th className="py-2.5">سهم بیمار</th>
-                    <th className="py-2.5">وضعیت ریالسویه</th>
+                    <th className="py-2.5">وضعیت تسویه</th>
                     <th className="py-2.5">ثبت‌کننده سند</th>
                   </tr>
                 </thead>
@@ -733,7 +733,7 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h4 className="text-sm font-bold text-[#EF5B6B]">
-              لیست ریالفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorPatients.length)} پرونده)
+              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorPatients.length)} پرونده)
             </h4>
             <span className="text-xs text-[#85869A]">
               مجموع کل مطالبات از بیماران:{' '}
@@ -779,7 +779,7 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h4 className="text-sm font-bold text-[#59A7F5]">
-              گزارش ریالفکیکی اسناد و مطالبات ارسالی به شرکت‌های بیمه ({toPersianDigits(claims.length)} سند)
+              گزارش تفکیکی اسناد و مطالبات ارسالی به شرکت‌های بیمه ({toPersianDigits(claims.length)} سند)
             </h4>
             <span className="text-xs text-[#85869A]">وضعیت ارسال، عکس پایان کار، وصولی و کسورات</span>
           </div>
@@ -794,7 +794,7 @@ export const ReportsPage: React.FC = () => {
                   <th className="py-2.5">وضعیت ارسال</th>
                   <th className="py-2.5">عکس مدارک</th>
                   <th className="py-2.5">مبلغ ادعا شده</th>
-                  <th className="py-2.5">مبلغ ریالایید شده</th>
+                  <th className="py-2.5">مبلغ تایید شده</th>
                   <th className="py-2.5">کسورات</th>
                 </tr>
               </thead>

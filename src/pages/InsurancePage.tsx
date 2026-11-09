@@ -184,8 +184,8 @@ export const InsurancePage: React.FC = () => {
 
   const handleAddTariffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canManageInsurance) { alert('مجوز مدیریت ریالعرفه‌ها برای این حساب فعال نیست.'); return; }
-    if (!selectedInsurerIdForTariff || !serviceName.trim() || !tariffVersion.trim()) { alert('لطفاً شرکت بیمه، عنوان خدمت و نسخه ریالعرفه را مشخص کنید.'); return; }
+    if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
+    if (!selectedInsurerIdForTariff || !serviceName.trim() || !tariffVersion.trim()) { alert('لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'); return; }
 
 
     const free = parseCurrencyNumber(freePrice) || 0;
@@ -205,13 +205,13 @@ export const InsurancePage: React.FC = () => {
       validFromJalali: getCurrentJalaliDate(),
     });
 
-    alert('نسخه جدید ریالعرفه با موفقیت ثبت شد (سوابق ریالعرفه‌های قبلی دست‌نخورده حفظ گردید).');
+    alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
     setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion('');
     setIsTariffModalOpen(false);
   };
 
   const handleApplyClaimDecision = () => {
-    if (!canManageInsurance) { alert('ثبت ریالصمیم بیمه فقط با مجوز مدیر/مسئول ریالعرفه مجاز است.'); return; }
+    if (!canManageInsurance) { alert('ثبت تصمیم بیمه فقط با مجوز مدیر/مسئول تعرفه مجاز است.'); return; }
     if (!activeClaimId) return;
     updateClaimDecision(activeClaimId, claimDecision, decisionNotes);
     alert('تصمیم مدیر در مورد پرونده کسورات بیمه ثبت و در لاگ امنیتی درج گردید.');
@@ -223,9 +223,9 @@ export const InsurancePage: React.FC = () => {
       {/* Top Header */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-[#F4F3F8]">مدیریت بیمه‌ها، ارسال پرونده‌ها و ریالعرفه‌ها</h2>
+          <h2 className="text-base font-bold text-[#F4F3F8]">مدیریت بیمه‌ها، ارسال پرونده‌ها و تعرفه‌ها</h2>
           <p className="text-xs text-[#B9B8C8]">
-            ریالفکیک پرونده‌ها بر اساس شرکت بیمه، کنترل عکس پایان کار و CBCT، هشدارهای معرفی‌نامه و ثبت دسته‌ای
+            تفکیک پرونده‌ها بر اساس شرکت بیمه، کنترل عکس پایان کار و CBCT، هشدارهای معرفی‌نامه و ثبت دسته‌ای
           </p>
         </div>
 
@@ -242,7 +242,7 @@ export const InsurancePage: React.FC = () => {
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
           >
             <Plus size={15} />
-            <span>نسخه جدید ریالعرفه</span>
+            <span>نسخه جدید تعرفه</span>
           </button>
         </div>
       </div>
@@ -274,7 +274,7 @@ export const InsurancePage: React.FC = () => {
           }`}
         >
           <FileText size={14} />
-          <span>جدول ریالعرفه‌ها و نسخه‌ها ({toPersianDigits(tariffs.length)})</span>
+          <span>جدول تعرفه‌ها و نسخه‌ها ({toPersianDigits(tariffs.length)})</span>
         </button>
         <button
           onClick={() => setActiveTab('deductions')}
@@ -506,9 +506,9 @@ export const InsurancePage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div>
-              <h3 className="text-sm font-bold text-[#F4F3F8]">شرکت‌های بیمه طرف قرارداد و سقف ریالعهد کلینیک</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">شرکت‌های بیمه طرف قرارداد و سقف تعهد کلینیک</h3>
               <p className="text-xs text-[#85869A] mt-0.5">
-                طبق بند ۱۴.۱۲: ریالعیین سقف ریالعهد کلینیک اختیاری است و مقدار خالی به معنی «سقف ریالعیین نشده» می‌باشد (نه صفر).
+                طبق بند ۱۴.۱۲: تعیین سقف تعهد کلینیک اختیاری است و مقدار خالی به معنی «سقف تعیین نشده» می‌باشد (نه صفر).
               </p>
             </div>
           </div>
@@ -535,7 +535,7 @@ export const InsurancePage: React.FC = () => {
                       {ins.capAmount ? (
                         <span className="text-[#2EC4A6]">{formatToman(ins.capAmount)} ریال</span>
                       ) : (
-                        <span className="text-[#85869A] font-normal">سقف ریالعیین نشده (نامحدود)</span>
+                        <span className="text-[#85869A] font-normal">سقف تعیین نشده (نامحدود)</span>
                       )}
                     </td>
                     <td className="py-3">
@@ -576,7 +576,7 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">تعرفه قرارداد</th>
                   <th className="py-2.5">سهم بیمه</th>
                   <th className="py-2.5">سهم بیمار</th>
-                  <th className="py-2.5">نسخه ریالعرفه</th>
+                  <th className="py-2.5">نسخه تعرفه</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -650,7 +650,7 @@ export const InsurancePage: React.FC = () => {
                         onClick={() => setActiveClaimId(c.id)}
                         className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-[11px] cursor-pointer"
                       >
-                        ریالصمیم‌گیری کسورات
+                        تصمیم‌گیری کسورات
                       </button>
                     </td>
                   </tr>
@@ -711,7 +711,7 @@ export const InsurancePage: React.FC = () => {
 
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">
-                  سقف کلی ریالعهد کلینیک (ریال) — اختیاری
+                  سقف کلی تعهد کلینیک (ریال) — اختیاری
                 </label>
                 <input
                   type="text"
@@ -721,7 +721,7 @@ export const InsurancePage: React.FC = () => {
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
                 />
                 <span className="text-[10px] text-[#85869A] mt-1 block">
-                  نکته: خالی گذاشتن این فیلد به معنای «سقف ریالعیین نشده» است و با سقف صفر متفاوت می‌باشد.
+                  نکته: خالی گذاشتن این فیلد به معنای «سقف تعیین نشده» است و با سقف صفر متفاوت می‌باشد.
                 </span>
               </div>
 
@@ -763,7 +763,7 @@ export const InsurancePage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">افزودن نسخه جدید به ریالعرفه خدمات</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">افزودن نسخه جدید به تعرفه خدمات</h3>
               <button onClick={() => setIsTariffModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
@@ -811,7 +811,7 @@ export const InsurancePage: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="block text-[#B9B8C8] mb-1 font-medium">نسخه ریالعرفه *</label><input type="text" value={tariffVersion} onChange={(e) => setTariffVersion(e.target.value)} placeholder="مثلاً ۱۴۰۵-V1" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" required dir="ltr" /></div>
+                <div><label className="block text-[#B9B8C8] mb-1 font-medium">نسخه تعرفه *</label><input type="text" value={tariffVersion} onChange={(e) => setTariffVersion(e.target.value)} placeholder="مثلاً ۱۴۰۵-V1" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" required dir="ltr" /></div>
                 <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ قرارداد (ریال)</label>
                   <input
@@ -853,7 +853,7 @@ export const InsurancePage: React.FC = () => {
                   type="submit"
                   className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
                 >
-                  ثبت نسخه جدید ریالعرفه
+                  ثبت نسخه جدید تعرفه
                 </button>
               </div>
             </form>
@@ -873,7 +873,7 @@ export const InsurancePage: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده ریالوسط بیمه:</label>
+              <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
               <div className="space-y-2">
                 <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
@@ -895,7 +895,7 @@ export const InsurancePage: React.FC = () => {
                     onChange={() => setClaimDecision('discount')}
                     className="accent-[#8B5CF6]"
                   />
-                  <span>اعمال ریالخفیف مطب و بستن پرونده (بخشودگی)</span>
+                  <span>اعمال تخفیف مطب و بستن پرونده (بخشودگی)</span>
                 </label>
 
                 <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
@@ -911,11 +911,11 @@ export const InsurancePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و دلیل ریالصمیم مدیر</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و دلیل تصمیم مدیر</label>
                 <textarea
                   value={decisionNotes}
                   onChange={(e) => setDecisionNotes(e.target.value)}
-                  placeholder="دلیل ریالصمیم مدیریتی..."
+                  placeholder="دلیل تصمیم مدیریتی..."
                   rows={2}
                   className="w-full bg-[#343644] border border-[#3D4050] rounded-xl p-3 text-xs text-[#F4F3F8]"
                 />

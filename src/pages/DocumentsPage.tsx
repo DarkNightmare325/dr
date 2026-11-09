@@ -248,7 +248,7 @@ export const DocumentsPage: React.FC = () => {
             {/* Doctor Confirmation & Stamp */}
             <div className="pt-8 flex justify-between items-end text-xs text-slate-800">
               <div className="text-slate-500 text-[11px]">
-                نشانی: {clinicIdentity.address} | ریاللفن: {clinicIdentity.phone}
+                نشانی: {clinicIdentity.address} | تلفن: {clinicIdentity.phone}
               </div>
 
               <div className="text-center space-y-12">
@@ -345,11 +345,11 @@ export const DocumentsPage: React.FC = () => {
             </div>
 
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-              نکته: لطفاً ۱۵ دقیقه پیش از زمان نوبت در مطب حضور داشته باشید. در صورت انصراف، حداقل ۲۴ ساعت قبل با پذیرش ریالماس بگیرید.
+              نکته: لطفاً ۱۵ دقیقه پیش از زمان نوبت در مطب حضور داشته باشید. در صورت انصراف، حداقل ۲۴ ساعت قبل با پذیرش تماس بگیرید.
             </div>
 
             <div className="text-center pt-2 text-[10px] text-slate-500">
-              ریاللفن نوبت‌دهی: {clinicIdentity.phone}
+              تلفن نوبت‌دهی: {clinicIdentity.phone}
             </div>
           </div>
         )}
