@@ -26,6 +26,8 @@ on:
 jobs:
   build-installer:
     runs-on: windows-latest
+    env:
+      ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,8 +35,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package.json') }}
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+        shell: pwsh
+        run: |
+          $maxAttempts = 3
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            if ($attempt -lt $maxAttempts) {
+              Write-Host "Dependency installation failed; retrying in $($attempt * 15) seconds..."
+              Start-Sleep -Seconds ($attempt * 15)
+            }
+          }
+          exit 1
       - name: Type-check
         run: npm run lint
       - name: Unit tests
