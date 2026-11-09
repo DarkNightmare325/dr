@@ -39,10 +39,20 @@ test('financial reports require explicit accounting permission', () => {
 
 
 test('patient financial and payment details require their dedicated permissions', () => {
-  const receptionist = { role: 'receptionist', permissions: ['view_patients', 'view_payments'] };
-  const doctor = { role: 'doctor', permissions: ['view_patients', 'view_treatments'] };
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_patients', 'view_payments'] };
+  const doctor: Pick<User, 'role' | 'permissions'> = { role: 'doctor', permissions: ['view_patients', 'view_treatments'] };
   assert.equal(hasPermission(receptionist, 'view_financial_balance'), false);
   assert.equal(hasPermission(receptionist, 'view_payments'), true);
   assert.equal(hasPermission(doctor, 'view_financial_balance'), false);
   assert.equal(hasPermission(doctor, 'view_payments'), false);
+});
+
+
+test('patient clinical and insurance details require dedicated permissions', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_patients', 'view_appointments', 'view_payments'] };
+  const doctor: Pick<User, 'role' | 'permissions'> = { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_appointments'] };
+  assert.equal(hasPermission(receptionist, 'view_treatments'), false);
+  assert.equal(hasPermission(receptionist, 'view_insurance'), false);
+  assert.equal(hasPermission(doctor, 'view_treatments'), true);
+  assert.equal(hasPermission(doctor, 'view_insurance'), false);
 });

@@ -64,6 +64,9 @@ export const PatientsPage: React.FC = () => {
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canViewPayments = hasPermission(currentUser, 'view_payments');
+  const canViewAppointments = hasPermission(currentUser, 'view_appointments');
+  const canViewTreatments = hasPermission(currentUser, 'view_treatments');
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance');
 
   const maskNationalId = (nid: string) => {
     if (canViewAll) return toPersianDigits(nid);
@@ -616,7 +619,7 @@ export const PatientsPage: React.FC = () => {
                 <span>کد ملی: <span className="text-[#F4F3F8] tabular-nums">{maskNationalId(activePatient.nationalId)}</span></span>
                 <span>تلفن همراه: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.mobile)}</span></span>
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
-                <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>
+                {canViewInsurance && <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>}
                 {canViewFinance && (
                   <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                     {formatToman(activePatient.balance)} تومان
@@ -650,6 +653,7 @@ export const PatientsPage: React.FC = () => {
             >
               خلاصه و وضعیت سلامت
             </button>
+            {canViewAppointments && (
             <button
               onClick={() => setActiveTab('appointments')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -658,6 +662,8 @@ export const PatientsPage: React.FC = () => {
             >
               نوبت‌ها ({toPersianDigits(patientApts.length)})
             </button>
+            )}
+            {canViewTreatments && (
             <button
               onClick={() => setActiveTab('treatments')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -666,6 +672,7 @@ export const PatientsPage: React.FC = () => {
             >
               درمان‌ها ({toPersianDigits(patientTreatments.length)})
             </button>
+            )}
             {canViewPayments && (
             <button
               onClick={() => setActiveTab('payments')}
@@ -690,6 +697,7 @@ export const PatientsPage: React.FC = () => {
           {activeTab === 'summary' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Medical Warnings Card */}
+              {canViewTreatments && (
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F5B544]">
                   <AlertTriangle size={16} />
@@ -702,6 +710,7 @@ export const PatientsPage: React.FC = () => {
                   <p>تحویل عکس رادیولوژی به منشی: <span className="font-semibold text-[#2EC4A6]">{activePatient.imagingHandedToReception ? 'بله، تحویل شده' : 'خیر'}</span></p>
                 </div>
               </div>
+              )}
 
               {/* Personal Details Card */}
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
@@ -722,7 +731,7 @@ export const PatientsPage: React.FC = () => {
           )}
 
           {/* TAB 2: APPOINTMENTS */}
-          {activeTab === 'appointments' && (
+          {activeTab === 'appointments' && canViewAppointments && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
@@ -752,7 +761,7 @@ export const PatientsPage: React.FC = () => {
           )}
 
           {/* TAB 3: TREATMENTS */}
-          {activeTab === 'treatments' && (
+          {activeTab === 'treatments' && canViewTreatments && (
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
@@ -1042,6 +1051,7 @@ export const PatientsPage: React.FC = () => {
                 {formErrors.primaryDoctorId && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.primaryDoctorId}</p>}
               </div>
 
+              {canViewInsurance && (
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">نوع بیمه طرف قرارداد</label>
                 <select
@@ -1066,10 +1076,12 @@ export const PatientsPage: React.FC = () => {
                   dir="ltr"
                 />
               </div>
+              )}
             </div>
           </div>
 
           {/* Section 5: Medical History */}
+          {canViewTreatments && (
           <div>
             <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">۵. سوابق پزشکی و حساسیت‌ها</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -1120,6 +1132,7 @@ export const PatientsPage: React.FC = () => {
               </label>
             </div>
           </div>
+          )}
 
           {/* Sticky Bottom Actions */}
           <div className="pt-4 border-t border-[#30323E] flex items-center justify-between">
