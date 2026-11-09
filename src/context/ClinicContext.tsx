@@ -782,15 +782,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
     const targetItem = inventory.find((i) => i.id === itemId);
-    if (!targetItem) return false;
+    if (!targetItem) {
+      logAuditEvent('انبار', 'خطای ثبت گردش کالا', 'قلم انتخاب‌شده در انبار وجود ندارد', itemId, 'failure');
+      return false;
+    }
 
-    // Prevent negative stock
+    // Stock movements must be positive whole units; reject negative, fractional,
+    // infinite and unsafe values before they can corrupt inventory balances.
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      logAuditEvent('انبار', 'خطای مقدار گردش کالا', `مقدار نامعتبر برای ${targetItem.name}: ${quantity}`, itemId, 'failure');
+      return false;
+    }
+
+    // Prevent negative stock and integer overflow in either direction.
     if (type === 'out' && targetItem.quantity < quantity) {
       logAuditEvent('انبار', 'خطای کسری موجودی', `موجودی ناکافی برای ${targetItem.name}`, undefined, 'failure');
       return false;
     }
 
     const newQty = type === 'in' ? targetItem.quantity + quantity : targetItem.quantity - quantity;
+    if (!Number.isSafeInteger(newQty) || newQty < 0) {
+      logAuditEvent('انبار', 'خطای مقدار موجودی', `موجودی نهایی نامعتبر برای ${targetItem.name}`, itemId, 'failure');
+      return false;
+    }
     const newStatus = newQty <= 0 ? 'depleted' : newQty <= targetItem.alertThreshold ? 'low' : 'normal';
 
     setInventory((prev) =>
