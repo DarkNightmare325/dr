@@ -43,11 +43,11 @@ export function validatePaymentAmounts(data: NewPayment, patientBalance: number)
   } else if (data.netAmount <= 0) {
     return 'رسید عادی باید شامل دریافت وجه مثبت باشد.';
   }
-  if (!Number.isSafeInteger(patientBalance) || patientBalance < 0 || !Number.isSafeInteger(patientBalance - gross)) {
+  if (!Number.isSafeInteger(patientBalance) || !Number.isSafeInteger(patientBalance - gross)) {
     return 'مانده حساب بیمار خارج از محدوده عددی مجاز است.';
   }
-  if (gross > patientBalance) {
-    return 'مبلغ رسید از مانده بدهی بیمار بیشتر است؛ دریافت اضافه بر بدهی مجاز نیست.';
+  if (data.discount > Math.max(patientBalance, 0)) {
+    return 'مبلغ تخفیف نمی‌تواند از بدهی فعلی بیمار بیشتر باشد.';
   }
   return null;
 }

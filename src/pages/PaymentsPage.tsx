@@ -354,6 +354,9 @@ export const PaymentsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
             ثبت دریافت وجه جدید (صندوق / پوز)
           </h3>
+          <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#352746]/35 px-3 py-2 text-[#CFC3F4] leading-6">
+            دریافت وجه می‌تواند بیشتر از بدهی فعلی باشد؛ مبلغ اضافه به‌صورت اعتبار بستانکاری برای بیمار باقی می‌ماند.
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
