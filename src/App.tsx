@@ -11,6 +11,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
+import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 
@@ -45,7 +46,9 @@ const AppContent: React.FC = () => {
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
-          {users.length === 0 ? <FirstRunSetup /> : <LoginScreen />}
+          {storageWarning
+            ? <StorageRecovery />
+            : users.length === 0 ? <FirstRunSetup /> : <LoginScreen />}
         </div>
       </div>
     );

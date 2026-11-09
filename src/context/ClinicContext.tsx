@@ -1306,7 +1306,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     const restoredIdentity = data.clinicIdentity ?? data.identity ?? INITIAL_CLINIC_IDENTITY;
-    const restoredUsers = (data.users ?? []) as User[];
+    const restoredUsers = ((data.users ?? []) as User[]).map((user) => {
+      const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+      return {
+        ...user,
+        passwordHash,
+        mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
+      };
+    });
     const restoredPatients = data.patients as Patient[];
     const restoredAppointments = data.appointments as Appointment[];
     const restoredTreatments = data.treatments as TreatmentRecord[];
@@ -1368,15 +1375,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     hasStorageReadFailure = false;
     hasStorageWriteFailure = false;
     initialStorageReadError = null;
+    setStorageWarning(null);
     setClinicIdentity(restoredIdentity as ClinicIdentity);
-    setUsers(restoredUsers.map((user) => {
-      const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
-      return {
-        ...user,
-        passwordHash,
-        mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
-      };
-    }));
+    setUsers(restoredUsers);
     setPatients(restoredPatients);
     setAppointments(restoredAppointments);
     setTreatments(restoredTreatments);
