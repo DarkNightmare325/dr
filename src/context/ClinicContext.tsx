@@ -60,9 +60,9 @@ interface ClinicContextType {
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
-  addUser: (userData: Omit<User, 'id'>) => User;
-  updateUser: (userId: string, updates: Partial<User>) => void;
-  updateUserPermissions: (userId: string, permissions: User['permissions']) => void;
+  addUser: (userData: Omit<User, 'id'>) => User | null;
+  updateUser: (userId: string, updates: Partial<User>) => boolean;
+  updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
 
   // Clinic Identity & Config
   clinicIdentity: ClinicIdentity;
@@ -375,28 +375,50 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveModule('dashboard');
   };
 
-  const addUser = (userData: Omit<User, 'id'>): User => {
+  const addUser = (userData: Omit<User, 'id'>): User | null => {
+    if (!currentUser || currentUser.role !== 'manager') return null;
+    const username = userData.username.trim().toLowerCase();
+    const fullName = userData.fullName.trim();
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !userData.passwordHash ||
+        users.some((user) => user.username.trim().toLowerCase() === username)) {
+      logAuditEvent('مدیریت کاربران', 'رد تعریف کاربر', 'اطلاعات کاربر نامعتبر یا نام کاربری تکراری است.', undefined, 'failure');
+      return null;
+    }
     const newUser: User = {
       ...userData,
-      passwordHash: userData.passwordHash || LEGACY_INITIAL_PASSWORD_HASH,
-      mustChangePassword: userData.mustChangePassword ?? !userData.passwordHash,
-      id: `usr_${Date.now()}`,
+      username,
+      fullName,
+      passwordHash: userData.passwordHash,
+      mustChangePassword: true,
+      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     };
     setUsers((prev) => [...prev, newUser]);
-    logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `کاربر ${newUser.fullName} با نقش ${newUser.roleTitle}`);
+    logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
     return newUser;
   };
 
-  const updateUser = (userId: string, updates: Partial<User>) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...updates } : u)));
-    logAuditEvent('مدیریت کاربران', 'ویرایش کاربر', `کاربر ${userId} به‌روزرسانی شد`);
+  const updateUser = (userId: string, updates: Partial<User>): boolean => {
+    if (!currentUser || currentUser.role !== 'manager') return false;
+    const target = users.find((user) => user.id === userId);
+    if (!target || userId === currentUser.id || updates.id || updates.passwordHash) return false;
+    if (target.role === 'manager' && updates.isActive === false &&
+        users.filter((user) => user.role === 'manager' && user.isActive).length <= 1) {
+      logAuditEvent('مدیریت کاربران', 'رد غیرفعال‌سازی مدیر آخر', 'حداقل یک حساب مدیر فعال باید باقی بماند.', userId, 'failure');
+      return false;
+    }
+    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, ...updates } : user));
+    logAuditEvent('مدیریت کاربران', 'ویرایش حساب کاربری', 'وضعیت یا مشخصات حساب کاربری تغییر کرد.', userId);
+    return true;
   };
 
-  const updateUserPermissions = (userId: string, permissions: User['permissions']) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, permissions } : u))
-    );
-    logAuditEvent('مدیریت کاربران', 'ویرایش مجوزها', `مجوزهای کاربر ${userId} به‌روزرسانی شد`);
+  const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {
+    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
+    const target = users.find((user) => user.id === userId);
+    if (!target || target.role === 'manager') return false;
+    const uniquePermissions = [...new Set(permissions)];
+    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, permissions: uniquePermissions } : user));
+    logAuditEvent('مدیریت کاربران', 'ویرایش مجوزها', 'مجوزهای حساب کاربری تغییر کرد.', userId);
+    return true;
   };
 
   const updateClinicIdentity = (newIdentity: Partial<ClinicIdentity>) => {

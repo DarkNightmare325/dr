@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
-import { ConfigurableOption, FeatureFlag } from '../types';
+import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
+import { hashPassword } from '../utils/jalali';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -36,6 +37,8 @@ export const SettingsPage: React.FC = () => {
     toggleFeatureLock,
     users,
     updateUserPermissions,
+    addUser,
+    updateUser,
     auditLogs,
     exportBackup,
     restoreBackup,
@@ -60,8 +63,16 @@ export const SettingsPage: React.FC = () => {
   const [pendingFeatureToLock, setPendingFeatureToLock] = useState<FeatureFlag | null>(null);
   const [lockReason, setLockReason] = useState('');
 
-  // User permission editing
+  // User administration
   const [selectedUserToEdit, setSelectedUserToEdit] = useState<string | null>(null);
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [newUserName, setNewUserName] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('receptionist');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserPasswordConfirm, setNewUserPasswordConfirm] = useState('');
+  const [userFormError, setUserFormError] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
 
   // Secure backup password dialog state
   const [backupDialogMode, setBackupDialogMode] = useState<'export' | 'restore' | null>(null);
@@ -104,6 +115,106 @@ export const SettingsPage: React.FC = () => {
     toggleFeatureLock(pendingFeatureToLock.key, lockReason);
     setPendingFeatureToLock(null);
     setLockReason('');
+  };
+
+  const roleLabels: Record<UserRole, string> = {
+    manager: 'مدیر مطب',
+    receptionist: 'پذیرش',
+    doctor: 'دندان‌پزشک',
+    accountant: 'حسابدار',
+    assistant: 'دستیار',
+    tech_admin: 'مسئول فنی',
+  };
+
+  const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
+    { title: 'پرونده بیماران', items: [
+      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
+      { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
+      { key: 'delete_patients', label: 'غیرفعال‌سازی پرونده' }, { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
+    ]},
+    { title: 'نوبت‌دهی و درمان', items: [
+      { key: 'view_appointments', label: 'مشاهده نوبت‌ها' }, { key: 'create_appointments', label: 'ثبت نوبت' },
+      { key: 'edit_appointments', label: 'ویرایش نوبت' }, { key: 'cancel_appointments', label: 'لغو نوبت' },
+      { key: 'view_treatments', label: 'مشاهده درمان‌ها' }, { key: 'create_treatments', label: 'ثبت درمان' },
+      { key: 'edit_treatments', label: 'ویرایش درمان' },
+    ]},
+    { title: 'مالی و بیمه', items: [
+      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
+      { key: 'manage_installments', label: 'مدیریت اقساط' }, { key: 'manage_installments_restricted', label: 'مدیریت محدود اقساط' },
+      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
+      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
+      { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
+    ]},
+    { title: 'عملیات مطب', items: [
+      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
+      { key: 'manage_staff', label: 'مدیریت کارکنان' }, { key: 'view_inventory', label: 'مشاهده انبار' },
+      { key: 'manage_inventory', label: 'مدیریت انبار' }, { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
+      { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },
+    ]},
+    { title: 'مدیریت و امنیت', items: [
+      { key: 'manage_settings', label: 'مدیریت تنظیمات' }, { key: 'manage_features', label: 'مدیریت قابلیت‌ها' },
+      { key: 'view_audit', label: 'مشاهده گزارش ممیزی' }, { key: 'close_workday', label: 'بستن روز کاری' },
+    ]},
+  ];
+
+  const defaultPermissions: Record<UserRole, Permission[]> = {
+    manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
+    receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
+    doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
+    assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
+    tech_admin: ['manage_features', 'view_audit', 'manage_settings'],
+  };
+
+  const handleCreateUser = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setUserFormError('');
+    const username = newUsername.trim().toLowerCase();
+    if (!newUserName.trim() || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
+      setUserFormError('نام و نام کاربری معتبر وارد کنید؛ نام کاربری باید ۳ تا ۳۲ نویسه انگلیسی باشد.');
+      return;
+    }
+    if (users.some((user) => user.username.toLowerCase() === username)) {
+      setUserFormError('این نام کاربری قبلاً ثبت شده است.');
+      return;
+    }
+    if (newUserPassword.length < 10 || newUserPassword.length > 128) {
+      setUserFormError('رمز اولیه باید بین ۱۰ تا ۱۲۸ نویسه باشد.');
+      return;
+    }
+    if (newUserPassword !== newUserPasswordConfirm) {
+      setUserFormError('تکرار رمز اولیه با رمز اصلی یکسان نیست.');
+      return;
+    }
+
+    setCreatingUser(true);
+    try {
+      const passwordHash = await hashPassword(newUserPassword);
+      const created = addUser({
+        username,
+        fullName: newUserName.trim(),
+        role: newUserRole,
+        roleTitle: roleLabels[newUserRole],
+        permissions: defaultPermissions[newUserRole],
+        isActive: true,
+        passwordHash,
+        mustChangePassword: true,
+      });
+      if (!created) {
+        setUserFormError('ایجاد حساب انجام نشد. نام کاربری را بررسی کنید و مطمئن شوید با حساب مدیر وارد شده‌اید.');
+        return;
+      }
+      setShowCreateUser(false);
+      setNewUserName('');
+      setNewUsername('');
+      setNewUserPassword('');
+      setNewUserPasswordConfirm('');
+      alert('حساب ساخته شد. کاربر در اولین ورود باید رمز اختصاصی خودش را تعیین کند.');
+    } catch {
+      setUserFormError('ساخت رمز امن ناموفق بود. دوباره تلاش کنید.');
+    } finally {
+      setCreatingUser(false);
+    }
   };
 
   const handleExportBackupClick = () => {
@@ -656,36 +767,107 @@ export const SettingsPage: React.FC = () => {
 
       {/* ===================== TAB 4: USERS & PERMISSIONS ===================== */}
       {activeTab === 'users' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-4">
-          <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
-            کاربران مجاز و مدیریت سطوح دسترسی (فقط توسط مدیر)
-          </h3>
+        <div className="space-y-4">
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">مدیریت کاربران و سطح دسترسی</h3>
+              <p className="text-xs text-[#85869A] mt-1">حساب جدید با رمز اولیه ساخته می‌شود و کاربر در اولین ورود مجبور به تغییر آن است.</p>
+            </div>
+            <button type="button" onClick={() => { setShowCreateUser((value) => !value); setUserFormError(''); }} className="h-10 px-4 rounded-xl bg-[#8B5CF6] text-white text-xs font-bold flex items-center justify-center gap-2">
+              <Plus size={15} /> افزودن کاربر
+            </button>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {users.map((u) => (
-              <div key={u.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
-                  <div>
-                    <span className="font-bold text-sm text-[#F4F3F8]">{u.fullName}</span>
-                    <p className="text-[11px] text-[#85869A]">نام کاربری: <span className="font-mono text-[#B9B8C8]">{u.username}</span></p>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#352746] text-[#8B5CF6] font-bold text-[10px]">
-                    {u.roleTitle}
-                  </span>
-                </div>
-
-                <div>
-                  <span className="text-[#85869A] block mb-1">مجوزهای دسترسی تخصیص یافته:</span>
-                  <div className="flex flex-wrap gap-1">
-                    {u.permissions.map((p, idx) => (
-                      <span key={idx} className="px-2 py-0.5 rounded-md bg-[#171821] text-[#B9B8C8] text-[10px]">
-                        {p}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+          {showCreateUser && (
+            <form onSubmit={handleCreateUser} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+              <h4 className="text-sm font-bold text-[#F4F3F8]">تعریف حساب جدید</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="text-xs text-[#B9B8C8]">نام و نام خانوادگی
+                  <input required maxLength={80} value={newUserName} onChange={(event) => setNewUserName(event.target.value)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white" />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">نام کاربری (انگلیسی)
+                  <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="off" value={newUsername} onChange={(event) => setNewUsername(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">نقش
+                  <select value={newUserRole} onChange={(event) => setNewUserRole(event.target.value as UserRole)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white">
+                    {(Object.keys(roleLabels) as UserRole[]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۰ نویسه)
+                  <input required type="password" minLength={10} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">تکرار رمز اولیه
+                  <input required type="password" minLength={10} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(event) => setNewUserPasswordConfirm(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                </label>
               </div>
-            ))}
+              {userFormError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{userFormError}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowCreateUser(false)} className="h-9 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] text-xs">انصراف</button>
+                <button type="submit" disabled={creatingUser} className="h-9 px-5 rounded-xl bg-[#8B5CF6] text-white text-xs font-bold disabled:opacity-50">{creatingUser ? 'در حال ساخت…' : 'ایجاد حساب کاربری'}</button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {users.map((user) => {
+              const isEditing = selectedUserToEdit === user.id;
+              const canEditPermissions = user.id !== currentUser?.id && user.role !== 'manager';
+              return (
+                <div key={user.id} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-[#F4F3F8]">{user.fullName}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${user.isActive ? 'bg-[#2EC4A6]/15 text-[#2EC4A6]' : 'bg-[#EF5B6B]/15 text-[#EF8B96]'}`}>{user.isActive ? 'فعال' : 'غیرفعال'}</span>
+                      </div>
+                      <p className="text-[11px] text-[#85869A] mt-1">نام کاربری: <span className="font-mono text-[#B9B8C8]">{user.username}</span> · {roleLabels[user.role]}</p>
+                      {user.mustChangePassword && <p className="text-[10px] text-amber-400 mt-1">تغییر رمز در ورود بعدی اجباری است</p>}
+                    </div>
+                    {user.id !== currentUser?.id && (
+                      <button type="button" onClick={() => {
+                        const next = !user.isActive;
+                        if (!updateUser(user.id, { isActive: next })) alert('تغییر وضعیت انجام نشد؛ حداقل یک مدیر فعال باید باقی بماند.');
+                      }} className={`text-xs px-3 py-2 rounded-lg ${user.isActive ? 'bg-[#EF5B6B]/10 text-[#EF8B96]' : 'bg-[#2EC4A6]/10 text-[#2EC4A6]'}`}>
+                        {user.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-[#85869A]">مجوزهای دسترسی</span>
+                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#A78BFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
+                  </div>
+                  {isEditing && canEditPermissions ? (
+                    <div className="space-y-3 border-t border-[#30323E] pt-3">
+                      {permissionGroups.map((group) => (
+                        <div key={group.title}>
+                          <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {group.items.map((item) => (
+                              <label key={item.key} className="flex items-center gap-2 text-[11px] text-[#D2D0DD]">
+                                <input type="checkbox" checked={(user.permissions || []).includes(item.key)} onChange={(event) => {
+                                  const next = event.target.checked
+                                    ? [...(user.permissions || []), item.key]
+                                    : (user.permissions || []).filter((permission) => permission !== item.key);
+                                  updateUserPermissions(user.id, next);
+                                }} className="accent-[#8B5CF6]" />
+                                {item.label}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(user.permissions || []).map((permission) => {
+                        const label = permissionGroups.flatMap((group) => group.items).find((item) => item.key === permission)?.label || permission;
+                        return <span key={permission} className="px-2 py-1 rounded-md bg-[#171821] text-[#B9B8C8] text-[10px]">{label}</span>;
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
