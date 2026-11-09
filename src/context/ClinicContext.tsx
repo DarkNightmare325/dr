@@ -786,9 +786,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const patient = patients.find((item) => item.fileNumber === pData.fileNumber && item.isActive);
-    const validationError = patient
-      ? validatePaymentAmounts(pData, patient.balance)
-      : 'پرونده فعال بیمار برای این دریافت پیدا نشد.';
+    if (!patient) {
+      logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'پرونده فعال بیمار برای این دریافت پیدا نشد.', undefined, 'failure');
+      return null;
+    }
+    const validationError = validatePaymentAmounts(pData, patient.balance);
     if (validationError || !pData.paymentMethod.trim()) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', validationError || 'روش پرداخت معتبر نیست.', undefined, 'failure');
       return null;
