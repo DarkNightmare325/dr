@@ -7,8 +7,15 @@ import React from 'react';
 import { Minus, Square, X, Activity } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
+type ClinicWindowControls = {
+  minimize: () => void;
+  toggleMaximize: () => void;
+  close: () => void;
+};
+
 export const WindowFrame: React.FC = () => {
   const { clinicIdentity } = useClinic();
+  const windowControls = (window as Window & { clinicWindow?: ClinicWindowControls }).clinicWindow;
 
   return (
     <div className="h-8 bg-[#171821] border-b border-[#30323E] flex items-center justify-between px-3 text-xs text-[#85869A] select-none z-50">
@@ -25,21 +32,21 @@ export const WindowFrame: React.FC = () => {
         <button
           title="کوچک‌نمایی (Minimize)"
           className="w-7 h-6 flex items-center justify-center hover:bg-[#2B2D39] text-[#B9B8C8] rounded transition-colors"
-          onClick={() => {}}
+          onClick={() => windowControls?.minimize()}
         >
           <Minus size={13} />
         </button>
         <button
           title="بزرگ‌نمایی (Maximize)"
           className="w-7 h-6 flex items-center justify-center hover:bg-[#2B2D39] text-[#B9B8C8] rounded transition-colors"
-          onClick={() => {}}
+          onClick={() => windowControls?.toggleMaximize()}
         >
           <Square size={11} />
         </button>
         <button
           title="بستن برنامه (Close)"
           className="w-7 h-6 flex items-center justify-center hover:bg-[#EF5B6B] hover:text-white text-[#B9B8C8] rounded transition-colors"
-          onClick={() => {}}
+          onClick={() => windowControls?.close()}
         >
           <X size={14} />
         </button>
