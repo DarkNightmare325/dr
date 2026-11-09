@@ -151,6 +151,12 @@ export const StaffPage: React.FC = () => {
 
   const doctors = staffList.filter((s) => s.role === 'doctor');
   const assistants = staffList.filter((s) => s.role === 'assistant');
+  const isManager = currentUser?.role === 'manager';
+  const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
+  const canManageShifts = isManager || Boolean(currentUser?.permissions?.includes('manage_shifts'));
+  const canViewUsers = isManager;
+  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.includes('settle_doctors'));
+  const canViewStaffCompensation = canManageStaff || canViewPayroll;
 
   // Toggle Doctor coverage (Section 4.10: covering 2 doctors = 2 shift units)
   const handleToggleDoctor = (docId: string) => {
@@ -344,20 +350,24 @@ export const StaffPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setIsAddStaffModalOpen(true)}
-            className="h-10 px-4 bg-[#2EC4A6] hover:bg-[#25b094] text-[#171821] text-xs font-bold rounded-xl flex items-center gap-2 shadow-md cursor-pointer transition-colors"
-          >
-            <UserPlus size={16} />
-            <span>تعریف پرسنل جدید</span>
-          </button>
-          <button
-            onClick={() => setIsShiftModalOpen(true)}
-            className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
-          >
-            <Plus size={16} />
-            <span>ثبت شیفت دستیار</span>
-          </button>
+          {canManageStaff && (
+            <button
+              onClick={() => setIsAddStaffModalOpen(true)}
+              className="h-10 px-4 bg-[#2EC4A6] hover:bg-[#25b094] text-[#171821] text-xs font-bold rounded-xl flex items-center gap-2 shadow-md cursor-pointer transition-colors"
+            >
+              <UserPlus size={16} />
+              <span>تعریف پرسنل جدید</span>
+            </button>
+          )}
+          {canManageShifts && (
+            <button
+              onClick={() => setIsShiftModalOpen(true)}
+              className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
+            >
+              <Plus size={16} />
+              <span>ثبت شیفت دستیار</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -379,23 +389,27 @@ export const StaffPage: React.FC = () => {
         >
           فهرست پرسنل مطب ({toPersianDigits(staffList.length)})
         </button>
-        <button
-          onClick={() => setActiveTab('users')}
-          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
-            activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
-          }`}
-        >
-          <Shield size={14} />
-          <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.length)})</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('payroll')}
-          className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
-            activeTab === 'payroll' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
-          }`}
-        >
-          محاسبه کارکرد و حقوق دستیاران
-        </button>
+        {canViewUsers && (
+          <button
+            onClick={() => setActiveTab('users')}
+            className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
+              activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+            }`}
+          >
+            <Shield size={14} />
+            <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.length)})</span>
+          </button>
+        )}
+        {canViewPayroll && (
+          <button
+            onClick={() => setActiveTab('payroll')}
+            className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+              activeTab === 'payroll' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+            }`}
+          >
+            محاسبه کارکرد و حقوق دستیاران
+          </button>
+        )}
       </div>
 
       {/* TAB 1: SHIFTS */}
@@ -444,16 +458,20 @@ export const StaffPage: React.FC = () => {
                     </td>
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(sh.overtimeHours)} ساعت</td>
                     <td className="py-3">
-                      <select
-                        value={sh.presence}
-                        onChange={(e) => updateShiftPresence(sh.id, e.target.value as any)}
-                        className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] cursor-pointer"
-                      >
-                        <option value="present">حاضر در مطب</option>
-                        <option value="absent">غایب</option>
-                        <option value="leave">مرخصی</option>
-                        <option value="delay">تأخیر</option>
-                      </select>
+                      {canManageShifts ? (
+                        <select
+                          value={sh.presence}
+                          onChange={(e) => updateShiftPresence(sh.id, e.target.value as any)}
+                          className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] cursor-pointer"
+                        >
+                          <option value="present">حاضر در مطب</option>
+                          <option value="absent">غایب</option>
+                          <option value="leave">مرخصی</option>
+                          <option value="delay">تأخیر</option>
+                        </select>
+                      ) : (
+                        <span className="text-[#B9B8C8]">{sh.presence === 'present' ? 'حاضر' : sh.presence === 'absent' ? 'غایب' : sh.presence === 'leave' ? 'مرخصی' : 'تأخیر'}</span>
+                      )}
                     </td>
                     <td className="py-3 text-[#85869A] text-[11px]">{sh.notes || '—'}</td>
                   </tr>
@@ -471,13 +489,15 @@ export const StaffPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               راهنمای پرسنل مطب، وضعیت فعالیت و مدل‌های پرداخت
             </h3>
-            <button
-              onClick={() => setIsAddStaffModalOpen(true)}
-              className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
-            >
-              <Plus size={14} />
-              <span>افزودن پرسنل جدید</span>
-            </button>
+            {canManageStaff && (
+              <button
+                onClick={() => setIsAddStaffModalOpen(true)}
+                className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>افزودن پرسنل جدید</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
@@ -498,46 +518,58 @@ export const StaffPage: React.FC = () => {
                     }`}>
                       {st.role === 'doctor' ? 'دندان‌پزشک' : st.role === 'assistant' ? 'دستیار دندان‌پزشک' : 'کادر اداری / مالی'}
                     </span>
-                    <button
-                      onClick={() => handleToggleStaffActive(st)}
-                      title={st.status === 'active' ? 'غیرفعال‌سازی پرسنل' : 'فعال‌سازی پرسنل'}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                        st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
-                      }`}
-                    >
-                      {st.status === 'active' ? 'فعال' : 'غیرفعال'}
-                    </button>
+                    {canManageStaff ? (
+                      <button
+                        onClick={() => handleToggleStaffActive(st)}
+                        title={st.status === 'active' ? 'غیرفعال‌سازی پرسنل' : 'فعال‌سازی پرسنل'}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                          st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
+                        }`}
+                      >
+                        {st.status === 'active' ? 'فعال' : 'غیرفعال'}
+                      </button>
+                    ) : (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'}`}>
+                        {st.status === 'active' ? 'فعال' : 'غیرفعال'}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <div className="text-[#85869A] space-y-1.5 pt-2 border-t border-[#3D4050]/50">
-                  <div className="flex justify-between">
-                    <span>کد ملی:</span>
-                    <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.nationalId)}</span>
-                  </div>
+                  {canManageStaff && (
+                    <div className="flex justify-between">
+                      <span>کد ملی:</span>
+                      <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.nationalId)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span>شماره تماس:</span>
                     <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.phone)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>مدل پرداخت:</span>
-                    <span className="text-[#F4F3F8] font-semibold">
-                      {st.payModel === 'shift' ? 'حقوق بر مبنای شیفت' : st.payModel === 'fixed' ? 'حقوق ثابت ماهیانه' : 'ساعتی'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>نرخ پایه:</span>
-                    <span className="text-[#2EC4A6] font-bold tabular-nums">
-                      {st.baseRate > 0 ? `${formatToman(st.baseRate)} تومان` : 'کارانه درصدی'}
-                    </span>
-                  </div>
-                  {st.doctorCommissionRate !== undefined && (
-                    <div className="flex justify-between">
-                      <span>درصد کارانه دندان‌پزشک:</span>
-                      <span className="text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(st.doctorCommissionRate)}٪</span>
-                    </div>
+                  {canViewStaffCompensation && (
+                    <>
+                      <div className="flex justify-between">
+                        <span>مدل پرداخت:</span>
+                        <span className="text-[#F4F3F8] font-semibold">
+                          {st.payModel === 'shift' ? 'حقوق بر مبنای شیفت' : st.payModel === 'fixed' ? 'حقوق ثابت ماهیانه' : 'ساعتی'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>نرخ پایه:</span>
+                        <span className="text-[#2EC4A6] font-bold tabular-nums">
+                          {st.baseRate > 0 ? `${formatToman(st.baseRate)} تومان` : 'کارانه درصدی'}
+                        </span>
+                      </div>
+                      {st.doctorCommissionRate !== undefined && (
+                        <div className="flex justify-between">
+                          <span>درصد کارانه دندان‌پزشک:</span>
+                          <span className="text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(st.doctorCommissionRate)}٪</span>
+                        </div>
+                      )}
+                    </>
                   )}
-                  {st.bankInfo && (
+                  {canManageStaff && st.bankInfo && (
                     <div className="flex justify-between text-[11px]">
                       <span>اطلاعات حساب:</span>
                       <span className="text-[#B9B8C8] truncate max-w-[150px]">{st.bankInfo}</span>
@@ -551,7 +583,7 @@ export const StaffPage: React.FC = () => {
       )}
 
       {/* TAB 3: USERS & PERMISSIONS (Section 14.13) */}
-      {activeTab === 'users' && (
+      {activeTab === 'users' && canViewUsers && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#30323E]">
             <div>
@@ -629,7 +661,7 @@ export const StaffPage: React.FC = () => {
       )}
 
       {/* TAB 4: PAYROLL */}
-      {activeTab === 'payroll' && (
+      {activeTab === 'payroll' && canViewPayroll && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
             محاسبه حقوق و کارکرد ماهیانه دستیاران بر مبنای شیفت
