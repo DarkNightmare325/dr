@@ -43,6 +43,8 @@ test('accepts a payment whose cash, card, discount and gross totals reconcile', 
 test('rejects payment totals that do not reconcile and unsafe amounts', () => {
   assert.ok(validatePaymentAmounts({ ...payment, cashAmount: 600 }, 1500));
   assert.ok(validatePaymentAmounts({ ...payment, grossAmount: Number.MAX_SAFE_INTEGER + 1 }, 1500));
+  assert.ok(validatePaymentAmounts(payment, 999), 'receipt must not exceed the outstanding patient balance');
+  assert.ok(validatePaymentAmounts(payment, -1), 'negative patient balances are invalid');
 });
 
 test('accepts a zero-cash full-discount receipt', () => {
