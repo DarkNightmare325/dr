@@ -79,7 +79,7 @@ interface ClinicContextType {
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
-  updatePatient: (patientId: string, updates: Partial<Patient>) => void;
+  updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
   softDeletePatient: (patientId: string, reason: string) => void;
 
   // Appointments (Section 4.4, 14.3, 14.5)
@@ -460,7 +460,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newPatient;
   };
 
-  const updatePatient = (patientId: string, updates: Partial<Patient>) => {
+  const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
+    if (updates.nationalId !== undefined) {
+      const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).replace(/\D/g, '');
+      const duplicateNationalId = normalizedNationalId
+        ? patients.some((patient) =>
+            patient.id !== patientId &&
+            toEnglishDigits(String(patient.nationalId || '')).replace(/\D/g, '') === normalizedNationalId
+          )
+        : false;
+
+      if (duplicateNationalId) {
+        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی قبلاً برای پرونده دیگری ثبت شده است', normalizedNationalId);
+        return false;
+      }
+    }
+
     setPatients((prev) =>
       prev.map((p) => (p.id === patientId ? { ...p, ...updates } : p))
     );
@@ -468,6 +483,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActivePatient((prev) => (prev ? { ...prev, ...updates } : null));
     }
     logAuditEvent('پرونده بیماران', 'ویرایش پرونده', `به‌روزرسانی اطلاعات بیمار`, `شناسه ${patientId}`);
+    return true;
   };
 
   const softDeletePatient = (patientId: string, reason: string) => {
