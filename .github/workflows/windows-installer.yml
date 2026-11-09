@@ -1,5 +1,8 @@
 name: Windows Installer
 
+permissions:
+  contents: write
+
 concurrency:
   group: windows-installer-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -84,3 +87,14 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Saadat Clinic Desktop v1.0.0
+          target_commitish: ${{ github.sha }}
+          files: release/*.exe
+          generate_release_notes: true
+          draft: false
+          prerelease: false
