@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffShift, User, UserRole, Permission } from '../types';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, hashPassword } from '../utils/jalali';
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -204,11 +204,38 @@ export const StaffPage: React.FC = () => {
     setShiftNotes('');
   };
 
-  const handleCreateStaff = (e: React.FormEvent) => {
+  const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffFullName.trim()) {
       alert('لطفاً نام و نام خانوادگی را وارد کنید.');
       return;
+    }
+
+    let loginUsername = '';
+    let temporaryPassword = '';
+    let loginPasswordHash = '';
+
+    if (createLoginUser) {
+      if (currentUser?.role !== 'manager') {
+        alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
+        return;
+      }
+      loginUsername = newUsername.trim().toLowerCase() || `user_${Date.now().toString().slice(-6)}`;
+      if (!/^[a-zA-Z0-9._-]{3,32}$/.test(loginUsername) ||
+          users.some((user) => user.username.trim().toLowerCase() === loginUsername)) {
+        alert('نام کاربری نامعتبر یا تکراری است. نام کاربری دیگری انتخاب کنید.');
+        return;
+      }
+
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+      const randomBytes = crypto.getRandomValues(new Uint8Array(18));
+      temporaryPassword = Array.from(randomBytes, (byte) => alphabet[byte % alphabet.length]).join('');
+      try {
+        loginPasswordHash = await hashPassword(temporaryPassword);
+      } catch {
+        alert('ساخت رمز موقت امن ناموفق بود؛ پرسنل ثبت نشد.');
+        return;
+      }
     }
 
     const parsedRate = parseCurrencyNumber(staffBaseRate);
@@ -233,7 +260,6 @@ export const StaffPage: React.FC = () => {
     }
 
     if (createLoginUser) {
-      const uName = newUsername.trim() || `user_${Date.now().toString().slice(-4)}`;
       const roleTitles: Record<UserRole, string> = {
         manager: 'مدیر کلینیک',
         doctor: 'دندان‌پزشک',
@@ -243,16 +269,23 @@ export const StaffPage: React.FC = () => {
         tech_admin: 'مسئول فنی',
       };
       addUser({
-        username: uName,
+        username: loginUsername,
         fullName: staffFullName.trim(),
         role: staffRole,
         roleTitle: roleTitles[staffRole],
         permissions: selectedNewPermissions,
         isActive: true,
+        passwordHash: loginPasswordHash,
       });
+      if (!createdUser) {
+        alert('پرسنل ثبت شد، اما حساب ورود ساخته نشد. از بخش مدیریت کاربران اقدام کنید.');
+        return;
+      }
     }
 
-    alert(`پرسنل "${staffFullName}" با موفقیت تعریف شد.`);
+    alert(createLoginUser
+      ? `پرسنل "${staffFullName}" ثبت شد. نام کاربری: ${loginUsername}\nرمز موقت یک‌بار نمایش داده می‌شود: ${temporaryPassword}\nکاربر باید در اولین ورود رمز خود را تغییر دهد.`
+      : `پرسنل "${staffFullName}" با موفقیت تعریف شد.`);
     setIsAddStaffModalOpen(false);
     // Reset
     setStaffFullName('');

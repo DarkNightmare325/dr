@@ -63,7 +63,7 @@ interface ClinicContextType {
   users: User[];
   initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => boolean;
   addUser: (userData: Omit<User, 'id'>) => User | null;
-  updateUser: (userId: string, updates: Partial<User>) => boolean;
+  updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
 
   // Clinic Identity & Config
@@ -484,17 +484,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newUser;
   };
 
-  const updateUser = (userId: string, updates: Partial<User>): boolean => {
-    if (!currentUser || currentUser.role !== 'manager') return false;
+  const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
+    if (!currentUser || currentUser.role !== 'manager' || typeof updates.isActive !== 'boolean') return false;
     const target = users.find((user) => user.id === userId);
-    if (!target || userId === currentUser.id || updates.id || updates.passwordHash) return false;
+    if (!target || userId === currentUser.id) return false;
     if (target.role === 'manager' && updates.isActive === false &&
         users.filter((user) => user.role === 'manager' && user.isActive).length <= 1) {
       logAuditEvent('مدیریت کاربران', 'رد غیرفعال‌سازی مدیر آخر', 'حداقل یک حساب مدیر فعال باید باقی بماند.', userId, 'failure');
       return false;
     }
-    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, ...updates } : user));
-    logAuditEvent('مدیریت کاربران', 'ویرایش حساب کاربری', 'وضعیت یا مشخصات حساب کاربری تغییر کرد.', userId);
+    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, isActive: updates.isActive } : user));
+    logAuditEvent('مدیریت کاربران', updates.isActive ? 'فعال‌سازی حساب کاربری' : 'غیرفعال‌سازی حساب کاربری', 'وضعیت ورود حساب کاربری تغییر کرد.', userId);
     return true;
   };
 
