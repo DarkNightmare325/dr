@@ -119,6 +119,7 @@ export const SettingsPage: React.FC = () => {
     }
 
     if (!confirm('هشدار مهم:\nبازیابی فایل پشتیبان باعث جایگزینی داده‌های فعلی نرم‌افزار خواهد شد. آیا ادامه می‌دهید؟')) {
+      e.target.value = '';
       return;
     }
 
