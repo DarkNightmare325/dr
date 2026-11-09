@@ -594,12 +594,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number) => {
+    const plan = installmentPlans.find((item) => item.id === planId);
+    const installment = plan?.installments.find((item) => item.id === installmentId);
+    const remaining = installment ? installment.amount - installment.paidAmount : 0;
+
+    if (!plan || !installment || !Number.isFinite(amount) || amount <= 0 || amount > remaining) {
+      logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
+      return;
+    }
+
+    const newPaid = installment.paidAmount + amount;
     setInstallmentPlans((prev) =>
-      prev.map((plan) => {
-        if (plan.id !== planId) return plan;
-        const updatedInsts = plan.installments.map((inst) => {
+      prev.map((currentPlan) => {
+        if (currentPlan.id !== planId) return currentPlan;
+        const updatedInsts = currentPlan.installments.map((inst) => {
           if (inst.id !== installmentId) return inst;
-          const newPaid = inst.paidAmount + amount;
           return {
             ...inst,
             paidAmount: newPaid,
@@ -607,14 +616,31 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             paidDateJalali: getCurrentJalaliDate(),
           };
         });
-        const allPaid = updatedInsts.every((i) => i.status === 'paid');
+        const allPaid = updatedInsts.every((item) => item.status === 'paid');
         return {
-          ...plan,
+          ...currentPlan,
           installments: updatedInsts,
           status: allPaid ? 'completed' : 'active',
         };
       })
     );
+
+    // Every installment collection must also appear in the cash ledger and patient balance.
+    addPayment({
+      fileNumber: plan.fileNumber,
+      patientName: plan.patientName,
+      grossAmount: amount,
+      discount: 0,
+      isFullDiscountZeroReceipt: false,
+      netAmount: amount,
+      cashAmount: amount,
+      cardAmount: 0,
+      paymentMethod: 'دریافت قسط',
+      trackingNumber: '',
+      dateJalali: getCurrentJalaliDate(),
+      time: getCurrentTehranTime(),
+      notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
+    });
     logAuditEvent('اقساط', 'پرداخت قسط', `مبلغ ${amount} تومان برای قسط ${installmentId}`, `طرح ${planId}`);
   };
 
