@@ -128,14 +128,14 @@ export const Sidebar: React.FC = () => {
     // Hide modules disabled by the technical supervisor.
     if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
 
-    // Settings is strictly for manager and tech_admin
+    // Settings contains clinic-wide controls and is restricted to the manager.
     if (item.id === 'settings') {
       return currentUser?.role === 'manager';
     }
 
-    // Dashboard requires explicit view_dashboard permission or manager/tech_admin
+    // Dashboard requires explicit view_dashboard permission, accountant role, or manager.
     if (item.id === 'dashboard') {
-      if (currentUser?.role === 'manager' || currentUser?.role === 'tech_admin' || currentUser?.role === 'accountant') return true;
+      if (currentUser?.role === 'manager' || currentUser?.role === 'accountant') return true;
       return currentUser?.permissions?.includes('view_dashboard');
     }
 
@@ -145,7 +145,7 @@ export const Sidebar: React.FC = () => {
       return currentUser?.permissions?.includes('view_accounting');
     }
 
-    if (currentUser?.role === 'manager' || currentUser?.role === 'tech_admin') {
+    if (currentUser?.role === 'manager') {
       return true;
     }
 
