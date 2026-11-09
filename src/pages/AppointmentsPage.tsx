@@ -206,8 +206,8 @@ export const AppointmentsPage: React.FC = () => {
     const amountValue = formData.amount.trim()
       ? Number(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')))
       : undefined;
-    if (amountValue !== undefined && (!Number.isFinite(amountValue) || amountValue < 0)) {
-      setFormError('مبلغ نوبت باید عددی معتبر و غیرمنفی باشد.');
+    if (amountValue !== undefined && (!Number.isSafeInteger(amountValue) || amountValue < 0)) {
+      setFormError('مبلغ نوبت باید یک عدد صحیح معتبر و غیرمنفی باشد.');
       return;
     }
 
@@ -231,11 +231,11 @@ export const AppointmentsPage: React.FC = () => {
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
         doctorName: docName,
-        dateJalali: formData.dateJalali,
-        time: formData.time,
+        dateJalali: normalizedDate,
+        time: normalizedTime,
         durationMinutes,
         reason: formData.reason,
-        amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
+        amount: amountValue,
         status: formData.status,
         followUp: formData.followUp,
       });
@@ -251,11 +251,11 @@ export const AppointmentsPage: React.FC = () => {
         patientPhone: formData.patientPhone,
         doctorId: formData.doctorId,
         doctorName: docName,
-        dateJalali: formData.dateJalali,
-        time: formData.time,
+        dateJalali: normalizedDate,
+        time: normalizedTime,
         durationMinutes,
         reason: formData.reason,
-        amount: formData.amount ? parseInt(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')), 10) : undefined,
+        amount: amountValue,
         status: formData.status,
         followUp: formData.followUp,
       });
