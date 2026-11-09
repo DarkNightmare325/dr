@@ -2,7 +2,7 @@ name: Windows Installer
 
 concurrency:
   group: windows-installer-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   pull_request:
@@ -34,7 +34,9 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+        run: npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
       - name: Type-check
         run: npm run lint
       - name: Unit tests
