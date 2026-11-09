@@ -86,7 +86,7 @@ interface ClinicContextType {
   appointments: Appointment[];
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
   updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
-  cancelAppointment: (id: string, reason: string) => void;
+  cancelAppointment: (id: string, reason: string) => boolean;
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
@@ -97,7 +97,7 @@ interface ClinicContextType {
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   installmentPlans: InstallmentPlan[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
-  payInstallment: (planId: string, installmentId: string, amount: number) => void;
+  payInstallment: (planId: string, installmentId: string, amount: number) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
   insurers: InsuranceCompany[];
@@ -581,20 +581,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { success: true };
   };
 
-  const cancelAppointment = (id: string, reason: string) => {
+  const cancelAppointment = (id: string, reason: string): boolean => {
     const appointment = appointments.find((item) => item.id === id);
     if (!appointment || appointment.status === 'cancelled') {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
-      return;
+      return false;
     }
     if (!workDay.isOpen && appointment.dateJalali === getCurrentJalaliDate()) {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
-      return;
+      return false;
     }
     setAppointments((prev) => prev.map((item) =>
       item.id === id ? { ...item, status: 'cancelled', cancelReason: reason } : item
     ));
     logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد؛ جزئیات بیمار و دلیل در گزارش ممیزی ثبت نمی‌شود', `شناسه ${id}`);
+    return true;
   };
 
   // Treatments
@@ -717,10 +718,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newPlan;
   };
 
-  const payInstallment = (planId: string, installmentId: string, amount: number) => {
+  const payInstallment = (planId: string, installmentId: string, amount: number): boolean => {
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
-      return;
+      return false;
     }
     const plan = installmentPlans.find((item) => item.id === planId);
     const installment = plan?.installments.find((item) => item.id === installmentId);
@@ -728,7 +729,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (!plan || !installment || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
-      return;
+      return false;
     }
 
     const newPaid = installment.paidAmount + amount;
@@ -769,7 +770,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       time: getCurrentTehranTime(),
       notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
     });
-    logAuditEvent('اقساط', 'پرداخت قسط', `مبلغ ${amount} تومان برای قسط ${installmentId}`, `طرح ${planId}`);
+    logAuditEvent('اقساط', 'پرداخت قسط', 'پرداخت قسط ثبت شد', `طرح ${planId} / قسط ${installmentId}`);
+    return true;
   };
 
   // Insurance
