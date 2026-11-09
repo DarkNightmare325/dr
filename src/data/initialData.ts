@@ -21,7 +21,6 @@ import {
   ConfigurableOption,
   FeatureFlag,
   AuditLog,
-  WorkDay,
 } from '../types';
 
 export const INITIAL_CLINIC_IDENTITY: ClinicIdentity = {
@@ -169,8 +168,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'پرونده',
     isLocked: false,
     description: 'امکان مشاهده، جستجو، ثبت و ویرایش پرونده‌های پزشکی بیماران',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_appointments',
@@ -179,8 +178,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'نوبت‌دهی',
     isLocked: false,
     description: 'مدیریت تقویم شمسی نوبت‌ها، ثبت نوبت و جلوگیری از تداخل',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_treatments',
@@ -189,8 +188,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'درمان',
     isLocked: false,
     description: 'نمودار ۳۲ دندانی گرافیکی FDI، سطوح دندان و ثبت درمان پزشک',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_payments',
@@ -199,8 +198,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'مالی',
     isLocked: false,
     description: 'دریافت وجه، کارتخوان، صندوق و برنامه‌ریزی اقساط ماهانه',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_insurance',
@@ -209,8 +208,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'بیمه',
     isLocked: false,
     description: 'مدیریت شرکت‌های بیمه، قراردادها، تعرفه‌های تاریخی و اسناد مطالبات',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_accounting',
@@ -219,8 +218,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'حسابداری',
     isLocked: false,
     description: 'ثبت هزینه‌ها، تسویه کارانه درصدی پزشکان، بدهکاران و مطالبات',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_staff',
@@ -229,8 +228,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'پرسنل',
     isLocked: false,
     description: 'حضور و غیاب، شیفت دستیاران (پوشش دو پزشک = ۲ واحد)، مساعده‌ها',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_inventory',
@@ -239,8 +238,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'انبار',
     isLocked: false,
     description: 'کاردکس انبار، هشدار اقلام کم و ناموجود، ورود و خروج کالا',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_reports',
@@ -249,8 +248,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'گزارش',
     isLocked: false,
     description: 'گزارش روزانه جامع فعالیت‌ها، گزارش عملکرد پزشک و بیمه‌ها',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_documents',
@@ -259,8 +258,8 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'چاپ',
     isLocked: false,
     description: 'صدور شرح درمان، لیست بیمه، قبض رسید و کارت نوبت بیمار',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
-    modifiedBy: 'مهندس بهرامی',
+    lastModifiedJalali: '',
+    modifiedBy: 'راه‌اندازی اولیه',
   },
   {
     id: 'feat_security',
@@ -269,7 +268,7 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     module: 'سیستم',
     isLocked: false,
     description: 'احراز هویت ورود/خروج، ثبت لاگ‌های وقایع و ساختار مجوزها',
-    lastModifiedJalali: '۱۴۰۴/۰۶/۲۴',
+    lastModifiedJalali: '',
     modifiedBy: 'سیستم',
     isPermanent: true, // Cannot be locked by technical supervisor
   },
@@ -279,17 +278,4 @@ export const INITIAL_AUDIT_LOGS: AuditLog[] = [
 
 ];
 
-export const INITIAL_WORK_DAY: WorkDay = {
-  dateJalali: '۱۴۰۴/۰۶/۲۵',
-  isOpen: true,
-  openedAtJalali: '۱۴۰۴/۰۶/۲۵ - ۰۸:۰۰',
-  snapshot: {
-    appointmentsCount: 18,
-    treatmentsCount: 15,
-    grossRevenue: 24850000,
-    cashCollected: 850000,
-    posCollected: 24000000,
-    expensesTotal: 1850000,
-    inventoryChanges: 2,
-  },
-};
+

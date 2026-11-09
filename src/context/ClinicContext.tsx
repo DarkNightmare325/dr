@@ -49,7 +49,6 @@ import {
   INITIAL_CONFIGURABLE_OPTIONS,
   INITIAL_FEATURE_FLAGS,
   INITIAL_AUDIT_LOGS,
-  INITIAL_WORK_DAY,
 } from '../data/initialData';
 
 interface ClinicContextType {

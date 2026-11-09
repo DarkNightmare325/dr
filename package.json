@@ -11,7 +11,7 @@
     "lint": "tsc --noEmit",
     "desktop": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
-    "test": "tsx --test src/utils/backup.test.ts src/utils/passwordPolicy.test.ts src/utils/appointmentConflict.test.ts src/utils/nationalId.test.ts src/utils/financialValidation.test.ts"
+    "test": "tsx --test src/utils/backup.test.ts src/utils/passwordPolicy.test.ts src/utils/appointmentConflict.test.ts src/utils/nationalId.test.ts src/utils/financialValidation.test.ts src/utils/initialData.test.ts"
   },
   "main": "electron/main.cjs",
   "dependencies": {
