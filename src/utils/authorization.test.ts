@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from './authorization';
+import type { User } from '../types';
+
+test('manager retains full operational access', () => {
+  assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
+});
+
+test('users can perform only explicitly granted actions', () => {
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'create_appointments'), true);
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'manage_expenses'), false);
+});
+
+test('technical administrators do not inherit financial permissions', () => {
+  assert.equal(hasPermission({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }, 'view_accounting'), false);
+  assert.equal(hasPermission({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }, 'create_payments'), false);
+});
+
+
+test('restricted reception access can record installment payments but cannot manage plans', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] };
+  assert.equal(canRecordInstallmentPayment(receptionist), true);
+  assert.equal(canManageInstallments(receptionist), false);
+});
+
+test('accounting and technical roles retain the same installment visibility as the UI', () => {
+  assert.equal(canManageInstallments({ role: 'accountant', permissions: [] }), true);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), true);
+});

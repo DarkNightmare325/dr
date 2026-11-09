@@ -31,6 +31,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -377,6 +378,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAuditLogs((prev) => [newLog, ...prev]);
   };
 
+  // Enforce permissions at the data layer; hiding a button is not authorization.
+  const requirePermission = (permission: Permission, module: string, action: string): boolean => {
+    if (hasPermission(currentUser, permission)) return true;
+    logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
+    return false;
+  };
+
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
     // Do not allow clinic operations when persistence cannot be trusted.
@@ -569,6 +577,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
+    if (!requirePermission('create_patients', 'پرونده بیماران', 'ایجاد پرونده')) return null;
     const normalizedNationalId = toEnglishDigits(String(patientData.nationalId || '')).trim();
     if (!isValidIranianNationalId(normalizedNationalId)) {
       logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
@@ -605,6 +614,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
+    if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
     if (!patients.some((patient) => patient.id === patientId)) return false;
     const normalizedUpdates = { ...updates };
     if (updates.nationalId !== undefined) {
@@ -651,6 +661,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Prevent overlapping appointments for the same doctor, including during edits.
   const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
+    if (!requirePermission('create_appointments', 'نوبت‌دهی', 'ثبت نوبت')) return { success: false, conflictMessage: 'مجوز ثبت نوبت برای این حساب فعال نیست.' };
     if (!workDay.isOpen && aptData.dateJalali === getCurrentJalaliDate()) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
@@ -676,6 +687,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
+    if (!requirePermission('edit_appointments', 'نوبت‌دهی', 'ویرایش نوبت')) return { success: false, conflictMessage: 'مجوز ویرایش نوبت برای این حساب فعال نیست.' };
     const existingAppointment = appointments.find((appointment) => appointment.id === id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
     if (!workDay.isOpen && existingAppointment.dateJalali === getCurrentJalaliDate()) {
@@ -702,6 +714,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const cancelAppointment = (id: string, reason: string): boolean => {
+    if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
     const appointment = appointments.find((item) => item.id === id);
     if (!appointment || appointment.status === 'cancelled') {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
@@ -720,6 +733,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
+    if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
     if (!workDay.isOpen) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -781,6 +795,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
+    if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
     if (!workDay.isOpen) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -832,6 +847,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Installment Plans
   const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan | null => {
+    if (!canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مدیریت کامل اقساط وجود ندارد.', undefined, 'failure'); return null; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -867,6 +883,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>,
     downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
   ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
+    if (!canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
@@ -913,6 +930,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number): boolean => {
+    if (!canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;
@@ -1028,6 +1046,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Expenses
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
+    if (!requirePermission('manage_expenses', 'حسابداری', 'ثبت هزینه')) return null;
     if (!workDay.isOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
       return null;

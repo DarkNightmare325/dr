@@ -54,8 +54,8 @@ export const ReportsPage: React.FC = () => {
   });
 
   // Permissions check
-  const isManagerOrAdmin = currentUser?.role === 'manager' || currentUser?.role === 'tech_admin';
-  const canViewExpenses = isManagerOrAdmin || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
+  // Technical administration alone must never expose clinic financial records.
+  const canViewExpenses = currentUser?.role === 'manager' || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
 
   // 1. Daily Data
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());

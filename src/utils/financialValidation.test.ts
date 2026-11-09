@@ -114,3 +114,7 @@ test('accepts valid expenses and rejects invalid or incomplete amounts', () => {
     method: 'کارتخوان', description: '',
   }));
 });
+
+test('rejects payments without a payment method', () => {
+  assert.ok(validatePaymentAmounts({ ...payment, paymentMethod: '   ' }, 1500));
+});

@@ -49,6 +49,9 @@ export function validatePaymentAmounts(data: NewPayment, patientBalance: number)
   if (data.discount > Math.max(patientBalance, 0)) {
     return 'مبلغ تخفیف نمی‌تواند از بدهی فعلی بیمار بیشتر باشد.';
   }
+  if (typeof data.paymentMethod !== 'string' || !data.paymentMethod.trim()) {
+    return 'روش پرداخت الزامی است.';
+  }
   return null;
 }
 
