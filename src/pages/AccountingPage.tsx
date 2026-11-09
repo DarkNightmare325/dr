@@ -92,13 +92,17 @@ export const AccountingPage: React.FC = () => {
       alert('لطفاً مبلغ هزینه را وارد کنید.');
       return;
     }
-    addExpense({
+    const recordedExpense = addExpense({
       dateJalali: getCurrentJalaliDate(),
       category: expenseCategory || 'سایر هزینه‌های پیش‌بینی نشده',
       amount,
       method: expenseMethod || 'کارتخوان مطب',
       description: expenseDesc || expenseTitle,
     });
+    if (!recordedExpense) {
+      alert('روز کاری بسته است؛ برای ثبت هزینه ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      return;
+    }
     alert('هزینه با موفقیت در سرفصل حسابداری ثبت گردید.');
     setIsExpenseModalOpen(false);
     setExpenseTitle('');

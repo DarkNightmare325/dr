@@ -148,6 +148,10 @@ export const PaymentsPage: React.FC = () => {
       notes: paymentNotes,
     });
 
+    if (!recorded) {
+      alert('روز کاری بسته است؛ برای ثبت دریافت وجه ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      return;
+    }
     setPrintedReceipt(recorded);
     setCashAmount('');
     setCardAmount('');
@@ -208,7 +212,7 @@ export const PaymentsPage: React.FC = () => {
       });
     }
 
-    addInstallmentPlan({
+    const createdPlan = addInstallmentPlan({
       fileNumber: activePatient.fileNumber,
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       totalAmount: total,
@@ -219,6 +223,11 @@ export const PaymentsPage: React.FC = () => {
       notes: planNotes,
       installments,
     });
+
+    if (!createdPlan) {
+      alert('روز کاری بسته است؛ برای ایجاد طرح اقساط ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      return;
+    }
 
     // The downpayment is collected now, so it must create a receipt and reduce the patient's balance.
     if (down > 0) {
@@ -237,6 +246,10 @@ export const PaymentsPage: React.FC = () => {
         time: getCurrentTehranTime(),
         notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
       });
+      if (!receipt) {
+        alert('ثبت پیش‌پرداخت انجام نشد؛ طرح اقساط ایجاد شده است اما باید دریافت وجه پس از بازگشایی روز کاری ثبت شود.');
+        return;
+      }
       setPrintedReceipt(receipt);
     }
 

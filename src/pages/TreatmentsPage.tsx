@@ -143,7 +143,7 @@ export const TreatmentsPage: React.FC = () => {
 
     const insurerObj = insurers.find((i) => i.id === selectedInsurerId);
 
-    addTreatment({
+    const createdTreatment = addTreatment({
       fileNumber: activePatient.fileNumber,
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       doctorId: performingDoctorId,
@@ -167,6 +167,10 @@ export const TreatmentsPage: React.FC = () => {
       notes,
     });
 
+    if (!createdTreatment) {
+      alert('روز کاری بسته است؛ برای ثبت درمان ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      return;
+    }
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
     setSelectedSurfaces([]);
