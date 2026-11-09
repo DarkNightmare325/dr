@@ -41,11 +41,25 @@ test('accepts a payment whose cash, card, discount and gross totals reconcile', 
   assert.equal(validatePaymentAmounts(payment, 1500), null);
 });
 
-test('rejects payment totals that do not reconcile and unsafe amounts', () => {
+test('rejects inconsistent payment totals, unsafe amounts and discounts beyond debt', () => {
   assert.ok(validatePaymentAmounts({ ...payment, cashAmount: 600 }, 1500));
   assert.ok(validatePaymentAmounts({ ...payment, grossAmount: Number.MAX_SAFE_INTEGER + 1 }, 1500));
-  assert.ok(validatePaymentAmounts(payment, 999), 'receipt must not exceed the outstanding patient balance');
-  assert.ok(validatePaymentAmounts(payment, -1), 'negative patient balances are invalid');
+  assert.ok(validatePaymentAmounts({ ...payment, discount: 1000, grossAmount: 1900 }, 999), 'discount cannot exceed the outstanding debt');
+  assert.ok(validatePaymentAmounts(payment, -Number.MAX_SAFE_INTEGER), 'resulting balance must remain a safe integer');
+});
+
+test('accepts prepayments above the debt and records the excess as patient credit', () => {
+  assert.equal(validatePaymentAmounts(payment, 999), null);
+  assert.equal(validatePaymentAmounts({ ...payment, grossAmount: 900, discount: 0, netAmount: 900 }, 0), null);
+});
+
+test('accepts additional payments for a patient who already has credit', () => {
+  assert.equal(validatePaymentAmounts({ ...payment, grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500, cardAmount: 0 }, -1200), null);
+});
+
+test('rejects a discount when the patient has no outstanding debt', () => {
+  assert.ok(validatePaymentAmounts(payment, 0));
+  assert.ok(validatePaymentAmounts(payment, -500));
 });
 
 test('accepts a zero-cash full-discount receipt', () => {
