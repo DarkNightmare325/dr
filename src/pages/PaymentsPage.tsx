@@ -151,14 +151,14 @@ export const PaymentsPage: React.FC = () => {
     }
     const total = parseCurrencyNumber(planTotal);
     const down = parseCurrencyNumber(planDownpayment);
-    const count = parseCurrencyNumber(planCount) || 3;
+    const count = parseCurrencyNumber(planCount);
 
     if (total <= 0 || down < 0 || total <= down) {
       alert('مبلغ کل اقساط باید بیشتر از پیش‌پرداخت باشد.');
       return;
     }
 
-    if (!Number.isInteger(count) || count < 1 || count > 60) {
+    if (!Number.isInteger(count) || count < 1 || count > 60 || count > total - down) {
       alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
       return;
     }
@@ -167,7 +167,7 @@ export const PaymentsPage: React.FC = () => {
     const basePerInstallment = Math.floor(remaining / count);
     const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
     const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
-    if (!startYear || !startMonth || startMonth > 12 || !startDay || startDay > getDaysInJalaliMonth(startYear, startMonth)) {
+    if (!startYear || startYear < 1 || !startMonth || startMonth < 1 || startMonth > 12 || !startDay || startDay < 1 || startDay > getDaysInJalaliMonth(startYear, startMonth)) {
       alert('تاریخ اولین قسط معتبر نیست.');
       return;
     }
