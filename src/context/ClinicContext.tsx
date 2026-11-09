@@ -409,8 +409,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const searchPatient = (query: string): { found: boolean; patient?: Patient; error?: string } => {
     const res = searchPatients(query);
-    if (res.found && res.patients.length > 0) {
+    if (res.patients.length === 1) {
       return { found: true, patient: res.patients[0] };
+    }
+    if (res.patients.length > 1) {
+      return {
+        found: false,
+        error: 'چند پرونده با این عبارت پیدا شد. لطفاً نام و نام خانوادگی کامل یا شماره پرونده را وارد کنید.',
+      };
     }
     return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
   };
