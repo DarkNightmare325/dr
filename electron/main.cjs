@@ -23,6 +23,94 @@ ipcMain.on('clinic-window:close', (event) => {
   getSenderWindow(event)?.close();
 });
 
+
+const fs = require('node:fs');
+const { safeStorage } = require('electron');
+
+const STORAGE_KEYS = new Set([
+  'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
+  'installment_plans', 'insurers', 'tariffs', 'claims', 'expenses', 'staff',
+  'shifts', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday'
+]);
+const MAX_STORAGE_VALUE_BYTES = 100 * 1024 * 1024;
+const STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-data.enc');
+
+function isTrustedStorageSender(event) {
+  if (event.senderFrame !== event.sender.mainFrame) return false;
+  return event.senderFrame.url.startsWith('file://');
+}
+
+function readEncryptedStore() {
+  const file = STORAGE_FILE();
+  if (!fs.existsSync(file)) return {};
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات برای جلوگیری از ذخیره ناامن نوشته نشد.');
+  }
+  try {
+    const encrypted = fs.readFileSync(file);
+    const decoded = safeStorage.decryptString(encrypted);
+    const parsed = JSON.parse(decoded);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('ساختار فایل داده معتبر نیست.');
+    return parsed;
+  } catch (error) {
+    const backupFile = file + '.bak';
+    if (fs.existsSync(backupFile)) {
+      try {
+        const recovered = JSON.parse(safeStorage.decryptString(fs.readFileSync(backupFile)));
+        if (recovered && typeof recovered === 'object' && !Array.isArray(recovered)) return recovered;
+      } catch (backupError) {
+        console.error('Encrypted clinic backup recovery failed:', backupError);
+      }
+    }
+    throw new Error('فایل اطلاعات مطب قابل خواندن نیست. برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
+  }
+}
+
+function writeEncryptedStore(store) {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
+  }
+  const file = STORAGE_FILE();
+  const directory = path.dirname(file);
+  fs.mkdirSync(directory, { recursive: true });
+  const encrypted = safeStorage.encryptString(JSON.stringify(store));
+  const temporary = file + '.tmp';
+  if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
+  fs.writeFileSync(temporary, encrypted, { mode: 0o600 });
+  fs.renameSync(temporary, file);
+}
+
+ipcMain.on('clinic-storage:get', (event, key) => {
+  if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) {
+    event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' };
+    return;
+  }
+  try {
+    const store = readEncryptedStore();
+    event.returnValue = { ok: true, value: Object.prototype.hasOwnProperty.call(store, key) ? String(store[key]) : null };
+  } catch (error) {
+    console.error('Secure clinic storage read failed:', error);
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-storage:set', (event, key, value) => {
+  if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key) ||
+      typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
+    event.returnValue = { ok: false, error: 'درخواست ذخیره اطلاعات معتبر نیست.' };
+    return;
+  }
+  try {
+    const store = readEncryptedStore();
+    store[key] = value;
+    writeEncryptedStore(store);
+    event.returnValue = { ok: true };
+  } catch (error) {
+    console.error('Secure clinic storage write failed:', error);
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,

@@ -157,10 +157,34 @@ const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
 
+declare global {
+  interface Window {
+    clinicStorage?: {
+      getItem: (key: string) => string | null;
+      setItem: (key: string, value: string) => void;
+    };
+  }
+}
+
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
+    if (window.clinicStorage) {
+      const encryptedValue = window.clinicStorage.getItem(key);
+      if (encryptedValue !== null) return JSON.parse(encryptedValue) as T;
+
+      // One-time migration: copy legacy browser data into encrypted app storage,
+      // then remove the plaintext browser copy only after encryption succeeds.
+      const legacyValue = localStorage.getItem(`saadat_${key}`);
+      if (legacyValue !== null) {
+        window.clinicStorage.setItem(key, legacyValue);
+        localStorage.removeItem(`saadat_${key}`);
+        return JSON.parse(legacyValue) as T;
+      }
+      return fallback;
+    }
+
     const saved = localStorage.getItem(`saadat_${key}`);
-    if (saved) return JSON.parse(saved);
+    if (saved) return JSON.parse(saved) as T;
   } catch (e) {
     console.error(`Error loading ${key}`, e);
     initialStorageReadError = initialStorageReadError || key;
@@ -170,7 +194,12 @@ function loadFromStorage<T>(key: string, fallback: T): T {
 
 function saveToStorage<T>(key: string, data: T): void {
   try {
-    localStorage.setItem(`saadat_${key}`, JSON.stringify(data));
+    const serialized = JSON.stringify(data);
+    if (window.clinicStorage) {
+      window.clinicStorage.setItem(key, serialized);
+    } else {
+      localStorage.setItem(`saadat_${key}`, serialized);
+    }
   } catch (e) {
     console.error(`Error saving ${key}`, e);
     if (typeof window !== 'undefined') {
