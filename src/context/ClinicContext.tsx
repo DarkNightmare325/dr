@@ -233,10 +233,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => window.removeEventListener('clinic-storage-error', handleStorageError);
   }, []);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
+  const LEGACY_TECH_ADMIN_PERMISSIONS: User['permissions'] = [
+    'manage_features', 'view_audit', 'manage_settings', 'view_patients',
+    'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_reports',
+  ];
+  const SAFE_TECH_ADMIN_PERMISSIONS: User['permissions'] = ['view_dashboard', 'manage_features', 'view_audit'];
   const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => {
+    const hasLegacyTechAdminPermissions = user.role === 'tech_admin' &&
+      user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
+      LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
+    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : user.permissions;
+
     const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
     return {
       ...user,
+      permissions: normalizedPermissions || [],
       passwordHash,
       mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
     };

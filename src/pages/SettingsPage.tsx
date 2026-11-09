@@ -163,7 +163,7 @@ export const SettingsPage: React.FC = () => {
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
     accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
-    tech_admin: ['manage_features', 'view_audit', 'manage_settings'],
+    tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
   };
 
   const handleCreateUser = async (event: React.FormEvent) => {

@@ -64,7 +64,8 @@ const AppContent: React.FC = () => {
 
   // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
   const manager = currentUser.role === 'manager';
-  const elevated = manager || currentUser.role === 'tech_admin';
+  // Technical administration is not blanket access to patient or financial records.
+  const elevated = manager;
   const modulePermissions: Record<string, import('./types').Permission> = {
     patients: 'view_patients',
     appointments: 'view_appointments',
