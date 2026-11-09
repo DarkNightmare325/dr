@@ -26,6 +26,7 @@ function createWindow() {
     height: 900,
     minWidth: 1100,
     minHeight: 700,
+    frame: false,
     title: 'مدیریت مطب دکتر سعادت',
     backgroundColor: '#171821',
     autoHideMenuBar: true,
