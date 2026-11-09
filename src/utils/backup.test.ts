@@ -82,3 +82,32 @@ test('rejects user collections containing malformed entries', () => {
   invalid.users = [null];
   assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
 });
+
+
+test('encrypts portable backups and restores them with the correct password', async () => {
+  const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
+  const raw = JSON.stringify({
+    schemaVersion: 2,
+    application: 'saadat-clinic-desktop',
+    data: validData(),
+  });
+  const encrypted = await encryptClinicBackup(raw, 'clinic-backup-passphrase');
+  assert.notEqual(encrypted, raw);
+  assert.equal(await decryptClinicBackup(encrypted, 'clinic-backup-passphrase'), raw);
+});
+
+test('rejects encrypted backups with an incorrect password', async () => {
+  const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
+  const raw = JSON.stringify({
+    schemaVersion: 2,
+    application: 'saadat-clinic-desktop',
+    data: validData(),
+  });
+  const encrypted = await encryptClinicBackup(raw, 'clinic-backup-passphrase');
+  assert.equal(await decryptClinicBackup(encrypted, 'incorrect-backup-password'), null);
+});
+
+test('requires a strong-enough backup password', async () => {
+  const { encryptClinicBackup } = await import('./backup');
+  await assert.rejects(() => encryptClinicBackup('{}', 'short'));
+});

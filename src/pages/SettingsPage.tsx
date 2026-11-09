@@ -98,15 +98,31 @@ export const SettingsPage: React.FC = () => {
     setLockReason('');
   };
 
-  const handleExportBackupClick = () => {
-    const data = exportBackup();
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `dr_saadat_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const handleExportBackupClick = async () => {
+    const password = window.prompt('برای رمزگذاری فایل پشتیبان، یک رمز ۱۲ تا ۱۲۸ نویسه‌ای وارد کنید. این رمز را جداگانه و امن نگهداری کنید.');
+    if (password === null) return;
+    if (password.length < 12 || password.length > 128) {
+      alert('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+      return;
+    }
+    const confirmation = window.prompt('برای اطمینان، رمز پشتیبان را دوباره وارد کنید.');
+    if (confirmation === null) return;
+    if (password !== confirmation) {
+      alert('دو رمز واردشده یکسان نیستند.');
+      return;
+    }
+    try {
+      const data = await exportBackup(password);
+      const blob = new Blob([data], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dr_saadat_encrypted_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      alert('ساخت فایل پشتیبان رمزنگاری‌شده ناموفق بود.');
+    }
   };
 
   const handleRestoreFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,13 +140,27 @@ export const SettingsPage: React.FC = () => {
     }
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
-      const success = restoreBackup(content);
+      let password: string | undefined;
+      try {
+        const envelope = JSON.parse(content) as { schemaVersion?: number };
+        if (envelope.schemaVersion === 3) {
+          const enteredPassword = window.prompt('رمز فایل پشتیبان را وارد کنید.');
+          if (enteredPassword === null) {
+            if (fileInputRef.current) fileInputRef.current.value = '';
+            return;
+          }
+          password = enteredPassword;
+        }
+      } catch {
+        // The restore service will reject malformed JSON safely.
+      }
+      const success = await restoreBackup(content, password);
       if (success) {
-        alert('اطلاعات با موفقیت از فایل پشتیبان بازگردانی شد.');
+        alert('اطلاعات با موفقیت از فایل پشتیبان بازگردانی شد. برای ورود دوباره از حساب کاربری استفاده کنید.');
       } else {
-        alert('خطا در بازیابی نسخه پشتیبان. فایل نامعتبر است.');
+        alert('بازیابی انجام نشد؛ رمز فایل اشتباه است یا ساختار پشتیبان معتبر نیست.');
       }
       if (fileInputRef.current) fileInputRef.current.value = '';
     };
@@ -627,10 +657,10 @@ export const SettingsPage: React.FC = () => {
             <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
                 <Download size={18} className="text-[#8B5CF6]" />
-                <span>تهیه نسخه پشتیبان (JSON Export)</span>
+                <span>تهیه نسخه پشتیبان رمزنگاری‌شده</span>
               </div>
               <p className="text-[#B9B8C8] leading-relaxed">
-                کل اطلاعات بیماران، درمان‌ها، اسناد مالی، نوبت‌ها، انبار و تنظیمات در قالب یک فایل استاندارد آفلاین استخراج می‌شود.
+                کل اطلاعات در یک فایل پشتیبان رمزنگاری‌شده استخراج می‌شود. برای بازیابی روی دستگاه دیگر، رمز انتخابی را جداگانه در اختیار مدیر مجاز قرار دهید.
               </p>
               <button
                 onClick={handleExportBackupClick}
@@ -648,7 +678,7 @@ export const SettingsPage: React.FC = () => {
                 <span>بازیابی نسخه پشتیبان (Restore DB)</span>
               </div>
               <p className="text-[#B9B8C8] leading-relaxed">
-                بازنشانی دیتابیس از فایل JSON قبلی. این عملیات ممیزی شده و لاگ خواهد شد.
+                بازیابی فایل پشتیبان رمزنگاری‌شده با رمز اختصاصی؛ فایل‌های قدیمی JSON نیز برای سازگاری پذیرفته می‌شوند.
               </p>
               <input
                 type="file"

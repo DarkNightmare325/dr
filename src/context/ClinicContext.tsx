@@ -27,7 +27,7 @@ import {
 } from '../types';
 import { normalizePersianText, toEnglishDigits, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
-import { parseClinicBackup } from '../utils/backup';
+import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -149,8 +149,8 @@ interface ClinicContextType {
   reopenWorkDay: (reason: string) => void;
 
   // Backup & Restore (Section 8)
-  exportBackup: () => string;
-  restoreBackup: (backupJson: string) => boolean;
+  exportBackup: (password: string) => Promise<string>;
+  restoreBackup: (backupJson: string, password?: string) => Promise<boolean>;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
@@ -1000,7 +1000,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Backup & Restore
-  const exportBackup = (): string => {
+  const exportBackup = async (password: string): Promise<string> => {
     const backupData = {
       schemaVersion: 2,
       application: 'saadat-clinic-desktop',
@@ -1011,14 +1011,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
       },
     };
-    logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ محلی', 'تولید نسخه پشتیبان نسخه‌دار از اطلاعات کلینیک');
-    return JSON.stringify(backupData, null, 2);
+    const encryptedBackup = await encryptClinicBackup(JSON.stringify(backupData), password);
+    logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ رمزنگاری‌شده', 'نسخه پشتیبان قابل انتقال با رمز اختصاصی تولید شد');
+    return encryptedBackup;
   };
 
-  const restoreBackup = (backupJson: string): boolean => {
-    const data = parseClinicBackup(backupJson);
+  const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
+    const decryptedBackup = await decryptClinicBackup(backupJson, password);
+    const data = decryptedBackup ? parseClinicBackup(decryptedBackup) : null;
     if (!data) {
-      logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'ساختار یا محتوای فایل پشتیبان معتبر نبود', undefined, 'failure');
+      logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'رمز نادرست یا ساختار فایل پشتیبان نامعتبر بود', undefined, 'failure');
       return false;
     }
     const restoredIdentity = data.clinicIdentity ?? data.identity;
@@ -1049,7 +1051,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAuditLogs(data.auditLogs as AuditLog[]);
     setWorkDay(data.workDay as WorkDay);
     logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
-    // Do not keep references to pre-restore patients or a session that may not exist in the restored user list.
     setActivePatient(null);
     setActiveModule('dashboard');
     setCurrentUser(null);

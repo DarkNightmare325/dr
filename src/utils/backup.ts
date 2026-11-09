@@ -77,3 +77,102 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
     return null;
   }
 }
+
+
+const BACKUP_ENCRYPTION_ITERATIONS = 600_000;
+const MAX_BACKUP_TEXT_LENGTH = 100 * 1024 * 1024;
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function deriveBackupKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: BACKUP_ENCRYPTION_ITERATIONS, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+/** Encrypts a portable backup with a user-held password (AES-256-GCM + PBKDF2). */
+export async function encryptClinicBackup(backupJson: string, password: string): Promise<string> {
+  if (!password || password.length < 12 || password.length > 128) {
+    throw new Error('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+  }
+  if (!backupJson || backupJson.length > MAX_BACKUP_TEXT_LENGTH) {
+    throw new Error('حجم فایل پشتیبان معتبر نیست.');
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveBackupKey(password, salt);
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(backupJson)
+  );
+  return JSON.stringify({
+    schemaVersion: 3,
+    application: 'saadat-clinic-desktop',
+    encryption: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA-256',
+    iterations: BACKUP_ENCRYPTION_ITERATIONS,
+    salt: encodeBase64(salt),
+    iv: encodeBase64(iv),
+    ciphertext: encodeBase64(new Uint8Array(encrypted)),
+  });
+}
+
+/** Decrypts portable backups; accepts validated v2 plaintext files for legacy recovery. */
+export async function decryptClinicBackup(raw: string, password?: string): Promise<string | null> {
+  if (!raw || raw.length > 140 * 1024 * 1024) return null;
+  try {
+    const root: unknown = JSON.parse(raw);
+    if (!isRecord(root)) return null;
+
+    if (root.schemaVersion !== 3) {
+      return parseClinicBackup(raw) ? raw : null;
+    }
+    if (
+      root.application !== 'saadat-clinic-desktop' ||
+      root.encryption !== 'AES-256-GCM' ||
+      root.kdf !== 'PBKDF2-SHA-256' ||
+      root.iterations !== BACKUP_ENCRYPTION_ITERATIONS ||
+      typeof root.salt !== 'string' ||
+      typeof root.iv !== 'string' ||
+      typeof root.ciphertext !== 'string' ||
+      !password
+    ) return null;
+
+    const salt = decodeBase64(root.salt);
+    const iv = decodeBase64(root.iv);
+    const ciphertext = decodeBase64(root.ciphertext);
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length > MAX_BACKUP_TEXT_LENGTH + 32) return null;
+
+    const key = await deriveBackupKey(password, salt);
+    const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    const plaintext = new TextDecoder().decode(decrypted);
+    return parseClinicBackup(plaintext) ? plaintext : null;
+  } catch {
+    return null;
+  }
+}
