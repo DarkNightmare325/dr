@@ -37,8 +37,8 @@ export const TreatmentsPage: React.FC = () => {
   const [lookupError, setLookupError] = useState('');
 
   // Selected tooth & surfaces
-  const [selectedTooth, setSelectedTooth] = useState<number | null>(46);
-  const [selectedSurfaces, setSelectedSurfaces] = useState<('O' | 'M' | 'D' | 'B' | 'L')[]>(['O', 'M']);
+  const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
+  const [selectedSurfaces, setSelectedSurfaces] = useState<('O' | 'M' | 'D' | 'B' | 'L')[]>([]);
 
   // Doctors & Assistants
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
@@ -160,6 +160,8 @@ export const TreatmentsPage: React.FC = () => {
     });
 
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
+    setSelectedTooth(null);
+    setSelectedSurfaces([]);
     setNotes('');
   };
 
