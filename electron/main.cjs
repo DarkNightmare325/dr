@@ -40,9 +40,31 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
+  const openTrustedExternalUrl = (targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol === 'https:') {
+        void shell.openExternal(parsed.toString()).catch((error) => {
+          console.error('Could not open external link', error);
+        });
+      }
+    } catch (error) {
+      console.warn('Blocked an invalid external URL', error);
+    }
+  };
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) shell.openExternal(url);
+    openTrustedExternalUrl(url);
     return { action: 'deny' };
+  });
+
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    const currentUrl = win.webContents.getURL().split('#')[0];
+    const requestedUrl = targetUrl.split('#')[0];
+    if (requestedUrl === currentUrl) return;
+
+    event.preventDefault();
+    openTrustedExternalUrl(targetUrl);
   });
 }
 
