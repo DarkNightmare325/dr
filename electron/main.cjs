@@ -41,32 +41,42 @@ function isTrustedStorageSender(event) {
 
 function readEncryptedStore() {
   const file = STORAGE_FILE();
-  if (!fs.existsSync(file)) return {};
+  const backupFile = file + '.bak';
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات برای جلوگیری از ذخیره ناامن نوشته نشد.');
   }
-  try {
-    const encrypted = fs.readFileSync(file);
-    const decoded = safeStorage.decryptString(encrypted);
+
+  const decryptStoreFile = (targetFile) => {
+    const decoded = safeStorage.decryptString(fs.readFileSync(targetFile));
     const parsed = JSON.parse(decoded);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('ساختار فایل داده معتبر نیست.');
-    return parsed;
-  } catch (error) {
-    const backupFile = file + '.bak';
-    if (fs.existsSync(backupFile)) {
-      try {
-        const recovered = JSON.parse(safeStorage.decryptString(fs.readFileSync(backupFile)));
-        if (recovered && typeof recovered === 'object' && !Array.isArray(recovered)) {
-          // Restore the known-good encrypted snapshot before any later write can rotate backups.
-          fs.copyFileSync(backupFile, file);
-          return recovered;
-        }
-      } catch (backupError) {
-        console.error('Encrypted clinic backup recovery failed:', backupError);
-      }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('ساختار فایل داده معتبر نیست.');
     }
-    throw new Error('فایل اطلاعات مطب قابل خواندن نیست. برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
+    return parsed;
+  };
+
+  if (fs.existsSync(file)) {
+    try {
+      return decryptStoreFile(file);
+    } catch (primaryError) {
+      console.error('Primary encrypted clinic store could not be read:', primaryError);
+    }
+  } else if (!fs.existsSync(backupFile)) {
+    return {};
   }
+
+  // Recover even when the primary file was deleted or lost, not only when it is corrupt.
+  if (fs.existsSync(backupFile)) {
+    try {
+      const recovered = decryptStoreFile(backupFile);
+      // Restore the known-good encrypted snapshot before any later write can rotate backups.
+      fs.copyFileSync(backupFile, file);
+      return recovered;
+    } catch (backupError) {
+      console.error('Encrypted clinic backup recovery failed:', backupError);
+    }
+  }
+  throw new Error('فایل اطلاعات مطب قابل خواندن نیست. برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
 }
 
 function writeEncryptedStore(store) {
