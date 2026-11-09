@@ -210,6 +210,13 @@ export const DocumentsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
+                  {patientTreatments.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="p-6 border border-slate-300 text-center text-slate-500">
+                        برای این بیمار هنوز درمانی ثبت نشده است.
+                      </td>
+                    </tr>
+                  )}
                   {patientTreatments.map((t, index) => (
                     <tr key={t.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(index + 1)}</td>
