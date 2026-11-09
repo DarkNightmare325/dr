@@ -419,7 +419,7 @@ export const AppointmentsPage: React.FC = () => {
                             <button
                               onClick={() => {
                                 const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                if (reason) cancelAppointment(apt.id, reason);
+                                if (reason && !cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ ممکن است روز کاری بسته باشد.');
                               }}
                               className="text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
                               title="لغو نوبت با دلیل"

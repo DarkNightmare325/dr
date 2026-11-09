@@ -489,7 +489,11 @@ export const PaymentsPage: React.FC = () => {
                     alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
                     return;
                   }
-                  payInstallment(plan.id, inst.id, amount);
+                  const success = payInstallment(plan.id, inst.id, amount);
+                  if (!success) {
+                    alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
+                    return;
+                  }
                   setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
                 }}
                 className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
@@ -549,7 +553,10 @@ export const PaymentsPage: React.FC = () => {
                           </span>
                         ) : (
                           <button
-                            onClick={() => payInstallment(plan.id, inst.id, inst.amount)}
+                            onClick={() => {
+                              const success = payInstallment(plan.id, inst.id, inst.amount);
+                              if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
+                            }}
                             className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
                           >
                             ثبت پرداخت
