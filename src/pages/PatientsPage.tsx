@@ -684,34 +684,31 @@ export const PatientsPage: React.FC = () => {
 
           {/* TAB 2: APPOINTMENTS */}
           {activeTab === 'appointments' && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs">
-                <thead>
-                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                    <th className="py-2">تاریخ</th>
-                    <th className="py-2">ساعت</th>
-                    <th className="py-2">پزشک</th>
-                    <th className="py-2">علت مراجعه</th>
-                    <th className="py-2">وضعیت</th>
-                  </tr>
-                </thead>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
+                <span className="px-3 py-1.5 rounded-lg bg-[#352746] border border-[#8B5CF6]/30 text-[#B79AFF] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+              </div>
+              <div className="overflow-x-auto"><table className="w-full text-right text-xs">
+                <thead><tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                  <th className="py-2">تاریخ</th><th className="py-2">ساعت</th><th className="py-2">پزشک</th><th className="py-2">علت مراجعه</th><th className="py-2">پیگیری</th><th className="py-2">وضعیت</th>
+                </tr></thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {patientApts.map((a) => (
-                    <tr key={a.id} className="hover:bg-[#2B2D39]/40">
-                      <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(a.dateJalali)}</td>
-                      <td className="py-2.5 tabular-nums">{toPersianDigits(a.time)}</td>
-                      <td className="py-2.5 text-[#B9B8C8]">{a.doctorName}</td>
-                      <td className="py-2.5 text-[#F4F3F8]">{a.reason}</td>
-                      <td className="py-2.5 font-medium text-[#2EC4A6]">{a.status}</td>
-                    </tr>
-                  ))}
-                  {patientApts.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="py-6 text-center text-[#85869A]">نوبتی برای این پرونده ثبت نشده است.</td>
-                    </tr>
-                  )}
+                  {[...patientApts].sort((a, b) => {
+                    const dateA = a.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                    const dateB = b.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                    return dateA.localeCompare(dateB) || a.time.localeCompare(b.time);
+                  }).map((a) => {
+                    const statusLabels: Record<string, string> = { registered: 'ثبت شده', waiting: 'در انتظار', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' };
+                    const statusColors: Record<string, string> = { registered: 'text-[#F5B544]', waiting: 'text-[#85869A]', visiting: 'text-[#59A7F5]', done: 'text-[#2EC4A6]', cancelled: 'text-[#EF5B6B]' };
+                    return <tr key={a.id} className="hover:bg-[#2B2D39]/40">
+                      <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(a.dateJalali)}</td><td className="py-2.5 tabular-nums">{toPersianDigits(a.time)}</td><td className="py-2.5 text-[#B9B8C8]">{a.doctorName}</td>
+                      <td className="py-2.5 text-[#F4F3F8]">{a.reason || '—'}</td><td className="py-2.5 text-[#B9B8C8]">{a.followUp || '—'}</td><td className={`py-2.5 font-medium ${statusColors[a.status] || 'text-[#B9B8C8]'}`}>{statusLabels[a.status] || a.status}</td>
+                    </tr>;
+                  })}
+                  {patientApts.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">نوبتی برای این پرونده ثبت نشده است.</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

@@ -462,56 +462,36 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* SVG Smooth Area Chart */}
+          {/* Actual weekly cash flow; values are calculated from the clinic's saved transactions. */}
           <div className="relative h-40 w-full pt-2">
-            <svg className="w-full h-full overflow-visible" viewBox="0 0 400 130">
-              <defs>
-                <linearGradient id="purpleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#8B5CF6" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              {/* Grid Lines */}
-              <line x1="30" y1="20" x2="390" y2="20" stroke="#30323E" strokeDasharray="3 3" />
-              <line x1="30" y1="55" x2="390" y2="55" stroke="#30323E" strokeDasharray="3 3" />
-              <line x1="30" y1="90" x2="390" y2="90" stroke="#30323E" strokeDasharray="3 3" />
-              <line x1="30" y1="120" x2="390" y2="120" stroke="#3D4050" />
-
-              {/* Y Axis Labels */}
-              <text x="20" y="24" fill="#85869A" fontSize="9" textAnchor="end">۶۰M</text>
-              <text x="20" y="59" fill="#85869A" fontSize="9" textAnchor="end">۴۰M</text>
-              <text x="20" y="94" fill="#85869A" fontSize="9" textAnchor="end">۲۰M</text>
-              <text x="20" y="123" fill="#85869A" fontSize="9" textAnchor="end">۰T</text>
-
-              {/* Area Path */}
-              <path
-                d="M 50 85 C 100 35, 140 45, 190 70 C 240 85, 290 65, 360 45 L 360 120 L 50 120 Z"
-                fill="url(#purpleGrad)"
-              />
-
-              {/* Smooth Curve Line */}
-              <path
-                d="M 50 85 C 100 35, 140 45, 190 70 C 240 85, 290 65, 360 45"
-                fill="none"
-                stroke="#8B5CF6"
-                strokeWidth="2.5"
-              />
-
-              {/* Points */}
-              <circle cx="50" cy="85" r="3.5" fill="#8B5CF6" stroke="#242631" strokeWidth="2" />
-              <circle cx="150" cy="48" r="3.5" fill="#9B70FA" stroke="#242631" strokeWidth="2" />
-              <circle cx="250" cy="74" r="3.5" fill="#8B5CF6" stroke="#242631" strokeWidth="2" />
-              <circle cx="360" cy="45" r="3.5" fill="#9B70FA" stroke="#242631" strokeWidth="2" />
-            </svg>
-
-            {/* X Axis Labels */}
-            <div className="flex justify-between px-10 text-[10px] text-[#85869A] mt-1">
-              <span>هفته اول</span>
-              <span>هفته دوم</span>
-              <span>هفته سوم</span>
-              <span>هفته چهارم</span>
+            <div className="h-full grid grid-cols-4 gap-3 items-end px-2">
+              {Array.from({ length: 4 }, (_, weekIndex) => {
+                const startDay = weekIndex * 7 + 1;
+                const endDay = weekIndex === 3 ? 31 : startDay + 6;
+                const inWeek = (date: string) => {
+                  const normalized = normalizeDate(date);
+                  if (!normalized.startsWith(monthPrefix)) return false;
+                  const day = Number(normalized.slice(monthPrefix.length));
+                  return day >= startDay && day <= endDay;
+                };
+                const income = monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0);
+                const expense = monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0);
+                const maxValue = Math.max(1, monthIncomeTotal, monthExpenseTotal);
+                return (
+                  <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
+                    <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
+                      <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (income / maxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(income) + ' تومان'} />
+                      <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (expense / maxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(expense) + ' تومان'} />
+                    </div>
+                    <span className="text-[10px] text-[#85869A]">{['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم'][weekIndex]}</span>
+                  </div>
+                );
+              })}
             </div>
+          </div>
+          <div className="flex items-center justify-center gap-4 text-[10px] text-[#85869A] pt-2">
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-[#2EC4A6]" />دریافتی ثبت‌شده</span>
+            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-[#EF5B6B]" />هزینه ثبت‌شده</span>
           </div>
         </div>
 
@@ -529,7 +509,7 @@ export const DashboardPage: React.FC = () => {
                   <CheckCircle2 size={13} className="text-[#2EC4A6]" />
                   <span>آخرین بکاپ:</span>
                 </div>
-                <span className="font-semibold text-[#F4F3F8] tabular-nums">۲۴ شهریور – ۰۲:۱۵</span>
+                <span className="font-semibold text-[#F4F3F8] tabular-nums">ثبت نشده</span>
               </div>
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
@@ -537,7 +517,7 @@ export const DashboardPage: React.FC = () => {
                   <CheckCircle2 size={13} className="text-[#2EC4A6]" />
                   <span>وضعیت امنیت:</span>
                 </div>
-                <span className="font-semibold text-[#2EC4A6]">امن</span>
+                <span className="font-semibold text-[#F5B544]">بکاپ دستی؛ رمزنگاری نشده</span>
               </div>
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
