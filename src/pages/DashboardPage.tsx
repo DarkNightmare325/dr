@@ -28,6 +28,7 @@ import {
   toPersianDigits,
   formatToman,
   JALALI_WEEKDAY_NAMES,
+  JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
 } from '../utils/jalali';
 
@@ -37,6 +38,8 @@ export const DashboardPage: React.FC = () => {
     treatments,
     payments,
     inventory,
+    patients,
+    expenses,
     setActiveModule,
     cancelAppointment,
   } = useClinic();
@@ -56,8 +59,23 @@ export const DashboardPage: React.FC = () => {
   // Jalali Calendar Days matrix
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
-  // Today's appointments
-  const todayAppointments = appointments.filter((a) => a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) === todayKey);
+  // Live Tehran-local metrics replace the demo values previously shown here.
+  const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+  const monthPrefix = String(todayParts[0]) + '/' + String(todayParts[1]).padStart(2, '0') + '/';
+  const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
+  const todayTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === todayKey);
+  const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
+  const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0);
+  const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
+  const lowStockItems = inventory.filter((item) => item.status === 'low' || item.status === 'depleted');
+  const activeInventoryItems = inventory.filter((item) => item.status !== 'depleted').length;
+  const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
+  const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
+  const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
+  const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
+  const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0);
+  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
 
   // Next/prev month
   const handlePrevMonth = () => {
@@ -112,14 +130,14 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">درمان‌های امروز</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(treatments.length)} مورد
+              {toPersianDigits(todayTreatments.length)} مورد
             </div>
           </div>
         </div>
 
         {/* Card 3: Today's Income */}
         <div
-          onClick={() => setActiveModule('accounting')}
+          onClick={() => setActiveModule('payments')}
           className="bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer transition-colors"
         >
           <div className="w-12 h-12 rounded-full bg-[#59A7F5]/15 border border-[#59A7F5]/30 flex items-center justify-center text-[#59A7F5] shrink-0">
@@ -128,14 +146,14 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#59A7F5] font-medium">درآمد امروز</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits('24,850,000')} <span className="text-xs font-normal text-[#85869A]">تومان</span>
+              {formatToman(todayIncome)} <span className="text-xs font-normal text-[#85869A]">تومان</span>
             </div>
           </div>
         </div>
 
         {/* Card 4: Patients Debt */}
         <div
-          onClick={() => setActiveModule('accounting')}
+          onClick={() => setActiveModule('patients')}
           className="bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer transition-colors"
         >
           <div className="w-12 h-12 rounded-full bg-[#2EC4A6]/15 border border-[#2EC4A6]/30 flex items-center justify-center text-[#2EC4A6] shrink-0">
@@ -144,7 +162,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">بدهی بیماران</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits('12,500,000')} <span className="text-xs font-normal text-[#85869A]">تومان</span>
+              {formatToman(todayDebt)} <span className="text-xs font-normal text-[#85869A]">تومان</span>
             </div>
           </div>
         </div>
@@ -160,7 +178,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">موجودی انبار</span>
             <div className="text-base font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              ۳۲ قلم <span className="text-xs text-[#F5B544] font-medium">(۲ مورد کم)</span>
+              {toPersianDigits(activeInventoryItems)} قلم <span className="text-xs text-[#F5B544] font-medium">({toPersianDigits(lowStockItems.length)} مورد نیازمند تأمین)</span>
             </div>
           </div>
         </div>
@@ -175,7 +193,7 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2.5">
                 <CalendarIcon size={18} className="text-[#8B5CF6]" />
-                <h3 className="text-sm font-bold text-[#F4F3F8]">نوبت‌های امروز</h3>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">نوبت‌های {toPersianDigits(selectedDateKey)}</h3>
               </div>
               <button
                 onClick={() => setActiveModule('appointments')}
@@ -199,7 +217,7 @@ export const DashboardPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {todayAppointments.slice(0, 5).map((apt) => {
+                  {selectedDayAppointments.slice(0, 8).map((apt) => {
                     const statusConfig = {
                       done: { label: 'انجام شد', color: 'text-[#2EC4A6]', dot: 'bg-[#2EC4A6]' },
                       visiting: { label: 'در حال مراجعه', color: 'text-[#59A7F5]', dot: 'bg-[#59A7F5]' },
@@ -268,7 +286,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="w-3.5 h-3.5 rounded bg-[#8B5CF6]/30 flex items-center justify-center text-[#9B70FA]">
                   <CalendarIcon size={12} />
                 </div>
-                <span className="text-sm font-bold text-[#F4F3F8]">شهریور ۱۴۰۴</span>
+                <span className="text-sm font-bold text-[#F4F3F8]">{JALALI_MONTH_NAMES[currentMonth - 1]} {toPersianDigits(currentYear)}</span>
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -321,6 +339,7 @@ export const DashboardPage: React.FC = () => {
                     }`}
                   >
                     <span>{toPersianDigits(day.dayNumber)}</span>
+                    {day.appointmentsCount > 0 && day.isCurrentMonth && <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#59A7F5]" title={toPersianDigits(day.appointmentsCount) + ' نوبت'} />}
                   </button>
                 );
               })}
@@ -430,15 +449,15 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center gap-4 text-[11px]">
               <div className="flex items-center gap-1 text-[#2EC4A6]">
                 <span className="w-2 h-2 rounded-full bg-[#2EC4A6]" />
-                <span>درآمد کل: <span className="tabular-nums font-semibold">۱۲۵,۰۰۰,۰۰۰</span></span>
+                <span>درآمد کل: <span className="tabular-nums font-semibold">{formatToman(monthIncomeTotal)}</span></span>
               </div>
               <div className="flex items-center gap-1 text-[#EF5B6B]">
                 <span className="w-2 h-2 rounded-full bg-[#EF5B6B]" />
-                <span>هزینه‌ها: <span className="tabular-nums font-semibold">۴۵,۰۰۰,۰۰۰</span></span>
+                <span>هزینه‌ها: <span className="tabular-nums font-semibold">{formatToman(monthExpenseTotal)}</span></span>
               </div>
               <div className="flex items-center gap-1 text-[#8B5CF6]">
                 <span className="w-2 h-2 rounded-full bg-[#8B5CF6]" />
-                <span>سود خالص: <span className="tabular-nums font-semibold">۸۰,۰۰۰,۰۰۰</span></span>
+                <span>سود خالص: <span className="tabular-nums font-semibold">{formatToman(monthNetTotal)}</span></span>
               </div>
             </div>
           </div>
