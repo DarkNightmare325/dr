@@ -52,6 +52,25 @@ export function validatePaymentAmounts(data: NewPayment, patientBalance: number)
   return null;
 }
 
+
+export function validateInstallmentDownpayment(
+  payment: NewPayment | null,
+  expectedDownpayment: number,
+  fileNumber: number,
+  patientBalance: number
+): string | null {
+  if (!isSafeNonNegativeInteger(expectedDownpayment)) return 'مبلغ پیش‌پرداخت باید عدد صحیح و غیرمنفی باشد.';
+  if (expectedDownpayment === 0) return payment === null ? null : 'برای پیش‌پرداخت صفر نباید رسید دریافت وجه ثبت شود.';
+  if (!payment) return 'رسید پیش‌پرداخت برای مبلغ مثبت الزامی است.';
+  const paymentError = validatePaymentAmounts(payment, patientBalance);
+  if (paymentError) return paymentError;
+  if (payment.fileNumber !== fileNumber || payment.grossAmount !== expectedDownpayment ||
+      payment.netAmount !== expectedDownpayment || payment.discount !== 0 || payment.isFullDiscountZeroReceipt) {
+    return 'رسید پیش‌پرداخت با مبلغ و پرونده طرح مطابقت ندارد.';
+  }
+  return null;
+}
+
 export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string | null {
   if (
     !isSafeNonNegativeInteger(data.totalAmount) ||

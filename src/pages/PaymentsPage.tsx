@@ -79,6 +79,12 @@ export const PaymentsPage: React.FC = () => {
     }
     const res = searchPatient(lookupQuery);
     if (res.found && res.patient) {
+      // Never carry payment amounts from the previously selected patient.
+      setCashAmount('');
+      setCardAmount('');
+      setDiscountAmount('0');
+      setDiscountReason('');
+      setPaymentMethod('');
       setActivePatient(res.patient);
       if (res.patient.balance > 0) {
         setCardAmount(formatCurrencyWithCommas(res.patient.balance));

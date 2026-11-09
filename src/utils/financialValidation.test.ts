@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateExpenseAmounts,
+  validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
   validatePaymentAmounts,
   validateTreatmentAmounts,
@@ -67,6 +68,21 @@ test('accepts a zero-cash full-discount receipt', () => {
     ...payment, grossAmount: 1000, discount: 1000, netAmount: 0,
     cashAmount: 0, cardAmount: 0, isFullDiscountZeroReceipt: true,
   }, 1000), null);
+});
+
+
+test('accepts zero installment downpayment for a patient who already has credit', () => {
+  assert.equal(validateInstallmentDownpayment(null, 0, 1001, -500), null);
+});
+
+test('accepts installment downpayments above the outstanding debt and preserves credit', () => {
+  const downpayment = { ...payment, grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500, cardAmount: 0 };
+  assert.equal(validateInstallmentDownpayment(downpayment, 500, 1001, 200), null);
+});
+
+test('rejects installment downpayment receipts that do not exactly reconcile', () => {
+  assert.ok(validateInstallmentDownpayment(payment, 500, 1001, 200));
+  assert.ok(validateInstallmentDownpayment(null, 100, 1001, 200));
 });
 
 test('accepts an installment plan whose installments reconcile to the balance', () => {

@@ -30,7 +30,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -747,18 +747,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setTreatments((prev) => [newTreatment, ...prev]);
 
     // Update patient balance & last visit
-    setPatients((prev) =>
-      prev.map((p) => {
-        if (p.fileNumber === tData.fileNumber) {
-          return {
-            ...p,
-            balance: p.balance + tData.netPayable,
-            lastVisitJalali: getCurrentJalaliDate(),
-          };
-        }
-        return p;
-      })
-    );
+    const updatedPatient: Patient = {
+      ...patient,
+      balance: patient.balance + tData.netPayable,
+      lastVisitJalali: getCurrentJalaliDate(),
+    };
+    setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+    if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
 
     // If insurance covered, add claim
     if (tData.insuranceShare > 0 && tData.insuranceName) {
@@ -814,21 +809,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setPayments((prev) => [newPayment, ...prev]);
 
-    // Deduct patient balance: 100% discount reduces balance by discount amount without receipt cash flow
-    setPatients((prev) =>
-      prev.map((p) => {
-        if (p.fileNumber === pData.fileNumber) {
-          const deductTotal = pData.isFullDiscountZeroReceipt
-            ? (pData.discount || 0)
-            : (pData.netAmount + (pData.discount || 0));
-          return {
-            ...p,
-            balance: p.balance - deductTotal,
-          };
-        }
-        return p;
-      })
-    );
+    // Deduct the full receipted amount, including discounts, from the patient balance.
+    const deductTotal = pData.isFullDiscountZeroReceipt
+      ? (pData.discount || 0)
+      : (pData.netAmount + (pData.discount || 0));
+    const updatedPatient: Patient = { ...patient, balance: patient.balance - deductTotal };
+    setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+    if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
 
     logAuditEvent(
       'پرداخت',
@@ -884,23 +871,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
     const planError = validateInstallmentPlanAmounts(planData);
-    if (!patient || planError || planData.downpayment > patient.balance) {
-      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || 'پرونده فعال بیمار پیدا نشد یا پیش‌پرداخت از مانده حساب بیشتر است.', undefined, 'failure');
-      return null;
-    }
-    if ((planData.downpayment > 0) !== Boolean(downpaymentPayment)) {
-      logAuditEvent('اقساط', 'رد ایجاد طرح', 'اطلاعات رسید پیش‌پرداخت با مبلغ طرح سازگار نیست.', undefined, 'failure');
+    const downpaymentError = patient
+      ? validateInstallmentDownpayment(downpaymentPayment, planData.downpayment, planData.fileNumber, patient.balance)
+      : null;
+    if (!patient || planError || downpaymentError) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
       return null;
     }
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
-      const paymentError = validatePaymentAmounts(downpaymentPayment, patient.balance);
-      if (paymentError || downpaymentPayment.fileNumber !== planData.fileNumber ||
-        downpaymentPayment.netAmount !== planData.downpayment || downpaymentPayment.discount !== 0 ||
-        downpaymentPayment.isFullDiscountZeroReceipt) {
-        logAuditEvent('اقساط', 'رد پیش‌پرداخت طرح', paymentError || 'رسید پیش‌پرداخت با مبلغ و پرونده طرح مطابقت ندارد.', undefined, 'failure');
-        return null;
-      }
       const receiptNo = payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000) + 1;
       if (!Number.isSafeInteger(receiptNo)) return null;
       receipt = {
@@ -923,9 +902,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setInstallmentPlans((prev) => [plan, ...prev]);
     if (receipt) {
       setPayments((prev) => [receipt!, ...prev]);
-      setPatients((prev) => prev.map((item) => item.id === patient.id
-        ? { ...item, balance: item.balance - planData.downpayment }
-        : item));
+      const updatedPatient: Patient = { ...patient, balance: patient.balance - planData.downpayment };
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
     }
     logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'طرح و پیش‌پرداخت آن در یک عملیات ثبت شد.', `طرح ${planNo}`);
     return { plan, receipt };
