@@ -26,7 +26,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, toEnglishDigits, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
@@ -569,12 +569,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
-    const normalizedNationalId = toEnglishDigits(String(patientData.nationalId || '')).replace(/\D/g, '');
-    const duplicateNationalId = normalizedNationalId
-      ? patients.some((patient) => toEnglishDigits(String(patient.nationalId || '')).replace(/\D/g, '') === normalizedNationalId)
-      : false;
+    const normalizedNationalId = toEnglishDigits(String(patientData.nationalId || '')).trim();
+    if (!isValidIranianNationalId(normalizedNationalId)) {
+      logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
+      return null;
+    }
+    const duplicateNationalId = patients.some((patient) =>
+      toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+    );
 
-    // Enforce uniqueness in the data layer as well as in the form.
+    // Enforce validity and uniqueness in the data layer as well as in the form.
     if (duplicateNationalId) {
       logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
       return null;
@@ -586,6 +590,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newPatient: Patient = {
       ...patientData,
+      nationalId: normalizedNationalId,
       id: `p_${Date.now()}`,
       fileNumber: newFileNo,
       registrationDateJalali: getCurrentJalaliDate(),
@@ -600,26 +605,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
+    const normalizedUpdates = { ...updates };
     if (updates.nationalId !== undefined) {
-      const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).replace(/\D/g, '');
-      const duplicateNationalId = normalizedNationalId
-        ? patients.some((patient) =>
-            patient.id !== patientId &&
-            toEnglishDigits(String(patient.nationalId || '')).replace(/\D/g, '') === normalizedNationalId
-          )
-        : false;
+      const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).trim();
+      if (!isValidIranianNationalId(normalizedNationalId)) {
+        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
+        return false;
+      }
+      const duplicateNationalId = patients.some((patient) =>
+        patient.id !== patientId &&
+        toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+      );
 
       if (duplicateNationalId) {
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
         return false;
       }
+      normalizedUpdates.nationalId = normalizedNationalId;
     }
 
     setPatients((prev) =>
-      prev.map((p) => (p.id === patientId ? { ...p, ...updates } : p))
+      prev.map((p) => (p.id === patientId ? { ...p, ...normalizedUpdates } : p))
     );
     if (activePatient && activePatient.id === patientId) {
-      setActivePatient((prev) => (prev ? { ...prev, ...updates } : null));
+      setActivePatient((prev) => (prev ? { ...prev, ...normalizedUpdates } : null));
     }
     logAuditEvent('پرونده بیماران', 'ویرایش پرونده', `به‌روزرسانی اطلاعات بیمار`, `شناسه ${patientId}`);
     return true;
