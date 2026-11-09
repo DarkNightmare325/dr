@@ -15,10 +15,16 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, formatToman, getCurrentJalaliDate } from '../utils/jalali';
+import { canPrintDocumentTemplate } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
-  const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments } = useClinic();
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_list' | 'appointment_card'>('treatment_sheet');
+  const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments, currentUser } = useClinic();
+  const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
+  const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
+  const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_list' | 'appointment_card'>(() =>
+    canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
 
@@ -69,36 +75,42 @@ export const DocumentsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className="text-[#85869A]">قالب سند:</span>
           <div className="flex gap-1.5">
-            <button
-              onClick={() => setSelectedTemplate('treatment_sheet')}
-              className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
-                selectedTemplate === 'treatment_sheet'
-                  ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
-                  : 'bg-[#343644] text-[#B9B8C8]'
-              }`}
-            >
-              شرح درمان (ریز خدمات پزشکی)
-            </button>
-            <button
-              onClick={() => setSelectedTemplate('insurance_list')}
-              className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
-                selectedTemplate === 'insurance_list'
-                  ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
-                  : 'bg-[#343644] text-[#B9B8C8]'
-              }`}
-            >
-              لیست بیماران ارسالی به بیمه
-            </button>
-            <button
-              onClick={() => setSelectedTemplate('appointment_card')}
-              className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
-                selectedTemplate === 'appointment_card'
-                  ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
-                  : 'bg-[#343644] text-[#B9B8C8]'
-              }`}
-            >
-              کارت یادآوری نوبت بیمار
-            </button>
+            {canPrintTreatment && (
+              <button
+                onClick={() => setSelectedTemplate('treatment_sheet')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'treatment_sheet'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                شرح درمان (ریز خدمات پزشکی)
+              </button>
+            )}
+            {canPrintInsurance && (
+              <button
+                onClick={() => setSelectedTemplate('insurance_list')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'insurance_list'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                لیست بیماران ارسالی به بیمه
+              </button>
+            )}
+            {canPrintAppointment && (
+              <button
+                onClick={() => setSelectedTemplate('appointment_card')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'appointment_card'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                کارت یادآوری نوبت بیمار
+              </button>
+            )}
           </div>
         </div>
 
@@ -138,7 +150,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         ) : null}
         {/* TEMPLATE 1: TREATMENT SHEET */}
-        {selectedTemplate === 'treatment_sheet' && activePatient && (
+        {selectedTemplate === 'treatment_sheet' && canPrintTreatment && activePatient && (
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             {/* Letterhead Header */}
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
@@ -248,7 +260,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {/* TEMPLATE 2: INSURANCE LIST */}
-        {selectedTemplate === 'insurance_list' && (
+        {selectedTemplate === 'insurance_list' && canPrintInsurance && (
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
               <div>
@@ -298,7 +310,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {/* TEMPLATE 3: APPOINTMENT CARD */}
-        {selectedTemplate === 'appointment_card' && activePatient && (
+        {selectedTemplate === 'appointment_card' && canPrintAppointment && activePatient && (
           <div className="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 font-sans border-2 border-purple-300">
             <div className="text-center pb-3 border-b border-purple-200">
               <h3 className="font-extrabold text-base text-purple-900">{clinicIdentity.name}</h3>

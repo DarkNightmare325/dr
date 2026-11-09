@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { canAccessDocumentsModule } from '../../utils/authorization';
 
 interface SidebarItem {
   id: string;
@@ -131,6 +132,11 @@ export const Sidebar: React.FC = () => {
     // Settings contains clinic-wide controls and is restricted to the manager.
     if (item.id === 'settings') {
       return currentUser?.role === 'manager';
+    }
+
+    // A print permission alone must not expose patient, treatment, appointment or insurance data.
+    if (item.id === 'documents') {
+      return canAccessDocumentsModule(currentUser);
     }
 
     // Dashboard requires explicit view_dashboard permission, accountant role, or manager.

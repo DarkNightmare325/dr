@@ -56,3 +56,22 @@ test('patient clinical and insurance details require dedicated permissions', () 
   assert.equal(hasPermission(doctor, 'view_treatments'), true);
   assert.equal(hasPermission(doctor, 'view_insurance'), false);
 });
+
+
+test('document printing requires patient access and permission for the selected data type', () => {
+  const printerOnly: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['print_documents'],
+  };
+  const appointmentReceptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['print_documents', 'view_patients', 'view_appointments'],
+  };
+  assert.equal(canAccessDocumentsModule(printerOnly), false);
+  assert.equal(canPrintDocumentTemplate(printerOnly, 'insurance_list'), false);
+  assert.equal(canAccessDocumentsModule(appointmentReceptionist), true);
+  assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'appointment_card'), true);
+  assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'treatment_sheet'), false);
+  assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'insurance_list'), false);
+  assert.equal(canPrintDocumentTemplate({ role: 'manager', permissions: [] }, 'insurance_list'), true);
+});

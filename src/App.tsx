@@ -14,6 +14,7 @@ import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
+import { canAccessDocumentsModule } from './utils/authorization';
 
 // Pages
 import { DashboardPage } from './pages/DashboardPage';
@@ -112,7 +113,9 @@ const AppContent: React.FC = () => {
       ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
         ? manager
-        : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+        : activeModule === 'documents'
+          ? elevated || canAccessDocumentsModule(currentUser)
+          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
