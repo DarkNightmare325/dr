@@ -97,6 +97,42 @@ ipcMain.on('clinic-storage:get', (event, key) => {
   }
 });
 
+ipcMain.on('clinic-storage:set-many', (event, values) => {
+  if (!isTrustedStorageSender(event) || !values || typeof values !== 'object' || Array.isArray(values)) {
+    event.returnValue = { ok: false, error: 'درخواست ذخیره گروهی معتبر نیست.' };
+    return;
+  }
+  const entries = Object.entries(values);
+  let totalBytes = 0;
+  for (const [key, value] of entries) {
+    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') {
+      event.returnValue = { ok: false, error: 'کلید یا مقدار ذخیره‌سازی معتبر نیست.' };
+      return;
+    }
+    const bytes = Buffer.byteLength(value, 'utf8');
+    totalBytes += bytes;
+    if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) {
+      event.returnValue = { ok: false, error: 'حجم داده برای ذخیره گروهی بیش از حد مجاز است.' };
+      return;
+    }
+    try {
+      JSON.parse(value);
+    } catch {
+      event.returnValue = { ok: false, error: 'یکی از مجموعه‌های ارسالی ساختار JSON معتبر ندارد.' };
+      return;
+    }
+  }
+  try {
+    const store = readEncryptedStore();
+    for (const [key, value] of entries) store[key] = value;
+    writeEncryptedStore(store);
+    event.returnValue = { ok: true };
+  } catch (error) {
+    console.error('Atomic clinic storage write failed:', error);
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
 ipcMain.on('clinic-storage:set', (event, key, value) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key) ||
       typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {

@@ -165,6 +165,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
+      setMany: (values: Record<string, string>) => void;
     };
   }
 }
@@ -213,22 +214,27 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-function saveToStorage<T>(key: string, data: T): void {
-  // Never overwrite an unreadable store with fallback/empty React state.
-  if (hasStorageReadFailure) return;
+function saveManyToStorage(data: Record<string, unknown>): boolean {
+  if (hasStorageReadFailure || hasStorageWriteFailure) return false;
   try {
-    const serialized = JSON.stringify(data);
+    const serialized = Object.fromEntries(
+      Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)])
+    );
     if (window.clinicStorage) {
-      window.clinicStorage.setItem(key, serialized);
+      window.clinicStorage.setMany(serialized);
     } else {
-      localStorage.setItem(`saadat_${key}`, serialized);
+      for (const [key, value] of Object.entries(serialized)) {
+        localStorage.setItem(`saadat_${key}`, value);
+      }
     }
-  } catch (e) {
-    console.error(`Error saving ${key}`, e);
+    return true;
+  } catch (error) {
+    console.error('Atomic clinic data save failed:', error);
     hasStorageWriteFailure = true;
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: key }));
+      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
     }
+    return false;
   }
 }
 
@@ -314,26 +320,36 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
-  // Save changes to localStorage
-  useEffect(() => saveToStorage('users', users), [users]);
-  useEffect(() => saveToStorage('identity', clinicIdentity), [clinicIdentity]);
-  useEffect(() => saveToStorage('patients', patients), [patients]);
-  useEffect(() => saveToStorage('appointments', appointments), [appointments]);
-  useEffect(() => saveToStorage('treatments', treatments), [treatments]);
-  useEffect(() => saveToStorage('payments', payments), [payments]);
-  useEffect(() => saveToStorage('installment_plans', installmentPlans), [installmentPlans]);
-  useEffect(() => saveToStorage('insurers', insurers), [insurers]);
-  useEffect(() => saveToStorage('tariffs', tariffs), [tariffs]);
-  useEffect(() => saveToStorage('claims', claims), [claims]);
-  useEffect(() => saveToStorage('expenses', expenses), [expenses]);
-  useEffect(() => saveToStorage('staff', staffList), [staffList]);
-  useEffect(() => saveToStorage('shifts', shifts), [shifts]);
-  useEffect(() => saveToStorage('inventory', inventory), [inventory]);
-  useEffect(() => saveToStorage('inventory_tx', inventoryTransactions), [inventoryTransactions]);
-  useEffect(() => saveToStorage('options', configurableOptions), [configurableOptions]);
-  useEffect(() => saveToStorage('features', featureFlags), [featureFlags]);
-  useEffect(() => saveToStorage('audit', auditLogs), [auditLogs]);
-  useEffect(() => saveToStorage('workday', workDay), [workDay]);
+  // Persist the complete clinic snapshot in one atomic encrypted write.
+  // Related updates (treatment + patient balance + insurance claim, for example)
+  // must never be left half-written after a crash.
+  useEffect(() => {
+    saveManyToStorage({
+      users,
+      identity: clinicIdentity,
+      patients,
+      appointments,
+      treatments,
+      payments,
+      installment_plans: installmentPlans,
+      insurers,
+      tariffs,
+      claims,
+      expenses,
+      staff: staffList,
+      shifts,
+      inventory,
+      inventory_tx: inventoryTransactions,
+      options: configurableOptions,
+      features: featureFlags,
+      audit: auditLogs,
+      workday: workDay,
+    });
+  }, [
+    users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
+    insurers, tariffs, claims, expenses, staffList, shifts, inventory, inventoryTransactions,
+    configurableOptions, featureFlags, auditLogs, workDay,
+  ]);
 
   // Helper for audit logging
   const logAuditEvent = (
@@ -429,16 +445,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       passwordHash: data.passwordHash,
       mustChangePassword: false,
     };
-    try {
-      const serialized = JSON.stringify([firstManager]);
-      if (window.clinicStorage) window.clinicStorage.setItem('users', serialized);
-      else localStorage.setItem('saadat_users', serialized);
-    } catch (error) {
-      hasStorageWriteFailure = true;
-      console.error('Unable to persist the first clinic manager:', error);
-      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'users' }));
-      return false;
-    }
+    if (!saveManyToStorage({ users: [firstManager] })) return false;
     setUsers([firstManager]);
     setCurrentUser(firstManager);
     logAuditEvent('راه‌اندازی اولیه', 'ایجاد مدیر اصلی', 'اولین حساب مدیر با رمز اختصاصی ایجاد شد.');
