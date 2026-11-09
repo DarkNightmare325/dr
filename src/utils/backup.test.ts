@@ -111,3 +111,51 @@ test('requires a strong-enough backup password', async () => {
   const { encryptClinicBackup } = await import('./backup');
   await assert.rejects(() => encryptClinicBackup('{}', 'short'));
 });
+
+test('rejects encrypted backup tampering and altered cryptographic metadata', async () => {
+  const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
+  const raw = JSON.stringify({
+    schemaVersion: 2,
+    application: 'saadat-clinic-desktop',
+    data: validData(),
+  });
+  const encrypted = await encryptClinicBackup(raw, 'clinic-backup-passphrase');
+
+  const tamperedCiphertext = JSON.parse(encrypted) as Record<string, unknown>;
+  const ciphertext = String(tamperedCiphertext.ciphertext);
+  tamperedCiphertext.ciphertext = (ciphertext[0] === 'A' ? 'B' : 'A') + ciphertext.slice(1);
+  assert.equal(await decryptClinicBackup(JSON.stringify(tamperedCiphertext), 'clinic-backup-passphrase'), null);
+
+  const tamperedMetadata = JSON.parse(encrypted) as Record<string, unknown>;
+  tamperedMetadata.iterations = 1000;
+  assert.equal(await decryptClinicBackup(JSON.stringify(tamperedMetadata), 'clinic-backup-passphrase'), null);
+});
+
+test('rejects malformed encrypted backup envelopes without throwing', async () => {
+  const { decryptClinicBackup } = await import('./backup');
+  const malformed = [
+    JSON.stringify({ schemaVersion: 3, application: 'other-app' }),
+    JSON.stringify({
+      schemaVersion: 3,
+      application: 'saadat-clinic-desktop',
+      encryption: 'AES-256-GCM',
+      kdf: 'PBKDF2-SHA-256',
+      iterations: 600000,
+      salt: 'not-base64!',
+      iv: 'also-invalid!',
+      ciphertext: 'invalid!',
+    }),
+  ];
+  for (const item of malformed) assert.equal(await decryptClinicBackup(item, 'clinic-backup-passphrase'), null);
+});
+
+test('continues to accept validated legacy plaintext backups for migration', async () => {
+  const { decryptClinicBackup } = await import('./backup');
+  const legacy = JSON.stringify({
+    schemaVersion: 2,
+    application: 'saadat-clinic-desktop',
+    data: validData(),
+  });
+  assert.equal(await decryptClinicBackup(legacy), legacy);
+});
+
