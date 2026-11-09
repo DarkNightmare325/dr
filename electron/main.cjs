@@ -1,5 +1,24 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('node:path');
+
+function getSenderWindow(event) {
+  return BrowserWindow.fromWebContents(event.sender);
+}
+
+ipcMain.on('clinic-window:minimize', (event) => {
+  getSenderWindow(event)?.minimize();
+});
+
+ipcMain.on('clinic-window:toggle-maximize', (event) => {
+  const win = getSenderWindow(event);
+  if (!win) return;
+  if (win.isMaximized()) win.unmaximize();
+  else win.maximize();
+});
+
+ipcMain.on('clinic-window:close', (event) => {
+  getSenderWindow(event)?.close();
+});
 
 function createWindow() {
   const win = new BrowserWindow({
