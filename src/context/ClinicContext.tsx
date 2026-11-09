@@ -54,6 +54,8 @@ import {
 interface ClinicContextType {
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
+  storageWarning: string | null;
+  dismissStorageWarning: () => void;
   login: (username: string, password: string) => Promise<boolean>;
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
@@ -168,12 +170,25 @@ function saveToStorage<T>(key: string, data: T): void {
     localStorage.setItem(`saadat_${key}`, JSON.stringify(data));
   } catch (e) {
     console.error(`Error saving ${key}`, e);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: key }));
+    }
   }
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const dismissStorageWarning = () => setStorageWarning(null);
+  useEffect(() => {
+    const handleStorageError = (event: Event) => {
+      const key = (event as CustomEvent<string>).detail;
+      setStorageWarning(key || 'اطلاعات');
+    };
+    window.addEventListener('clinic-storage-error', handleStorageError);
+    return () => window.removeEventListener('clinic-storage-error', handleStorageError);
+  }, []);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
   const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', INITIAL_USERS).map((user) => {
     const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
@@ -930,6 +945,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <ClinicContext.Provider
       value={{
         currentUser,
+        storageWarning,
+        dismissStorageWarning,
         login,
         changeOwnPassword,
         logout,
