@@ -58,7 +58,7 @@ export const TreatmentsPage: React.FC = () => {
   const handleLookup = () => {
     setLookupError('');
     if (!lookupQuery.trim()) {
-      setLookupError('لطفاً شماره پرونده یا کد ملی بیمار را وارد کنید.');
+      setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
     const res = searchPatient(lookupQuery);
@@ -102,7 +102,7 @@ export const TreatmentsPage: React.FC = () => {
   const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activePatient) {
-      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده بارگذاری کنید.');
+      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
       return;
     }
     if (!selectedTooth) {
@@ -197,7 +197,7 @@ export const TreatmentsPage: React.FC = () => {
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
-              placeholder="شماره پرونده یا کد ملی..."
+              placeholder="شماره پرونده، کد ملی یا نام بیمار..."
               className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button
@@ -248,7 +248,7 @@ export const TreatmentsPage: React.FC = () => {
         </div>
       ) : (
         <div className="p-4 rounded-2xl bg-[#2B2D39]/50 border border-[#3D4050] text-center text-xs text-[#85869A]">
-          برای ثبت درمان اختصاصی و به‌روزرسانی سوابق، لطفاً ابتدا پرونده بیمار را با شماره پرونده در بالا جستجو کنید.
+          برای ثبت درمان اختصاصی و به‌روزرسانی سوابق، برای ثبت درمان، ابتدا پرونده بیمار را با شماره پرونده، کد ملی یا نام جست‌وجو کنید.
         </div>
       )}
 
