@@ -494,7 +494,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setPatients((prev) => [newPatient, ...prev]);
-    logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', `بیمار ${newPatient.firstName} ${newPatient.lastName}`, `پرونده ${newFileNo}`);
+    logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', 'پرونده بیمار جدید ثبت شد', `پرونده ${newFileNo}`);
     return newPatient;
   };
 
@@ -526,7 +526,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const softDeletePatient = (patientId: string, reason: string) => {
     updatePatient(patientId, { isActive: false });
-    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', `غیرفعال‌سازی با دلیل: ${reason}`, `شناسه ${patientId}`);
+    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', 'پرونده با دلیل ثبت‌شده غیرفعال شد', `شناسه ${patientId}`);
   };
 
   // Prevent overlapping appointments for the same doctor, including during edits.
@@ -714,7 +714,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setInstallmentPlans((prev) => [newPlan, ...prev]);
-    logAuditEvent('اقساط', 'ایجاد برنامه اقساط', `${planData.installmentCount} قسط برای بیمار ${planData.patientName}`, `طرح ${newPlanNo}`);
+    logAuditEvent('اقساط', 'ایجاد برنامه اقساط', `برنامه با ${planData.installmentCount} قسط ایجاد شد`, `طرح ${newPlanNo}`);
     return newPlan;
   };
 
