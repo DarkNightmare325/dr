@@ -509,8 +509,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const cancelAppointment = (id: string, reason: string) => {
-    updateAppointment(id, { status: 'cancelled', cancelReason: reason });
-    logAuditEvent('نوبت‌دهی', 'لغو نوبت', `لغو نوبت به دلیل: ${reason}`, `شناسه ${id}`);
+    const appointment = appointments.find((item) => item.id === id);
+    if (!appointment || appointment.status === 'cancelled') {
+      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
+      return;
+    }
+    setAppointments((prev) => prev.map((item) =>
+      item.id === id ? { ...item, status: 'cancelled', cancelReason: reason } : item
+    ));
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', `لغو نوبت بیمار ${appointment.patientName} به دلیل: ${reason}`, `شناسه ${id}`);
   };
 
   // Treatments
@@ -626,7 +633,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
 
-    if (!plan || !installment || !Number.isFinite(amount) || amount <= 0 || amount > remaining) {
+    if (!plan || !installment || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return;
     }
