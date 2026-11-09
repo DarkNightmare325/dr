@@ -28,7 +28,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppContent: React.FC = () => {
-  const { currentUser, activeModule, storageWarning, dismissStorageWarning } = useClinic();
+  const { currentUser, activeModule, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
   const storageAlert = storageWarning ? (
     <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
@@ -62,8 +62,50 @@ const AppContent: React.FC = () => {
     );
   }
 
+  // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
+  const manager = currentUser.role === 'manager';
+  const elevated = manager || currentUser.role === 'tech_admin';
+  const modulePermissions: Record<string, string> = {
+    patients: 'view_patients',
+    appointments: 'view_appointments',
+    treatments: 'view_treatments',
+    payments: 'view_payments',
+    insurance: 'view_insurance',
+    staff: 'view_staff',
+    inventory: 'view_inventory',
+    reports: 'view_reports',
+    documents: 'print_documents',
+  };
+  const moduleFeatures: Record<string, string> = {
+    patients: 'module_patients',
+    appointments: 'module_appointments',
+    treatments: 'module_treatments',
+    payments: 'module_payments',
+    insurance: 'module_insurance',
+    staff: 'module_staff',
+    inventory: 'module_inventory',
+    reports: 'module_reports',
+    documents: 'module_documents',
+  };
+  const hasModulePermission =
+    activeModule === 'dashboard'
+      ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
+      : activeModule === 'settings'
+        ? manager
+        : activeModule === 'accounting'
+          ? false
+          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+  const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
+
   // Active module view routing
   const renderModuleView = () => {
+    if (!hasModulePermission || lockedModule) {
+      return (
+        <div role="alert" className="rounded-2xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-6 text-sm text-[#F4B3BA]">
+          دسترسی به این بخش برای حساب کاربری شما فعال نیست.
+        </div>
+      );
+    }
     switch (activeModule) {
       case 'dashboard':
         return <DashboardPage />;
