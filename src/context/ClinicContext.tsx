@@ -209,34 +209,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
   // Active Patient Context (Starts null - Rule 12.1)
-  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage('patients', INITIAL_PATIENTS));
+  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
 
   // Appointments
-  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage('appointments', INITIAL_APPOINTMENTS));
+  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
 
   // Treatments & Dental
-  const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage('treatments', INITIAL_TREATMENTS));
+  const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
 
   // Payments & Installments
-  const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage('payments', INITIAL_PAYMENTS));
-  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage('installment_plans', INITIAL_INSTALLMENT_PLANS));
+  const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
+  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
 
   // Insurance & Tariffs
-  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage('insurers', INITIAL_INSURERS));
-  const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage('tariffs', INITIAL_TARIFFS));
-  const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage('claims', INITIAL_INSURANCE_CLAIMS));
+  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
+  const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
+  const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
 
   // Accounting & Expenses
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage('expenses', INITIAL_EXPENSES));
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
 
   // Staff & Shifts
-  const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage('staff', INITIAL_STAFF));
-  const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage('shifts', INITIAL_SHIFTS));
+  const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
+  const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
 
   // Inventory
-  const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage('inventory', INITIAL_INVENTORY));
-  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage('inventory_tx', INITIAL_INVENTORY_TRANSACTIONS));
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
+  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
 
   // Configurable Dropdowns
   const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
@@ -245,10 +245,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
 
   // Audit Logs (Section 4.15)
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage('audit', INITIAL_AUDIT_LOGS));
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
 
   // Work Day (Section 4.16)
-  const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage('workday', INITIAL_WORK_DAY));
+  const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: false, openedAtJalali: '', snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
   // Save changes to localStorage
   useEffect(() => saveToStorage('users', users), [users]);
