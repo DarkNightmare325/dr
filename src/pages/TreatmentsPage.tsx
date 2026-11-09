@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
-import { toPersianDigits, formatToman, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
+import { toPersianDigits, formatToman, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { TariffItem } from '../types';
 
 export const TreatmentsPage: React.FC = () => {
@@ -92,10 +92,10 @@ export const TreatmentsPage: React.FC = () => {
   const activeTariff = tariffs.find((t) => t.id === selectedTariffId);
 
   // Computations
-  const gross = activeTariff ? activeTariff.contractPrice : parseInt(serviceCustomPrice, 10) || 0;
+  const gross = activeTariff ? activeTariff.contractPrice : parseCurrencyNumber(serviceCustomPrice);
   const insShare = activeTariff ? activeTariff.insuranceShare : 0;
   const initialPatientShare = activeTariff ? activeTariff.patientShare : gross;
-  const discount = parseInt(discountAmount, 10) || 0;
+  const discount = parseCurrencyNumber(discountAmount);
   const netPayable = Math.max(0, initialPatientShare - discount);
 
   // Save treatment record
@@ -109,8 +109,17 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً شماره دندان تحت درمان را از چارت انتخاب کنید.');
       return;
     }
-    if (!performingDoctorId) {
-      alert('انتخاب پزشک انجام‌دهنده درمان الزامی است.');
+    const doctorObj = doctors.find((d) => d.id === performingDoctorId);
+    if (!doctorObj) {
+      alert('لطفاً یک پزشک فعال را به‌عنوان انجام‌دهنده درمان انتخاب کنید.');
+      return;
+    }
+    if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(insShare) || insShare < 0 || insShare > gross || !Number.isFinite(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare > gross) {
+      alert('مبالغ تعرفه یا سهم بیمه معتبر نیستند. لطفاً تعرفه را بررسی کنید.');
+      return;
+    }
+    if (!Number.isFinite(discount) || discount < 0 || discount > initialPatientShare) {
+      alert('تخفیف نمی‌تواند منفی یا بیشتر از سهم بیمار باشد.');
       return;
     }
 
@@ -127,8 +136,7 @@ export const TreatmentsPage: React.FC = () => {
       );
     }
 
-    const doctorObj = doctors.find((d) => d.id === performingDoctorId);
-    const doctorName = doctorObj ? doctorObj.fullName : '';
+    const doctorName = doctorObj.fullName;
 
     const assistantObj = assistants.find((a) => a.id === assistantId);
     const assistantName = assistantObj ? assistantObj.fullName : undefined;
