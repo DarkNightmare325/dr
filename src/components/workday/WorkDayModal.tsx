@@ -33,8 +33,12 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const netDailyProfit = grossRevenue - totalExpenses;
 
   const handleCloseDay = () => {
-    closeWorkDay();
-    alert('روز کاری با موفقیت بسته شد و اسناد ذخیره شدند.');
+    const success = closeWorkDay();
+    if (!success) {
+      alert('بستن روز کاری فقط با حساب مدیر مطب مجاز است.');
+      return;
+    }
+    alert('گزارش روز کاری ثبت و روز بسته شد.');
     onClose();
   };
 
@@ -43,7 +47,11 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
       alert('لطفاً دلیل بازگشایی مجدد روز کاری را ذکر کنید.');
       return;
     }
-    reopenWorkDay(reopenReasonInput);
+    const success = reopenWorkDay(reopenReasonInput);
+    if (!success) {
+      alert('بازگشایی روز کاری فقط با حساب مدیر و ثبت دلیل مجاز است.');
+      return;
+    }
     alert('روز کاری مجدداً بازگشایی شد.');
     setShowReopenInput(false);
     onClose();

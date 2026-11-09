@@ -145,8 +145,8 @@ interface ClinicContextType {
 
   // WorkDay Management (Section 4.16)
   workDay: WorkDay;
-  closeWorkDay: () => void;
-  reopenWorkDay: (reason: string) => void;
+  closeWorkDay: () => boolean;
+  reopenWorkDay: (reason: string) => boolean;
 
   // Backup & Restore (Section 8)
   exportBackup: (password: string) => Promise<string>;
@@ -966,8 +966,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Work Day Management (Section 4.16)
-  const closeWorkDay = () => {
-    if (!workDay.isOpen) return;
+  const closeWorkDay = (): boolean => {
+    if (!currentUser || currentUser.role !== 'manager' || !workDay.isOpen) {
+      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'فقط مدیر مطب می‌تواند روز کاری باز را ببندد.', undefined, 'failure');
+      return false;
+    }
     const today = getCurrentJalaliDate();
     const now = getCurrentTehranTime();
     const snapshot = {
@@ -990,9 +993,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     logAuditEvent('بستن روز کاری', 'بستن روز کاری', `روز کاری ${today} بسته شد.`);
+    return true;
   };
 
-  const reopenWorkDay = (reason: string) => {
+  const reopenWorkDay = (reason: string): boolean => {
+    if (!currentUser || currentUser.role !== 'manager' || !reason.trim()) {
+      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'بازگشایی فقط با حساب مدیر و ثبت دلیل مجاز است.', undefined, 'failure');
+      return false;
+    }
     const today = getCurrentJalaliDate();
     setWorkDay((prev) => ({
       ...prev,
@@ -1005,7 +1013,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       reopenReason: reason,
       reopenedBy: currentUser ? currentUser.fullName : 'مدیر کلینیک',
     }));
-    logAuditEvent('بستن روز کاری', 'بازگشایی مجدد روز کاری', `دلیل بازگشایی: ${reason}`);
+    logAuditEvent('بستن روز کاری', 'بازگشایی مجدد روز کاری', 'روز کاری با ثبت دلیل بازگشایی شد.');
+    return true;
   };
 
   // Backup & Restore
