@@ -63,6 +63,14 @@ export const SettingsPage: React.FC = () => {
   // User permission editing
   const [selectedUserToEdit, setSelectedUserToEdit] = useState<string | null>(null);
 
+  // Secure backup password dialog state
+  const [backupDialogMode, setBackupDialogMode] = useState<'export' | 'restore' | null>(null);
+  const [backupPassword, setBackupPassword] = useState('');
+  const [backupPasswordConfirm, setBackupPasswordConfirm] = useState('');
+  const [backupPasswordError, setBackupPasswordError] = useState('');
+  const [pendingBackupContent, setPendingBackupContent] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
   // Restore file input ref
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -98,31 +106,12 @@ export const SettingsPage: React.FC = () => {
     setLockReason('');
   };
 
-  const handleExportBackupClick = async () => {
-    const password = window.prompt('برای رمزگذاری فایل پشتیبان، یک رمز ۱۲ تا ۱۲۸ نویسه‌ای وارد کنید. این رمز را جداگانه و امن نگهداری کنید.');
-    if (password === null) return;
-    if (password.length < 12 || password.length > 128) {
-      alert('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
-      return;
-    }
-    const confirmation = window.prompt('برای اطمینان، رمز پشتیبان را دوباره وارد کنید.');
-    if (confirmation === null) return;
-    if (password !== confirmation) {
-      alert('دو رمز واردشده یکسان نیستند.');
-      return;
-    }
-    try {
-      const data = await exportBackup(password);
-      const blob = new Blob([data], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dr_saadat_encrypted_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      alert('ساخت فایل پشتیبان رمزنگاری‌شده ناموفق بود.');
-    }
+  const handleExportBackupClick = () => {
+    setBackupPassword('');
+    setBackupPasswordConfirm('');
+    setBackupPasswordError('');
+    setPendingBackupContent(null);
+    setBackupDialogMode('export');
   };
 
   const handleRestoreFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -142,25 +131,25 @@ export const SettingsPage: React.FC = () => {
     const reader = new FileReader();
     reader.onload = async (event) => {
       const content = event.target?.result as string;
-      let password: string | undefined;
+      let encrypted = false;
       try {
         const envelope = JSON.parse(content) as { schemaVersion?: number };
-        if (envelope.schemaVersion === 3) {
-          const enteredPassword = window.prompt('رمز فایل پشتیبان را وارد کنید.');
-          if (enteredPassword === null) {
-            if (fileInputRef.current) fileInputRef.current.value = '';
-            return;
-          }
-          password = enteredPassword;
-        }
+        encrypted = envelope.schemaVersion === 3;
       } catch {
-        // The restore service will reject malformed JSON safely.
+        // Invalid or legacy content is handled by the restore validator.
       }
-      const success = await restoreBackup(content, password);
-      if (success) {
-        alert('اطلاعات با موفقیت از فایل پشتیبان بازگردانی شد. برای ورود دوباره از حساب کاربری استفاده کنید.');
+
+      if (encrypted) {
+        setPendingBackupContent(content);
+        setBackupPassword('');
+        setBackupPasswordConfirm('');
+        setBackupPasswordError('');
+        setBackupDialogMode('restore');
       } else {
-        alert('بازیابی انجام نشد؛ رمز فایل اشتباه است یا ساختار پشتیبان معتبر نیست.');
+        const success = await restoreBackup(content);
+        alert(success
+          ? 'اطلاعات با موفقیت از نسخه پشتیبان قدیمی بازیابی شد. برای ورود دوباره از حساب کاربری استفاده کنید.'
+          : 'بازیابی انجام نشد؛ ساختار فایل پشتیبان معتبر نیست.');
       }
       if (fileInputRef.current) fileInputRef.current.value = '';
     };
@@ -169,6 +158,62 @@ export const SettingsPage: React.FC = () => {
       if (fileInputRef.current) fileInputRef.current.value = '';
     };
     reader.readAsText(file);
+  };
+
+  const closeBackupDialog = () => {
+    if (backupBusy) return;
+    setBackupDialogMode(null);
+    setBackupPassword('');
+    setBackupPasswordConfirm('');
+    setBackupPasswordError('');
+    setPendingBackupContent(null);
+  };
+
+  const handleBackupPasswordSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBackupPasswordError('');
+    if (backupPassword.length < 12 || backupPassword.length > 128) {
+      setBackupPasswordError('رمز باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+      return;
+    }
+    if (backupDialogMode === 'export' && backupPassword !== backupPasswordConfirm) {
+      setBackupPasswordError('تکرار رمز با رمز اصلی یکسان نیست.');
+      return;
+    }
+    if (backupDialogMode === 'restore' && !pendingBackupContent) {
+      setBackupPasswordError('فایل پشتیبان برای بازیابی در دسترس نیست.');
+      return;
+    }
+
+    setBackupBusy(true);
+    try {
+      if (backupDialogMode === 'export') {
+        const data = await exportBackup(backupPassword);
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `dr_saadat_encrypted_backup_${getCurrentJalaliDate().replaceAll('/', '')}_${Date.now()}.json`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        alert('نسخه پشتیبان رمزنگاری‌شده آماده شد. رمز را جدا از فایل و در جای امن نگهداری کنید.');
+      } else if (backupDialogMode === 'restore' && pendingBackupContent) {
+        const success = await restoreBackup(pendingBackupContent, backupPassword);
+        if (!success) {
+          setBackupPasswordError('رمز اشتباه است یا فایل پشتیبان معتبر نیست.');
+          return;
+        }
+        alert('اطلاعات با موفقیت بازیابی شد. برای ورود دوباره از حساب کاربری استفاده کنید.');
+      }
+      setBackupDialogMode(null);
+      setBackupPassword('');
+      setBackupPasswordConfirm('');
+      setPendingBackupContent(null);
+    } catch {
+      setBackupPasswordError('عملیات پشتیبان‌گیری انجام نشد. فضای ذخیره‌سازی و فایل را بررسی کنید.');
+    } finally {
+      setBackupBusy(false);
+    }
   };
 
   const canManageFeatures = currentUser?.role === 'tech_admin' || currentUser?.role === 'manager';
@@ -743,6 +788,42 @@ export const SettingsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* ENCRYPTED BACKUP PASSWORD MODAL */}
+      {backupDialogMode && (
+        <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={handleBackupPasswordSubmit} className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl space-y-4 text-right">
+            <div className="flex items-center justify-between border-b border-[#30323E] pb-3">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">
+                {backupDialogMode === 'export' ? 'رمزگذاری نسخه پشتیبان' : 'رمزگشایی نسخه پشتیبان'}
+              </h3>
+              <button type="button" disabled={backupBusy} onClick={closeBackupDialog} className="text-[#85869A] hover:text-[#F4F3F8] disabled:opacity-40">✕</button>
+            </div>
+            <p className="text-xs leading-6 text-[#B9B8C8]">
+              {backupDialogMode === 'export'
+                ? 'یک رمز اختصاصی حداقل ۱۲ نویسه‌ای انتخاب کنید. بدون این رمز، بازیابی فایل ممکن نیست.'
+                : 'رمزی را وارد کنید که هنگام تهیه این نسخه پشتیبان انتخاب شده است.'}
+            </p>
+            <label className="block text-xs text-[#B9B8C8]">
+              رمز پشتیبان
+              <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+            </label>
+            {backupDialogMode === 'export' && (
+              <label className="block text-xs text-[#B9B8C8]">
+                تکرار رمز پشتیبان
+                <input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPasswordConfirm} onChange={(event) => setBackupPasswordConfirm(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+              </label>
+            )}
+            {backupPasswordError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{backupPasswordError}</p>}
+            <div className="flex justify-between gap-2 border-t border-[#30323E] pt-3">
+              <button type="button" disabled={backupBusy} onClick={closeBackupDialog} className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] disabled:opacity-40">انصراف</button>
+              <button type="submit" disabled={backupBusy} className="h-10 px-5 rounded-xl bg-[#8B5CF6] text-white font-bold disabled:opacity-50">
+                {backupBusy ? 'در حال پردازش…' : backupDialogMode === 'export' ? 'ساخت فایل رمزنگاری‌شده' : 'بازیابی اطلاعات'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
