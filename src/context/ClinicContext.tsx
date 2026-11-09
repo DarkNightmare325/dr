@@ -157,6 +157,7 @@ const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
 let hasStorageReadFailure = false;
+let hasStorageWriteFailure = false;
 
 declare global {
   interface Window {
@@ -207,6 +208,7 @@ function saveToStorage<T>(key: string, data: T): void {
     }
   } catch (e) {
     console.error(`Error saving ${key}`, e);
+    hasStorageWriteFailure = true;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: key }));
     }
@@ -331,6 +333,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
+    // Do not allow clinic operations when persistence cannot be trusted.
+    if (hasStorageReadFailure || hasStorageWriteFailure) return false;
     const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.isActive);
     if (user && await verifyPassword(password, user.passwordHash)) {
       setCurrentUser(user);
