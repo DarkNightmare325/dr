@@ -155,15 +155,15 @@ interface ClinicContextType {
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
+let initialStorageReadError: string | null = null;
+
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const saved = localStorage.getItem(`saadat_${key}`);
     if (saved) return JSON.parse(saved);
   } catch (e) {
     console.error(`Error loading ${key}`, e);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: key }));
-    }
+    initialStorageReadError = initialStorageReadError || key;
   }
   return fallback;
 }
@@ -185,6 +185,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   useEffect(() => {
+    if (initialStorageReadError) {
+      setStorageWarning(initialStorageReadError);
+      initialStorageReadError = null;
+    }
     const handleStorageError = (event: Event) => {
       const key = (event as CustomEvent<string>).detail;
       setStorageWarning(key || 'اطلاعات');
