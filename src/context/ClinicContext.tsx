@@ -284,7 +284,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
 
   // Work Day (Section 4.16)
-  const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: false, openedAtJalali: '', snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
+  const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
   // Save changes to localStorage
   useEffect(() => saveToStorage('users', users), [users]);
@@ -967,32 +967,41 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = () => {
+    if (!workDay.isOpen) return;
+    const today = getCurrentJalaliDate();
+    const now = getCurrentTehranTime();
     const snapshot = {
-      appointmentsCount: appointments.filter((a) => a.dateJalali === getCurrentJalaliDate()).length,
-      treatmentsCount: treatments.filter((t) => t.dateJalali === getCurrentJalaliDate()).length,
-      grossRevenue: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.netAmount, 0),
-      cashCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cashAmount, 0),
-      posCollected: payments.filter((p) => p.dateJalali === getCurrentJalaliDate()).reduce((s, p) => s + p.cardAmount, 0),
-      expensesTotal: expenses.filter((e) => e.dateJalali === getCurrentJalaliDate()).reduce((s, e) => s + e.amount, 0),
-      inventoryChanges: inventoryTransactions.filter((tx) => tx.dateJalali === getCurrentJalaliDate()).length,
+      appointmentsCount: appointments.filter((a) => a.dateJalali === today).length,
+      treatmentsCount: treatments.filter((t) => t.dateJalali === today).length,
+      grossRevenue: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.netAmount, 0),
+      cashCollected: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.cashAmount, 0),
+      posCollected: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.cardAmount, 0),
+      expensesTotal: expenses.filter((expense) => expense.dateJalali === today).reduce((sum, expense) => sum + expense.amount, 0),
+      inventoryChanges: inventoryTransactions.filter((transaction) => transaction.dateJalali === today).length,
     };
 
     setWorkDay({
-      dateJalali: getCurrentJalaliDate(),
+      ...workDay,
+      dateJalali: today,
       isOpen: false,
-      openedAtJalali: `${getCurrentJalaliDate()} - ۰۸:۰۰`,
-      closedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
-      closedBy: currentUser ? currentUser.fullName : 'دکتر سعادت',
+      closedAtJalali: `${today} - ${now}`,
+      closedBy: currentUser ? currentUser.fullName : 'کاربر ثبت‌شده',
       snapshot,
     });
 
-    logAuditEvent('بستن روز کاری', 'بستن روز کاری', 'روز کاری ۲۵ شهریور ۱۴۰۴ با موفقیت بسته شد و اسناد قفل شدند.');
+    logAuditEvent('بستن روز کاری', 'بستن روز کاری', `روز کاری ${today} بسته شد.`);
   };
 
   const reopenWorkDay = (reason: string) => {
+    const today = getCurrentJalaliDate();
     setWorkDay((prev) => ({
       ...prev,
+      dateJalali: today,
       isOpen: true,
+      openedAtJalali: prev.dateJalali === today && prev.openedAtJalali
+        ? prev.openedAtJalali
+        : `${today} - ${getCurrentTehranTime()}`,
+      closedAtJalali: undefined,
       reopenReason: reason,
       reopenedBy: currentUser ? currentUser.fullName : 'مدیر کلینیک',
     }));

@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { formatToman, toPersianDigits } from '../../utils/jalali';
+import { formatToman, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
 
 interface WorkDayModalProps {
   onClose: () => void;
@@ -18,11 +18,12 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const [showReopenInput, setShowReopenInput] = useState(false);
 
   // Compute live day numbers
-  const todayApts = appointments.filter((a) => a.dateJalali === '۱۴۰۴/۰۶/۲۵');
-  const todayTreatments = treatments.filter((t) => t.dateJalali === '۱۴۰۴/۰۶/۲۵');
-  const todayPayments = payments.filter((p) => p.dateJalali === '۱۴۰۴/۰۶/۲۵');
-  const todayExpenses = expenses.filter((e) => e.dateJalali === '۱۴۰۴/۰۶/۲۵');
-  const todayStockTx = inventoryTransactions.filter((tx) => tx.dateJalali === '۱۴۰۴/۰۶/۲۵');
+  const today = getCurrentJalaliDate();
+  const todayApts = appointments.filter((a) => a.dateJalali === today);
+  const todayTreatments = treatments.filter((t) => t.dateJalali === today);
+  const todayPayments = payments.filter((p) => p.dateJalali === today);
+  const todayExpenses = expenses.filter((e) => e.dateJalali === today);
+  const todayStockTx = inventoryTransactions.filter((tx) => tx.dateJalali === today);
 
   const grossRevenue = todayPayments.reduce((s, p) => s + p.netAmount, 0);
   const cashCollected = todayPayments.reduce((s, p) => s + p.cashAmount, 0);
@@ -58,7 +59,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
             </div>
             <div>
               <h3 className="text-base font-bold text-[#F4F3F8]">
-                {workDay.isOpen ? 'گزارش و بستن روز کاری (۲۵ شهریور ۱۴۰۴)' : 'وضعیت روز کاری بسته شده'}
+                {workDay.isOpen ? 'گزارش و بستن روز کاری ({today})' : 'وضعیت روز کاری بسته شده'}
               </h3>
               <p className="text-xs text-[#B9B8C8]">
                 خلاصه تراکنش‌ها، پذیرش، درمان‌ها، دریافتی صندوق و پوز مطب
@@ -82,7 +83,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
               }`}
             />
             <span className="text-sm font-semibold text-[#F4F3F8]">
-              {workDay.isOpen ? 'روز کاری جاری: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
+              {workDay.isOpen ? 'روز کاری {today}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
             </span>
           </div>
           <span className="text-xs text-[#85869A]">
