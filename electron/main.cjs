@@ -56,7 +56,11 @@ function readEncryptedStore() {
     if (fs.existsSync(backupFile)) {
       try {
         const recovered = JSON.parse(safeStorage.decryptString(fs.readFileSync(backupFile)));
-        if (recovered && typeof recovered === 'object' && !Array.isArray(recovered)) return recovered;
+        if (recovered && typeof recovered === 'object' && !Array.isArray(recovered)) {
+          // Restore the known-good encrypted snapshot before any later write can rotate backups.
+          fs.copyFileSync(backupFile, file);
+          return recovered;
+        }
       } catch (backupError) {
         console.error('Encrypted clinic backup recovery failed:', backupError);
       }
