@@ -28,14 +28,21 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppContent: React.FC = () => {
-  const { currentUser, activeModule } = useClinic();
+  const { currentUser, activeModule, storageWarning, dismissStorageWarning } = useClinic();
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
+  const storageAlert = storageWarning ? (
+    <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
+      <span>هشدار ذخیره‌سازی: ذخیره اطلاعات «{storageWarning}» ناموفق بود. ممکن است آخرین تغییرات روی دستگاه ثبت نشده باشند؛ فوراً از بخش پشتیبان‌گیری یک نسخه خروجی بگیرید.</span>
+      <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
+    </div>
+  ) : null;
 
   // Section 13.3: Every start begins with Login Screen!
   if (!currentUser) {
     return (
       <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
+        {storageAlert}
         <div className="flex-1 overflow-auto">
           <LoginScreen />
         </div>
@@ -47,6 +54,7 @@ const AppContent: React.FC = () => {
     return (
       <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
+        {storageAlert}
         <div className="flex-1 overflow-auto">
           <PasswordChangeScreen />
         </div>
@@ -93,6 +101,7 @@ const AppContent: React.FC = () => {
 
       {/* 72px Clinic Header */}
       <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+      {storageAlert}
 
       {/* Main Workspace: Sidebar + Scrollable Viewport */}
       <div className="flex-1 flex overflow-hidden">
