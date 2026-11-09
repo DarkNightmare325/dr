@@ -217,6 +217,12 @@ export const AppointmentsPage: React.FC = () => {
       return;
     }
 
+    const [appointmentHour, appointmentMinute] = normalizedTime.split(':').map(Number);
+    if (appointmentHour * 60 + appointmentMinute + durationMinutes > 24 * 60) {
+      setFormError('مدت نوبت نباید از نیمه‌شب عبور کند؛ ساعت یا مدت نوبت را اصلاح کنید.');
+      return;
+    }
+
     const docObj = doctors.find((d) => d.id === formData.doctorId);
     if (!docObj) {
       setFormError('لطفاً یک پزشک فعال را انتخاب کنید.');
