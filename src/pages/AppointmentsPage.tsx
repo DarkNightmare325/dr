@@ -490,7 +490,7 @@ export const AppointmentsPage: React.FC = () => {
 
             {/* 7-column Calendar Grid */}
             <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
-              {calendarDays.slice(0, 35).map((day, idx) => {
+              {calendarDays.map((day, idx) => {
                 const isSelected = day.fullDateJalali === selectedDate;
                 const isFri = day.isHoliday;
 
