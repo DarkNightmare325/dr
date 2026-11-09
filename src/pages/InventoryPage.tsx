@@ -79,7 +79,7 @@ export const InventoryPage: React.FC = () => {
       alert('نام کالا الزامی است.');
       return;
     }
-    addInventoryItem({
+    const added = addInventoryItem({
       name: newItemName,
       category: newItemCategory,
       categoryLabel: newItemCategory === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات',
@@ -87,6 +87,10 @@ export const InventoryPage: React.FC = () => {
       alertThreshold: parseInt(newItemThreshold, 10) || 3,
       unit: newItemUnit || 'عدد',
     });
+    if (!added) {
+      alert('ثبت کالا انجام نشد؛ مجوز مدیریت انبار یا اطلاعات ورودی را بررسی کنید.');
+      return;
+    }
     alert('کالای جدید با موفقیت به انبار اضافه شد.');
     setIsNewItemModalOpen(false);
     setNewItemName('');

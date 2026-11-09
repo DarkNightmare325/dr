@@ -37,6 +37,7 @@ export const InsurancePage: React.FC = () => {
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
+  const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -115,6 +116,7 @@ export const InsurancePage: React.FC = () => {
 
   // Batch Submit Action
   const handleExecuteBatchSubmission = () => {
+    if (!canManageInsurance) { alert('مجوز ارسال پرونده‌های بیمه برای این حساب فعال نیست.'); return; }
     if (selectedClaimIds.length === 0) {
       alert('لطفاً حداقل یک پرونده را برای ارسال به بیمه انتخاب کنید.');
       return;
@@ -126,6 +128,7 @@ export const InsurancePage: React.FC = () => {
 
   // Insurer Modal Open/Save
   const handleOpenAddInsurer = () => {
+    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(null);
     setInsurerName('');
     setInsurerContractNo('');
@@ -136,6 +139,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleOpenEditInsurer = (ins: InsuranceCompany) => {
+    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(ins.id);
     setInsurerName(ins.name);
     setInsurerContractNo(ins.contractNumber);
@@ -146,6 +150,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleSaveInsurer = (e: React.FormEvent) => {
+    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
     e.preventDefault();
     if (!insurerName.trim()) {
       alert('نام شرکت بیمه الزامی است.');
@@ -178,6 +183,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleAddTariffSubmit = (e: React.FormEvent) => {
+    if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
     e.preventDefault();
     if (!selectedInsurerIdForTariff || !serviceName.trim()) {
       alert('لطفاً شرکت بیمه و عنوان خدمت را مشخص کنید.');
@@ -206,6 +212,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleApplyClaimDecision = () => {
+    if (!canManageInsurance) { alert('ثبت تصمیم بیمه فقط با مجوز مدیر/مسئول تعرفه مجاز است.'); return; }
     if (!activeClaimId) return;
     updateClaimDecision(activeClaimId, claimDecision, decisionNotes);
     alert('تصمیم مدیر در مورد پرونده کسورات بیمه ثبت و در لاگ امنیتی درج گردید.');

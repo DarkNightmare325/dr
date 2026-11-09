@@ -120,15 +120,15 @@ interface ClinicContextType {
   // Staff & Shifts (Section 4.10, 14.13)
   staffList: Staff[];
   shifts: StaffShift[];
-  addStaff: (staff: Omit<Staff, 'id'>) => Staff;
+  addStaff: (staff: Omit<Staff, 'id'>) => Staff | null;
   updateStaff: (id: string, updates: Partial<Staff>) => void;
-  addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift;
+  addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift | null;
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
 
   // Inventory (Section 4.11)
   inventory: InventoryItem[];
   inventoryTransactions: InventoryTransaction[];
-  addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => void;
+  addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => boolean;
   recordStockMovement: (itemId: string, type: 'in' | 'out', quantity: number, description: string) => boolean;
 
   // Configurable Options (Section 13.1, 13.2)
@@ -995,23 +995,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Insurance
   const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>) => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return;
     const newIns: InsuranceCompany = { ...insData, id: `ins_${Date.now()}` };
     setInsurers((prev) => [...prev, newIns]);
     logAuditEvent('بیمه و تعرفه', 'افزودن شرکت بیمه', newIns.name);
   };
 
   const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>) => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return;
     setInsurers((prev) => prev.map((ins) => (ins.id === id ? { ...ins, ...updates } : ins)));
     logAuditEvent('بیمه و تعرفه', 'ویرایش شرکت بیمه', `شناسه ${id}`);
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>) => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return;
     const newTariff: TariffItem = { ...tData, id: `tar_${Date.now()}` };
     setTariffs((prev) => [...prev, newTariff]);
     logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${tData.serviceName} (${tData.version})`);
   };
 
   const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return;
     setClaims((prev) =>
       prev.map((c) => (c.id === claimId ? { ...c, managerDecision: decision, decisionNotes: notes } : c))
     );
@@ -1020,6 +1024,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Update claim photo persistent checkboxes (Section 14.9)
   const updateClaimPhotos = (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
+    if (!requirePermission('view_insurance', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
     setClaims((prev) =>
       prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
     );
@@ -1028,6 +1033,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Submit claim batch (Section 14.9)
   const submitClaimBatch = (claimIds: string[], batchNo: string) => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return;
     setClaims((prev) =>
       prev.map((c) =>
         claimIds.includes(c.id)
@@ -1067,7 +1073,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Staff & Shifts (Section 4.10 & 14.13)
-  const addStaff = (staffData: Omit<Staff, 'id'>): Staff => {
+  const addStaff = (staffData: Omit<Staff, 'id'>): Staff | null => {
+    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
     const newStaff: Staff = {
       ...staffData,
       id: `staff_${Date.now()}`,
@@ -1078,11 +1085,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateStaff = (id: string, updates: Partial<Staff>) => {
+    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return;
     setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
     logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
   };
 
-  const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift => {
+  const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift | null => {
+    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'ثبت شیفت')) return null;
     const newShift: StaffShift = {
       ...sData,
       id: `sh_${Date.now()}`,
@@ -1094,12 +1103,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateShiftPresence = (id: string, presence: StaffShift['presence']) => {
+    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
     setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
     logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
   };
 
   // Inventory
-  const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>) => {
+  const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'افزودن کالا')) return false;
     const cleanName = itemData.name?.trim();
     if (
       !cleanName ||
@@ -1109,7 +1120,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       itemData.alertThreshold < 0
     ) {
       logAuditEvent('انبار', 'رد ثبت کالای نامعتبر', 'نام کالا، موجودی اولیه یا حد هشدار معتبر نیست', undefined, 'failure');
-      return;
+      return false;
     }
     const status = itemData.quantity === 0 ? 'depleted' : itemData.quantity <= itemData.alertThreshold ? 'low' : 'normal';
     const newItem: InventoryItem = {
@@ -1121,9 +1132,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setInventory((prev) => [...prev, newItem]);
     logAuditEvent('انبار', 'افزودن کالا به انبار', newItem.name);
+    return true;
   };
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'ثبت گردش کالا')) return false;
     if (!workDay.isOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
@@ -1206,6 +1219,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const toggleFeatureLock = (featureKey: string, reason: string) => {
+    if (!requirePermission('manage_features', 'مدیریت قابلیت‌ها', 'تغییر وضعیت قفل قابلیت')) return;
     setFeatureFlags((prev) =>
       prev.map((f) => {
         if (f.key === featureKey && !f.isPermanent) {

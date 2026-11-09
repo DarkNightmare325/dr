@@ -180,7 +180,7 @@ export const StaffPage: React.FC = () => {
     // Rule: if assistant covers 2 doctors, shiftUnits = 2
     const shiftUnits = selectedDoctorIds.length;
 
-    addShift({
+    const createdShift = addShift({
       staffId: selectedStaffId,
       staffName: staffObj ? staffObj.fullName : '',
       dateJalali: getCurrentJalaliDate(),
@@ -193,6 +193,10 @@ export const StaffPage: React.FC = () => {
       overtimeHours: parseInt(overtimeHours, 10) || 0,
       notes: shiftNotes,
     });
+    if (!createdShift) {
+      alert('مجوز ثبت شیفت برای این حساب فعال نیست.');
+      return;
+    }
 
     alert(`شیفت با موفقیت ثبت شد (${shiftUnits} واحد شیفت به ازای پوشش ${shiftUnits} پزشک).`);
     setIsShiftModalOpen(false);
@@ -223,6 +227,10 @@ export const StaffPage: React.FC = () => {
       bankInfo: staffBankInfo.trim() || undefined,
       notes: staffNotesInput.trim() || undefined,
     });
+    if (!newStaff) {
+      alert('مجوز مدیریت پرسنل برای این حساب فعال نیست.');
+      return;
+    }
 
     if (createLoginUser) {
       const uName = newUsername.trim() || `user_${Date.now().toString().slice(-4)}`;
