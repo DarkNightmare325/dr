@@ -1052,6 +1052,7 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               {canViewInsurance && (
+                <>
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">نوع بیمه طرف قرارداد</label>
                 <select
@@ -1076,6 +1077,7 @@ export const PatientsPage: React.FC = () => {
                   dir="ltr"
                 />
               </div>
+                </>
               )}
             </div>
           </div>
