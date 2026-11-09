@@ -131,7 +131,8 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
       allowRunningInsecureContent: false,
-      webviewTag: false
+      webviewTag: false,
+      devTools: !app.isPackaged
     }
   });
 
