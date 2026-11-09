@@ -50,6 +50,8 @@ export const PaymentsPage: React.FC = () => {
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [planTotal, setPlanTotal] = useState('');
   const [planDownpayment, setPlanDownpayment] = useState('0');
+  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState<'نقدی' | 'کارتخوان'>('نقدی');
+  const [planDownpaymentTracking, setPlanDownpaymentTracking] = useState('');
   const [planCount, setPlanCount] = useState('4');
   const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
   const [planNotes, setPlanNotes] = useState('');
@@ -204,6 +206,26 @@ export const PaymentsPage: React.FC = () => {
       notes: planNotes,
       installments,
     });
+
+    // The downpayment is collected now, so it must create a receipt and reduce the patient's balance.
+    if (down > 0) {
+      const receipt = addPayment({
+        fileNumber: activePatient.fileNumber,
+        patientName: `${activePatient.firstName} ${activePatient.lastName}`,
+        grossAmount: down,
+        discount: 0,
+        isFullDiscountZeroReceipt: false,
+        netAmount: down,
+        cashAmount: planDownpaymentMethod === 'نقدی' ? down : 0,
+        cardAmount: planDownpaymentMethod === 'کارتخوان' ? down : 0,
+        paymentMethod: `پیش‌پرداخت اقساط - ${planDownpaymentMethod}`,
+        trackingNumber: planDownpaymentMethod === 'کارتخوان' ? planDownpaymentTracking.trim() : '',
+        dateJalali: getCurrentJalaliDate(),
+        time: getCurrentTehranTime(),
+        notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
+      });
+      setPrintedReceipt(receipt);
+    }
 
     alert('برنامه اقساط با موفقیت ایجاد شد.');
     setIsPlanModalOpen(false);
@@ -591,7 +613,8 @@ export const PaymentsPage: React.FC = () => {
                 <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ پیش‌پرداخت (تومان)</label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={planDownpayment}
                     onChange={(e) => setPlanDownpayment(e.target.value)}
                     placeholder="۰"
@@ -614,6 +637,33 @@ export const PaymentsPage: React.FC = () => {
                   </select>
                 </div>
               </div>
+
+              {parseCurrencyNumber(planDownpayment) > 0 && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[#B9B8C8] mb-1 font-medium">روش دریافت پیش‌پرداخت</label>
+                    <select
+                      value={planDownpaymentMethod}
+                      onChange={(e) => setPlanDownpaymentMethod(e.target.value as 'نقدی' | 'کارتخوان')}
+                      className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                    >
+                      <option value="نقدی">نقدی</option>
+                      <option value="کارتخوان">کارتخوان</option>
+                    </select>
+                  </div>
+                  {planDownpaymentMethod === 'کارتخوان' && (
+                    <div>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان</label>
+                      <input
+                        type="text"
+                        value={planDownpaymentTracking}
+                        onChange={(e) => setPlanDownpaymentTracking(e.target.value)}
+                        className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ سررسید اولین قسط (شمسی)</label>
