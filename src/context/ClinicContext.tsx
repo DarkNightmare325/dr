@@ -30,7 +30,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
-import { validateInstallmentPlanAmounts, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -1038,6 +1038,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
     if (!workDay.isOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
+      return null;
+    }
+    const validationError = validateExpenseAmounts(expData);
+    if (validationError) {
+      logAuditEvent('حسابداری', 'رد ثبت هزینه نامعتبر', validationError, undefined, 'failure');
       return null;
     }
     const newExp: ExpenseRecord = {

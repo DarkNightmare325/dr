@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  validateExpenseAmounts,
   validateInstallmentPlanAmounts,
   validatePaymentAmounts,
   validateTreatmentAmounts,
@@ -62,4 +63,24 @@ test('rejects installment plans with a wrong sum, duplicate ids or paid starter 
   assert.ok(validateInstallmentPlanAmounts({ ...plan, totalAmount: 1100 }));
   assert.ok(validateInstallmentPlanAmounts({ ...plan, installments: [plan.installments[0], { ...plan.installments[1], id: 'i1' }] }));
   assert.ok(validateInstallmentPlanAmounts({ ...plan, installments: [ { ...plan.installments[0], paidAmount: 50 }, plan.installments[1] ] }));
+});
+
+test('rejects treatment records with unallocated portions of the gross amount', () => {
+  assert.ok(validateTreatmentAmounts({ ...treatment, patientShare: 700 }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, insuranceShare: 100 }));
+});
+
+test('accepts valid expenses and rejects invalid or incomplete amounts', () => {
+  assert.equal(validateExpenseAmounts({
+    dateJalali: '1405/08/18', category: 'اجاره', amount: 2500000,
+    method: 'کارتخوان', description: 'اجاره ماهانه',
+  }), null);
+  assert.ok(validateExpenseAmounts({
+    dateJalali: '1405/08/18', category: 'اجاره', amount: -1,
+    method: 'کارتخوان', description: '',
+  }));
+  assert.ok(validateExpenseAmounts({
+    dateJalali: '1405/08/18', category: '', amount: 1000,
+    method: 'کارتخوان', description: '',
+  }));
 });

@@ -1,8 +1,9 @@
-import { InstallmentPlan, PaymentRecord, TreatmentRecord } from '../types';
+import { ExpenseRecord, InstallmentPlan, PaymentRecord, TreatmentRecord } from '../types';
 
 type NewTreatment = Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>;
 type NewPayment = Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>;
 type NewInstallmentPlan = Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>;
+type NewExpense = Omit<ExpenseRecord, 'id' | 'createdBy'>;
 
 const isSafeNonNegativeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0;
@@ -13,8 +14,8 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
     return 'مبالغ درمان باید اعداد صحیح و غیرمنفی و مبلغ کل بزرگ‌تر از صفر باشد.';
   }
   const split = data.insuranceShare + data.patientShare;
-  if (!Number.isSafeInteger(split) || split > data.grossAmount) {
-    return 'مجموع سهم بیمه و بیمار نمی‌تواند از مبلغ کل درمان بیشتر باشد.';
+  if (!Number.isSafeInteger(split) || split !== data.grossAmount) {
+    return 'مجموع سهم بیمه و بیمار باید دقیقاً برابر مبلغ کل درمان باشد.';
   }
   if (data.discount > data.patientShare || data.netPayable !== data.patientShare - data.discount) {
     return 'تخفیف یا مبلغ نهایی قابل پرداخت با سهم بیمار سازگار نیست.';
@@ -86,6 +87,16 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
   }
   if (sum !== data.totalAmount - data.downpayment) {
     return 'جمع اقساط باید دقیقاً برابر مانده مبلغ پس از پیش‌پرداخت باشد.';
+  }
+  return null;
+}
+
+export function validateExpenseAmounts(data: NewExpense): string | null {
+  if (!Number.isSafeInteger(data.amount) || data.amount <= 0) {
+    return 'مبلغ هزینه باید عدد صحیح و بزرگ‌تر از صفر باشد.';
+  }
+  if (!data.dateJalali.trim() || !data.category.trim() || !data.method.trim()) {
+    return 'تاریخ، سرفصل و روش پرداخت هزینه الزامی است.';
   }
   return null;
 }

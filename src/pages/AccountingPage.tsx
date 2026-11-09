@@ -100,7 +100,7 @@ export const AccountingPage: React.FC = () => {
       description: expenseDesc || expenseTitle,
     });
     if (!recordedExpense) {
-      alert('روز کاری بسته است؛ برای ثبت هزینه ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      alert('ثبت هزینه انجام نشد؛ مبلغ، اطلاعات هزینه و وضعیت روز کاری را بررسی کنید.');
       return;
     }
     alert('هزینه با موفقیت در سرفصل حسابداری ثبت گردید.');
