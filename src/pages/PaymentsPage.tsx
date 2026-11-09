@@ -73,7 +73,7 @@ export const PaymentsPage: React.FC = () => {
   const handleLookup = () => {
     setLookupError('');
     if (!lookupQuery.trim()) {
-      setLookupError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
+      setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
     const res = searchPatient(lookupQuery);
@@ -107,7 +107,19 @@ export const PaymentsPage: React.FC = () => {
   const handleRecordPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activePatient) {
-      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده بارگذاری کنید.');
+      alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
+      return;
+    }
+
+    if (
+      !Number.isSafeInteger(parsedCash) ||
+      !Number.isSafeInteger(parsedCard) ||
+      !Number.isSafeInteger(parsedDiscount) ||
+      parsedCash < 0 ||
+      parsedCard < 0 ||
+      parsedDiscount < 0
+    ) {
+      alert('مبالغ پرداخت و تخفیف باید عدد صحیح و غیرمنفی باشند.');
       return;
     }
 
@@ -155,8 +167,8 @@ export const PaymentsPage: React.FC = () => {
     const down = parseCurrencyNumber(planDownpayment);
     const count = parseCurrencyNumber(planCount);
 
-    if (total <= 0 || down < 0 || total <= down) {
-      alert('مبلغ کل اقساط باید بیشتر از پیش‌پرداخت باشد.');
+    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(down) || total <= 0 || down < 0 || total <= down) {
+      alert('مبلغ کل و پیش‌پرداخت باید عدد صحیح و معتبر باشند و مبلغ کل از پیش‌پرداخت بیشتر باشد.');
       return;
     }
 
@@ -257,7 +269,7 @@ export const PaymentsPage: React.FC = () => {
               value={lookupQuery}
               onChange={(e) => setLookupQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
-              placeholder="شماره پرونده یا کد ملی..."
+              placeholder="شماره پرونده، کد ملی یا نام بیمار..."
               className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button
