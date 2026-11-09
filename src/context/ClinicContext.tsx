@@ -161,6 +161,9 @@ function loadFromStorage<T>(key: string, fallback: T): T {
     if (saved) return JSON.parse(saved);
   } catch (e) {
     console.error(`Error loading ${key}`, e);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: key }));
+    }
   }
   return fallback;
 }
