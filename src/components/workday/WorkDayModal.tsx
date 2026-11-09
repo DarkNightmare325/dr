@@ -19,11 +19,12 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
   // Compute live day numbers
   const today = getCurrentJalaliDate();
-  const todayApts = appointments.filter((a) => a.dateJalali === today);
-  const todayTreatments = treatments.filter((t) => t.dateJalali === today);
-  const todayPayments = payments.filter((p) => p.dateJalali === today);
-  const todayExpenses = expenses.filter((e) => e.dateJalali === today);
-  const todayStockTx = inventoryTransactions.filter((tx) => tx.dateJalali === today);
+  const reportDate = workDay.isOpen ? today : workDay.dateJalali;
+  const todayApts = appointments.filter((a) => a.dateJalali === reportDate);
+  const todayTreatments = treatments.filter((t) => t.dateJalali === reportDate);
+  const todayPayments = payments.filter((p) => p.dateJalali === reportDate);
+  const todayExpenses = expenses.filter((e) => e.dateJalali === reportDate);
+  const todayStockTx = inventoryTransactions.filter((tx) => tx.dateJalali === reportDate);
 
   const grossRevenue = todayPayments.reduce((s, p) => s + p.netAmount, 0);
   const cashCollected = todayPayments.reduce((s, p) => s + p.cashAmount, 0);
@@ -59,7 +60,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
             </div>
             <div>
               <h3 className="text-base font-bold text-[#F4F3F8]">
-                {workDay.isOpen ? 'گزارش و بستن روز کاری ({today})' : 'وضعیت روز کاری بسته شده'}
+                {workDay.isOpen ? `گزارش و بستن روز کاری (${reportDate})` : `وضعیت روز کاری بسته شده (${reportDate})`}
               </h3>
               <p className="text-xs text-[#B9B8C8]">
                 خلاصه تراکنش‌ها، پذیرش، درمان‌ها، دریافتی صندوق و پوز مطب
@@ -83,7 +84,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
               }`}
             />
             <span className="text-sm font-semibold text-[#F4F3F8]">
-              {workDay.isOpen ? 'روز کاری {today}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
+              {workDay.isOpen ? 'روز کاری {reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
             </span>
           </div>
           <span className="text-xs text-[#85869A]">
