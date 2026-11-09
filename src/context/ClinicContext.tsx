@@ -1025,7 +1025,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Update claim photo persistent checkboxes (Section 14.9)
   const updateClaimPhotos = (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
-    if (!requirePermission('view_insurance', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
     setClaims((prev) =>
       prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
     );
