@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Patient } from '../types';
-import { toPersianDigits, formatToman, isValidIranianNationalId } from '../utils/jalali';
+import { toPersianDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
 
 export const PatientsPage: React.FC = () => {
   const {
@@ -687,7 +687,7 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
-                <span className="px-3 py-1.5 rounded-lg bg-[#352746] border border-[#8B5CF6]/30 text-[#B79AFF] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                <span className="px-3 py-1.5 rounded-lg bg-[#352746] border border-[#8B5CF6]/30 text-[#B79AFF] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-right text-xs">
                 <thead><tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -695,8 +695,8 @@ export const PatientsPage: React.FC = () => {
                 </tr></thead>
                 <tbody className="divide-y divide-[#30323E]/50">
                   {[...patientApts].sort((a, b) => {
-                    const dateA = a.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
-                    const dateB = b.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                    const dateA = a.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                    const dateB = b.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
                     return dateA.localeCompare(dateB) || a.time.localeCompare(b.time);
                   }).map((a) => {
                     const statusLabels: Record<string, string> = { registered: 'ثبت شده', waiting: 'در انتظار', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' };
