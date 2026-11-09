@@ -24,6 +24,15 @@ import { useClinic } from '../context/ClinicContext';
 import { Patient } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
 
+const normalizePatientSearchText = (value: string) =>
+  toEnglishDigits(value)
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('fa-IR');
+
 export const PatientsPage: React.FC = () => {
   const {
     activePatient,
@@ -443,13 +452,18 @@ export const PatientsPage: React.FC = () => {
             const activeList = patients.filter((p) => p.isActive);
             const filtered = activeList.filter((p) => {
               if (!tableFilter.trim()) return true;
-              const q = tableFilter.trim();
+              const q = normalizePatientSearchText(tableFilter);
+              const searchableName = normalizePatientSearchText(`${p.firstName} ${p.lastName}`);
+              const searchableNationalId = normalizePatientSearchText(p.nationalId);
+              const searchableMobile = normalizePatientSearchText(p.mobile);
+              const searchablePhone = normalizePatientSearchText(p.phone || '');
+              const searchableFileNumber = normalizePatientSearchText(String(p.fileNumber));
               return (
-                p.firstName.includes(q) ||
-                p.lastName.includes(q) ||
-                p.nationalId.includes(q) ||
-                p.fileNumber.toString().includes(q) ||
-                p.mobile.includes(q)
+                searchableName.includes(q) ||
+                searchableNationalId.includes(q) ||
+                searchableFileNumber.includes(q) ||
+                searchableMobile.includes(q) ||
+                searchablePhone.includes(q)
               );
             });
 
