@@ -115,6 +115,7 @@ export const PaymentsPage: React.FC = () => {
       !Number.isSafeInteger(parsedCash) ||
       !Number.isSafeInteger(parsedCard) ||
       !Number.isSafeInteger(parsedDiscount) ||
+      !Number.isSafeInteger(totalPaid) ||
       parsedCash < 0 ||
       parsedCard < 0 ||
       parsedDiscount < 0
