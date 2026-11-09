@@ -63,6 +63,7 @@ export const PatientsPage: React.FC = () => {
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
+  const canViewPayments = hasPermission(currentUser, 'view_payments');
 
   const maskNationalId = (nid: string) => {
     if (canViewAll) return toPersianDigits(nid);
@@ -612,13 +613,15 @@ export const PatientsPage: React.FC = () => {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-4 text-xs text-[#85869A] mt-1">
-                <span>کد ملی: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.nationalId)}</span></span>
+                <span>کد ملی: <span className="text-[#F4F3F8] tabular-nums">{maskNationalId(activePatient.nationalId)}</span></span>
                 <span>تلفن همراه: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.mobile)}</span></span>
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
                 <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>
-                <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
-                  {formatToman(activePatient.balance)} تومان
-                </span></span>
+                {canViewFinance && (
+                  <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
+                    {formatToman(activePatient.balance)} تومان
+                  </span></span>
+                )}
               </div>
             </div>
           </div>
@@ -663,6 +666,7 @@ export const PatientsPage: React.FC = () => {
             >
               درمان‌ها ({toPersianDigits(patientTreatments.length)})
             </button>
+            {canViewPayments && (
             <button
               onClick={() => setActiveTab('payments')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -671,6 +675,7 @@ export const PatientsPage: React.FC = () => {
             >
               پرداخت‌ها ({toPersianDigits(patientPayments.length)})
             </button>
+            )}
             <button
               onClick={() => setActiveTab('edit')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -756,9 +761,9 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">شرح خدمت</th>
                     <th className="py-2">شماره دندان</th>
                     <th className="py-2">پزشک</th>
-                    <th className="py-2">مبلغ کل</th>
-                    <th className="py-2">سهم بیمه</th>
-                    <th className="py-2">پرداختی بیمار</th>
+                    {canViewFinance && <th className="py-2">مبلغ کل</th>}
+                    {canViewFinance && <th className="py-2">سهم بیمه</th>}
+                    {canViewFinance && <th className="py-2">پرداختی بیمار</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -768,14 +773,14 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">#{toPersianDigits(t.toothNumber)}</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
-                      <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ت</td>
-                      <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>
-                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ت</td>
+                      {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ت</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ت</td>}
                     </tr>
                   ))}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={canViewFinance ? 7 : 4} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -784,7 +789,7 @@ export const PatientsPage: React.FC = () => {
           )}
 
           {/* TAB 4: PAYMENTS */}
-          {activeTab === 'payments' && (
+          {activeTab === 'payments' && canViewPayments && (
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>

@@ -36,3 +36,13 @@ test('financial reports require explicit accounting permission', () => {
   assert.equal(hasPermission({ role: 'accountant', permissions: ['view_reports', 'view_accounting'] }, 'view_accounting'), true);
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'view_accounting'), true);
 });
+
+
+test('patient financial and payment details require their dedicated permissions', () => {
+  const receptionist = { role: 'receptionist', permissions: ['view_patients', 'view_payments'] };
+  const doctor = { role: 'doctor', permissions: ['view_patients', 'view_treatments'] };
+  assert.equal(hasPermission(receptionist, 'view_financial_balance'), false);
+  assert.equal(hasPermission(receptionist, 'view_payments'), true);
+  assert.equal(hasPermission(doctor, 'view_financial_balance'), false);
+  assert.equal(hasPermission(doctor, 'view_payments'), false);
+});
