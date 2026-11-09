@@ -302,7 +302,7 @@ export const DocumentsPage: React.FC = () => {
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">نام بیمار:</span>
                 <span className="font-bold text-slate-900">
-                  {activePatient ? `${activePatient.firstName} ${activePatient.lastName}` : 'علی رضایی'}
+                  {`${activePatient.firstName} ${activePatient.lastName}`}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
