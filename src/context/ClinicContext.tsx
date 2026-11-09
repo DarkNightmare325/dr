@@ -776,10 +776,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Inventory
   const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>) => {
-    const status = itemData.quantity <= 0 ? 'depleted' : itemData.quantity <= itemData.alertThreshold ? 'low' : 'normal';
+    const cleanName = itemData.name?.trim();
+    if (
+      !cleanName ||
+      !Number.isSafeInteger(itemData.quantity) ||
+      itemData.quantity < 0 ||
+      !Number.isSafeInteger(itemData.alertThreshold) ||
+      itemData.alertThreshold < 0
+    ) {
+      logAuditEvent('انبار', 'رد ثبت کالای نامعتبر', 'نام کالا، موجودی اولیه یا حد هشدار معتبر نیست', undefined, 'failure');
+      return;
+    }
+    const status = itemData.quantity === 0 ? 'depleted' : itemData.quantity <= itemData.alertThreshold ? 'low' : 'normal';
     const newItem: InventoryItem = {
       ...itemData,
-      id: `inv_${Date.now()}`,
+      name: cleanName,
+      id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       status,
       lastRestockedJalali: getCurrentJalaliDate(),
     };
@@ -796,7 +808,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Stock movements must be positive whole units; reject negative, fractional,
     // infinite and unsafe values before they can corrupt inventory balances.
-    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+    if ((type !== 'in' && type !== 'out') || !Number.isSafeInteger(quantity) || quantity <= 0) {
       logAuditEvent('انبار', 'خطای مقدار گردش کالا', `مقدار نامعتبر برای ${targetItem.name}: ${quantity}`, itemId, 'failure');
       return false;
     }
