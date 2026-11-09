@@ -509,6 +509,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateClinicIdentity = (newIdentity: Partial<ClinicIdentity>) => {
+    if (!requirePermission('manage_settings', 'تنظیمات', 'ویرایش هویت مطب')) return;
     setClinicIdentity((prev) => ({ ...prev, ...newIdentity }));
     logAuditEvent('تنظیمات', 'ویرایش هویت مطب', 'اطلاعات هویت مطب و تنظیمات کلینیک تغییر کرد');
   };
@@ -1193,6 +1194,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addConfigurableOption = (categoryKey: ConfigurableOption['categoryKey'], label: string) => {
+    if (!requirePermission('manage_settings', 'تنظیمات', 'افزودن گزینه فهرست')) return;
     const sameCat = configurableOptions.filter((o) => o.categoryKey === categoryKey);
     const newOpt: ConfigurableOption = {
       id: `opt_${Date.now()}`,
@@ -1206,6 +1208,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateConfigurableOption = (id: string, label: string, isActive: boolean) => {
+    if (!requirePermission('manage_settings', 'تنظیمات', 'ویرایش گزینه فهرست')) return;
     setConfigurableOptions((prev) =>
       prev.map((o) => (o.id === id ? { ...o, label, isActive } : o))
     );

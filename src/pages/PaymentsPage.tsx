@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { canManageInstallments as hasInstallmentManagement } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth } from '../utils/jalali';
 import { InstallmentPlan } from '../types';
 
@@ -65,11 +66,7 @@ export const PaymentsPage: React.FC = () => {
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
   const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
-  const canManageInstallments =
-    currentUser?.role === 'manager' ||
-    currentUser?.role === 'accountant' ||
-    currentUser?.role === 'tech_admin' ||
-    currentUser?.permissions?.includes('manage_installments');
+  const canManageInstallments = hasInstallmentManagement(currentUser);
 
   const handleLookup = () => {
     setLookupError('');

@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
 
@@ -60,8 +61,8 @@ export const PatientsPage: React.FC = () => {
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
 
-  const canViewAll = currentUser?.role === 'manager' || currentUser?.role === 'tech_admin' || currentUser?.permissions?.includes('view_all_patients');
-  const canViewFinance = currentUser?.role === 'manager' || currentUser?.role === 'tech_admin' || currentUser?.permissions?.includes('view_financial_balance');
+  const canViewAll = hasPermission(currentUser, 'view_all_patients');
+  const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
 
   const maskNationalId = (nid: string) => {
     if (canViewAll) return toPersianDigits(nid);

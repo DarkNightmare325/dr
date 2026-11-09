@@ -24,7 +24,8 @@ test('restricted reception access can record installment payments but cannot man
   assert.equal(canManageInstallments(receptionist), false);
 });
 
-test('accounting and technical roles retain the same installment visibility as the UI', () => {
+test('accountants can manage installments while technical administrators need explicit permission', () => {
   assert.equal(canManageInstallments({ role: 'accountant', permissions: [] }), true);
-  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), true);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), false);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), true);
 });

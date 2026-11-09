@@ -8,7 +8,7 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
 
 export function canManageInstallments(user: PermissionSubject): boolean {
   return user?.role === 'manager' || user?.role === 'accountant' ||
-    user?.role === 'tech_admin' || hasPermission(user, 'manage_installments');
+    hasPermission(user, 'manage_installments');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
