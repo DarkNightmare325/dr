@@ -66,3 +66,19 @@ test('rejects workday records that cannot be safely restored', () => {
 test('rejects oversized backup payloads', () => {
   assert.equal(parseClinicBackup('x'.repeat(100 * 1024 * 1024 + 1)), null);
 });
+
+test('rejects backup collections containing malformed entries', () => {
+  const invalidPatient = validData() as Record<string, unknown>;
+  invalidPatient.patients = [null];
+  assert.equal(parseClinicBackup(JSON.stringify(invalidPatient)), null);
+
+  const invalidTreatment = validData() as Record<string, unknown>;
+  invalidTreatment.treatments = ['not-a-record'];
+  assert.equal(parseClinicBackup(JSON.stringify(invalidTreatment)), null);
+});
+
+test('rejects user collections containing malformed entries', () => {
+  const invalid = validData() as Record<string, unknown>;
+  invalid.users = [null];
+  assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
+});
