@@ -418,7 +418,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!isNaN(asFileNum) && asFileNum > 0 && digitConverted.length <= 6) {
       const match = patients.filter((p) => p.fileNumber === asFileNum);
       if (match.length > 0) {
-        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', `جستجو با شماره پرونده ${asFileNum}`, `پرونده ${asFileNum}`);
+        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با شماره پرونده');
         return { found: true, patients: match };
       }
     }
@@ -427,7 +427,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (/^\d+$/.test(digitConverted)) {
       const byNational = patients.filter((p) => toEnglishDigits(p.nationalId).includes(digitConverted));
       if (byNational.length > 0) {
-        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', `جستجو با کد ملی ${digitConverted}`, `یافت شده: ${byNational.length} مورد`);
+        logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با کد ملی؛ مقدار جستجو ثبت نشد', `یافت شده: ${byNational.length} مورد`);
         return { found: true, patients: byNational };
       }
     }
@@ -445,7 +445,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     if (byName.length > 0) {
-      logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', `جستجو با عبارت "${rawCleaned}"`, `یافت شده: ${byName.length} مورد`);
+      logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', 'جستجو بر اساس نام؛ عبارت جستجو ثبت نشد', `یافت شده: ${byName.length} مورد`);
       return { found: true, patients: byName };
     }
 
@@ -475,7 +475,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // Enforce uniqueness in the data layer as well as in the form.
     if (duplicateNationalId) {
-      logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی قبلاً در سیستم ثبت شده است', normalizedNationalId);
+      logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
       return null;
     }
 
@@ -509,7 +509,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         : false;
 
       if (duplicateNationalId) {
-        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی قبلاً برای پرونده دیگری ثبت شده است', normalizedNationalId);
+        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
         return false;
       }
     }
@@ -547,7 +547,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setAppointments((prev) => [newApt, ...prev]);
-    logAuditEvent('نوبت‌دهی', 'ثبت نوبت', `نوبت بیمار ${newApt.patientName} نزد ${newApt.doctorName}`, `ساعت ${newApt.time}`);
+    logAuditEvent('نوبت‌دهی', 'ثبت نوبت', 'نوبت جدید ثبت شد', `شناسه نوبت ${newApt.id}`);
     return { success: true, appointment: newApt };
   };
 
@@ -582,7 +582,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAppointments((prev) => prev.map((item) =>
       item.id === id ? { ...item, status: 'cancelled', cancelReason: reason } : item
     ));
-    logAuditEvent('نوبت‌دهی', 'لغو نوبت', `لغو نوبت بیمار ${appointment.patientName} به دلیل: ${reason}`, `شناسه ${id}`);
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد؛ جزئیات بیمار و دلیل در گزارش ممیزی ثبت نمی‌شود', `شناسه ${id}`);
   };
 
   // Treatments
@@ -629,7 +629,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setClaims((prev) => [newClaim, ...prev]);
     }
 
-    logAuditEvent('ثبت درمان', 'ثبت درمان دندانپزشکی', `${tData.serviceName} دندان ${tData.toothNumber}`, `پرونده ${tData.fileNumber}`);
+    logAuditEvent('ثبت درمان', 'ثبت درمان دندانپزشکی', 'درمان برای پرونده ثبت شد', `شناسه درمان ${newTreatment.id}`);
     return newTreatment;
   };
 
@@ -667,8 +667,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'پرداخت',
       pData.isFullDiscountZeroReceipt ? 'ثبت خدمت با تخفیف کامل (رسید صفر)' : 'دریافت وجه',
       pData.isFullDiscountZeroReceipt
-        ? `رسید تخفیف کامل ۱۰۰٪ - مبلغ دریافتی ۰ تومان (بدون اضافه شدن به صندوق)`
-        : `مبلغ ${pData.netAmount} تومان - ${pData.paymentMethod}`,
+        ? 'ثبت رسید تخفیف کامل بدون دریافت وجه'
+        : 'ثبت دریافت وجه؛ مبلغ و روش پرداخت در گزارش ممیزی ذخیره نمی‌شود',
       `رسید ${newReceipt}`
     );
     return newPayment;
@@ -803,7 +803,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
     };
     setExpenses((prev) => [newExp, ...prev]);
-    logAuditEvent('حسابداری', 'ثبت هزینه جدید', `${expData.category}: ${expData.description} - ${expData.amount} تومان`);
+    logAuditEvent('حسابداری', 'ثبت هزینه جدید', 'هزینه جدید ثبت شد؛ شرح و مبلغ در گزارش ممیزی ذخیره نمی‌شود', `شناسه هزینه ${newExp.id}`);
     return newExp;
   };
 
@@ -814,7 +814,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: `staff_${Date.now()}`,
     };
     setStaffList((prev) => [newStaff, ...prev]);
-    logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `${newStaff.fullName} (${newStaff.role})`);
+    logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
     return newStaff;
   };
 
@@ -830,7 +830,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createdBy: currentUser ? currentUser.fullName : 'مسئول پرسنل',
     };
     setShifts((prev) => [newShift, ...prev]);
-    logAuditEvent('مدیریت پرسنل', 'ثبت شیفت کاری', `${newShift.staffName} (${newShift.shiftUnits} واحد شیفت)`);
+    logAuditEvent('مدیریت پرسنل', 'ثبت شیفت کاری', `شیفت با ${newShift.shiftUnits} واحد ثبت شد`, `شناسه شیفت ${newShift.id}`);
     return newShift;
   };
 
