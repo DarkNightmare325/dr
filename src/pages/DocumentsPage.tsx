@@ -236,9 +236,9 @@ export const DocumentsPage: React.FC = () => {
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-center">#{toPersianDigits(t.toothNumber)}</td>
                       <td className="p-2 border border-slate-300 text-center">{t.surfaces ? t.surfaces.join('') : '—'}</td>
                       <td className="p-2 border border-slate-300 font-semibold">{t.serviceName}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ت</td>
-                      <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatToman(t.insuranceShare)} ت</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-slate-900">{formatToman(t.netPayable)} ت</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
+                      <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatToman(t.insuranceShare)} ریال</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-slate-900">{formatToman(t.netPayable)} ریال</td>
                     </tr>
                   ))}
                 </tbody>
@@ -248,7 +248,7 @@ export const DocumentsPage: React.FC = () => {
             {/* Doctor Confirmation & Stamp */}
             <div className="pt-8 flex justify-between items-end text-xs text-slate-800">
               <div className="text-slate-500 text-[11px]">
-                نشانی: {clinicIdentity.address} | تلفن: {clinicIdentity.phone}
+                نشانی: {clinicIdentity.address} | ریاللفن: {clinicIdentity.phone}
               </div>
 
               <div className="text-center space-y-12">
@@ -295,7 +295,7 @@ export const DocumentsPage: React.FC = () => {
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(c.patientNationalId || '—')}</td>
                       <td className="p-2 border border-slate-300">{c.insurerName}</td>
                       <td className="p-2 border border-slate-300">{c.serviceName}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-emerald-800">{formatToman(c.claimedAmount)} تومان</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-emerald-800">{formatToman(c.claimedAmount)} ریال</td>
                     </tr>
                   ))}
                 </tbody>
@@ -345,11 +345,11 @@ export const DocumentsPage: React.FC = () => {
             </div>
 
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-              نکته: لطفاً ۱۵ دقیقه پیش از زمان نوبت در مطب حضور داشته باشید. در صورت انصراف، حداقل ۲۴ ساعت قبل با پذیرش تماس بگیرید.
+              نکته: لطفاً ۱۵ دقیقه پیش از زمان نوبت در مطب حضور داشته باشید. در صورت انصراف، حداقل ۲۴ ساعت قبل با پذیرش ریالماس بگیرید.
             </div>
 
             <div className="text-center pt-2 text-[10px] text-slate-500">
-              تلفن نوبت‌دهی: {clinicIdentity.phone}
+              ریاللفن نوبت‌دهی: {clinicIdentity.phone}
             </div>
           </div>
         )}

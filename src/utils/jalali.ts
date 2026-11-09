@@ -43,7 +43,7 @@ export function toEnglishDigits(value: string): string {
 
 export function formatToman(amount: number | undefined | null): string {
   if (amount === undefined || amount === null || isNaN(amount)) return '۰';
-  const parts = Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const parts = Math.round(amount * 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return toPersianDigits(parts);
 }
 
@@ -165,6 +165,16 @@ export interface JalaliCalendarDay {
   fullDateJalali: string; // YYYY/MM/DD
 }
 
+const OFFICIAL_HOLIDAYS_1405: Record<string, string> = {
+  '1405/01/01':'عید فطر و آغاز نوروز','1405/01/02':'تعطیل عید فطر و نوروز','1405/01/03':'عید نوروز','1405/01/04':'عید نوروز','1405/01/12':'روز جمهوری اسلامی ایران','1405/01/13':'روز طبیعت','1405/01/25':'شهادت امام جعفر صادق (ع)',
+  '1405/03/06':'عید سعید قربان','1405/03/14':'عید غدیر خم و رحلت امام خمینی','1405/03/15':'قیام ۱۵ خرداد','1405/04/03':'تاسوعای حسینی','1405/04/04':'عاشورای حسینی',
+  '1405/05/13':'اربعین حسینی','1405/05/21':'رحلت پیامبر (ص) و شهادت امام حسن مجتبی (ع)','1405/05/22':'شهادت امام رضا (ع)','1405/05/30':'شهادت امام حسن عسکری (ع)','1405/06/08':'میلاد پیامبر (ص) و امام جعفر صادق (ع)',
+  '1405/08/22':'شهادت حضرت فاطمه زهرا (س)','1405/10/02':'میلاد امام علی (ع) و روز پدر','1405/10/16':'مبعث پیامبر اکرم (ص)','1405/11/04':'میلاد امام مهدی (عج)','1405/11/22':'پیروزی انقلاب اسلامی','1405/12/09':'شهادت امام علی (ع)','1405/12/19':'عید سعید فطر','1405/12/20':'تعطیل روز دوم عید فطر','1405/12/29':'روز ملی شدن صنعت نفت ایران'
+};
+export function getOfficialHoliday(year:number,month:number,day:number):string|undefined {
+  if(year!==1405)return undefined;
+  return OFFICIAL_HOLIDAYS_1405[`${year}/${String(month).padStart(2,'0')}/${String(day).padStart(2,'0')}`];
+}
 // Generate calendar days matrix for month
 export function generateJalaliMonthDays(
   year: number,
@@ -203,10 +213,10 @@ export function generateJalaliMonthDays(
     const weekday = (firstDayOfWeek + d - 1) % 7;
     const isFri = weekday === 6;
 
-    // Only mark weekly Fridays as holidays. National holidays must come from a verified calendar source.
-    const isHoliday = isFri;
-    const hasOccasion = false;
-    const occasionText = '';
+    const officialHoliday = getOfficialHoliday(year, month, d);
+    const isHoliday = isFri || Boolean(officialHoliday);
+    const hasOccasion = Boolean(officialHoliday);
+    const occasionText = officialHoliday || (isFri ? 'تعطیلی هفتگی جمعه' : '');
 
     days.push({
       dayNumber: d,
@@ -284,15 +294,16 @@ export function parseCurrencyNumber(val: string | undefined | null): number {
   if (!val) return 0;
   const cleanStr = toEnglishDigits(val.toString()).replace(/[^\d]/g, '');
   const num = parseInt(cleanStr, 10);
-  return isNaN(num) ? 0 : num;
+  // Ledger values are stored in tomans; amount entry/display is in rials.
+  return isNaN(num) ? 0 : Math.floor(num / 10);
 }
 
 // Section 14.4: Official Calendar Metadata
 export const OFFICIAL_CALENDAR_METADATA = {
   source: 'مرکز تقویم مؤسسه ژئوفیزیک دانشگاه تهران و شورای مرکز تقویم کشور',
   lastUpdateDate: '۱۴۰۴/۰۱/۱۵',
-  coveredYears: ['۱۴۰۳', '۱۴۰۴', '۱۴۰۵'],
-  version: 'نسخه رسمی مصوب شورای تقویم ۱۴۰۴.۲',
+  coveredYears: ['۱۴۰۵'],
+  version: 'تقویم رسمی ۱۴۰۵؛ مصوب شورای فرهنگ عمومی و تنظیم‌شده توسط مرکز تقویم دانشگاه تهران',
   offlineStatus: 'داده‌ها محلی و آفلاین ذخیره شده‌اند (بدون وابستگی به اینترنت)',
 };
 

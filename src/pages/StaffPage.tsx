@@ -53,7 +53,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     permissions: [
       { key: 'view_appointments', label: 'مشاهده جدول نوبت‌ها' },
       { key: 'create_appointments', label: 'ثبت نوبت جدید' },
-      { key: 'edit_appointments', label: 'ویرایش نوبت و تغییر وضعیت' },
+      { key: 'edit_appointments', label: 'ویرایش نوبت و ریالغییر وضعیت' },
       { key: 'cancel_appointments', label: 'لغو نوبت بیمار' },
     ],
   },
@@ -68,9 +68,9 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'صندوق، مالی و اقساط',
     permissions: [
-      { key: 'view_payments', label: 'مشاهده صندوق و تراکنش‌ها' },
+      { key: 'view_payments', label: 'مشاهده صندوق و ریالراکنش‌ها' },
       { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
-      { key: 'manage_installments', label: 'مشاهده و تعریف طرح‌های اقساط (مدیر/حسابدار)' },
+      { key: 'manage_installments', label: 'مشاهده و ریالعریف طرح‌های اقساط (مدیر/حسابدار)' },
       { key: 'manage_installments_restricted', label: 'مشاهده اقساط محدود (منشی)' },
       { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
       { key: 'manage_expenses', label: 'ثبت و مدیریت هزینه‌های مطب' },
@@ -81,7 +81,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     groupName: 'بیمه، پرسنل و انبار',
     permissions: [
       { key: 'view_insurance', label: 'مشاهده کارتابل بیمه و ارسال پرونده‌ها' },
-      { key: 'manage_tariffs', label: 'تنظیم و ویرایش تعرفه‌های بیمه' },
+      { key: 'manage_tariffs', label: 'تنظیم و ویرایش ریالعرفه‌های بیمه' },
       { key: 'view_staff', label: 'مشاهده پرسنل و شیفت‌ها' },
       { key: 'manage_shifts', label: 'ثبت و مدیریت شیفت‌های دستیاران' },
       { key: 'manage_staff', label: 'افزودن و ویرایش پرسنل و حقوق' },
@@ -92,7 +92,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'تنظیمات و امنیت سیستم',
     permissions: [
-      { key: 'manage_settings', label: 'مدیریت تنظیمات کلی کلینیک' },
+      { key: 'manage_settings', label: 'مدیریت ریالنظیمات کلی کلینیک' },
       { key: 'manage_features', label: 'قفل و کنترل قابلیت‌های نرم‌افزار' },
       { key: 'view_audit', label: 'مشاهده لاگ‌های امنیتی و ممیزی' },
       { key: 'close_workday', label: 'بستن و بازگشایی روز کاری' },
@@ -133,7 +133,7 @@ export const StaffPage: React.FC = () => {
   const [staffPhone, setStaffPhone] = useState('');
   const [staffRole, setStaffRole] = useState<Staff['role']>('assistant');
   const [staffPayModel, setStaffPayModel] = useState<Staff['payModel']>('shift');
-  const [staffBaseRate, setStaffBaseRate] = useState('۴۵۰,۰۰۰');
+  const [staffBaseRate, setStaffBaseRate] = useState('۴,۵۰۰,۰۰۰');
   const [staffCommission, setStaffCommission] = useState('۴۰');
   const [staffBankInfo, setStaffBankInfo] = useState('');
   const [staffNotesInput, setStaffNotesInput] = useState('');
@@ -174,7 +174,7 @@ export const StaffPage: React.FC = () => {
       return;
     }
     if (selectedDoctorIds.length === 0) {
-      alert('لطفاً حداقل یک پزشک تحت پوشش را انتخاب کنید.');
+      alert('لطفاً حداقل یک پزشک ریالحت پوشش را انتخاب کنید.');
       return;
     }
 
@@ -223,13 +223,13 @@ export const StaffPage: React.FC = () => {
 
     if (createLoginUser) {
       if (currentUser?.role !== 'manager') {
-        alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
+        alert('ساخت حساب ورود فقط ریالوسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
         return;
       }
       loginUsername = newUsername.trim().toLowerCase() || `user_${Date.now().toString().slice(-6)}`;
       if (!/^[a-zA-Z0-9._-]{3,32}$/.test(loginUsername) ||
           users.some((user) => user.username.trim().toLowerCase() === loginUsername)) {
-        alert('نام کاربری نامعتبر یا تکراری است. نام کاربری دیگری انتخاب کنید.');
+        alert('نام کاربری نامعتبر یا ریالکراری است. نام کاربری دیگری انتخاب کنید.');
         return;
       }
 
@@ -290,8 +290,8 @@ export const StaffPage: React.FC = () => {
     }
 
     alert(createLoginUser
-      ? `پرسنل "${staffFullName}" ثبت شد. نام کاربری: ${loginUsername}\nرمز موقت یک‌بار نمایش داده می‌شود: ${temporaryPassword}\nکاربر باید در اولین ورود رمز خود را تغییر دهد.`
-      : `پرسنل "${staffFullName}" با موفقیت تعریف شد.`);
+      ? `پرسنل "${staffFullName}" ثبت شد. نام کاربری: ${loginUsername}\nرمز موقت یک‌بار نمایش داده می‌شود: ${temporaryPassword}\nکاربر باید در اولین ورود رمز خود را ریالغییر دهد.`
+      : `پرسنل "${staffFullName}" با موفقیت ریالعریف شد.`);
     setIsAddStaffModalOpen(false);
     // Reset
     setStaffFullName('');
@@ -345,7 +345,7 @@ export const StaffPage: React.FC = () => {
         <div>
           <h2 className="text-base font-bold text-[#F4F3F8]">مدیریت پرسنل، دسترسی‌ها و شیفت‌ها</h2>
           <p className="text-xs text-[#B9B8C8]">
-            تعریف پرسنل جدید، کنترل دقیق مجوزها (Checkboxes)، وضعیت فعال/غیرفعال، شیفت دستیاران و کارکرد
+            ریالعریف پرسنل جدید، کنترل دقیق مجوزها (Checkboxes)، وضعیت فعال/غیرفعال، شیفت دستیاران و کارکرد
           </p>
         </div>
 
@@ -427,7 +427,7 @@ export const StaffPage: React.FC = () => {
                   <th className="py-2.5">تاریخ</th>
                   <th className="py-2.5">نام دستیار / پرسنل</th>
                   <th className="py-2.5">ساعت کار</th>
-                  <th className="py-2.5">پزشک(های) تحت پوشش</th>
+                  <th className="py-2.5">پزشک(های) ریالحت پوشش</th>
                   <th className="py-2.5">واحد شیفت محاسباتی</th>
                   <th className="py-2.5">اضافه‌کاری</th>
                   <th className="py-2.5">وضعیت حضور</th>
@@ -544,7 +544,7 @@ export const StaffPage: React.FC = () => {
                     </div>
                   )}
                   <div className="flex justify-between">
-                    <span>شماره تماس:</span>
+                    <span>شماره ریالماس:</span>
                     <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.phone)}</span>
                   </div>
                   {canViewStaffCompensation && (
@@ -558,7 +558,7 @@ export const StaffPage: React.FC = () => {
                       <div className="flex justify-between">
                         <span>نرخ پایه:</span>
                         <span className="text-[#2EC4A6] font-bold tabular-nums">
-                          {st.baseRate > 0 ? `${formatToman(st.baseRate)} تومان` : 'کارانه درصدی'}
+                          {st.baseRate > 0 ? `${formatToman(st.baseRate)} ریال` : 'کارانه درصدی'}
                         </span>
                       </div>
                       {st.doctorCommissionRate !== undefined && (
@@ -591,7 +591,7 @@ export const StaffPage: React.FC = () => {
                 کاربران سیستم و مدیریت دسترسی‌ها (Permission Matrix)
               </h3>
               <p className="text-xs text-[#85869A]">
-                تعیین نقش، وضعیت فعال/غیرفعال، و تخصیص دقیق مجوزها با چک‌باکس‌های اختصاصی
+                ریالعیین نقش، وضعیت فعال/غیرفعال، و ریالخصیص دقیق مجوزها با چک‌باکس‌های اختصاصی
               </p>
             </div>
             <button
@@ -675,8 +675,8 @@ export const StaffPage: React.FC = () => {
                   <th className="py-2.5">مجموع شیفت‌های ساده</th>
                   <th className="py-2.5">شیفت‌های ۲ پزشکه (مضاعف)</th>
                   <th className="py-2.5">مجموع واحدهای شیفت</th>
-                  <th className="py-2.5">نرخ هر شیفت (تومان)</th>
-                  <th className="py-2.5">حقوق قابل پرداخت (تومان)</th>
+                  <th className="py-2.5">نرخ هر شیفت (ریال)</th>
+                  <th className="py-2.5">حقوق قابل پرداخت (ریال)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -695,7 +695,7 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{toPersianDigits(dualShifts)} شیفت (معادل {toPersianDigits(dualShifts * 2)} واحد)</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{toPersianDigits(totalUnits)} واحد</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{formatToman(rate)}</td>
-                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(totalPay)} تومان</td>
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(totalPay)} ریال</td>
                     </tr>
                   );
                 })}
@@ -712,7 +712,7 @@ export const StaffPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
               <div>
                 <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف پرسنل جدید و حساب کاربری</h3>
-                <p className="text-[11px] text-[#85869A]">ثبت مشخصات، تعیین مدل پرداخت و انتخاب مجوزهای دسترسی</p>
+                <p className="text-[11px] text-[#85869A]">ثبت مشخصات، ریالعیین مدل پرداخت و انتخاب مجوزهای دسترسی</p>
               </div>
               <button onClick={() => setIsAddStaffModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">✕</button>
             </div>
@@ -737,13 +737,13 @@ export const StaffPage: React.FC = () => {
                     type="text"
                     value={staffNationalId}
                     onChange={(e) => setStaffNationalId(e.target.value)}
-                    placeholder="۱۰ رقم بدون خط تیره"
+                    placeholder="۱۰ رقم بدون خط ریالیره"
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">شماره تماس</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">شماره ریالماس</label>
                   <input
                     type="text"
                     value={staffPhone}
@@ -784,7 +784,7 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ پایه / حقوق هر شیفت (تومان)</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ پایه / حقوق هر شیفت (ریال)</label>
                   <input
                     type="text"
                     value={staffBaseRate}
@@ -899,7 +899,7 @@ export const StaffPage: React.FC = () => {
                 <Shield className="text-[#8B5CF6]" size={18} />
                 <div>
                   <h3 className="text-sm font-bold text-[#F4F3F8]">
-                    تنظیم دقیق مجوزها: {editingUser.fullName} ({editingUser.roleTitle})
+                    ریالنظیم دقیق مجوزها: {editingUser.fullName} ({editingUser.roleTitle})
                   </h3>
                   <span className="text-[11px] text-[#85869A]">نام کاربری: {editingUser.username}</span>
                 </div>
@@ -1032,7 +1032,7 @@ export const StaffPage: React.FC = () => {
 
               <div>
                 <label className="block text-[#B9B8C8] mb-1.5 font-medium">
-                  پزشک‌های تحت پوشش در این شیفت (انتخاب هر دو = محاسبه ۲ واحد شیفت) *
+                  پزشک‌های ریالحت پوشش در این شیفت (انتخاب هر دو = محاسبه ۲ واحد شیفت) *
                 </label>
                 <div className="space-y-2">
                   {doctors.map((doc) => {

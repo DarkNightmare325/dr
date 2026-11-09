@@ -8,6 +8,8 @@ import {
   validateTreatmentAmounts,
 } from './financialValidation';
 
+import { parseCurrencyNumber, formatToman } from './jalali';
+
 const treatment = {
   fileNumber: 1001, patientName: 'بیمار آزمایشی', doctorId: 'doc1', doctorName: 'پزشک',
   serviceCode: 'S1', serviceName: 'درمان', toothNumber: 16, dateJalali: '1405/08/18',
@@ -117,4 +119,11 @@ test('accepts valid expenses and rejects invalid or incomplete amounts', () => {
 
 test('rejects payments without a payment method', () => {
   assert.ok(validatePaymentAmounts({ ...payment, paymentMethod: '   ' }, 1500));
+});
+
+
+test('formats stored tomans as rials and parses rial input back to ledger tomans', () => {
+  assert.equal(formatToman(125000), '۱,۲۵۰,۰۰۰');
+  assert.equal(parseCurrencyNumber('۱,۲۵۰,۰۰۰'), 125000);
+  assert.equal(parseCurrencyNumber('۹۰'), 9);
 });

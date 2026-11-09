@@ -19,6 +19,7 @@ import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
 import { toPersianDigits, formatToman, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { TariffItem } from '../types';
+import { hasPermission } from '../utils/authorization';
 
 export const TreatmentsPage: React.FC = () => {
   const {
@@ -31,6 +32,8 @@ export const TreatmentsPage: React.FC = () => {
     insurers,
     tariffs,
     logAuditEvent,
+    workDay,
+    currentUser,
   } = useClinic();
 
   const [lookupQuery, setLookupQuery] = useState('');
@@ -101,12 +104,14 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!workDay.isOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
+    if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب ریالماس بگیرید.'); return; }
     if (!activePatient) {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
       return;
     }
     if (!selectedTooth) {
-      alert('لطفاً شماره دندان تحت درمان را از چارت انتخاب کنید.');
+      alert('لطفاً شماره دندان ریالحت درمان را از چارت انتخاب کنید.');
       return;
     }
     const doctorObj = doctors.find((d) => d.id === performingDoctorId);
@@ -115,7 +120,7 @@ export const TreatmentsPage: React.FC = () => {
       return;
     }
     if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(insShare) || insShare < 0 || insShare > gross || !Number.isFinite(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare > gross) {
-      alert('مبالغ تعرفه یا سهم بیمه معتبر نیستند. لطفاً تعرفه را بررسی کنید.');
+      alert('مبالغ ریالعرفه یا سهم بیمه معتبر نیستند. لطفاً ریالعرفه را بررسی کنید.');
       return;
     }
     if (!Number.isFinite(discount) || discount < 0 || discount > initialPatientShare) {
@@ -132,7 +137,7 @@ export const TreatmentsPage: React.FC = () => {
       logAuditEvent(
         'ثبت درمان',
         'تأیید پزشک غیرهمکار',
-        `درمان با پزشک ${performingDoctorId} به جای ${activePatient.primaryDoctorName} تأیید شد.`
+        `درمان با پزشک ${performingDoctorId} به جای ${activePatient.primaryDoctorName} ریالأیید شد.`
       );
     }
 
@@ -163,12 +168,12 @@ export const TreatmentsPage: React.FC = () => {
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
       insurerId: selectedInsurerId || undefined,
-      tariffVersion: activeTariff ? activeTariff.version : 'بدون تعرفه ثبت‌شده',
+      tariffVersion: activeTariff ? activeTariff.version : 'بدون ریالعرفه ثبت‌شده',
       notes,
     });
 
     if (!createdTreatment) {
-      alert('روز کاری بسته است؛ برای ثبت درمان ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
+      alert(workDay.isOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
@@ -191,7 +196,7 @@ export const TreatmentsPage: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-[#F4F3F8]">ثبت درمان و چارت دندانی FDI</h2>
             <p className="text-xs text-[#B9B8C8]">
-              انتخاب گرافیکی دندان و سطوح درگیر، تطبیق تعرفه بیمه و ثبت کارکرد پزشک
+              انتخاب گرافیکی دندان و سطوح درگیر، ریالطبیق ریالعرفه بیمه و ثبت کارکرد پزشک
             </p>
           </div>
 
@@ -292,16 +297,16 @@ export const TreatmentsPage: React.FC = () => {
 
           {/* Service Tariff selection */}
           <div className="md:col-span-2">
-            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت دندان‌پزشکی و تعرفه مصوب</label>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت دندان‌پزشکی و ریالعرفه مصوب</label>
             <select
               value={selectedTariffId}
               onChange={(e) => setSelectedTariffId(e.target.value)}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
-              <option value="">-- انتخاب خدمت از لیست تعرفه --</option>
+              <option value="">-- انتخاب خدمت از لیست ریالعرفه --</option>
               {availableTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — قیمت مصوب: {formatToman(tar.contractPrice)} ت (سهم بیمه: {formatToman(tar.insuranceShare)} ت)
+                  {tar.serviceName} ({tar.serviceCode}) — قیمت مصوب: {formatToman(tar.contractPrice)} ریال (سهم بیمه: {formatToman(tar.insuranceShare)} ریال)
                 </option>
               ))}
             </select>
@@ -339,7 +344,7 @@ export const TreatmentsPage: React.FC = () => {
 
           {/* Discount */}
           <div>
-            <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف (تومان)</label>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف (ریال)</label>
             <input
               type="number"
               value={discountAmount}
@@ -352,31 +357,31 @@ export const TreatmentsPage: React.FC = () => {
         {/* Calculation Summary Card */}
         <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div>
-            <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
-            <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} تومان</div>
+            <span className="text-[#85869A]">مبلغ کل ریالعرفه:</span>
+            <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div>
           </div>
           <div>
-            <span className="text-[#85869A]">سهم تعهد بیمه:</span>
-            <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} تومان</div>
+            <span className="text-[#85869A]">سهم ریالعهد بیمه:</span>
+            <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div>
           </div>
           <div>
             <span className="text-[#85869A]">تخفیف پزشک:</span>
-            <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} تومان</div>
+            <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div>
           </div>
           <div>
             <span className="text-[#85869A]">سهم خالص بیمار (قابل پرداخت):</span>
-            <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} تومان</div>
+            <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div>
           </div>
         </div>
 
         {/* Notes */}
         <div>
-          <label className="block text-[#B9B8C8] mb-1 font-medium">یادداشت تخصصی درمان و نکات پیگیری</label>
+          <label className="block text-[#B9B8C8] mb-1 font-medium">یادداشت ریالخصصی درمان و نکات پیگیری</label>
           <input
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="مثلاً: پاکسازی کانال‌ها تا طول کارکرد ۲۱mm، پانسمان با کویت و کلسیم هیدروکساید..."
+            placeholder="مثلاً: پاکسازی کانال‌ها ریالا طول کارکرد ۲۱mm، پانسمان با کویت و کلسیم هیدروکساید..."
             className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
           />
         </div>
@@ -433,16 +438,16 @@ export const TreatmentsPage: React.FC = () => {
                   <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
                   <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
                   <td className="py-3 text-[11px] text-[#9B70FA] font-medium">
-                    {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
+                    {t.createdBy || 'نامشخص (اطلاعات ریالاریخی موجود نیست)'}
                   </td>
-                  <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ت</td>
-                  <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>
-                  <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ت` : '—'}</td>
+                  <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
+                  <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>
+                  <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ریال` : '—'}</td>
                   <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
                     {t.netPayable === 0 && t.discount > 0 ? (
-                      <span className="text-[#F5B544]">۰ تومان (تخفیف کامل)</span>
+                      <span className="text-[#F5B544]">۰ ریال (تخفیف کامل)</span>
                     ) : (
-                      `${formatToman(t.netPayable)} ت`
+                      `${formatToman(t.netPayable)} ریال`
                     )}
                   </td>
                   <td className="py-3 text-[#85869A] text-[11px]">{t.tariffVersion}</td>

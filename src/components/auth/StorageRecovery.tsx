@@ -8,45 +8,33 @@ export const StorageRecovery: React.FC = () => {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [backupContent, setBackupContent] = useState('');
+  const [backupFileName, setBackupFileName] = useState('');
 
   const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    setError('');
-    if (file.size > 140 * 1024 * 1024) {
-      setError('حجم فایل پشتیبان نمی‌تواند بیشتر از ۱۴۰ مگابایت باشد.');
-      event.target.value = '';
-      return;
-    }
+    setError(''); setBackupContent(''); setBackupFileName('');
+    if (file.size > 140 * 1024 * 1024) { setError('حجم فایل پشتیبان نمی‌تواند بیشتر از ۱۴۰ مگابایت باشد.'); event.target.value=''; return; }
     const reader = new FileReader();
-    reader.onerror = () => {
-      setError('خواندن فایل پشتیبان انجام نشد.');
-      event.target.value = '';
-    };
-    reader.onload = async () => {
+    reader.onerror = () => { setError('خواندن فایل پشتیبان انجام نشد.'); event.target.value=''; };
+    reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      if (!content) {
-        setError('محتوای فایل پشتیبان خالی است.');
-        event.target.value = '';
-        return;
-      }
-      setBusy(true);
-      try {
-        const restored = await restoreBackup(content, password || undefined);
-        if (!restored) {
-          setError('بازیابی انجام نشد؛ فایل معتبر نیست یا رمز پشتیبان اشتباه است.');
-        } else {
-          setPassword('');
-          alert('بازیابی اطلاعات با موفقیت انجام شد. اکنون با حساب کاربری موجود وارد شوید.');
-        }
-      } catch {
-        setError('بازیابی نسخه پشتیبان با خطا مواجه شد.');
-      } finally {
-        setBusy(false);
-        event.target.value = '';
-      }
+      if (!content) { setError('محتوای فایل پشتیبان خالی است.'); event.target.value=''; return; }
+      setBackupContent(content); setBackupFileName(file.name); setError('');
     };
     reader.readAsText(file);
+  };
+  const handleRestore = async () => {
+    if (!backupContent) { setError('ابتدا فایل پشتیبان را انتخاب کنید.'); return; }
+    setBusy(true); setError('');
+    try {
+      const restored = await restoreBackup(backupContent, password || undefined);
+      if (!restored) { setError('بازیابی انجام نشد؛ فایل معتبر نیست یا رمز پشتیبان اشتباه است.'); return; }
+      setPassword(''); setBackupContent(''); setBackupFileName('');
+      alert('بازیابی اطلاعات با موفقیت انجام شد. اکنون با حساب کاربری موجود وارد شوید.');
+    } catch { setError('بازیابی نسخه پشتیبان با خطا مواجه شد.'); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -65,9 +53,8 @@ export const StorageRecovery: React.FC = () => {
           <input type="password" autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="برای فایل قدیمی بدون رمز، خالی بگذارید" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" dir="ltr" />
         </label>
         <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleFile} className="hidden" />
-        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="w-full h-12 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold disabled:opacity-50 flex items-center justify-center gap-2">
-          <DatabaseBackup size={18} />{busy ? 'در حال بازیابی اطلاعات…' : 'انتخاب فایل پشتیبان و بازیابی'}
-        </button>
+        {backupFileName && <p className="rounded-xl border border-[#2EC4A6]/30 bg-[#2EC4A6]/10 p-3 text-xs text-[#2EC4A6]">فایل انتخاب‌شده: {backupFileName}</p>}
+        <div className="space-y-2"><button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="w-full h-12 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-white font-bold disabled:opacity-50 flex items-center justify-center gap-2"><DatabaseBackup size={18} />انتخاب فایل پشتیبان</button><button type="button" disabled={busy || !backupContent} onClick={handleRestore} className="w-full h-12 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold disabled:opacity-50 flex items-center justify-center gap-2">{busy ? 'در حال بازیابی اطلاعات…' : 'وارد کردن رمز و شروع بازیابی'}</button></div>
         <div className="flex items-start gap-2 text-[11px] leading-6 text-[#AFAEBB]">
           <ShieldCheck size={16} className="shrink-0 mt-1 text-[#2EC4A6]" />
           <span>فایل پشتیبان پس از بررسی و رمزگشایی، به‌صورت یکپارچه جایگزین مخزن فعلی می‌شود. در صورت خطا، اطلاعات جاری تغییر نمی‌کند.</span>

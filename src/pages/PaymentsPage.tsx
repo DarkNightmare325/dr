@@ -84,7 +84,7 @@ export const PaymentsPage: React.FC = () => {
       setPaymentMethod('');
       setActivePatient(res.patient);
       if (res.patient.balance > 0) {
-        setCardAmount(formatCurrencyWithCommas(res.patient.balance));
+        setCardAmount(formatCurrencyWithCommas(res.patient.balance * 10));
       }
     } else {
       setLookupError(res.error || 'بیمار یافت نشد.');
@@ -124,14 +124,14 @@ export const PaymentsPage: React.FC = () => {
       parsedCard < 0 ||
       parsedDiscount < 0
     ) {
-      alert('مبالغ پرداخت و تخفیف باید عدد صحیح و غیرمنفی باشند.');
+      alert('مبالغ پرداخت و ریالخفیف باید عدد صحیح و غیرمنفی باشند.');
       return;
     }
 
     const isZeroReceipt = totalPaid === 0 && parsedDiscount > 0;
 
     if (totalPaid <= 0 && parsedDiscount <= 0) {
-      alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
+      alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ ریالخفیف کامل را مشخص کنید.');
       return;
     }
 
@@ -140,7 +140,7 @@ export const PaymentsPage: React.FC = () => {
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       grossAmount: totalPaid + parsedDiscount,
       discount: parsedDiscount,
-      discountReason: discountReason || (isZeroReceipt ? 'تخفیف کامل ۱۰۰٪ با تأیید مدیریت' : ''),
+      discountReason: discountReason || (isZeroReceipt ? 'تخفیف کامل ۱۰۰٪ با ریالأیید مدیریت' : ''),
       isFullDiscountZeroReceipt: isZeroReceipt,
       netAmount: totalPaid,
       cashAmount: parsedCash,
@@ -182,7 +182,7 @@ export const PaymentsPage: React.FC = () => {
     }
 
     if (!Number.isInteger(count) || count < 1 || count > 60 || count > total - down) {
-      alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
+      alert('تعداد اقساط باید عددی بین ۱ ریالا ۶۰ باشد.');
       return;
     }
 
@@ -267,7 +267,7 @@ export const PaymentsPage: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-[#F4F3F8]">پرداخت، صندوق و اقساط ماهانه</h2>
             <p className="text-xs text-[#B9B8C8]">
-              تسویه حساب بیمار، ثبت دریافتی کارتخوان و نقد، و صدور برنامه تقسیط منظم
+              ریالسویه حساب بیمار، ثبت دریافتی کارتخوان و نقد، و صدور برنامه ریالقسیط منظم
             </p>
           </div>
 
@@ -315,9 +315,9 @@ export const PaymentsPage: React.FC = () => {
                   وضعیت مانده حساب:{' '}
                   <strong className={`font-bold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                     {activePatient.balance > 0
-                      ? `${formatToman(activePatient.balance)} تومان بدهکار`
+                      ? `${formatToman(activePatient.balance)} ریال بدهکار`
                       : activePatient.balance < 0
-                      ? `${formatToman(Math.abs(activePatient.balance))} تومان بستانکار`
+                      ? `${formatToman(Math.abs(activePatient.balance))} ریال بستانکار`
                       : 'تسویه کامل (صفر)'}
                   </strong>
                 </span>
@@ -347,7 +347,7 @@ export const PaymentsPage: React.FC = () => {
         </div>
       ) : (
         <div className="p-4 rounded-2xl bg-[#2B2D39]/50 border border-[#3D4050] text-center text-xs text-[#85869A]">
-          برای ثبت دریافت وجه یا تعریف اقساط بیمار، لطفاً ابتدا شماره پرونده را در کادر بالا بارگذاری نمایید.
+          برای ثبت دریافت وجه یا ریالعریف اقساط بیمار، لطفاً ابتدا شماره پرونده را در کادر بالا بارگذاری نمایید.
         </div>
       )}
 
@@ -363,34 +363,34 @@ export const PaymentsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ واریز کارتخوان / پوز (تومان)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ واریز کارتخوان / پوز (ریال)</label>
               <input
                 type="text"
                 value={cardAmount}
                 onChange={(e) => setCardAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ تومان"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
               />
             </div>
 
             <div>
-              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ نقدی / صندوق (تومان)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ نقدی / صندوق (ریال)</label>
               <input
                 type="text"
                 value={cashAmount}
                 onChange={(e) => setCashAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ تومان"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
               />
             </div>
 
             <div>
-              <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف پزشک / تخفیف ۱۰۰٪ (تومان)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف پزشک / ریالخفیف ۱۰۰٪ (ریال)</label>
               <input
                 type="text"
                 value={discountAmount}
                 onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ تومان"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
               />
             </div>
@@ -410,12 +410,12 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل تخفیف (در صورت اعمال تخفیف یا تخفیف ۱۰۰٪)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل ریالخفیف (در صورت اعمال ریالخفیف یا ریالخفیف ۱۰۰٪)</label>
               <input
                 type="text"
                 value={discountReason}
                 onChange={(e) => setDiscountReason(e.target.value)}
-                placeholder="مثال: تخفیف کامل طبق دستور دکتر سعادت به مناسبت روز پزشک"
+                placeholder="مثال: ریالخفیف کامل طبق دستور دکتر سعادت به مناسبت روز پزشک"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
               />
             </div>
@@ -438,7 +438,7 @@ export const PaymentsPage: React.FC = () => {
                 type="text"
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
-                placeholder="مثال: تسویه قسط اول کامپوزیت زیبایی یا پیش‌پرداخت روکش"
+                placeholder="مثال: ریالسویه قسط اول کامپوزیت زیبایی یا پیش‌پرداخت روکش"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
               />
             </div>
@@ -446,9 +446,9 @@ export const PaymentsPage: React.FC = () => {
 
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E] flex items-center justify-between">
             <span className="text-xs text-[#B9B8C8]">
-              مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalPaid)} تومان</strong>
+              مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalPaid)} ریال</strong>
               {totalPaid === 0 && parsedDiscount > 0 && (
-                <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با تخفیف ۱۰۰٪ — رسید مبلغ ۰ تومان)</span>
+                <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با ریالخفیف ۱۰۰٪ — رسید مبلغ ۰ ریال)</span>
               )}
             </span>
 
@@ -457,7 +457,7 @@ export const PaymentsPage: React.FC = () => {
               className="h-10 px-6 rounded-xl bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 text-[#171821] text-xs font-bold flex items-center gap-2 cursor-pointer shadow-md shadow-[#2EC4A6]/20"
             >
               <Receipt size={16} />
-              <span>{totalPaid === 0 && parsedDiscount > 0 ? 'ثبت خدمت با تخفیف کامل (رسید ۰)' : 'ثبت دریافت و صدور رسید'}</span>
+              <span>{totalPaid === 0 && parsedDiscount > 0 ? 'ثبت خدمت با ریالخفیف کامل (رسید ۰)' : 'ثبت دریافت و صدور رسید'}</span>
             </button>
           </div>
         </form>
@@ -470,12 +470,12 @@ export const PaymentsPage: React.FC = () => {
           {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
             <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
               <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
-              <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} تومان</span>
+              <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} ریال</span>
               <input
                 type="text"
                 value={installmentAmounts[inst.id] ?? ''}
                 onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: e.target.value }))}
-                placeholder="مبلغ پرداختی (تومان)"
+                placeholder="مبلغ پرداختی (ریال)"
                 className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
               />
               <button
@@ -518,7 +518,7 @@ export const PaymentsPage: React.FC = () => {
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
-                    <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان تخصصی'}</p>
+                    <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان ریالخصصی'}</p>
                   </div>
                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
                     plan.status === 'completed' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#F5B544]/20 text-[#F5B544]'
@@ -528,8 +528,8 @@ export const PaymentsPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-[#85869A]">
-                  <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ت</strong></div>
-                  <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ت</strong></div>
+                  <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ریال</strong></div>
+                  <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ریال</strong></div>
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
                 </div>
 
@@ -542,7 +542,7 @@ export const PaymentsPage: React.FC = () => {
                         <span className="text-[#85869A] tabular-nums">سررسید {toPersianDigits(inst.dueDateJalali)}</span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-bold text-[#F4F3F8] tabular-nums">{formatToman(inst.amount)} تومان</span>
+                        <span className="font-bold text-[#F4F3F8] tabular-nums">{formatToman(inst.amount)} ریال</span>
                         {inst.status === 'paid' ? (
                           <span className="text-[#2EC4A6] font-semibold flex items-center gap-1">
                             <CheckCircle size={12} />
@@ -595,7 +595,7 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
-                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} تومان</td>
+                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
                   <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                   <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
@@ -620,7 +620,7 @@ export const PaymentsPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف طرح تقسیط ماهانه درمان</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف طرح ریالقسیط ماهانه درمان</h3>
               <button onClick={() => setIsPlanModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8]">
                 <X size={18} />
               </button>
@@ -628,7 +628,7 @@ export const PaymentsPage: React.FC = () => {
 
             <form onSubmit={handleCreatePlan} className="space-y-4">
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ کل هزینه درمان (تومان) *</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ کل هزینه درمان (ریال) *</label>
                 <input
                   type="number"
                   value={planTotal}
@@ -641,7 +641,7 @@ export const PaymentsPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ پیش‌پرداخت (تومان)</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ پیش‌پرداخت (ریال)</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -706,7 +706,7 @@ export const PaymentsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">بابت / توضیحات قرارداد اقساط</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">بابت / ریالوضیحات قرارداد اقساط</label>
                 <input
                   type="text"
                   value={planNotes}
@@ -753,7 +753,7 @@ export const PaymentsPage: React.FC = () => {
                 <h4 className="font-bold text-sm">مطب دندان‌پزشکی دکتر سعادت</h4>
                 <p className="text-[10px] font-semibold text-slate-600 mt-0.5">
                   {printedReceipt.isFullDiscountZeroReceipt
-                    ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ تومان'
+                    ? 'رسید ثبت خدمت با ریالخفیف کامل — مبلغ دریافتی: ۰ ریال'
                     : 'رسید دریافت وجه صندوق مطب'}
                 </p>
               </div>
@@ -776,18 +776,18 @@ export const PaymentsPage: React.FC = () => {
                   <span className="tabular-nums">{toPersianDigits(printedReceipt.dateJalali)} - {toPersianDigits(printedReceipt.time)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">نوع تراکنش:</span>
+                  <span className="text-slate-500">نوع ریالراکنش:</span>
                   <span className="font-medium">{printedReceipt.paymentMethod}</span>
                 </div>
                 {printedReceipt.discount > 0 && (
                   <div className="flex justify-between text-amber-700">
-                    <span>مبلغ تخفیف اعطا شده:</span>
-                    <span className="font-bold tabular-nums">{formatToman(printedReceipt.discount)} تومان</span>
+                    <span>مبلغ ریالخفیف اعطا شده:</span>
+                    <span className="font-bold tabular-nums">{formatToman(printedReceipt.discount)} ریال</span>
                   </div>
                 )}
                 {printedReceipt.discountReason && (
                   <div className="flex justify-between text-slate-600 text-[10px]">
-                    <span>دلیل تخفیف:</span>
+                    <span>دلیل ریالخفیف:</span>
                     <span>{printedReceipt.discountReason}</span>
                   </div>
                 )}
@@ -802,19 +802,19 @@ export const PaymentsPage: React.FC = () => {
                 }`}>
                   <span>مبلغ دریافت شده از بیمار:</span>
                   <span className="tabular-nums">
-                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ تومان' : `${formatToman(printedReceipt.netAmount)} تومان`}
+                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ ریال' : `${formatToman(printedReceipt.netAmount)} ریال`}
                   </span>
                 </div>
 
                 {printedReceipt.isFullDiscountZeroReceipt && (
                   <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 text-center font-medium">
-                    توجه: این تراکنش جهت اعمال تخفیف کامل ۱۰۰٪ ثبت شده و به موجودی صندوق نقد/کارتخوان اضافه نمی‌شود.
+                    ریالوجه: این ریالراکنش جهت اعمال ریالخفیف کامل ۱۰۰٪ ثبت شده و به موجودی صندوق نقد/کارتخوان اضافه نمی‌شود.
                   </div>
                 )}
               </div>
 
               <div className="text-center pt-2 border-t border-dashed border-slate-300 text-[10px] text-slate-400">
-                صادر شده توسط کاربر: {printedReceipt.createdBy} — با آرزوی لبخندی درخشان
+                صادر شده ریالوسط کاربر: {printedReceipt.createdBy} — با آرزوی لبخندی درخشان
               </div>
             </div>
 

@@ -45,6 +45,7 @@ export const PatientsPage: React.FC = () => {
     updatePatient,
     softDeletePatient,
     getOptionsFor,
+    insurers,
     staffList,
     appointments,
     treatments,
@@ -112,7 +113,6 @@ export const PatientsPage: React.FC = () => {
   const maritalOptions = getOptionsFor('maritalStatus');
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
-  const insuranceOptions = getOptionsFor('insuranceType');
 
   // Search handler (Section 12.2 & 14.2)
   const handleSearch = () => {
@@ -210,7 +210,7 @@ export const PatientsPage: React.FC = () => {
 
   const handleClearPatientContext = () => {
     if (isCreatingNew || activeTab === 'edit') {
-      if (!confirm('آیا از تغییر پرونده و دور انداختن تغییرات ذخیره نشده مطمئن هستید؟')) {
+      if (!confirm('آیا از ریالغییر پرونده و دور انداختن ریالغییرات ذخیره نشده مطمئن هستید؟')) {
         return;
       }
     }
@@ -227,7 +227,7 @@ export const PatientsPage: React.FC = () => {
 
     if (!formData.firstName.trim()) errors.firstName = 'نام الزامی است';
     if (!formData.lastName.trim()) errors.lastName = 'نام خانوادگی الزامی است';
-    if (!formData.mobile.trim()) errors.mobile = 'شماره تلفن همراه الزامی است';
+    if (!formData.mobile.trim()) errors.mobile = 'شماره ریاللفن همراه الزامی است';
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
     const normalizedNationalId = toEnglishDigits(formData.nationalId.trim());
@@ -298,7 +298,7 @@ export const PatientsPage: React.FC = () => {
             <div>
               <h2 className="text-base font-bold text-[#F4F3F8]">پرونده بیماران</h2>
               <p className="text-xs text-[#B9B8C8]">
-                جستجو، تشکیل پرونده جدید و مشاهده سوابق درمانی و مالی بیمار
+                جستجو، ریالشکیل پرونده جدید و مشاهده سوابق درمانی و مالی بیمار
               </p>
             </div>
           </div>
@@ -406,9 +406,9 @@ export const PatientsPage: React.FC = () => {
                     {canViewFinance && (
                       <td className="py-3 tabular-nums font-bold">
                         {p.balance > 0 ? (
-                          <span className="text-[#EF5B6B]">{formatToman(p.balance)} ت بدهکار</span>
+                          <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
                         ) : p.balance < 0 ? (
-                          <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ت بستانکار</span>
+                          <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ریال بستانکار</span>
                         ) : (
                           <span className="text-[#85869A]">تسویه</span>
                         )}
@@ -495,7 +495,7 @@ export const PatientsPage: React.FC = () => {
                         <th className="py-2.5">کد ملی</th>
                         <th className="py-2.5">تلفن همراه</th>
                         <th className="py-2.5">پزشک اصلی</th>
-                        <th className="py-2.5">بیمه پایه / تکمیلی</th>
+                        <th className="py-2.5">بیمه پایه / ریالکمیلی</th>
                         <th className="py-2.5">آخرین مراجعه</th>
                         {canViewFinance && <th className="py-2.5">مانده حساب</th>}
                         <th className="py-2.5 text-center">عملیات</th>
@@ -514,9 +514,9 @@ export const PatientsPage: React.FC = () => {
                           {canViewFinance && (
                             <td className="py-3 tabular-nums font-bold">
                               {p.balance > 0 ? (
-                                <span className="text-[#EF5B6B]">{formatToman(p.balance)} ت بدهکار</span>
+                                <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
                               ) : p.balance < 0 ? (
-                                <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ت بستانکار</span>
+                                <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ریال بستانکار</span>
                               ) : (
                                 <span className="text-[#85869A]">تسویه</span>
                               )}
@@ -589,7 +589,7 @@ export const PatientsPage: React.FC = () => {
           </div>
           <h3 className="text-sm font-bold text-[#F4F3F8]">هیچ پرونده‌ای انتخاب نشده است</h3>
           <p className="max-w-md mx-auto text-[#B9B8C8] leading-relaxed">
-            برای مشاهده سوابق، درمان‌ها و تراکنش‌های بیمار، کد ملی، شماره پرونده یا نام را در کادر بالا جستجو کنید یا دکمه «نمایش همه پرونده‌ها» را انتخاب نمایید.
+            برای مشاهده سوابق، درمان‌ها و ریالراکنش‌های بیمار، کد ملی، شماره پرونده یا نام را در کادر بالا جستجو کنید یا دکمه «نمایش همه پرونده‌ها» را انتخاب نمایید.
           </p>
         </div>
       )}
@@ -622,7 +622,7 @@ export const PatientsPage: React.FC = () => {
                 {canViewInsurance && <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>}
                 {canViewFinance && (
                   <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
-                    {formatToman(activePatient.balance)} تومان
+                    {formatToman(activePatient.balance)} ریال
                   </span></span>
                 )}
               </div>
@@ -701,13 +701,13 @@ export const PatientsPage: React.FC = () => {
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F5B544]">
                   <AlertTriangle size={16} />
-                  <span>هشدارها و تاریخچه پزشکی بیمار</span>
+                  <span>هشدارها و ریالاریخچه پزشکی بیمار</span>
                 </div>
                 <div className="space-y-2 text-[#B9B8C8]">
                   <p>حساسیت‌های دارویی: <span className="font-semibold text-[#EF5B6B]">{activePatient.drugAllergies || 'بدون حساسیت ثبت شده'}</span></p>
                   <p>بیماری‌های زمینه‌ای: <span className="font-semibold text-[#F4F3F8]">{activePatient.chronicDiseases || 'بدون بیماری زمینه‌ای'}</span></p>
                   <p>داروهای مصرفی: <span className="font-semibold text-[#F4F3F8]">{activePatient.currentMedications || 'ثبت نشده'}</span></p>
-                  <p>تحویل عکس رادیولوژی به منشی: <span className="font-semibold text-[#2EC4A6]">{activePatient.imagingHandedToReception ? 'بله، تحویل شده' : 'خیر'}</span></p>
+                  <p>تحویل عکس رادیولوژی به منشی: <span className="font-semibold text-[#2EC4A6]">{activePatient.imagingHandedToReception ? 'بله، ریالحویل شده' : 'خیر'}</span></p>
                 </div>
               </div>
               )}
@@ -716,13 +716,13 @@ export const PatientsPage: React.FC = () => {
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
                   <User size={16} className="text-[#8B5CF6]" />
-                  <span>مشخصات فردی و تماس</span>
+                  <span>مشخصات فردی و ریالماس</span>
                 </div>
                 <div className="space-y-2 text-[#B9B8C8]">
                   <p>نام پدر: <span className="font-semibold text-[#F4F3F8]">{activePatient.fatherName || '—'}</span></p>
                   <p>شغل: <span className="font-semibold text-[#F4F3F8]">{activePatient.job || '—'}</span></p>
                   <p>تحصیلات: <span className="font-semibold text-[#F4F3F8]">{activePatient.education || '—'}</span></p>
-                  <p>وضعیت تأهل: <span className="font-semibold text-[#F4F3F8]">{activePatient.maritalStatus || '—'}</span></p>
+                  <p>وضعیت ریالأهل: <span className="font-semibold text-[#F4F3F8]">{activePatient.maritalStatus || '—'}</span></p>
                   <p>آدرس: <span className="font-semibold text-[#F4F3F8]">{activePatient.address || '—'}</span></p>
                   <p>تلفن ثابت: <span className="font-semibold text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.phone) || '—'}</span></p>
                 </div>
@@ -782,9 +782,9 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">#{toPersianDigits(t.toothNumber)}</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
-                      {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ت</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ت</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ت</td>}
+                      {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>}
                     </tr>
                   ))}
                   {patientTreatments.length === 0 && (
@@ -816,7 +816,7 @@ export const PatientsPage: React.FC = () => {
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium text-[#8B5CF6] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-2.5 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
-                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} تومان</td>
+                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
                       <td className="py-2.5 text-[#B9B8C8]">{p.paymentMethod}</td>
                       <td className="py-2.5 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                       <td className="py-2.5 text-[#F4F3F8]">{p.createdBy}</td>
@@ -859,7 +859,7 @@ export const PatientsPage: React.FC = () => {
                   maxLength={10}
                   value={formData.nationalId}
                   onChange={(e) => setFormData({ ...formData, nationalId: e.target.value })}
-                  placeholder="۱۰ رقم بدون خط تیره"
+                  placeholder="۱۰ رقم بدون خط ریالیره"
                   className={`w-full h-10 bg-[#343644] border rounded-xl px-3 text-xs text-[#F4F3F8] ${
                     formErrors.nationalId ? 'border-[#EF5B6B]' : 'border-[#3D4050]'
                   }`}
@@ -903,7 +903,7 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ تولد شمسی</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ ریالولد شمسی</label>
                 <input
                   type="text"
                   value={formData.birthDateJalali}
@@ -930,7 +930,7 @@ export const PatientsPage: React.FC = () => {
 
           {/* Section 2: Contact */}
           <div>
-            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">۲. اطلاعات تماس</h4>
+            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">۲. اطلاعات ریالماس</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">تلفن همراه *</label>
@@ -972,7 +972,7 @@ export const PatientsPage: React.FC = () => {
 
           {/* Section 3: Configurable Profile (Dropdowns starting blank - Rule 13.1) */}
           <div>
-            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">۳. مشخصات تکمیلی و آشنایی</h4>
+            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">۳. مشخصات ریالکمیلی و آشنایی</h4>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">شغل</label>
@@ -995,7 +995,7 @@ export const PatientsPage: React.FC = () => {
                   onChange={(e) => setFormData({ ...formData, education: e.target.value })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 >
-                  <option value="">-- انتخاب تحصیلات --</option>
+                  <option value="">-- انتخاب ریالحصیلات --</option>
                   {educationOptions.map((opt) => (
                     <option key={opt.id} value={opt.label}>{opt.label}</option>
                   ))}
@@ -1003,7 +1003,7 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">وضعیت تأهل</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">وضعیت ریالأهل</label>
                 <select
                   value={formData.maritalStatus}
                   onChange={(e) => setFormData({ ...formData, maritalStatus: e.target.value })}
@@ -1060,9 +1060,9 @@ export const PatientsPage: React.FC = () => {
                   onChange={(e) => setFormData({ ...formData, insuranceType: e.target.value })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 >
-                  <option value="">-- انتخاب بیمه (آزاد / تکمیلی) --</option>
-                  {insuranceOptions.map((opt) => (
-                    <option key={opt.id} value={opt.label}>{opt.label}</option>
+                  <option value="">-- انتخاب بیمه (آزاد / ریالکمیلی) --</option>
+                  {insurers.filter((insurer) => insurer.isActive).map((insurer) => (
+                    <option key={insurer.id} value={insurer.name}>{insurer.name}</option>
                   ))}
                 </select>
               </div>
@@ -1130,7 +1130,7 @@ export const PatientsPage: React.FC = () => {
                 className="w-4 h-4 rounded text-[#8B5CF6] focus:ring-0"
               />
               <label htmlFor="imagingCheck" className="text-xs text-[#F4F3F8] cursor-pointer">
-                تصویربرداری / عکس رادیوگرافی فیزیکی توسط بیمار به منشی مطب تحویل داده شد
+                ریالصویربرداری / عکس رادیوگرافی فیزیکی ریالوسط بیمار به منشی مطب ریالحویل داده شد
               </label>
             </div>
           </div>
@@ -1171,7 +1171,7 @@ export const PatientsPage: React.FC = () => {
                 className="h-11 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
               >
                 <Save size={15} />
-                <span>{isCreatingNew ? 'ثبت پرونده بیمار' : 'ذخیره تغییرات'}</span>
+                <span>{isCreatingNew ? 'ثبت پرونده بیمار' : 'ذخیره ریالغییرات'}</span>
               </button>
             </div>
           </div>
