@@ -253,6 +253,10 @@ export const PatientsPage: React.FC = () => {
         nationalId: normalizedNationalId,
         primaryDoctorName: doctorName,
       });
+      if (!created) {
+        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        return;
+      }
       alert(`پرونده بیمار با موفقیت ایجاد شد! شماره پرونده: ${created.fileNumber}`);
       setActivePatient(created);
       setIsCreatingNew(false);
