@@ -938,6 +938,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setAuditLogs(data.auditLogs as AuditLog[]);
     setWorkDay(data.workDay as WorkDay);
     logAuditEvent('پشتیبان‌گیری', 'بازیابی نسخه پشتیبان', 'اطلاعات از نسخه پشتیبان معتبر بازیابی شد.');
+    // Do not keep references to pre-restore patients or a session that may not exist in the restored user list.
+    setActivePatient(null);
+    setActiveModule('dashboard');
+    setCurrentUser(null);
     return true;
   };
 
