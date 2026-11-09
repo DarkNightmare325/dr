@@ -25,7 +25,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
@@ -350,7 +350,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!rawCleaned) {
       return { found: false, patients: [], error: 'لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.' };
     }
-    const digitConverted = rawCleaned.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+    const digitConverted = toEnglishDigits(rawCleaned);
     const normalizedQuery = normalizePersianText(rawCleaned);
 
     // 1. Try exact file number match
@@ -365,7 +365,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // 2. Try national ID match
     if (/^\d+$/.test(digitConverted)) {
-      const byNational = patients.filter((p) => p.nationalId.includes(digitConverted));
+      const byNational = patients.filter((p) => toEnglishDigits(p.nationalId).includes(digitConverted));
       if (byNational.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', `جستجو با کد ملی ${digitConverted}`, `یافت شده: ${byNational.length} مورد`);
         return { found: true, patients: byNational };
