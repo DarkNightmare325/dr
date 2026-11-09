@@ -1134,7 +1134,9 @@ export const PatientsPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const reason = prompt('لطفاً دلیل غیرفعال‌سازی پرونده را وارد کنید:');
-                    if (reason) softDeletePatient(activePatient.id, reason);
+                    if (reason && !softDeletePatient(activePatient.id, reason)) {
+                      alert('غیرفعال‌سازی پرونده انجام نشد؛ مجوز دسترسی و دلیل واردشده را بررسی کنید.');
+                    }
                   }}
                   className="h-11 px-4 rounded-xl bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] text-xs font-semibold border border-[#EF5B6B]/40 flex items-center gap-1.5"
                 >

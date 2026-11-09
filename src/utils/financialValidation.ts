@@ -95,7 +95,9 @@ export function validateExpenseAmounts(data: NewExpense): string | null {
   if (!Number.isSafeInteger(data.amount) || data.amount <= 0) {
     return 'مبلغ هزینه باید عدد صحیح و بزرگ‌تر از صفر باشد.';
   }
-  if (!data.dateJalali.trim() || !data.category.trim() || !data.method.trim()) {
+  if (typeof data.dateJalali !== 'string' || !data.dateJalali.trim() ||
+      typeof data.category !== 'string' || !data.category.trim() ||
+      typeof data.method !== 'string' || !data.method.trim()) {
     return 'تاریخ، سرفصل و روش پرداخت هزینه الزامی است.';
   }
   return null;

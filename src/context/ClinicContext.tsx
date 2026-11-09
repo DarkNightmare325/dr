@@ -81,7 +81,7 @@ interface ClinicContextType {
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
-  softDeletePatient: (patientId: string, reason: string) => void;
+  softDeletePatient: (patientId: string, reason: string) => boolean;
 
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
@@ -604,6 +604,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
+    if (!patients.some((patient) => patient.id === patientId)) return false;
     const normalizedUpdates = { ...updates };
     if (updates.nationalId !== undefined) {
       const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).trim();
@@ -633,9 +634,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
-  const softDeletePatient = (patientId: string, reason: string) => {
-    updatePatient(patientId, { isActive: false });
-    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', 'پرونده با دلیل ثبت‌شده غیرفعال شد', `شناسه ${patientId}`);
+  const softDeletePatient = (patientId: string, reason: string): boolean => {
+    const patient = patients.find((item) => item.id === patientId);
+    const canDelete = currentUser?.role === 'manager' || currentUser?.permissions?.includes('delete_patients');
+    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+    if (!canDelete || !patient || !patient.isActive || !safeReason) {
+      logAuditEvent('پرونده بیماران', 'رد غیرفعال‌سازی پرونده', 'مجوز، پرونده یا دلیل غیرفعال‌سازی معتبر نیست.', `شناسه ${patientId}`, 'failure');
+      return false;
+    }
+    setPatients((prev) => prev.map((item) => item.id === patientId ? { ...item, isActive: false } : item));
+    if (activePatient?.id === patientId) setActivePatient(null);
+    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', 'پرونده با دلیل ثبت‌شده غیرفعال شد.', `شناسه ${patientId}`, 'success', safeReason);
+    return true;
   };
 
   // Prevent overlapping appointments for the same doctor, including during edits.
