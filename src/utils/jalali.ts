@@ -125,7 +125,7 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
   const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
     timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric',
   });
-  for (let offset = -20; offset <= 20; offset += 1) {
+  for (let offset = -35; offset <= 35; offset += 1) {
     const candidate = new Date(anchor.getTime() + offset * 86400000);
     const parts = Object.fromEntries(formatter.formatToParts(candidate)
       .filter((part) => part.type !== 'literal')
