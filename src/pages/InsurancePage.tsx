@@ -30,7 +30,9 @@ export const InsurancePage: React.FC = () => {
     addInsuranceCompany,
     updateInsuranceCompany,
     addTariff,
-    updateClaimDecision,
+    updateTariff,
+    deactivateTariff,
+    updateClaimReview,
     updateClaimPhotos,
     submitClaimBatch,
     currentUser,
@@ -58,6 +60,7 @@ export const InsurancePage: React.FC = () => {
 
   // New Tariff Modal
   const [isTariffModalOpen, setIsTariffModalOpen] = useState(false);
+  const [editingTariffId, setEditingTariffId] = useState<string | null>(null);
   const [selectedInsurerIdForTariff, setSelectedInsurerIdForTariff] = useState('');
   const [serviceCode, setServiceCode] = useState('');
   const [serviceName, setServiceName] = useState('');
@@ -71,6 +74,8 @@ export const InsurancePage: React.FC = () => {
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
   const [claimDecision, setClaimDecision] = useState<'transfer_to_patient' | 'discount' | 'remain_receivable'>('transfer_to_patient');
   const [decisionNotes, setDecisionNotes] = useState('');
+  const [claimAcceptedAmount, setClaimAcceptedAmount] = useState('');
+  const [claimRejectedAmount, setClaimRejectedAmount] = useState('');
 
   // Flag introduction letters that are at least 20 calendar days old (Tehran local date).
   const isOverdue20Days = (dateJalali?: string) => {
@@ -99,6 +104,25 @@ export const InsurancePage: React.FC = () => {
     if (claimsSubFilter === 'overdue_20') return isOverdue20Days(c.letterOfIntroDateJalali) && c.submissionStatus === 'unsubmitted';
     return true;
   });
+
+
+  // A patient appears once per insurer in the submission queue; each row controls all of that patient's treatment claims.
+  const displayedPatientClaims = Array.from(displayedClaims.reduce((groups, claim) => {
+    const key = `${claim.fileNumber}:${claim.insurerId}`;
+    const group = groups.get(key) || { key, claims: [] as InsuranceClaim[] };
+    group.claims.push(claim);
+    groups.set(key, group);
+    return groups;
+  }, new Map<string, { key: string; claims: InsuranceClaim[] }>()).values()).map((group) => ({
+    ...group,
+    primary: group.claims[0],
+    services: [...new Set(group.claims.map((claim) => claim.serviceName))],
+    isOverdue: group.claims.some((claim) => isOverdue20Days(claim.letterOfIntroDateJalali) && claim.submissionStatus === 'unsubmitted'),
+    isSubmitted: group.claims.every((claim) => claim.submissionStatus === 'submitted'),
+    preOpReceived: group.claims.every((claim) => Boolean(claim.preOpPhotoReceived)),
+    postOpReceived: group.claims.every((claim) => Boolean(claim.postOpPhotoReceived)),
+    implantClaims: group.claims.filter((claim) => claim.isImplant || claim.serviceName.includes('ایمپلنت')),
+  }));
 
   // Toggle claim selection for batch submission
   const handleToggleClaimSelect = (id: string) => {
@@ -182,6 +206,20 @@ export const InsurancePage: React.FC = () => {
     setIsInsurerModalOpen(false);
   };
 
+  const handleOpenEditTariff = (tariff: TariffItem) => {
+    if (!canManageInsurance) return;
+    setEditingTariffId(tariff.id);
+    setSelectedInsurerIdForTariff(tariff.insuranceId);
+    setServiceCode(tariff.serviceCode);
+    setServiceName(tariff.serviceName);
+    setFreePrice(formatCurrencyWithCommas(tariff.freePrice));
+    setContractPrice(formatCurrencyWithCommas(tariff.contractPrice));
+    setInsShare(formatCurrencyWithCommas(tariff.insuranceShare));
+    setPatientShare(formatCurrencyWithCommas(tariff.patientShare));
+    setTariffVersion(tariff.version);
+    setIsTariffModalOpen(true);
+  };
+
   const handleAddTariffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
@@ -193,7 +231,7 @@ export const InsurancePage: React.FC = () => {
     const ishare = parseCurrencyNumber(insShare) || 0;
     const pshare = parseCurrencyNumber(patientShare) || (contract - ishare);
 
-    addTariff({
+    const tariffData = {
       insuranceId: selectedInsurerIdForTariff,
       serviceCode: serviceCode || 'GEN-01',
       serviceName,
@@ -203,9 +241,17 @@ export const InsurancePage: React.FC = () => {
       patientShare: pshare,
       version: tariffVersion.trim(),
       validFromJalali: getCurrentJalaliDate(),
-    });
-
-    alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
+      isActive: true,
+    };
+    if (editingTariffId) {
+      const saved = updateTariff(editingTariffId, tariffData);
+      if (!saved) { alert('ویرایش تعرفه انجام نشد. مجوز مدیریت تعرفه را بررسی کنید.'); return; }
+      alert('نسخه تعرفه ویرایش شد؛ سوابق درمان قبلی تغییر نمی‌کنند.');
+    } else {
+      addTariff(tariffData);
+      alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
+    }
+    setEditingTariffId(null);
     setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion('');
     setIsTariffModalOpen(false);
   };
@@ -213,8 +259,12 @@ export const InsurancePage: React.FC = () => {
   const handleApplyClaimDecision = () => {
     if (!canManageInsurance) { alert('ثبت تصمیم بیمه فقط با مجوز مدیر/مسئول تعرفه مجاز است.'); return; }
     if (!activeClaimId) return;
-    updateClaimDecision(activeClaimId, claimDecision, decisionNotes);
-    alert('تصمیم مدیر در مورد پرونده کسورات بیمه ثبت و در لاگ امنیتی درج گردید.');
+    const claim = claims.find((item) => item.id === activeClaimId);
+    if (!claim) return;
+    const accepted = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
+    const rejected = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
+    if (!updateClaimReview(activeClaimId, accepted, rejected, claimDecision, decisionNotes)) { alert('ثبت نتیجه انجام نشد؛ مبالغ، پرونده بیمار یا مجوزها را بررسی کنید.'); return; }
+    alert('تصمیم مدیر ثبت شد و اثر مالی آن در مانده بیمار یا مطالبات بیمه اعمال گردید.');
     setActiveClaimId(null);
   };
 
@@ -238,7 +288,7 @@ export const InsurancePage: React.FC = () => {
             <span>افزودن شرکت بیمه جدید</span>
           </button>
           <button
-            onClick={() => setIsTariffModalOpen(true)}
+            onClick={() => { setEditingTariffId(null); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
           >
             <Plus size={15} />
@@ -390,106 +440,73 @@ export const InsurancePage: React.FC = () => {
                     <th className="py-2.5">نام بیمار</th>
                     <th className="py-2.5">تاریخ معرفی‌نامه</th>
                     <th className="py-2.5">خدمت انجام‌شده</th>
-                    <th className="py-2.5 text-center">عکس پایان کار (پایدار)</th>
-                    <th className="py-2.5 text-center">عکس CBCT (ایمپلنت)</th>
+                    <th className="py-2.5 text-center">عکس قبل از درمان</th>
+                    <th className="py-2.5 text-center">عکس پایان کار</th>
+                    <th className="py-2.5 text-center">عکس CBCT</th>
                     <th className="py-2.5">وضعیت ارسال</th>
                     <th className="py-2.5">هشدار ۲۰ روزه</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {displayedClaims.map((c) => {
-                    const isOverdue = isOverdue20Days(c.letterOfIntroDateJalali) && c.submissionStatus === 'unsubmitted';
-                    const isImplantService = c.isImplant || c.serviceName.includes('ایمپلنت');
-
+                  {displayedPatientClaims.map((group) => {
+                    const c = group.primary;
+                    const allSelected = group.claims.every((claim) => selectedClaimIds.includes(claim.id));
+                    const isImplantService = group.implantClaims.length > 0;
+                    const toggleGroup = (ids: string[], checked: boolean) => setSelectedClaimIds((previous) => checked
+                      ? [...new Set([...previous, ...ids])]
+                      : previous.filter((id) => !ids.includes(id)));
+                    const updateGroupPhotos = (ids: string[], updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
+                      ids.forEach((id) => updateClaimPhotos(id, updates));
+                    };
                     return (
-                      <tr key={c.id} className="hover:bg-[#2B2D39]/50 transition-colors">
+                      <tr key={group.key} className="hover:bg-[#2B2D39]/50 transition-colors">
                         <td className="py-3 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selectedClaimIds.includes(c.id)}
-                            onChange={() => handleToggleClaimSelect(c.id)}
-                            className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer"
-                          />
+                          <input type="checkbox" checked={allSelected} onChange={(e) => toggleGroup(group.claims.map((claim) => claim.id), e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer" />
                         </td>
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">#{toPersianDigits(c.fileNumber)}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">
                           {c.patientName}
                           {c.patientPhone && <span className="block text-[10px] text-[#85869A]">{toPersianDigits(c.patientPhone)}</span>}
+                          <span className="block text-[10px] text-[#85869A]">{toPersianDigits(group.claims.length)} درمان</span>
                         </td>
-                        <td className="py-3 tabular-nums text-[#B9B8C8]">
-                          {c.letterOfIntroDateJalali ? toPersianDigits(c.letterOfIntroDateJalali) : '—'}
-                        </td>
-                        <td className="py-3 font-medium text-[#F4F3F8]">{c.serviceName}</td>
-
-                        {/* Checkbox: Post-Op Photo Received (Persistent DB update) */}
+                        <td className="py-3 tabular-nums text-[#B9B8C8]">{c.letterOfIntroDateJalali ? toPersianDigits(c.letterOfIntroDateJalali) : '—'}</td>
+                        <td className="py-3 font-medium text-[#F4F3F8]">{group.services.join('، ')}</td>
                         <td className="py-3 text-center">
                           <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input
-                              type="checkbox"
-                              checked={c.postOpPhotoReceived}
-                              onChange={(e) => updateClaimPhotos(c.id, { postOpPhotoReceived: e.target.checked })}
-                              className="w-3.5 h-3.5 accent-[#2EC4A6] rounded"
-                            />
-                            <span className={c.postOpPhotoReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>
-                              {c.postOpPhotoReceived ? 'دریافت شد' : 'دریافت نشده'}
-                            </span>
+                            <input type="checkbox" checked={group.preOpReceived} onChange={(e) => updateGroupPhotos(group.claims.map((claim) => claim.id), { preOpPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                            <span className={group.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{group.preOpReceived ? 'دریافت شد' : 'دریافت نشده'}</span>
                           </label>
                         </td>
-
-                        {/* Checkbox: CBCT Photo Received (Only for Implant patients per Section 14.9) */}
+                        <td className="py-3 text-center">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                            <input type="checkbox" checked={group.postOpReceived} onChange={(e) => updateGroupPhotos(group.claims.map((claim) => claim.id), { postOpPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
+                            <span className={group.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{group.postOpReceived ? 'دریافت شد' : 'دریافت نشده'}</span>
+                          </label>
+                        </td>
                         <td className="py-3 text-center">
                           {isImplantService ? (
                             <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                              <input
-                                type="checkbox"
-                                checked={!!c.cbctPhotoReceived}
-                                onChange={(e) => updateClaimPhotos(c.id, { cbctPhotoReceived: e.target.checked })}
-                                className="w-3.5 h-3.5 accent-[#59A7F5] rounded"
-                              />
-                              <span className={c.cbctPhotoReceived ? 'text-[#59A7F5] font-bold' : 'text-[#EF5B6B]'}>
-                                {c.cbctPhotoReceived ? 'CBCT دریافت شد' : 'کسری CBCT'}
-                              </span>
+                              <input type="checkbox" checked={group.implantClaims.every((claim) => Boolean(claim.cbctPhotoReceived))} onChange={(e) => updateGroupPhotos(group.implantClaims.map((claim) => claim.id), { cbctPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                              <span className="text-[#59A7F5]">{group.implantClaims.every((claim) => Boolean(claim.cbctPhotoReceived)) ? 'دریافت شد' : 'کسری CBCT'}</span>
                             </label>
+                          ) : <span className="text-[#85869A] text-[11px]">غیر ایمپلنت</span>}
+                        </td>
+                        <td className="py-3">
+                          {group.isSubmitted ? (
+                            <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">همه ارسال شده</span>
                           ) : (
-                            <span className="text-[#85869A] text-[11px]">— (غیر ایمپلنت)</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">{group.claims.some((claim) => claim.submissionStatus === 'submitted') ? 'ارسال بخشی از درمان‌ها' : 'ارسال نشده'}</span>
                           )}
                         </td>
-
-                        {/* Submission Status */}
                         <td className="py-3">
-                          {c.submissionStatus === 'submitted' ? (
-                            <div className="space-y-0.5">
-                              <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">
-                                ارسال شده ({toPersianDigits(c.submissionDateJalali || getCurrentJalaliDate())})
-                              </span>
-                              {c.submissionBatchNo && (
-                                <span className="block text-[10px] text-[#85869A] font-mono">دسته: {c.submissionBatchNo}</span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">
-                              ارسال نشده به بیمه
-                            </span>
-                          )}
-                        </td>
-
-                        {/* 20-Day Overdue Warning Tag */}
-                        <td className="py-3">
-                          {isOverdue ? (
-                            <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit">
-                              <AlertTriangle size={11} />
-                              <span>گذشت ۲۰ روز از معرفی‌نامه</span>
-                            </span>
-                          ) : (
-                            <span className="text-[#2EC4A6] text-[11px]">معتبر (فرجه باقی‌مانده)</span>
-                          )}
+                          {group.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                       </tr>
                     );
                   })}
-                  {displayedClaims.length === 0 && (
+                  {displayedPatientClaims.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={10} className="py-12 text-center text-[#85869A]">
                         پرونده‌ای در این دسته‌بندی و شرکت بیمه یافت نشد.
                       </td>
                     </tr>
@@ -577,6 +594,7 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">سهم بیمه</th>
                   <th className="py-2.5">سهم بیمار</th>
                   <th className="py-2.5">نسخه تعرفه</th>
+                  <th className="py-2.5">وضعیت و عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -595,6 +613,13 @@ export const InsurancePage: React.FC = () => {
                         <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold text-[10px]">
                           {t.version}
                         </span>
+                      </td>
+                      <td className="py-3">
+                        <div className="flex items-center gap-2">
+                          <span className={t.isActive === false ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}>{t.isActive === false ? 'غیرفعال' : 'فعال'}</span>
+                          {canManageInsurance && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
+                          {canManageInsurance && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) deactivateTariff(t.id); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">حذف</button>}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -647,7 +672,7 @@ export const InsurancePage: React.FC = () => {
                     </td>
                     <td className="py-3 text-center">
                       <button
-                        onClick={() => setActiveClaimId(c.id)}
+                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount)); setDecisionNotes(c.decisionNotes || ''); }}
                         className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-[11px] cursor-pointer"
                       >
                         تصمیم‌گیری کسورات
@@ -763,7 +788,7 @@ export const InsurancePage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">افزودن نسخه جدید به تعرفه خدمات</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">{editingTariffId ? 'ویرایش نسخه تعرفه خدمات' : 'افزودن نسخه جدید به تعرفه خدمات'}</h3>
               <button onClick={() => setIsTariffModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
@@ -873,6 +898,17 @@ export const InsurancePage: React.FC = () => {
             </div>
 
             <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
+                  <input type="text" inputMode="numeric" value={claimAcceptedAmount} onChange={(e) => setClaimAcceptedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                </div>
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1">مبلغ ردشده / کسورات (ریال)</label>
+                  <input type="text" inputMode="numeric" value={claimRejectedAmount} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                </div>
+              </div>
+              <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از مبلغ مطالبه‌شده بیشتر باشد؛ باقی‌مانده می‌تواند تا اعلام نهایی بیمه باز بماند.</p>
               <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
               <div className="space-y-2">

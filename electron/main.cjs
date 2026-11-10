@@ -29,7 +29,7 @@ const fs = require('node:fs');
 const STORAGE_KEYS = new Set([
   'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
   'installment_plans', 'insurers', 'tariffs', 'claims', 'expenses', 'staff',
-  'shifts', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday'
+  'shifts', 'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday'
 ]);
 const MAX_STORAGE_VALUE_BYTES = 100 * 1024 * 1024;
 const STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-data.enc');
@@ -45,156 +45,134 @@ function readEncryptedStore() {
   if (!safeStorage.isEncryptionAvailable()) {
     throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات برای جلوگیری از ذخیره ناامن نوشته نشد.');
   }
-
   const decryptStoreFile = (targetFile) => {
     const decoded = safeStorage.decryptString(fs.readFileSync(targetFile));
     const parsed = JSON.parse(decoded);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('ساختار فایل داده معتبر نیست.');
-    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('ساختار فایل داده معتبر نیست.');
     return parsed;
   };
-
   if (fs.existsSync(file)) {
-    try {
-      return decryptStoreFile(file);
-    } catch (primaryError) {
-      console.error('Primary encrypted clinic store could not be read:', primaryError);
-    }
-  } else if (!fs.existsSync(backupFile)) {
-    return {};
-  }
-
-  // Recover even when the primary file was deleted or lost, not only when it is corrupt.
+    try { return decryptStoreFile(file); }
+    catch (error) { console.error('Primary encrypted clinic store could not be read:', error); }
+  } else if (!fs.existsSync(backupFile)) return {};
   if (fs.existsSync(backupFile)) {
     try {
       const recovered = decryptStoreFile(backupFile);
-      // Restore the known-good encrypted snapshot before any later write can rotate backups.
       fs.copyFileSync(backupFile, file);
       return recovered;
-    } catch (backupError) {
-      console.error('Encrypted clinic backup recovery failed:', backupError);
-    }
+    } catch (error) { console.error('Encrypted clinic backup recovery failed:', error); }
   }
   throw new Error('فایل اطلاعات مطب قابل خواندن نیست. برای جلوگیری از بازنویسی، ذخیره‌سازی متوقف شد.');
 }
 
-function writeEncryptedStore(store, options = {}) {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
+let storageCache = null;
+let storageStartupError = null;
+let storageWriteQueue = Promise.resolve();
+let quittingAfterFlush = false;
+
+function validateStorageValues(values, label) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error(label);
+  const entries = Object.entries(values);
+  let totalBytes = 0;
+  for (const [key, value] of entries) {
+    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') throw new Error('کلید یا مقدار اطلاعات ذخیره‌سازی معتبر نیست.');
+    const bytes = Buffer.byteLength(value, 'utf8');
+    totalBytes += bytes;
+    if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) throw new Error('حجم اطلاعات بیش از حد مجاز است.');
+    try { JSON.parse(value); } catch { throw new Error('ساختار یکی از مجموعه‌های اطلاعات معتبر نیست.'); }
   }
+  return entries;
+}
+
+function writeEncryptedStore(store) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
   const file = STORAGE_FILE();
-  const directory = path.dirname(file);
-  fs.mkdirSync(directory, { recursive: true });
-  const encrypted = safeStorage.encryptString(JSON.stringify(store));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
   const temporary = file + '.tmp';
-  if (options.rotateBackup !== false && fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
-  fs.writeFileSync(temporary, encrypted, { mode: 0o600 });
+  fs.writeFileSync(temporary, safeStorage.encryptString(JSON.stringify(store)), { mode: 0o600 });
   fs.renameSync(temporary, file);
+}
+
+async function writeEncryptedStoreAsync(store, options = {}) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
+  const file = STORAGE_FILE();
+  const backupFile = file + '.bak';
+  const temporary = file + '.tmp';
+  const directory = path.dirname(file);
+  await fs.promises.mkdir(directory, { recursive: true });
+  const encrypted = safeStorage.encryptString(JSON.stringify(store));
+  if (options.rotateBackup !== false) {
+    try { await fs.promises.copyFile(file, backupFile); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  await fs.promises.writeFile(temporary, encrypted, { mode: 0o600 });
+  await fs.promises.rename(temporary, file);
+}
+
+function enqueueStorageWrite(operation) {
+  const next = storageWriteQueue.then(operation);
+  storageWriteQueue = next.catch((error) => console.error('Encrypted clinic storage queue failed:', error));
+  return next;
 }
 
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) {
-    event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' };
-    return;
+    event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return;
   }
-  try {
-    const store = readEncryptedStore();
-    event.returnValue = { ok: true, value: Object.prototype.hasOwnProperty.call(store, key) ? String(store[key]) : null };
-  } catch (error) {
-    console.error('Secure clinic storage read failed:', error);
-    event.returnValue = { ok: false, error: error.message };
-  }
+  if (storageStartupError) { event.returnValue = { ok: false, error: storageStartupError }; return; }
+  const store = storageCache || {};
+  event.returnValue = { ok: true, value: Object.prototype.hasOwnProperty.call(store, key) ? String(store[key]) : null };
 });
 
-ipcMain.on('clinic-storage:replace-all', (event, values) => {
-  if (!isTrustedStorageSender(event) || !values || typeof values !== 'object' || Array.isArray(values)) {
-    event.returnValue = { ok: false, error: 'درخواست جایگزینی کامل اطلاعات معتبر نیست.' };
-    return;
-  }
-  const entries = Object.entries(values);
-  let totalBytes = 0;
-  const store = {};
-  for (const [key, value] of entries) {
-    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') {
-      event.returnValue = { ok: false, error: 'کلید یا مقدار اطلاعات بازیابی‌شده معتبر نیست.' };
-      return;
-    }
-    const bytes = Buffer.byteLength(value, 'utf8');
-    totalBytes += bytes;
-    if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) {
-      event.returnValue = { ok: false, error: 'حجم اطلاعات بازیابی‌شده بیش از حد مجاز است.' };
-      return;
-    }
-    try {
-      JSON.parse(value);
-    } catch {
-      event.returnValue = { ok: false, error: 'ساختار یکی از مجموعه‌های بازیابی‌شده معتبر نیست.' };
-      return;
-    }
-    store[key] = value;
-  }
-  try {
-    // A user-confirmed restore must not read the damaged store or rotate over its last good backup.
-    writeEncryptedStore(store, { rotateBackup: false });
-    event.returnValue = { ok: true };
-  } catch (error) {
-    console.error('Full encrypted clinic restore failed:', error);
-    event.returnValue = { ok: false, error: error.message };
-  }
+ipcMain.handle('clinic-storage:set-many', async (event, values) => {
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
+  const entries = validateStorageValues(values, 'درخواست ذخیره گروهی معتبر نیست.');
+  return enqueueStorageWrite(async () => {
+    if (storageStartupError) throw new Error(storageStartupError);
+    const nextStore = { ...(storageCache || {}) };
+    for (const [key, value] of entries) nextStore[key] = value;
+    await writeEncryptedStoreAsync(nextStore);
+    storageCache = nextStore;
+    return { ok: true };
+  });
 });
 
-ipcMain.on('clinic-storage:set-many', (event, values) => {
-  if (!isTrustedStorageSender(event) || !values || typeof values !== 'object' || Array.isArray(values)) {
-    event.returnValue = { ok: false, error: 'درخواست ذخیره گروهی معتبر نیست.' };
-    return;
-  }
-  const entries = Object.entries(values);
-  let totalBytes = 0;
-  for (const [key, value] of entries) {
-    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') {
-      event.returnValue = { ok: false, error: 'کلید یا مقدار ذخیره‌سازی معتبر نیست.' };
-      return;
-    }
-    const bytes = Buffer.byteLength(value, 'utf8');
-    totalBytes += bytes;
-    if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) {
-      event.returnValue = { ok: false, error: 'حجم داده برای ذخیره گروهی بیش از حد مجاز است.' };
-      return;
-    }
-    try {
-      JSON.parse(value);
-    } catch {
-      event.returnValue = { ok: false, error: 'یکی از مجموعه‌های ارسالی ساختار JSON معتبر ندارد.' };
-      return;
-    }
-  }
-  try {
-    const store = readEncryptedStore();
-    for (const [key, value] of entries) store[key] = value;
-    writeEncryptedStore(store);
-    event.returnValue = { ok: true };
-  } catch (error) {
-    console.error('Atomic clinic storage write failed:', error);
-    event.returnValue = { ok: false, error: error.message };
-  }
+ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
+  const entries = validateStorageValues(values, 'درخواست جایگزینی کامل اطلاعات معتبر نیست.');
+  const restoredStore = Object.fromEntries(entries);
+  return enqueueStorageWrite(async () => {
+    // A confirmed restore replaces the active snapshot without rotating a damaged file over the last good backup.
+    await writeEncryptedStoreAsync(restoredStore, { rotateBackup: false });
+    storageCache = restoredStore;
+    storageStartupError = null;
+    return { ok: true };
+  });
 });
 
 ipcMain.on('clinic-storage:set', (event, key, value) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key) ||
       typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_STORAGE_VALUE_BYTES) {
-    event.returnValue = { ok: false, error: 'درخواست ذخیره اطلاعات معتبر نیست.' };
-    return;
+    event.returnValue = { ok: false, error: 'درخواست ذخیره اطلاعات معتبر نیست.' }; return;
   }
   try {
-    const store = readEncryptedStore();
-    store[key] = value;
-    writeEncryptedStore(store);
+    if (storageStartupError) throw new Error(storageStartupError);
+    const nextStore = { ...(storageCache || {}), [key]: value };
+    writeEncryptedStore(nextStore);
+    storageCache = nextStore;
     event.returnValue = { ok: true };
   } catch (error) {
     console.error('Secure clinic storage write failed:', error);
     event.returnValue = { ok: false, error: error.message };
   }
+});
+
+app.on('before-quit', (event) => {
+  if (quittingAfterFlush) return;
+  event.preventDefault();
+  quittingAfterFlush = true;
+  storageWriteQueue.finally(() => app.exit(0));
 });
 
 function createWindow() {
@@ -250,6 +228,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  try { storageCache = readEncryptedStore(); }
+  catch (error) { storageStartupError = error.message; console.error('Clinic storage initialization failed:', error); }
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -19,6 +19,7 @@ import {
   ExpenseRecord,
   Staff,
   StaffShift,
+  DoctorCommissionPayment,
   InventoryItem,
   InventoryTransaction,
   ConfigurableOption,
@@ -26,7 +27,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict } from '../utils/appointmentConflict';
@@ -64,6 +65,7 @@ interface ClinicContextType {
   initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => boolean;
   addUser: (userData: Omit<User, 'id'>) => User | null;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
+  resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
 
   // Clinic Identity & Config
@@ -109,7 +111,11 @@ interface ClinicContextType {
   addInsuranceCompany: (insurer: Omit<InsuranceCompany, 'id'>) => void;
   updateInsuranceCompany: (id: string, updates: Partial<InsuranceCompany>) => void;
   addTariff: (tariff: Omit<TariffItem, 'id'>) => void;
-  updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => void;
+  updateTariff: (id: string, updates: Partial<TariffItem>) => boolean;
+  deactivateTariff: (id: string) => boolean;
+  updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => boolean;
+  updateClaimAmounts: (claimId: string, acceptedAmount: number, rejectedAmount: number) => boolean;
+  updateClaimReview: (claimId: string, acceptedAmount: number, rejectedAmount: number, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => boolean;
   updateClaimPhotos: (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
   submitClaimBatch: (claimIds: string[], batchNo: string) => void;
 
@@ -121,9 +127,12 @@ interface ClinicContextType {
   staffList: Staff[];
   shifts: StaffShift[];
   addStaff: (staff: Omit<Staff, 'id'>) => Staff | null;
-  updateStaff: (id: string, updates: Partial<Staff>) => void;
+  updateStaff: (id: string, updates: Partial<Staff>) => boolean;
   addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift | null;
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
+  updateShiftDate: (id: string, dateJalali: string) => boolean;
+  doctorCommissionPayments: DoctorCommissionPayment[];
+  addDoctorCommissionPayment: (doctorId: string, periodType: DoctorCommissionPayment['periodType'], periodKey: string, amount: number, note?: string) => boolean;
 
   // Inventory (Section 4.11)
   inventory: InventoryItem[];
@@ -167,8 +176,8 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
-      setMany: (values: Record<string, string>) => void;
-      replaceAll: (values: Record<string, string>) => void;
+      setMany: (values: Record<string, string>) => Promise<void>;
+      replaceAll: (values: Record<string, string>) => Promise<void>;
     };
   }
 }
@@ -217,28 +226,24 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-function saveManyToStorage(data: Record<string, unknown>): boolean {
-  if (hasStorageReadFailure || hasStorageWriteFailure) return false;
-  try {
-    const serialized = Object.fromEntries(
-      Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)])
-    );
-    if (window.clinicStorage) {
-      window.clinicStorage.setMany(serialized);
-    } else {
-      for (const [key, value] of Object.entries(serialized)) {
-        localStorage.setItem(`saadat_${key}`, value);
-      }
-    }
-    return true;
-  } catch (error) {
+function saveManyToStorage(data: Record<string, unknown>): void {
+  if (hasStorageReadFailure || hasStorageWriteFailure) return;
+  const serialized = Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [key, JSON.stringify(value)])
+  );
+  const reportFailure = (error: unknown) => {
     console.error('Atomic clinic data save failed:', error);
     hasStorageWriteFailure = true;
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
-    }
-    return false;
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
+  };
+  if (window.clinicStorage) {
+    // Never block React's render/effect cycle on encrypted disk I/O.
+    void window.clinicStorage.setMany(serialized).catch(reportFailure);
+    return;
   }
+  try {
+    for (const [key, value] of Object.entries(serialized)) localStorage.setItem(`saadat_${key}`, value);
+  } catch (error) { reportFailure(error); }
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -306,6 +311,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Staff & Shifts
   const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
   const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
+  const [doctorCommissionPayments, setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
 
   // Inventory
   const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
@@ -341,6 +347,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       expenses,
       staff: staffList,
       shifts,
+      doctor_commission_payments: doctorCommissionPayments,
       inventory,
       inventory_tx: inventoryTransactions,
       options: configurableOptions,
@@ -495,6 +502,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, isActive: updates.isActive } : user));
     logAuditEvent('مدیریت کاربران', updates.isActive ? 'فعال‌سازی حساب کاربری' : 'غیرفعال‌سازی حساب کاربری', 'وضعیت ورود حساب کاربری تغییر کرد.', userId);
+    return true;
+  };
+
+  const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
+    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12) return false;
+    const target = users.find((user) => user.id === userId);
+    if (!target || target.role === 'manager') return false;
+    const passwordHash = await hashPassword(newPassword);
+    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, passwordHash, mustChangePassword: true } : user));
+    logAuditEvent('امنیت حساب', 'بازنشانی رمز عبور کاربر', `مدیر رمز عبور حساب ${target.username} را بازنشانی کرد؛ تغییر رمز در ورود بعدی الزامی است.`, userId);
     return true;
   };
 
@@ -1010,21 +1027,123 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addTariff = (tData: Omit<TariffItem, 'id'>) => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return;
-    const newTariff: TariffItem = { ...tData, id: `tar_${Date.now()}` };
+    const newTariff: TariffItem = { ...tData, isActive: tData.isActive ?? true, id: `tar_${Date.now()}` };
     setTariffs((prev) => [...prev, newTariff]);
     logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${tData.serviceName} (${tData.version})`);
   };
 
-  const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return;
-    setClaims((prev) =>
-      prev.map((c) => (c.id === claimId ? { ...c, managerDecision: decision, decisionNotes: notes } : c))
-    );
-    logAuditEvent('بیمه و تعرفه', 'تصمیم مدیر در مورد کسورات بیمه', `تصمیم: ${decision}`, `سند ${claimId}`);
+  const updateTariff = (id: string, updates: Partial<TariffItem>): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
+    const target = tariffs.find((item) => item.id === id);
+    if (!target) return false;
+    setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, ...updates, id } : item));
+    logAuditEvent('بیمه و تعرفه', 'ویرایش نسخه تعرفه', `${target.serviceName} / ${target.version}`, id);
+    return true;
+  };
+
+  const deactivateTariff = (id: string): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    const target = tariffs.find((item) => item.id === id);
+    if (!target) return false;
+    setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, isActive: false } : item));
+    logAuditEvent('بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه', `نسخه از فهرست ثبت درمان حذف شد و سوابق قبلی حفظ شد: ${target.serviceName} / ${target.version}`, id);
+    return true;
+  };
+
+  const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
+    const claim = claims.find((item) => item.id === claimId);
+    if (!claim || !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
+        acceptedAmount < 0 || rejectedAmount < 0 || acceptedAmount + rejectedAmount > claim.claimedAmount) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
+      return false;
+    }
+    if (claim.decisionAppliedToPatient) {
+      const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+      const delta = rejectedAmount - claim.rejectedAmount;
+      if (!patient || !Number.isSafeInteger(patient.balance + delta)) return false;
+      const updatedPatient = { ...patient, balance: patient.balance + delta };
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+    }
+    setClaims((prev) => prev.map((item) => item.id === claimId ? {
+      ...item, acceptedAmount, rejectedAmount,
+      status: acceptedAmount > 0 && rejectedAmount === 0 ? 'accepted' : rejectedAmount > 0 ? 'rejected' : item.status,
+    } : item));
+    logAuditEvent('بیمه و تعرفه', 'ثبت مبالغ رسیدگی بیمه', `مبلغ تأیید: ${acceptedAmount}؛ مبلغ ردشده: ${rejectedAmount}`, claimId);
+    return true;
+  };
+
+  const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
+    const claim = claims.find((item) => item.id === claimId);
+    if (!claim) return false;
+    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
+    const nextPatientCharge = decision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
+    const balanceDelta = nextPatientCharge - previousPatientCharge;
+    if (balanceDelta !== 0) {
+      if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) {
+        logAuditEvent('بیمه و تعرفه', 'رد اعمال کسورات روی بیمار', 'پرونده بیمار یافت نشد یا مانده حساب قابل محاسبه نیست.', claimId, 'failure');
+        return false;
+      }
+      const updatedPatient = { ...patient, balance: patient.balance + balanceDelta };
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+    }
+    setClaims((prev) => prev.map((item) => item.id === claimId ? {
+      ...item, managerDecision: decision, decisionNotes: notes, decisionAppliedToPatient: decision === 'transfer_to_patient',
+    } : item));
+    logAuditEvent('بیمه و تعرفه', 'تصمیم مدیر در مورد کسورات بیمه',
+      decision === 'transfer_to_patient' ? `کسورات ${claim.rejectedAmount} به بدهی بیمار منتقل شد.` : decision === 'discount' ? 'کسورات به‌عنوان تخفیف مطب ثبت شد و به بدهی بیمار منتقل نشد.' : 'مبلغ ردشده در مطالبات بیمه برای پیگیری باقی ماند.',
+      `سند ${claimId}`);
+    return true;
+  };
+
+  const updateClaimReview = (
+    claimId: string,
+    acceptedAmount: number,
+    rejectedAmount: number,
+    decision: 'transfer_to_patient' | 'discount' | 'remain_receivable',
+    notes?: string
+  ): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه')) return false;
+    const claim = claims.find((item) => item.id === claimId);
+    if (!claim || !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
+        acceptedAmount < 0 || rejectedAmount < 0 || acceptedAmount + rejectedAmount > claim.claimedAmount) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت نتیجه رسیدگی بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
+      return false;
+    }
+    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
+    const nextPatientCharge = decision === 'transfer_to_patient' ? rejectedAmount : 0;
+    const balanceDelta = nextPatientCharge - previousPatientCharge;
+    if (balanceDelta !== 0) {
+      if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) {
+        logAuditEvent('بیمه و تعرفه', 'رد اعمال کسورات روی بیمار', 'پرونده بیمار یافت نشد یا مانده حساب قابل محاسبه نیست.', claimId, 'failure');
+        return false;
+      }
+      const updatedPatient = { ...patient, balance: patient.balance + balanceDelta };
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
+      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+    }
+    setClaims((prev) => prev.map((item) => item.id === claimId ? {
+      ...item,
+      acceptedAmount,
+      rejectedAmount,
+      status: acceptedAmount > 0 && rejectedAmount === 0 ? 'accepted' : rejectedAmount > 0 ? 'rejected' : item.status,
+      managerDecision: decision,
+      decisionAppliedToPatient: decision === 'transfer_to_patient',
+      decisionNotes: notes,
+    } : item));
+    logAuditEvent('بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه',
+      decision === 'transfer_to_patient' ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به بدهی بیمار منتقل شد.` : decision === 'discount' ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به‌عنوان تخفیف مطب ثبت شد.` : `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} در مطالبات بیمه باقی ماند.`,
+      claimId);
+    return true;
   };
 
   // Update claim photo persistent checkboxes (Section 14.9)
-  const updateClaimPhotos = (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
+  const updateClaimPhotos = (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
     setClaims((prev) =>
       prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
@@ -1085,10 +1204,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return newStaff;
   };
 
-  const updateStaff = (id: string, updates: Partial<Staff>) => {
-    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return;
-    setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
+  const updateStaff = (id: string, updates: Partial<Staff>): boolean => {
+    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
+    if (!staffList.some((staff) => staff.id === id)) return false;
+    setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...staff, ...updates } : staff)));
     logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
+    return true;
   };
 
   const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift | null => {
@@ -1107,6 +1228,69 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
     setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
     logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
+  };
+
+  const updateShiftDate = (id: string, dateJalali: string): boolean => {
+    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'اصلاح تاریخ شیفت')) return false;
+    const normalized = toEnglishDigits(dateJalali).trim();
+    if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) return false;
+    const [year, month, day] = normalized.split('/').map(Number);
+    try { jalaliToGregorian(year, month, day); } catch { return false; }
+    const existing = shifts.find((shift) => shift.id === id);
+    if (!existing || existing.dateJalali === normalized) return Boolean(existing);
+    setShifts((prev) => prev.map((shift) => shift.id === id ? { ...shift, dateJalali: normalized } : shift));
+    logAuditEvent('مدیریت پرسنل', 'اصلاح تاریخ شیفت', `تاریخ از ${existing.dateJalali} به ${normalized} تغییر کرد.`, id);
+    return true;
+  };
+
+  const addDoctorCommissionPayment = (
+    doctorId: string,
+    periodType: DoctorCommissionPayment['periodType'],
+    periodKey: string,
+    amount: number,
+    note?: string
+  ): boolean => {
+    if (!requirePermission('settle_doctors', 'کارانه پزشکان', 'ثبت پرداخت کارانه')) return false;
+    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    const doctor = staffList.find((person) => person.id === doctorId && person.role === 'doctor');
+    if (!doctor) return false;
+    const normalizedKey = toEnglishDigits(periodKey);
+    const matchingTreatments = treatments.filter((treatment) => {
+      if (treatment.doctorId !== doctorId) return false;
+      const date = toEnglishDigits(treatment.dateJalali);
+      if (periodType === 'patient_month') return date.startsWith(normalizedKey);
+      const [year, quarterText] = normalizedKey.split('-Q');
+      const month = Number(date.split('/')[1]);
+      const quarter = Number(quarterText);
+      return date.startsWith(year + '/') && Number.isInteger(month) && month >= (quarter - 1) * 3 + 1 && month <= quarter * 3;
+    });
+    const commissionBase = matchingTreatments.reduce((sum, treatment) => sum + (
+      periodType === 'patient_month'
+        ? (treatment.isFullDiscount ? treatment.grossAmount : Math.max(0, treatment.patientShare - treatment.discount))
+        : treatment.insuranceShare
+    ), 0);
+    const accrued = Math.round(commissionBase * 0.5);
+    const alreadyPaid = doctorCommissionPayments
+      .filter((payment) => payment.doctorId === doctorId && payment.periodType === periodType && payment.periodKey === normalizedKey)
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    if (amount > Math.max(0, accrued - alreadyPaid)) {
+      logAuditEvent('کارانه پزشکان', 'رد پرداخت بیش از مانده', 'مبلغ پرداختی از مانده کارانه دوره بیشتر است.', doctor.fullName, 'failure');
+      return false;
+    }
+    const payment: DoctorCommissionPayment = {
+      id: `dcpay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      doctorId,
+      doctorName: doctor.fullName,
+      periodType,
+      periodKey: normalizedKey,
+      amount,
+      paidAtJalali: getCurrentJalaliDate(),
+      paidBy: currentUser?.fullName || 'مدیر مطب',
+      note: note?.trim() || undefined,
+    };
+    setDoctorCommissionPayments((previous) => [payment, ...previous]);
+    logAuditEvent('کارانه پزشکان', 'ثبت پرداخت کارانه', `پرداخت ${amount} برای ${normalizedKey} / ${periodType}`, doctor.fullName);
+    return true;
   };
 
   // Inventory
@@ -1305,7 +1489,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       exportedAt: new Date().toISOString(),
       data: {
         clinicIdentity, users, patients, appointments, treatments, payments,
-        installmentPlans, insurers, tariffs, claims, expenses, staffList, shifts,
+        installmentPlans, insurers, tariffs, claims, expenses, staffList, shifts, doctorCommissionPayments,
         inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
       },
     };
@@ -1342,6 +1526,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const restoredExpenses = data.expenses as ExpenseRecord[];
     const restoredStaff = data.staffList as Staff[];
     const restoredShifts = data.shifts as StaffShift[];
+    const restoredDoctorCommissionPayments = (data.doctorCommissionPayments ?? []) as DoctorCommissionPayment[];
     const restoredInventory = data.inventory as InventoryItem[];
     const restoredInventoryTransactions = data.inventoryTransactions as InventoryTransaction[];
     const restoredOptions = data.configurableOptions as ConfigurableOption[];
@@ -1363,6 +1548,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       expenses: restoredExpenses,
       staff: restoredStaff,
       shifts: restoredShifts,
+      doctor_commission_payments: restoredDoctorCommissionPayments,
       inventory: restoredInventory,
       inventory_tx: restoredInventoryTransactions,
       options: restoredOptions,
@@ -1373,7 +1559,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     try {
       if (window.clinicStorage) {
-        window.clinicStorage.replaceAll(serialized);
+        await window.clinicStorage.replaceAll(serialized);
       } else {
         for (const [key, value] of Object.entries(serialized)) {
           localStorage.setItem(`saadat_${key}`, value);
@@ -1406,6 +1592,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setExpenses(restoredExpenses);
     setStaffList(restoredStaff);
     setShifts(restoredShifts);
+    setDoctorCommissionPayments(restoredDoctorCommissionPayments);
     setInventory(restoredInventory);
     setInventoryTransactions(restoredInventoryTransactions);
     setConfigurableOptions(restoredOptions);
@@ -1432,6 +1619,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         initializeFirstManager,
         addUser,
         updateUser,
+        resetUserPassword,
         updateUserPermissions,
         clinicIdentity,
         updateClinicIdentity,
@@ -1463,7 +1651,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addInsuranceCompany,
         updateInsuranceCompany,
         addTariff,
+        updateTariff,
+        deactivateTariff,
         updateClaimDecision,
+        updateClaimAmounts,
+        updateClaimReview,
         updateClaimPhotos,
         submitClaimBatch,
         expenses,
@@ -1474,6 +1666,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         shifts,
         addShift,
         updateShiftPresence,
+        updateShiftDate,
+        doctorCommissionPayments,
+        addDoctorCommissionPayment,
         inventory,
         inventoryTransactions,
         addInventoryItem,

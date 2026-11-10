@@ -214,6 +214,7 @@ export interface TariffItem {
   patientShare: number;
   version: string;
   validFromJalali: string;
+  isActive?: boolean;
 }
 
 export interface InsuranceClaim {
@@ -228,6 +229,7 @@ export interface InsuranceClaim {
   serviceName: string;
   isImplant?: boolean; // Section 14.9
   letterOfIntroDateJalali?: string; // تاریخ معرفی‌نامه
+  preOpPhotoReceived?: boolean; // عکس قبل از درمان دریافت شد
   postOpPhotoReceived: boolean; // عکس پایان کار دریافت شد
   cbctPhotoReceived?: boolean; // برای بیمار ایمپلنت: عکس CBCT دریافت شد
   submissionStatus: 'unsubmitted' | 'submitted'; // ارسال نشده / ارسال شده
@@ -239,7 +241,20 @@ export interface InsuranceClaim {
   rejectedAmount: number;
   status: 'submitted' | 'accepted' | 'rejected' | 'paid';
   managerDecision?: 'transfer_to_patient' | 'discount' | 'remain_receivable';
+  decisionAppliedToPatient?: boolean;
   decisionNotes?: string;
+}
+
+export interface DoctorCommissionPayment {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  periodType: 'patient_month' | 'insurance_quarter';
+  periodKey: string;
+  amount: number;
+  paidAtJalali: string;
+  paidBy: string;
+  note?: string;
 }
 
 export interface ExpenseRecord {

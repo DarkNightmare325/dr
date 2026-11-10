@@ -91,8 +91,8 @@ export const TreatmentsPage: React.FC = () => {
   };
 
   // Filter tariffs by selected insurer
-  const availableTariffs = tariffs.filter((t) => !selectedInsurerId || t.insuranceId === selectedInsurerId);
-  const activeTariff = tariffs.find((t) => t.id === selectedTariffId);
+  const availableTariffs = tariffs.filter((t) => t.isActive !== false && (!selectedInsurerId || t.insuranceId === selectedInsurerId));
+  const activeTariff = tariffs.find((t) => t.id === selectedTariffId && t.isActive !== false);
 
   // Computations
   const gross = activeTariff ? activeTariff.contractPrice : parseCurrencyNumber(serviceCustomPrice);

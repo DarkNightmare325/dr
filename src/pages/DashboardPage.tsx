@@ -41,11 +41,13 @@ export const DashboardPage: React.FC = () => {
     inventory,
     patients,
     expenses,
+    auditLogs,
     setActiveModule,
     cancelAppointment,
     currentUser,
   } = useClinic();
 
+  const latestBackup = auditLogs.find((entry) => entry.action === 'تهیه فایل بکاپ رمزنگاری‌شده');
   const canViewAccounting = hasPermission(currentUser, 'view_accounting');
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
 
@@ -535,7 +537,7 @@ export const DashboardPage: React.FC = () => {
                   <CheckCircle2 size={13} className="text-[#2EC4A6]" />
                   <span>آخرین بکاپ:</span>
                 </div>
-                <span className="font-semibold text-[#F4F3F8] tabular-nums">ثبت نشده</span>
+                <span className="font-semibold text-[#F4F3F8] tabular-nums">{latestBackup ? toPersianDigits(latestBackup.timestampJalali) : 'هنوز تهیه نشده'}</span>
               </div>
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
@@ -551,7 +553,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.1.0</span>
+                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.6</span>
               </div>
             </div>
           </div>
