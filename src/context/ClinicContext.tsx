@@ -462,7 +462,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       passwordHash: data.passwordHash,
       mustChangePassword: false,
     };
-    if (!saveManyToStorage({ users: [firstManager] })) return false;
+    // React's snapshot effect persists the newly initialized manager through the encrypted write queue.
     setUsers([firstManager]);
     setCurrentUser(firstManager);
     logAuditEvent('راه‌اندازی اولیه', 'ایجاد مدیر اصلی', 'اولین حساب مدیر با رمز اختصاصی ایجاد شد.');
