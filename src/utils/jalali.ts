@@ -38,7 +38,10 @@ export function toPersianDigits(value: number | string | undefined | null): stri
 }
 
 export function toEnglishDigits(value: string): string {
-  return value.replace(/[۰-۹]/g, (w) => (PERSIAN_DIGITS.indexOf(w)).toString());
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
 }
 
 export function formatToman(amount: number | undefined | null): string {
@@ -109,48 +112,34 @@ export function gregorianToJalali(gy: number, gm: number, gd: number): [number, 
 
 // Convert Jalali to Gregorian
 export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, number, number] {
-  let sal_a: number[] = [0, 31, 62, 93, 124, 155, 186, 216, 246, 276, 306, 336];
-  let d_4 = (jy + 1) % 4;
-  let g_y = jy + 621;
-  let gy = g_y;
-  let gm: number;
-  let gd: number;
-  let days = sal_a[jm - 1] + jd;
-  let g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  if (!Number.isInteger(jy) || !Number.isInteger(jm) || !Number.isInteger(jd) ||
+      jm < 1 || jm > 12 || jd < 1 || jd > getDaysInJalaliMonth(jy, jm)) {
+    throw new RangeError('تاریخ شمسی معتبر نیست.');
+  }
 
-  if (d_4 === 0) {
-    if (days > 79) {
-      days -= 79;
-      if (days <= 365) {
-        let i = 0;
-        for (i = 0; i < 12; i++) {
-          if (days <= g_d_m[i]) break;
-        }
-        gm = i;
-        gd = days - g_d_m[i - 1];
-        return [gy, gm, gd];
-      }
+  // Resolve the exact Persian-calendar date through the runtime's ICU calendar data.
+  // The ±20-day window covers the Gregorian/Jalali year boundary without approximating weekdays.
+  const gregorianYear = jy + 621 + (jm >= 10 ? 1 : 0);
+  const gregorianMonth = (jm + 1) % 12;
+  const anchor = new Date(Date.UTC(gregorianYear, gregorianMonth, 15));
+  const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+    timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric',
+  });
+  for (let offset = -20; offset <= 20; offset += 1) {
+    const candidate = new Date(anchor.getTime() + offset * 86400000);
+    const parts = Object.fromEntries(formatter.formatToParts(candidate)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)]));
+    if (parts.year === jy && parts.month === jm && parts.day === jd) {
+      return [candidate.getUTCFullYear(), candidate.getUTCMonth() + 1, candidate.getUTCDate()];
     }
   }
-
-  let julian = Math.floor((days + 78 + (d_4 === 0 ? 1 : 0)) % 365);
-  let i = 0;
-  for (i = 0; i < 12; i++) {
-    if (julian <= g_d_m[i]) break;
-  }
-  gm = i;
-  gd = julian - g_d_m[i - 1];
-  if (days < 79) gy--;
-  return [gy, gm, gd];
+  throw new RangeError('تبدیل تاریخ شمسی به میلادی برای این تاریخ ممکن نشد.');
 }
-
 // Get Persian day of week: 0=Saturday (شنبه), ..., 6=Friday (جمعه)
 export function getJalaliDayOfWeek(jy: number, jm: number, jd: number): number {
-  // Approximate standard conversion through Gregorian date
   const [gy, gm, gd] = jalaliToGregorian(jy, jm, jd);
-  const date = new Date(gy, gm - 1, gd);
-  const gDay = date.getDay(); // 0 is Sunday, 6 is Saturday
-  // Convert to Saturday=0:
+  const gDay = new Date(Date.UTC(gy, gm - 1, gd)).getUTCDay();
   return (gDay + 1) % 7;
 }
 

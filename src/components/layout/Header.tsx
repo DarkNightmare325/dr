@@ -18,7 +18,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   // Real-time clock formatted nicely in Persian
-  const [currentTime, setCurrentTime] = useState('۱۶:۲۵');
+  const [currentTime, setCurrentTime] = useState('');
+  const [currentDate, setCurrentDate] = useState('');
 
   useEffect(() => {
     const updateTime = () => {
@@ -26,6 +27,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
       const h = String(now.getHours()).padStart(2, '0');
       const m = String(now.getMinutes()).padStart(2, '0');
       setCurrentTime(toPersianDigits(`${h}:${m}`));
+      setCurrentDate(new Intl.DateTimeFormat('fa-IR', {
+        timeZone: 'Asia/Tehran', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      }).format(now));
     };
     updateTime();
     const interval = setInterval(updateTime, 10000);
@@ -56,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
       <div className="hidden md:flex items-center gap-8 text-sm text-[#F4F3F8]">
         <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
           <Calendar size={16} className="text-[#8B5CF6]" />
-          <span className="font-medium text-[#F4F3F8]">سه‌شنبه ۲۵ شهریور ۱۴۰۴</span>
+          <span className="font-medium text-[#F4F3F8]">{currentDate}</span>
         </div>
         <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
           <Clock size={16} className="text-[#8B5CF6]" />
@@ -109,7 +113,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                   <CheckCircle2 size={16} className="text-[#2EC4A6] shrink-0 mt-0.5" />
                   <div>
                     <p className="text-xs font-semibold text-[#F4F3F8]">پشتیبان‌گیری خودکار دیتابیس</p>
-                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">آخرین بکاپ امن در ۲۴ شهریور ساعت ۰۲:۱۵ ثبت شد.</p>
+                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">وضعیت ذخیره‌سازی محلی رمزگذاری‌شده فعال است؛ برای اطمینان از سلامت داده‌ها، پشتیبان‌گیری دستی انجام دهید.</p>
                   </div>
                 </div>
               </div>

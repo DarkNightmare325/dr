@@ -309,7 +309,11 @@ export const StaffPage: React.FC = () => {
 
   const handleSavePermissions = () => {
     if (!editingUser) return;
-    updateUserPermissions(editingUser.id, editPermissions);
+    const saved = updateUserPermissions(editingUser.id, editPermissions);
+    if (!saved) {
+      alert('ذخیره مجوزها انجام نشد. حساب مدیر یا مجوزهای این کاربر قابل تغییر نیست.');
+      return;
+    }
     alert(`مجوزهای کاربر "${editingUser.fullName}" با موفقیت ذخیره شد.`);
     setEditingUser(null);
   };

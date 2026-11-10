@@ -684,7 +684,7 @@ export const PatientsPage: React.FC = () => {
             </button>
             )}
             <button
-              onClick={() => setActiveTab('edit')}
+              onClick={() => { populateForm(activePatient); setFormErrors({}); setActiveTab('edit'); }}
               className={`px-4 py-2 rounded-xl transition-colors ${
                 activeTab === 'edit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
               }`}
@@ -1154,15 +1154,19 @@ export const PatientsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const reason = prompt('لطفاً دلیل غیرفعال‌سازی پرونده را وارد کنید:');
+                    if (!confirm('پرونده حذف نرم می‌شود و سوابق درمانی و مالی آن حفظ خواهد شد. ادامه می‌دهید؟')) return;
+                    const reason = prompt('دلیل حذف پرونده را وارد کنید:');
                     if (reason && !softDeletePatient(activePatient.id, reason)) {
-                      alert('غیرفعال‌سازی پرونده انجام نشد؛ مجوز دسترسی و دلیل واردشده را بررسی کنید.');
+                      alert('حذف پرونده انجام نشد؛ مجوز دسترسی و دلیل واردشده را بررسی کنید.');
+                    } else if (reason) {
+                      setActivePatient(null);
+                      setActiveTab('summary');
                     }
                   }}
                   className="h-11 px-4 rounded-xl bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] text-xs font-semibold border border-[#EF5B6B]/40 flex items-center gap-1.5"
                 >
                   <Trash2 size={14} />
-                  <span>غیرفعال‌سازی پرونده</span>
+                  <span>حذف پرونده (حذف نرم)</span>
                 </button>
               )}
 

@@ -174,7 +174,8 @@ export const PaymentsPage: React.FC = () => {
     }
     const total = parseCurrencyNumber(planTotal);
     const down = parseCurrencyNumber(planDownpayment);
-    const count = parseCurrencyNumber(planCount);
+    const countText = toEnglishDigits(planCount).replace(/[^0-9]/g, '');
+    const count = countText ? Number.parseInt(countText, 10) : 0;
 
     if (!Number.isSafeInteger(total) || !Number.isSafeInteger(down) || total <= 0 || down < 0 || total <= down) {
       alert('مبلغ کل و پیش‌پرداخت باید عدد صحیح و معتبر باشند و مبلغ کل از پیش‌پرداخت بیشتر باشد.');
@@ -328,7 +329,13 @@ export const PaymentsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             {canManageInstallments && (
             <button
-              onClick={() => setIsPlanModalOpen(true)}
+              onClick={() => {
+                setPlanTotal(activePatient.balance > 0 ? formatCurrencyWithCommas(activePatient.balance * 10) : '');
+                setPlanDownpayment('0');
+                setPlanCount('4');
+                setInstallmentAmounts({});
+                setIsPlanModalOpen(true);
+              }}
               className="h-9 px-3.5 bg-[#352746] hover:bg-[#352746]/80 text-[#9B70FA] text-xs font-semibold rounded-xl border border-[#8B5CF6]/40 flex items-center gap-1.5"
             >
               <Calendar size={13} />
