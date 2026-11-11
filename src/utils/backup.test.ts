@@ -168,3 +168,30 @@ test('continues to accept validated legacy plaintext backups for migration', asy
   assert.equal(await decryptClinicBackup(String.fromCharCode(0xfeff) + legacy), legacy);
 });
 
+
+
+test('refuses to encrypt malformed or incomplete backup data', async () => {
+  const { encryptClinicBackup } = await import('./backup');
+  await assert.rejects(() => encryptClinicBackup('{"patients":[]}', 'clinic-backup-passphrase'), /ساختار فایل پشتیبان معتبر نیست/);
+});
+
+test('rejects non-canonical base64 in encrypted backup fields', async () => {
+  const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
+  const raw = JSON.stringify({ schemaVersion: 2, application: 'saadat-clinic-desktop', data: validData() });
+  const encrypted = JSON.parse(await encryptClinicBackup(raw, 'clinic-backup-passphrase')) as Record<string, unknown>;
+  encrypted.salt = '!!!!';
+  assert.equal(await decryptClinicBackup(JSON.stringify(encrypted), 'clinic-backup-passphrase'), null);
+});
+
+test('rejects encrypted backups with passwords outside the supported length', async () => {
+  const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
+  const raw = JSON.stringify({ schemaVersion: 2, application: 'saadat-clinic-desktop', data: validData() });
+  const encrypted = await encryptClinicBackup(raw, 'clinic-backup-passphrase');
+  assert.equal(await decryptClinicBackup(encrypted, 'short'), null);
+  assert.equal(await decryptClinicBackup(encrypted, 'x'.repeat(129)), null);
+});
+
+test('rejects encrypted envelope whose UTF-8 byte size exceeds the recovery limit', async () => {
+  const { decryptClinicBackup } = await import('./backup');
+  assert.equal(await decryptClinicBackup('{"note":"' + 'م'.repeat(47 * 1024 * 1024) + '"}'), null);
+});

@@ -97,6 +97,9 @@ function encodeBase64(bytes: Uint8Array): string {
 }
 
 function decodeBase64(value: string): Uint8Array {
+  if (!value || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error('Invalid base64');
+  }
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
@@ -134,6 +137,9 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
+  if (!parseClinicBackup(backupJson)) {
+    throw new Error('ساختار فایل پشتیبان معتبر نیست و قابل بازیابی نخواهد بود.');
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveBackupKey(password, salt);
@@ -157,7 +163,7 @@ export async function encryptClinicBackup(backupJson: string, password: string):
 /** Decrypts portable backups; accepts validated v2 plaintext files for legacy recovery. */
 export async function decryptClinicBackup(raw: string, password?: string): Promise<string | null> {
   const normalizedRaw = typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  if (!normalizedRaw || normalizedRaw.length > 140 * 1024 * 1024) return null;
+  if (!normalizedRaw || new TextEncoder().encode(normalizedRaw).byteLength > 140 * 1024 * 1024) return null;
   try {
     const root: unknown = JSON.parse(normalizedRaw);
     if (!isRecord(root)) return null;
@@ -173,9 +179,10 @@ export async function decryptClinicBackup(raw: string, password?: string): Promi
       typeof root.salt !== 'string' ||
       typeof root.iv !== 'string' ||
       typeof root.ciphertext !== 'string' ||
-      !password
+      typeof password !== 'string' || password.length < 12 || password.length > 128
     ) return null;
 
+    if (root.salt.length > 24 || root.iv.length > 16 || root.ciphertext.length > Math.ceil((MAX_BACKUP_TEXT_LENGTH + 32) / 3) * 4) return null;
     const salt = decodeBase64(root.salt);
     const iv = decodeBase64(root.iv);
     const ciphertext = decodeBase64(root.ciphertext);
