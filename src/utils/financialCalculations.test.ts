@@ -47,6 +47,7 @@ test('fixed overtime payroll uses a separate hourly overtime rate', () => {
 });
 
 test('commission accrual honors zero and maximum valid doctor rates and rejects invalid rates', () => {
+  assert.equal(calculateCommissionAccrual(1000), 500, 'legacy default remains 50%');
   assert.equal(calculateCommissionAccrual(1000, 0), 0);
   assert.equal(calculateCommissionAccrual(1000, 100), 1000);
   assert.equal(calculateCommissionAccrual(1000, 101), 0);
