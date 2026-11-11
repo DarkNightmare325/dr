@@ -120,7 +120,7 @@ interface ClinicContextType {
   updateClaimAmounts: (claimId: string, acceptedAmount: number, rejectedAmount: number) => boolean;
   updateClaimReview: (claimId: string, acceptedAmount: number, rejectedAmount: number, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string, receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }) => boolean;
   updateClaimPhotos: (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
-  submitClaimBatch: (claimIds: string[], batchNo: string) => void;
+  submitClaimBatch: (claimIds: string[], batchNo: string) => boolean;
 
   // Accounting & Expenses (Section 4.9)
   expenses: ExpenseRecord[];
@@ -1513,15 +1513,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Submit claim batch (Section 14.9)
-  const submitClaimBatch = (claimIds: string[], batchNo: string) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return;
+  const submitClaimBatch = (claimIds: string[], batchNo: string): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return false;
     const safeBatchNo = typeof batchNo === 'string' ? batchNo.trim().slice(0, 100) : '';
     const uniqueClaimIds = Array.isArray(claimIds) ? [...new Set(claimIds.filter((id) => typeof id === 'string'))] : [];
     const selectedClaims = uniqueClaimIds.map((id) => claims.find((claim) => claim.id === id));
     if (!safeBatchNo || uniqueClaimIds.length === 0 || uniqueClaimIds.length !== claimIds.length ||
         selectedClaims.some((claim) => !claim || claim.submissionStatus === 'submitted')) {
       logAuditEvent('بیمه و تعرفه', 'رد ارسال دسته‌ای نامعتبر', 'شماره دسته خالی است، پرونده تکراری/ناموجود است یا پرونده قبلاً ارسال شده است.', undefined, 'failure');
-      return;
+      return false;
     }
     const submittedAt = getCurrentJalaliDate();
     setClaims((prev) =>
@@ -1538,6 +1538,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       )
     );
     logAuditEvent('بیمه و تعرفه', 'ارسال پرونده‌ها به بیمه', `ارسال ${uniqueClaimIds.length} پرونده با شناسه دسته ${safeBatchNo}`);
+    return true;
   };
 
   // Expenses
