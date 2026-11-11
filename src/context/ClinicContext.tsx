@@ -32,7 +32,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isDuplicateSubmission } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
@@ -1277,16 +1277,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       serviceCode: typeof tData.serviceCode === 'string' ? tData.serviceCode.trim() : '',
       serviceName: typeof tData.serviceName === 'string' ? tData.serviceName.trim() : '',
       version: typeof tData.version === 'string' ? tData.version.trim() : '',
+      validFromJalali: toEnglishDigits(String(tData.validFromJalali || '')).trim(),
     };
     const validationError = validateTariffAmounts(normalized);
+    const validEffectiveDate = isValidJalaliDate(normalized.validFromJalali);
     const insurerExists = insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
     const duplicate = tariffs.some((item) =>
       item.insuranceId === normalized.insuranceId &&
       item.serviceCode.toLowerCase() === normalized.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === normalized.version.toLowerCase()
     );
-    if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || validationError || duplicate) {
-      logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.', normalized.serviceName || undefined, 'failure');
+    if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || !validEffectiveDate || validationError || duplicate) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.'), normalized.serviceName || undefined, 'failure');
       return false;
     }
     const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${Date.now()}` };
@@ -1305,6 +1307,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       serviceCode: typeof updates.serviceCode === 'string' ? updates.serviceCode.trim() : target.serviceCode,
       serviceName: typeof updates.serviceName === 'string' ? updates.serviceName.trim() : target.serviceName,
       version: typeof updates.version === 'string' ? updates.version.trim() : target.version,
+      validFromJalali: typeof updates.validFromJalali === 'string'
+        ? toEnglishDigits(updates.validFromJalali).trim()
+        : target.validFromJalali,
       id,
     };
     const usedByTreatment = treatments.some((treatment) =>
@@ -1319,6 +1324,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ];
     const changesHistoricalData = protectedFields.some((field) => updated[field] !== target[field]);
     const validationError = validateTariffAmounts(updated);
+    const validEffectiveDate = isValidJalaliDate(updated.validFromJalali);
     const insurerExists = insurers.some((item) => item.id === updated.insuranceId);
     const duplicate = tariffs.some((item) =>
       item.id !== id &&
@@ -1327,10 +1333,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       item.version.toLowerCase() === updated.version.toLowerCase()
     );
     if ((usedByTreatment && changesHistoricalData) || !insurerExists || !updated.serviceCode || !updated.serviceName ||
-        !updated.version || validationError || duplicate) {
+        !updated.version || !validEffectiveDate || validationError || duplicate) {
       const reason = usedByTreatment && changesHistoricalData
         ? 'این نسخه در درمان ثبت‌شده استفاده شده است؛ برای تغییر مبلغ یا مشخصات، نسخه جدید بسازید.'
-        : validationError || 'بیمه‌گر، مشخصات یا یکتایی نسخه تعرفه معتبر نیست.';
+        : validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر، مشخصات یا یکتایی نسخه تعرفه معتبر نیست.');
       logAuditEvent('بیمه و تعرفه', 'رد ویرایش تعرفه نامعتبر', reason, id, 'failure');
       return false;
     }
