@@ -356,7 +356,7 @@ export const TreatmentsPage: React.FC = () => {
               <option value="">{selectedInsurerId ? '-- انتخاب خدمت از تعرفه بیمه انتخاب‌شده --' : '-- ابتدا بیمه طرف قرارداد را انتخاب کنید --'}</option>
               {availableTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}){canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
+                  {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
                 </option>
               ))}
             </select>

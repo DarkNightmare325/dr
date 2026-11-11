@@ -1407,7 +1407,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.'), normalized.serviceName || undefined, 'failure');
       return false;
     }
-    const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${Date.now()}` };
+    const duplicateSubmissionKey = JSON.stringify([
+      'tariff', normalized.insuranceId, normalized.serviceCode.toLowerCase(),
+      normalized.version.toLowerCase(), normalized.serviceName,
+      normalized.freePrice, normalized.contractPrice, normalized.insuranceShare, normalized.patientShare,
+    ]);
+    if (isDuplicateSubmission(duplicateSubmissionKey)) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری تعرفه', 'درخواست یکسان برای ثبت تعرفه در فاصله کوتاه دوباره ارسال شد.', normalized.serviceName, 'failure');
+      return false;
+    }
+    const randomId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0')
+    ).join('');
+    const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${randomId}` };
     setTariffs((prev) => [...prev, newTariff]);
     logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${normalized.serviceName} (${normalized.version})`);
     return true;
