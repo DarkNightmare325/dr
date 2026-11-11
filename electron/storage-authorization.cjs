@@ -44,7 +44,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
         JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
       ));
       const financialOnly = Array.from(changed).every(key => key === 'balance' || key === 'lastVisitJalali');
-      const canUpdateBalance = !changed.has('balance') || session.permissions.includes('create_payments') || session.permissions.includes('create_treatments');
+      const canUpdateBalance = !changed.has('balance') || session.permissions.includes('create_payments') || session.permissions.includes('create_treatments') || session.permissions.includes('manage_tariffs');
       const canUpdateVisit = !changed.has('lastVisitJalali') || session.permissions.includes('create_treatments');
       if (!financialOnly || !canUpdateBalance || !canUpdateVisit) throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }

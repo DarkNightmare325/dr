@@ -271,7 +271,7 @@ const KEY_PERMISSIONS = Object.freeze({
   insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
-  insurance_receipts: { read: ['view_insurance', 'view_accounting', 'settle_doctors'], write: ['view_insurance', 'view_accounting', 'settle_doctors'] },
+  insurance_receipts: { read: ['view_insurance', 'view_accounting', 'settle_doctors'], write: ['manage_tariffs'] },
   expenses: { read: ['view_accounting', 'manage_expenses'], write: ['manage_expenses'] },
   staff: { read: ['view_staff', 'manage_staff', 'settle_doctors', 'view_accounting'], write: ['manage_staff'] },
   shifts: { read: ['view_staff', 'manage_shifts', 'settle_doctors'], write: ['manage_shifts'] },
