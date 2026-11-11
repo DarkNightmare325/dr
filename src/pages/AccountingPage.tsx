@@ -71,6 +71,8 @@ export const AccountingPage: React.FC = () => {
   const handlePatientLookup = () => {
     setPatientLookupError('');
     if (!patientLookupQuery.trim()) {
+      setActivePatient(null);
+      setActiveTab('summary');
       setPatientLookupError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
       return;
     }
@@ -79,6 +81,8 @@ export const AccountingPage: React.FC = () => {
       setActivePatient(res.patient);
       setActiveTab('patient_account');
     } else {
+      setActivePatient(null);
+      setActiveTab('summary');
       setPatientLookupError(res.error || 'بیماری یافت نشد.');
     }
   };
@@ -138,7 +142,7 @@ export const AccountingPage: React.FC = () => {
           <input
             type="text"
             value={patientLookupQuery}
-            onChange={(e) => setPatientLookupQuery(e.target.value)}
+            onChange={(e) => { setPatientLookupQuery(e.target.value); setActivePatient(null); setActiveTab('summary'); setPatientLookupError(''); }}
             onKeyDown={(e) => e.key === 'Enter' && handlePatientLookup()}
             placeholder="شماره پرونده یا کد ملی بیمار..."
             className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
