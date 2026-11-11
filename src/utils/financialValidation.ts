@@ -40,7 +40,7 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   try { jalaliToGregorian(year, month, day); }
   catch { return 'تاریخ شمسی درمان معتبر نیست.'; }
   const normalizedTime = toEnglishDigits(String(data.time || '')).trim();
-  if (!/^(?:[01]?\\d|2[0-3]):[0-5]\\d$/.test(normalizedTime)) {
+  if (!/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(normalizedTime)) {
     return 'ساعت ثبت درمان معتبر نیست.';
   }
   if (data.surfaces !== undefined) {
