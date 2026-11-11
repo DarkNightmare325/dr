@@ -95,6 +95,7 @@ class ClinicAuthService {
     }
     this.store = store;
     this.sessions = new Map();
+    this.loginAttempts = new Map();
     this.setupInProgress = false;
   }
 
@@ -140,13 +141,30 @@ class ClinicAuthService {
 
   async login(input, webContentsId) {
     if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) throw new TypeError('Invalid renderer session identifier.');
-    const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
-    const password = input.password;
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || typeof password !== 'string' || password.length > MAX_PASSWORD_LENGTH) return null;
-    const user = this.readUsers().find(candidate =>
-      candidate.username.trim().toLowerCase() === username && candidate.isActive
-    );
-    if (!user || !await verifyPassword(password, user.passwordHash)) return null;
+    // A failed re-authentication must never leave an earlier session alive in this window.
+    this.sessions.delete(webContentsId);
+    const now = Date.now();
+    const attempt = this.loginAttempts.get(webContentsId) || { failures: 0, blockedUntil: 0 };
+    if (attempt.blockedUntil > now) return null;
+    if (attempt.blockedUntil && attempt.blockedUntil <= now) {
+      attempt.failures = 0;
+      attempt.blockedUntil = 0;
+    }
+    const username = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const password = input?.password;
+    const user = /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
+      ? this.readUsers().find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive)
+      : null;
+    if (!user || !await verifyPassword(password, user.passwordHash)) {
+      attempt.failures += 1;
+      if (attempt.failures >= 5) {
+        attempt.failures = 0;
+        attempt.blockedUntil = now + 30_000;
+      }
+      this.loginAttempts.set(webContentsId, attempt);
+      return null;
+    }
+    this.loginAttempts.delete(webContentsId);
     this.sessions.set(webContentsId, {
       userId: user.id,
       role: user.role,

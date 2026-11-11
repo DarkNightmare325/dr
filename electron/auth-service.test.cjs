@@ -180,3 +180,20 @@ test('users with a temporary password can change it but cannot access clinic rec
   assert.equal(service.getSessionUser(11).mustChangePassword, false);
   assert.equal(service.requireSession(11).userId, user.id);
 });
+
+test('failed re-authentication revokes an existing session and throttles repeated guesses', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+
+  assert.equal(await service.login({ username: 'admin', password: 'wrong-password' }, 10), null);
+  assert.throws(() => service.requireSession(10), /ورود معتبر/);
+
+  for (let index = 0; index < 4; index += 1) {
+    assert.equal(await service.login({ username: 'admin', password: 'wrong-password' }, 11), null);
+  }
+  // The fifth failure starts a short cooldown; even a correct password is rejected during it.
+  assert.equal(await service.login({ username: 'admin', password: 'wrong-password' }, 11), null);
+  assert.equal(await service.login({ username: 'admin', password: 'StrongClinicPass!2026' }, 11), null);
+  assert.throws(() => service.requireSession(11), /ورود معتبر/);
+});
