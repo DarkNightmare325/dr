@@ -130,11 +130,11 @@ export const StaffPage: React.FC = () => {
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [selectedDoctorIds, setSelectedDoctorIds] = useState<string[]>([]);
-  const [startTime, setStartTime] = useState('۰۸:۳۰');
-  const [endTime, setEndTime] = useState('۱۴:۳۰');
-  const [overtimeHours, setOvertimeHours] = useState('0');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [overtimeHours, setOvertimeHours] = useState('');
   const [shiftNotes, setShiftNotes] = useState('');
-  const [shiftDate, setShiftDate] = useState(getCurrentJalaliDate());
+  const [shiftDate, setShiftDate] = useState('');
   const [payrollMonth, setPayrollMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
   const [commissionMonth, setCommissionMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
   const [commissionQuarter, setCommissionQuarter] = useState(() => { const [year, month] = toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number); return `${year}-Q${Math.ceil(month / 3)}`; });
@@ -147,20 +147,16 @@ export const StaffPage: React.FC = () => {
   const [staffFullName, setStaffFullName] = useState('');
   const [staffNationalId, setStaffNationalId] = useState('');
   const [staffPhone, setStaffPhone] = useState('');
-  const [staffRole, setStaffRole] = useState<Staff['role']>('assistant');
-  const [staffPayModel, setStaffPayModel] = useState<Staff['payModel']>('shift');
-  const [staffBaseRate, setStaffBaseRate] = useState('۴,۵۰۰,۰۰۰');
+  const [staffRole, setStaffRole] = useState<Staff['role'] | ''>('');
+  const [staffPayModel, setStaffPayModel] = useState<Staff['payModel'] | ''>('');
+  const [staffBaseRate, setStaffBaseRate] = useState('');
   const [staffOvertimeRate, setStaffOvertimeRate] = useState('');
-  const [staffCommission, setStaffCommission] = useState('۵۰');
+  const [staffCommission, setStaffCommission] = useState('');
   const [staffBankInfo, setStaffBankInfo] = useState('');
   const [staffNotesInput, setStaffNotesInput] = useState('');
-  const [createLoginUser, setCreateLoginUser] = useState(true);
+  const [createLoginUser, setCreateLoginUser] = useState(false);
   const [newUsername, setNewUsername] = useState('');
-  const [selectedNewPermissions, setSelectedNewPermissions] = useState<Permission[]>([
-    'view_appointments',
-    'view_treatments',
-    'view_staff',
-  ]);
+  const [selectedNewPermissions, setSelectedNewPermissions] = useState<Permission[]>([]);
 
   // Edit User Permissions Modal
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -279,10 +275,20 @@ export const StaffPage: React.FC = () => {
       alert('لطفاً نام و نام خانوادگی را وارد کنید.');
       return;
     }
+    if (!staffRole || !staffPayModel) {
+      alert('لطفاً نقش پرسنل و مدل پرداخت را صریحاً انتخاب کنید.');
+      return;
+    }
+    if (!staffBaseRate.trim()) {
+      alert('مبلغ پایه را وارد کنید؛ برای حقوق صفر، عدد صفر را وارد کنید.');
+      return;
+    }
+    const selectedRole: Staff['role'] = staffRole;
+    const selectedPayModel: Staff['payModel'] = staffPayModel;
 
     const commissionText = toEnglishDigits(staffCommission).trim();
     const parsedCommission = commissionText === '' ? Number.NaN : Number(commissionText);
-    if (staffRole === 'doctor' &&
+    if (selectedRole === 'doctor' &&
         (!/^\d+$/.test(commissionText) || !Number.isSafeInteger(parsedCommission) || parsedCommission < 0 || parsedCommission > 100)) {
       alert('درصد کارانه پزشک باید عدد صحیحی بین صفر تا صد باشد.');
       return;
@@ -290,12 +296,12 @@ export const StaffPage: React.FC = () => {
 
     if (editingStaffId) {
       const overtimeRate = parseCurrencyNumber(staffOvertimeRate);
-      if (staffPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
+      if (selectedPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
       const saved = updateStaff(editingStaffId, {
         fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
-        role: staffRole, payModel: staffPayModel, baseRate: parseCurrencyNumber(staffBaseRate),
-        overtimeRate: staffPayModel === 'fixed_overtime' ? overtimeRate : undefined,
-        doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
+        role: selectedRole, payModel: selectedPayModel, baseRate: parseCurrencyNumber(staffBaseRate),
+        overtimeRate: selectedPayModel === 'fixed_overtime' ? overtimeRate : undefined,
+        doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
       if (!saved) { alert('ویرایش انجام نشد؛ مجوز، کد ملی، تاریخ شروع و اطلاعات حقوق و کارانه را بررسی کنید.'); return; }
@@ -307,6 +313,7 @@ export const StaffPage: React.FC = () => {
     let loginPasswordHash = '';
 
     if (createLoginUser) {
+      if (selectedNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز لازم را صریحاً انتخاب کنید.'); return; }
       if (currentUser?.role !== 'manager') {
         alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
         return;
@@ -331,17 +338,17 @@ export const StaffPage: React.FC = () => {
 
     const parsedRate = parseCurrencyNumber(staffBaseRate);
     const parsedOvertimeRate = parseCurrencyNumber(staffOvertimeRate);
-    if (staffPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
+    if (selectedPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
 
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
       nationalId: staffNationalId.trim(),
       phone: staffPhone.trim(),
-      role: staffRole,
-      payModel: staffPayModel,
+      role: selectedRole,
+      payModel: selectedPayModel,
       baseRate: parsedRate,
-      overtimeRate: staffPayModel === 'fixed_overtime' ? parsedOvertimeRate : undefined,
-      doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
+      overtimeRate: selectedPayModel === 'fixed_overtime' ? parsedOvertimeRate : undefined,
+      doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
       bankInfo: staffBankInfo.trim() || undefined,
@@ -364,8 +371,8 @@ export const StaffPage: React.FC = () => {
       const createdUser = addUser({
         username: loginUsername,
         fullName: staffFullName.trim(),
-        role: staffRole,
-        roleTitle: roleTitles[staffRole],
+        role: selectedRole,
+        roleTitle: roleTitles[selectedRole],
         permissions: selectedNewPermissions,
         isActive: true,
         passwordHash: loginPasswordHash,
@@ -983,9 +990,10 @@ export const StaffPage: React.FC = () => {
                   <label className="block text-[#B9B8C8] mb-1 font-medium">نقش سازمانی *</label>
                   <select
                     value={staffRole}
-                    onChange={(e) => setStaffRole(e.target.value as any)}
+                    onChange={(e) => setStaffRole(e.target.value as Staff['role'] | '')}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
+                    <option value="">-- انتخاب نقش --</option>
                     <option value="assistant">دستیار دندان‌پزشک</option>
                     <option value="receptionist">منشی و پذیرش</option>
                     <option value="doctor">دندان‌پزشک</option>
@@ -999,9 +1007,10 @@ export const StaffPage: React.FC = () => {
                   <label className="block text-[#B9B8C8] mb-1 font-medium">مدل پرداخت حقوق</label>
                   <select
                     value={staffPayModel}
-                    onChange={(e) => setStaffPayModel(e.target.value as any)}
+                    onChange={(e) => setStaffPayModel(e.target.value as Staff['payModel'] | '')}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
+                    <option value="">-- انتخاب مدل پرداخت --</option>
                     <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
                     <option value="fixed">ثابت ماهیانه</option>
                     <option value="hourly">ساعتی</option>
