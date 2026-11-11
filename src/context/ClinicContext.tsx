@@ -30,6 +30,7 @@ import {
 } from '../types';
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
+import { getNextPatientFileNumber } from '../utils/financialValidation';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
@@ -746,11 +747,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
 
-    // Generate next unique file number (starts at 1001, never recycled).
-    const maxFileNo = patients.reduce((max, p) => (p.fileNumber > max ? p.fileNumber : max), 1000);
-    const newFileNo = maxFileNo + 1;
-    if (!Number.isSafeInteger(maxFileNo) || !Number.isSafeInteger(newFileNo) || maxFileNo < 1000) {
-      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده از محدوده عددی مجاز خارج شده است.', undefined, 'failure');
+    // Start new clinics at file number 1; existing installations keep their highest issued number.
+    let newFileNo: number;
+    try {
+      newFileNo = getNextPatientFileNumber(patients.map((patient) => patient.fileNumber));
+    } catch {
+      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده‌های موجود معتبر نیستند یا ظرفیت شماره‌گذاری تمام شده است.', undefined, 'failure');
       return null;
     }
 

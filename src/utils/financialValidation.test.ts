@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getNextPatientFileNumber,
   isDuplicateSubmission,
   matchesConfiguredPaymentMethod,
   isValidJalaliDate,
@@ -238,4 +239,18 @@ test('installment and standard card receipts must use an active configured payme
   assert.equal(matchesConfiguredPaymentMethod('وجه نقد (صندوق مطب) - پرداخت قسط', ['وجه نقد (صندوق مطب)']), false);
   assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان', []), false);
   assert.equal(matchesConfiguredPaymentMethod('   ', channels), false);
+});
+
+test('assigns patient file numbers from 1 and never reuses an issued number', () => {
+  assert.equal(getNextPatientFileNumber([]), 1);
+  assert.equal(getNextPatientFileNumber([1, 2, 3]), 4);
+  assert.equal(getNextPatientFileNumber([1, 3]), 4);
+  // Existing clinics with historical numbering keep their established sequence.
+  assert.equal(getNextPatientFileNumber([1001, 1002]), 1003);
+});
+
+test('rejects invalid or exhausted patient file-number sequences', () => {
+  assert.throws(() => getNextPatientFileNumber([0]), RangeError);
+  assert.throws(() => getNextPatientFileNumber([1.5]), RangeError);
+  assert.throws(() => getNextPatientFileNumber([Number.MAX_SAFE_INTEGER]), RangeError);
 });

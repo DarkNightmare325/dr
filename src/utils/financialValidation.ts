@@ -234,3 +234,19 @@ export function matchesConfiguredPaymentMethod(paymentMethod: string, configured
     return candidate === label || candidate.startsWith(`${label} - `);
   });
 }
+
+/** Return the next positive patient file number without recycling previously issued numbers. */
+export function getNextPatientFileNumber(fileNumbers: readonly number[]): number {
+  let highestIssued = 0;
+  for (const fileNumber of fileNumbers) {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber < 1) {
+      throw new RangeError('شماره پرونده موجود معتبر نیست.');
+    }
+    if (fileNumber > highestIssued) highestIssued = fileNumber;
+  }
+  const nextNumber = highestIssued + 1;
+  if (!Number.isSafeInteger(nextNumber)) {
+    throw new RangeError('ظرفیت شماره‌گذاری پرونده‌ها تمام شده است.');
+  }
+  return nextNumber;
+}
