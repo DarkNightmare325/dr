@@ -333,6 +333,8 @@ export const TreatmentsPage: React.FC = () => {
               onChange={(e) => {
                 setSelectedInsurerId(e.target.value);
                 setSelectedTariffId('');
+                setServiceCustomName('');
+                setServiceCustomPrice('');
               }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
@@ -348,7 +350,7 @@ export const TreatmentsPage: React.FC = () => {
             <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت دندان‌پزشکی و تعرفه مصوب</label>
             <select
               value={selectedTariffId}
-              onChange={(e) => setSelectedTariffId(e.target.value)}
+              onChange={(e) => { setSelectedTariffId(e.target.value); if (e.target.value) { setServiceCustomName(''); setServiceCustomPrice(''); } }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
               <option value="">{selectedInsurerId ? '-- انتخاب خدمت از تعرفه بیمه انتخاب‌شده --' : '-- ابتدا بیمه طرف قرارداد را انتخاب کنید --'}</option>
@@ -359,6 +361,40 @@ export const TreatmentsPage: React.FC = () => {
               ))}
             </select>
           </div>
+
+          {!selectedTariffId && (
+            <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-[#3D4050] bg-[#20212B] p-3">
+              <div className="md:col-span-2">
+                <div className="text-xs font-semibold text-[#F4F3F8]">ثبت خدمت آزاد بدون تعرفه مصوب</div>
+                <p className="mt-1 text-[11px] text-[#85869A]">برای درمانی که در تعرفه بیمه انتخاب‌شده وجود ندارد، نام و مبلغ را وارد کنید.</p>
+              </div>
+              <label className="block text-xs text-[#B9B8C8]">
+                عنوان خدمت آزاد *
+                <input
+                  type="text"
+                  value={serviceCustomName}
+                  maxLength={160}
+                  disabled={!canViewFinancialBalance}
+                  onChange={(e) => setServiceCustomName(e.target.value)}
+                  placeholder="مثال: ترمیم کامپوزیت"
+                  className="mt-1 w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40"
+                />
+              </label>
+              <label className="block text-xs text-[#B9B8C8]">
+                مبلغ خدمت آزاد (ریال) *
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={serviceCustomPrice}
+                  disabled={!canViewFinancialBalance}
+                  onChange={(e) => setServiceCustomPrice(formatCurrencyWithCommas(e.target.value))}
+                  placeholder="مبلغ را وارد کنید"
+                  className="mt-1 w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40"
+                />
+              </label>
+              {!canViewFinancialBalance && <p className="md:col-span-2 text-[11px] text-[#F5B544]">برای ثبت خدمت آزاد و تعیین مبلغ، مجوز مشاهده و ثبت مبالغ مالی لازم است؛ یا یک تعرفه مصوب انتخاب کنید.</p>}
+            </div>
+          )}
 
           {/* Doctors */}
           <div>
