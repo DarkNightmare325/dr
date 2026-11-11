@@ -141,6 +141,15 @@ export const PaymentsPage: React.FC = () => {
       alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
       return;
     }
+    if (!isZeroReceipt && parsedCard > 0 && !paymentMethod.trim()) {
+      alert('برای مبلغ کارتخوان، انتخاب دستگاه یا درگاه پرداخت الزامی است.');
+      return;
+    }
+    const resolvedPaymentMethod = isZeroReceipt
+      ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)'
+      : parsedCard > 0
+        ? paymentMethod.trim()
+        : 'نقدی';
 
     const recorded = addPayment({
       fileNumber: activePatient.fileNumber,
@@ -152,7 +161,7 @@ export const PaymentsPage: React.FC = () => {
       netAmount: totalPaid,
       cashAmount: parsedCash,
       cardAmount: parsedCard,
-      paymentMethod: isZeroReceipt ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)' : (paymentMethod || 'کارتخوان مطب'),
+      paymentMethod: resolvedPaymentMethod,
       trackingNumber,
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
