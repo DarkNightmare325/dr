@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDuplicateSubmission,
+  matchesConfiguredPaymentMethod,
   isValidJalaliDate,
   isValidTwentyFourHourTime,
   isValidFdiToothNumber,
@@ -224,4 +225,14 @@ test('accepts all adult permanent FDI teeth and rejects invalid quadrant positio
     assert.equal(isValidFdiToothNumber(tooth), false, `invalid FDI tooth ${tooth}`);
     assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }));
   }
+});
+
+test('installment and standard card receipts must use an active configured payment channel', () => {
+  const channels = ['کارتخوان بانک سامان', 'انتقال شبا / پایا / ساتنا'];
+  assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان', channels), true);
+  assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان - پرداخت قسط', channels), true);
+  assert.equal(matchesConfiguredPaymentMethod('انتقال شبا / پایا / ساتنا - پیش‌پرداخت اقساط', channels), true);
+  assert.equal(matchesConfiguredPaymentMethod('کارتخوان نامعتبر', channels), false);
+  assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان', []), false);
+  assert.equal(matchesConfiguredPaymentMethod('   ', channels), false);
 });

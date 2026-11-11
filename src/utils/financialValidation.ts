@@ -219,3 +219,15 @@ export function validateExpenseAmounts(data: NewExpense): string | null {
   }
   return null;
 }
+
+
+/** A card/non-cash receipt must identify one currently configured payment channel. */
+export function matchesConfiguredPaymentMethod(paymentMethod: string, configuredMethods: readonly string[]): boolean {
+  if (typeof paymentMethod !== 'string') return false;
+  const candidate = paymentMethod.trim();
+  if (!candidate) return false;
+  return configuredMethods.some((configured) => {
+    const label = typeof configured === 'string' ? configured.trim() : '';
+    return Boolean(label) && (candidate === label || candidate.startsWith(`${label} - `));
+  });
+}

@@ -52,13 +52,14 @@ export const PaymentsPage: React.FC = () => {
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [planTotal, setPlanTotal] = useState('');
   const [planDownpayment, setPlanDownpayment] = useState('');
-  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState<'نقدی' | 'کارتخوان' | ''>('');
+  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState('');
   const [planDownpaymentTracking, setPlanDownpaymentTracking] = useState('');
   const [planCount, setPlanCount] = useState('');
   const [firstDueDate, setFirstDueDate] = useState('');
   const [planNotes, setPlanNotes] = useState('');
   const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
   const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
+  const [installmentPaymentTerminals, setInstallmentPaymentTerminals] = useState<Record<string, string>>({});
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -101,6 +102,9 @@ export const PaymentsPage: React.FC = () => {
     setDiscountAmount('');
     setDiscountReason('');
     setPaymentMethod('');
+    setInstallmentAmounts({});
+    setInstallmentPaymentMethods({});
+    setInstallmentPaymentTerminals({});
   };
 
   const parsedCash = parseCurrencyNumber(cashAmount);
@@ -205,8 +209,10 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
 
-    if (down > 0 && !planDownpaymentMethod) {
-      alert('برای پیش‌پرداخت، روش دریافت وجه را انتخاب کنید.');
+    const isDownpaymentCash = planDownpaymentMethod === 'cash';
+    const isValidDownpaymentChannel = paymentMethodOptions.some((option) => option.label === planDownpaymentMethod);
+    if (down > 0 && !isDownpaymentCash && !isValidDownpaymentChannel) {
+      alert('برای پیش‌پرداخت، یک روش پرداخت فعال و معتبر انتخاب کنید.');
       return;
     }
 
@@ -257,10 +263,10 @@ export const PaymentsPage: React.FC = () => {
       discount: 0,
       isFullDiscountZeroReceipt: false,
       netAmount: down,
-      cashAmount: planDownpaymentMethod === 'نقدی' ? down : 0,
-      cardAmount: planDownpaymentMethod === 'کارتخوان' ? down : 0,
-      paymentMethod: `پیش‌پرداخت اقساط - ${planDownpaymentMethod}`,
-      trackingNumber: planDownpaymentMethod === 'کارتخوان' ? planDownpaymentTracking.trim() : '',
+      cashAmount: isDownpaymentCash ? down : 0,
+      cardAmount: isDownpaymentCash ? 0 : down,
+      paymentMethod: isDownpaymentCash ? 'نقدی - پیش‌پرداخت اقساط' : `${planDownpaymentMethod} - پیش‌پرداخت اقساط`,
+      trackingNumber: isDownpaymentCash ? '' : planDownpaymentTracking.trim(),
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
       notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
@@ -519,13 +525,28 @@ export const PaymentsPage: React.FC = () => {
               />
               <select
                 value={installmentPaymentMethods[inst.id] || 'cash'}
-                onChange={(e) => setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: e.target.value as 'cash' | 'card' }))}
+                onChange={(e) => {
+                  const nextMethod = e.target.value as 'cash' | 'card';
+                  setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
+                  if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                }}
                 aria-label="روش پرداخت قسط"
                 className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
               >
                 <option value="cash">نقدی</option>
-                <option value="card">کارتخوان</option>
+                <option value="card">غیرنقدی / کارتخوان</option>
               </select>
+              {installmentPaymentMethods[inst.id] === 'card' && (
+                <select
+                  value={installmentPaymentTerminals[inst.id] || ''}
+                  onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
+                  aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
+                  className="h-9 min-w-[170px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
+                >
+                  <option value="">انتخاب دستگاه / درگاه</option>
+                  {paymentMethodOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -534,7 +555,10 @@ export const PaymentsPage: React.FC = () => {
                     alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
                     return;
                   }
-                  const success = payInstallment(plan.id, inst.id, amount, installmentPaymentMethods[inst.id] || 'cash');
+                  const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
+                  const selectedChannel = installmentPaymentTerminals[inst.id];
+                  if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
+                  const success = payInstallment(plan.id, inst.id, amount, selectedMethod, selectedChannel);
                   if (!success) {
                     alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
                     return;
@@ -600,16 +624,34 @@ export const PaymentsPage: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <select
                               value={installmentPaymentMethods[inst.id] || 'cash'}
-                              onChange={(e) => setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: e.target.value as 'cash' | 'card' }))}
+                              onChange={(e) => {
+                                const nextMethod = e.target.value as 'cash' | 'card';
+                                setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
+                                if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                              }}
                               aria-label="روش پرداخت قسط"
                               className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
                             >
                               <option value="cash">نقدی</option>
-                              <option value="card">کارتخوان</option>
+                              <option value="card">غیرنقدی / کارتخوان</option>
                             </select>
+                            {installmentPaymentMethods[inst.id] === 'card' && (
+                              <select
+                                value={installmentPaymentTerminals[inst.id] || ''}
+                                onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
+                                aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
+                                className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                              >
+                                <option value="">انتخاب دستگاه</option>
+                                {paymentMethodOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                              </select>
+                            )}
                             <button
                             onClick={() => {
-                              const success = payInstallment(plan.id, inst.id, inst.amount, installmentPaymentMethods[inst.id] || 'cash');
+                              const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
+                              const selectedChannel = installmentPaymentTerminals[inst.id];
+                              if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
+                              const success = payInstallment(plan.id, inst.id, inst.amount, selectedMethod, selectedChannel);
                               if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
                             }}
                             className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
@@ -735,15 +777,17 @@ export const PaymentsPage: React.FC = () => {
                     <label className="block text-[#B9B8C8] mb-1 font-medium">روش دریافت پیش‌پرداخت</label>
                     <select
                       value={planDownpaymentMethod}
-                      onChange={(e) => setPlanDownpaymentMethod(e.target.value as 'نقدی' | 'کارتخوان' | '')}
+                      onChange={(e) => setPlanDownpaymentMethod(e.target.value)}
                       className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                     >
                       <option value="">-- انتخاب روش پرداخت --</option>
-                      <option value="نقدی">نقدی</option>
-                      <option value="کارتخوان">کارتخوان</option>
+                      <option value="cash">نقدی</option>
+                      {paymentMethodOptions.map((option) => (
+                        <option key={option.id} value={option.label}>{option.label}</option>
+                      ))}
                     </select>
                   </div>
-                  {planDownpaymentMethod === 'کارتخوان' && (
+                  {planDownpaymentMethod !== 'cash' && planDownpaymentMethod !== '' && (
                     <div>
                       <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان</label>
                       <input

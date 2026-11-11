@@ -32,7 +32,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
@@ -104,7 +104,7 @@ interface ClinicContextType {
   installmentPlans: InstallmentPlan[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
-  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card') => boolean;
+  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
   insurers: InsuranceCompany[];
@@ -1026,14 +1026,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const validationError = validatePaymentAmounts(pData, patient.balance);
     const discountReason = typeof pData.discountReason === 'string' ? pData.discountReason.trim().slice(0, 500) : '';
-    if (validationError || !pData.paymentMethod.trim() ||
+    const configuredPaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .map((option) => option.label);
+    const invalidCardChannel = pData.cardAmount > 0 &&
+      !matchesConfiguredPaymentMethod(pData.paymentMethod, configuredPaymentMethods);
+    if (validationError || !pData.paymentMethod.trim() || invalidCardChannel ||
         (pData.discount > 0 && (!hasPermission(currentUser, 'manage_discounts') || !discountReason))) {
       const reason = validationError ||
-        (pData.discount > 0 && !hasPermission(currentUser, 'manage_discounts')
-          ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
-          : pData.discount > 0 && !discountReason
-            ? 'ثبت دلیل تخفیف الزامی است.'
-            : 'روش پرداخت معتبر نیست.');
+        (invalidCardChannel
+          ? 'برای دریافت غیرنقدی باید یکی از روش‌های پرداخت فعال و تعریف‌شده انتخاب شود.'
+          : pData.discount > 0 && !hasPermission(currentUser, 'manage_discounts')
+            ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
+            : pData.discount > 0 && !discountReason
+              ? 'ثبت دلیل تخفیف الزامی است.'
+              : 'روش پرداخت معتبر نیست.');
       logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', reason, undefined, 'failure');
       return null;
     }
@@ -1180,7 +1187,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { plan, receipt };
   };
 
-  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash'): boolean => {
+  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
     if (!canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
@@ -1189,8 +1196,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const plan = installmentPlans.find((item) => item.id === planId);
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
+    const configuredPaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .map((option) => option.label);
+    const validCardChannel = method === 'card' &&
+      typeof paymentChannel === 'string' &&
+      configuredPaymentMethods.includes(paymentChannel.trim());
 
-    if (!plan || !installment || !['cash', 'card'].includes(method) || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
+    if (!plan || !installment || !['cash', 'card'].includes(method) || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining ||
+        (method === 'card' && !validCardChannel)) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return false;
     }
@@ -1201,7 +1215,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newPaid = installment.paidAmount + amount;
     if (!Number.isSafeInteger(newPaid)) return false;
-    if (isDuplicateSubmission(JSON.stringify(['installment-payment', planId, installmentId, amount]))) {
+    if (isDuplicateSubmission(JSON.stringify(['installment-payment', planId, installmentId, amount, method, paymentChannel || '']))) {
       logAuditEvent('اقساط', 'رد پرداخت تکراری قسط', 'درخواست یکسان پرداخت قسط در فاصله کوتاه دوباره ارسال شد.', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return false;
     }
@@ -1216,7 +1230,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       netAmount: amount,
       cashAmount: method === 'cash' ? amount : 0,
       cardAmount: method === 'card' ? amount : 0,
-      paymentMethod: method === 'cash' ? 'نقدی - پرداخت قسط' : 'کارتخوان - پرداخت قسط',
+      paymentMethod: method === 'cash' ? 'نقدی - پرداخت قسط' : `${paymentChannel!.trim()} - پرداخت قسط`,
       trackingNumber: '',
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
