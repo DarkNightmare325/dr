@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  isDuplicateSubmission,
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
@@ -147,4 +148,11 @@ test('insurance tariff shares must reconcile exactly to the contract price', () 
   assert.ok(validateTariffAmounts({ ...validTariff, patientShare: 0 }));
   assert.ok(validateTariffAmounts({ ...validTariff, insuranceShare: -1 }));
   assert.ok(validateTariffAmounts({ ...validTariff, contractPrice: Number.MAX_SAFE_INTEGER + 1 }));
+});
+
+test('blocks repeated financial submissions inside the double-click protection window', () => {
+  assert.equal(isDuplicateSubmission('payment:case-1', 1000), false);
+  assert.equal(isDuplicateSubmission('payment:case-1', 1500), true);
+  assert.equal(isDuplicateSubmission('payment:case-1', 2800), false);
+  assert.equal(isDuplicateSubmission('', 3000), true);
 });
