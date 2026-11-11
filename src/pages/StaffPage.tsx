@@ -71,6 +71,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     permissions: [
       { key: 'view_payments', label: 'مشاهده صندوق و تراکنش‌ها' },
       { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
+      { key: 'manage_discounts', label: 'اعطای تخفیف با ثبت دلیل' },
       { key: 'manage_installments', label: 'مشاهده و تعریف طرح‌های اقساط (مدیر/حسابدار)' },
       { key: 'manage_installments_restricted', label: 'مشاهده اقساط محدود (منشی)' },
       { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
