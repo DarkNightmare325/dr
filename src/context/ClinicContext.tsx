@@ -104,7 +104,7 @@ interface ClinicContextType {
   installmentPlans: InstallmentPlan[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
-  payInstallment: (planId: string, installmentId: string, amount: number) => boolean;
+  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card') => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
   insurers: InsuranceCompany[];
@@ -1086,7 +1086,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { plan, receipt };
   };
 
-  const payInstallment = (planId: string, installmentId: string, amount: number): boolean => {
+  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash'): boolean => {
     if (!canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
@@ -1120,9 +1120,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       discount: 0,
       isFullDiscountZeroReceipt: false,
       netAmount: amount,
-      cashAmount: amount,
-      cardAmount: 0,
-      paymentMethod: 'دریافت قسط',
+      cashAmount: method === 'cash' ? amount : 0,
+      cardAmount: method === 'card' ? amount : 0,
+      paymentMethod: method === 'cash' ? 'نقدی - پرداخت قسط' : 'کارتخوان - پرداخت قسط',
       trackingNumber: '',
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
