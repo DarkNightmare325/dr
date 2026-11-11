@@ -75,3 +75,10 @@ test('document printing requires patient access and permission for the selected 
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'insurance_list'), false);
   assert.equal(canPrintDocumentTemplate({ role: 'manager', permissions: [] }, 'insurance_list'), true);
 });
+
+
+test('discounts require a dedicated permission for non-manager users', () => {
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'manage_discounts'), false);
+  assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_payments', 'manage_discounts'] }, 'manage_discounts'), true);
+  assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'manage_discounts'), true);
+});
