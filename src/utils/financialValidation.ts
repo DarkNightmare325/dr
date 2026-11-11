@@ -88,6 +88,7 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
   ) return 'مبلغ کل، پیش‌پرداخت یا تعداد اقساط معتبر نیست.';
 
   const ids = new Set<string>();
+  const installmentIndexes = new Set<number>();
   let sum = 0;
   for (const installment of data.installments) {
     if (
@@ -100,10 +101,12 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
       !Number.isSafeInteger(installment.installmentIndex) ||
       installment.installmentIndex < 1 ||
       installment.installmentIndex > data.installmentCount ||
+      installmentIndexes.has(installment.installmentIndex) ||
       typeof installment.dueDateJalali !== 'string' ||
       !installment.dueDateJalali.trim()
     ) return 'اطلاعات یکی از اقساط معتبر نیست.';
     ids.add(installment.id);
+    installmentIndexes.add(installment.installmentIndex);
     sum += installment.amount;
     if (!Number.isSafeInteger(sum)) return 'مجموع اقساط از محدوده عددی مجاز بیشتر است.';
   }
