@@ -29,6 +29,13 @@ test('accepts a versioned backup', () => {
   assert.deepEqual(result.patients, []);
 });
 
+test('accepts backups with a UTF-8 byte-order mark', () => {
+  const raw = JSON.stringify({ ...validData(), clinicIdentity: { name: 'مطب آزمایشی' } });
+  const result = parseClinicBackup(String.fromCharCode(0xfeff) + raw);
+  assert.ok(result);
+  assert.equal((result.clinicIdentity as { name: string }).name, 'مطب آزمایشی');
+});
+
 test('accepts legacy backups and their identity field', () => {
   const result = parseClinicBackup(JSON.stringify({
     ...validData(),
@@ -94,6 +101,7 @@ test('encrypts portable backups and restores them with the correct password', as
   const encrypted = await encryptClinicBackup(raw, 'clinic-backup-passphrase');
   assert.notEqual(encrypted, raw);
   assert.equal(await decryptClinicBackup(encrypted, 'clinic-backup-passphrase'), raw);
+  assert.equal(await decryptClinicBackup(String.fromCharCode(0xfeff) + encrypted, 'clinic-backup-passphrase'), raw);
 });
 
 test('rejects encrypted backups with an incorrect password', async () => {

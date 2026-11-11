@@ -241,7 +241,14 @@ export const SettingsPage: React.FC = () => {
 
     const reader = new FileReader();
     reader.onload = async (event) => {
-      const content = event.target?.result as string;
+      const content = typeof event.target?.result === 'string'
+        ? (event.target.result.charCodeAt(0) === 0xfeff ? event.target.result.slice(1) : event.target.result)
+        : '';
+      if (!content.trim()) {
+        alert('محتوای فایل پشتیبان خالی یا قابل خواندن نیست.');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
       let encrypted = false;
       try {
         const envelope = JSON.parse(content) as { schemaVersion?: number };

@@ -47,10 +47,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseClinicBackup(raw: string): ClinicBackupData | null {
-  if (!raw || new TextEncoder().encode(raw).byteLength > MAX_BACKUP_TEXT_LENGTH) return null;
+  const normalizedRaw = typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  if (!normalizedRaw || new TextEncoder().encode(normalizedRaw).byteLength > MAX_BACKUP_TEXT_LENGTH) return null;
 
   try {
-    const root: unknown = JSON.parse(raw);
+    const root: unknown = JSON.parse(normalizedRaw);
     if (!isRecord(root)) return null;
 
     let data: unknown = root;
