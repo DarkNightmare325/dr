@@ -313,7 +313,7 @@ export const AppointmentsPage: React.FC = () => {
             <option value="waiting">در انتظار نوبت</option>
             <option value="visiting">در حال مراجعه</option>
             <option value="done">انجام شد</option>
-            <option value="cancelled">لغو شده</option>
+            <option value="cancelled" disabled={formData.status !== 'cancelled'}>لغو شده (از عملیات لغو با دلیل)</option>
           </select>
 
           <button
@@ -382,7 +382,14 @@ export const AppointmentsPage: React.FC = () => {
                           <select
                             value={apt.status}
                             onChange={(e) => {
-                              const result = updateAppointment(apt.id, { status: e.target.value as AppointmentStatus });
+                              const nextStatus = e.target.value as AppointmentStatus;
+                              if (nextStatus === 'cancelled') {
+                                const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
+                                if (!reason?.trim()) return;
+                                if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ دلیل لغو یا وضعیت روز کاری را بررسی کنید.');
+                                return;
+                              }
+                              const result = updateAppointment(apt.id, { status: nextStatus });
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
                             }}
                             className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer"

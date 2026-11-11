@@ -1311,9 +1311,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift | null => {
     if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'ثبت شیفت')) return null;
+    const assistant = staffList.find((member) => member.id === sData.staffId && member.role === 'assistant' && member.status === 'active');
+    const normalizedDate = toEnglishDigits(sData.dateJalali).trim();
+    const [year, month, day] = normalizedDate.split('/').map(Number);
+    try { jalaliToGregorian(year, month, day); } catch { return null; }
+    const normalizeTime = (value: string) => toEnglishDigits(value || '').trim();
+    const startTime = normalizeTime(sData.startTime);
+    const endTime = normalizeTime(sData.endTime);
+    const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const startMinutes = timePattern.test(startTime) ? Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5)) : -1;
+    const endMinutes = timePattern.test(endTime) ? Number(endTime.slice(0, 2)) * 60 + Number(endTime.slice(3, 5)) : -1;
+    const doctorIds = [...new Set(sData.doctorIds)];
+    const doctors = doctorIds.map((doctorId) => staffList.find((member) => member.id === doctorId && member.role === 'doctor' && member.status === 'active'));
+    if (!assistant || !timePattern.test(startTime) || !timePattern.test(endTime) ||
+        startMinutes < 0 || endMinutes <= startMinutes || doctorIds.length < 1 || doctorIds.length > 2 ||
+        doctors.some((doctor) => !doctor) || sData.shiftUnits !== doctorIds.length ||
+        !Number.isSafeInteger(sData.overtimeHours) || sData.overtimeHours < 0 || sData.overtimeHours > 24 ||
+        !['present', 'absent', 'leave', 'delay'].includes(sData.presence)) {
+      logAuditEvent('مدیریت پرسنل', 'رد ثبت شیفت نامعتبر', 'دستیار، پزشک، تاریخ، ساعت یا واحد شیفت معتبر نیست.', undefined, 'failure');
+      return null;
+    }
     const newShift: StaffShift = {
-      ...sData,
-      id: `sh_${Date.now()}`,
+      ...sData, dateJalali: normalizedDate, staffName: assistant.fullName, startTime, endTime,
+      doctorIds, doctorNames: doctors.map((doctor) => doctor!.fullName),
+      id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       createdBy: currentUser ? currentUser.fullName : 'مسئول پرسنل',
     };
     setShifts((prev) => [newShift, ...prev]);
@@ -1323,6 +1344,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateShiftPresence = (id: string, presence: StaffShift['presence']) => {
     if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
+    if (!shifts.some((shift) => shift.id === id) || !['present', 'absent', 'leave', 'delay'].includes(presence)) return;
     setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
     logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
   };
@@ -1621,37 +1643,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const restoredAudit = data.auditLogs as AuditLog[];
     const restoredWorkDay = data.workDay as WorkDay;
 
-    const serialized = Object.fromEntries(Object.entries({
-      users: restoredUsers,
-      identity: restoredIdentity,
-      patients: restoredPatients,
-      appointments: restoredAppointments,
-      treatments: restoredTreatments,
-      payments: restoredPayments,
-      installment_plans: restoredPlans,
-      insurers: restoredInsurers,
-      tariffs: restoredTariffs,
-      claims: restoredClaims,
-      insurance_receipts: restoredInsuranceReceipts,
-      expenses: restoredExpenses,
-      staff: restoredStaff,
-      shifts: restoredShifts,
-      doctor_commission_payments: restoredDoctorCommissionPayments,
-      inventory: restoredInventory,
-      inventory_tx: restoredInventoryTransactions,
-      options: restoredOptions,
-      features: restoredFeatures,
-      audit: restoredAudit,
-      workday: restoredWorkDay,
-    }).map(([key, value]) => [key, JSON.stringify(value)]));
+    const restoredSnapshot: Record<string, unknown> = {
+      users: restoredUsers, identity: restoredIdentity, patients: restoredPatients,
+      appointments: restoredAppointments, treatments: restoredTreatments, payments: restoredPayments,
+      installment_plans: restoredPlans, insurers: restoredInsurers, tariffs: restoredTariffs,
+      claims: restoredClaims, insurance_receipts: restoredInsuranceReceipts, expenses: restoredExpenses,
+      staff: restoredStaff, shifts: restoredShifts, doctor_commission_payments: restoredDoctorCommissionPayments,
+      inventory: restoredInventory, inventory_tx: restoredInventoryTransactions,
+      options: restoredOptions, features: restoredFeatures, audit: restoredAudit, workday: restoredWorkDay,
+    };
 
     try {
       if (window.clinicStorage) {
-        await window.clinicStorage.replaceAll(serialized);
+        await window.clinicStorage.replaceAll(restoredSnapshot);
       } else {
-        for (const [key, value] of Object.entries(serialized)) {
-          localStorage.setItem(`saadat_${key}`, value);
-        }
+        for (const [key, value] of Object.entries(restoredSnapshot)) localStorage.setItem(`saadat_${key}`, JSON.stringify(value));
       }
     } catch (error) {
       console.error('Unable to persist restored clinic backup:', error);

@@ -151,7 +151,11 @@ ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
   const entries = validateStorageValues(values, 'درخواست جایگزینی کامل اطلاعات معتبر نیست.');
   const restoredStore = Object.fromEntries(entries);
   return enqueueStorageWrite(async () => {
-    // A confirmed restore replaces the active snapshot without rotating a damaged file over the last good backup.
+    const currentFile = STORAGE_FILE();
+    if (fs.existsSync(currentFile)) {
+      const safetyCopy = currentFile + '.pre-restore-' + Date.now() + '.bak';
+      await fs.promises.copyFile(currentFile, safetyCopy);
+    }
     await writeEncryptedStoreAsync(restoredStore, { rotateBackup: false });
     storageCache = restoredStore;
     storageStartupError = null;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Appointment } from '../types';
-import { findAppointmentConflict } from './appointmentConflict';
+import { findAppointmentConflict, validateAppointmentSlot } from './appointmentConflict';
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
@@ -28,4 +28,12 @@ test('normalizes Persian digits and ignores cancelled or edited appointment itse
   assert.equal(findAppointmentConflict([existing], { doctorId: 'doctor-1', dateJalali: '1405/08/18', time: '09:15', durationMinutes: 30 })?.id, existing.id);
   assert.equal(findAppointmentConflict([existing], { doctorId: 'doctor-1', dateJalali: '1405/08/18', time: '09:15', durationMinutes: 30 }, existing.id), undefined);
   assert.equal(findAppointmentConflict([{ ...existing, status: 'cancelled' }], { doctorId: 'doctor-1', dateJalali: '1405/08/18', time: '09:15', durationMinutes: 30 }), undefined);
+});
+
+test('validates persisted Jalali dates, time ranges and durations', () => {
+  assert.equal(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 30 }), null);
+  assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۱۲/۳۰', time: '۰۹:۰۰', durationMinutes: 30 }));
+  assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۳:۵۰', durationMinutes: 30 }));
+  assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۵:۰۰', durationMinutes: 30 }));
+  assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 0 }));
 });

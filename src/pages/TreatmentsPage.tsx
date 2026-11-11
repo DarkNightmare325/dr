@@ -165,6 +165,7 @@ export const TreatmentsPage: React.FC = () => {
       insuranceShare: insShare,
       patientShare: initialPatientShare,
       discount,
+      isFullDiscount: initialPatientShare > 0 && discount === initialPatientShare,
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
       insurerId: selectedInsurerId || undefined,

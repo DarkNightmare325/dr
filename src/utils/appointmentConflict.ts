@@ -1,3 +1,4 @@
+import { jalaliToGregorian, toEnglishDigits } from './jalali';
 import { Appointment } from '../types';
 
 function toLatinDigits(value: string): string {
@@ -13,6 +14,21 @@ function timeToMinutes(value: string): number | null {
   const minutes = Number(match[2]);
   if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
   return hours * 60 + minutes;
+}
+
+/** Validate persisted Jalali date, time and duration before a slot is accepted. */
+export function validateAppointmentSlot(candidate: Pick<Appointment, 'dateJalali' | 'time' | 'durationMinutes'>): string | null {
+  const date = toEnglishDigits(candidate.dateJalali || '').trim();
+  const [year, month, day] = date.split('/').map(Number);
+  try { jalaliToGregorian(year, month, day); }
+  catch { return 'تاریخ شمسی نوبت معتبر نیست.'; }
+  const start = timeToMinutes(candidate.time);
+  if (start === null) return 'ساعت نوبت معتبر نیست.';
+  if (!Number.isSafeInteger(candidate.durationMinutes) || candidate.durationMinutes < 5 || candidate.durationMinutes > 480) {
+    return 'مدت نوبت باید بین ۵ دقیقه تا ۸ ساعت باشد.';
+  }
+  if (start + candidate.durationMinutes > 24 * 60) return 'مدت نوبت نباید از نیمه‌شب عبور کند.';
+  return null;
 }
 
 /** Returns an active appointment that overlaps the requested doctor's time slot. */
