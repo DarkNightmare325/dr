@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from './financialCalculations';
-import { InsuranceClaim, InsuranceReceiptRecord, TreatmentRecord } from '../types';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
+import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
 
 const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
   id: 't1', fileNumber: 1001, patientName: 'بیمار', doctorId: 'doc1', doctorName: 'پزشک',
@@ -18,6 +18,12 @@ const claim = (patch: Partial<InsuranceClaim> = {}): InsuranceClaim => ({
   id: 'c1', fileNumber: 1001, patientName: 'بیمار', insurerId: 'ins1', insurerName: 'بیمه',
   treatmentId: 't1', serviceName: 'درمان', postOpPhotoReceived: false, submissionStatus: 'submitted',
   claimedAmount: 1000, acceptedAmount: 700, rejectedAmount: 300, status: 'rejected', ...patch,
+});
+const paymentRecord = (patch: Partial<PaymentRecord> = {}): PaymentRecord => ({
+  id: 'p1', receiptNumber: 5001, fileNumber: 1001, patientName: 'بیمار',
+  grossAmount: 800, discount: 50, isFullDiscountZeroReceipt: false, netAmount: 750,
+  cashAmount: 750, cardAmount: 0, paymentMethod: 'نقدی', dateJalali: '1405/08/10',
+  time: '09:00', createdBy: 'صندوق‌دار', ...patch,
 });
 test('monthly commission uses net patient share plus gross value of free services', () => {
   const rows = [treatment(), treatment({id:'t2',dateJalali:'1405/08/11',isFullDiscount:true,grossAmount:500}),
@@ -62,4 +68,25 @@ test('insurance and commission ledgers fail closed when amounts are malformed or
   assert.equal(sumSafeIntegerAmounts([Number.MAX_SAFE_INTEGER, 1]), null);
   assert.equal(getClaimInsuranceOutstanding(claim(), [receipt({ amount: -1 })]), 0);
   assert.equal(getClaimInsuranceOutstanding(claim(), [receipt({ amount: Number.MAX_SAFE_INTEGER }), receipt({ id: 'r2', amount: 1 })]), 0);
+});
+
+test('daily discount totals include treatment discounts and partial or zero-receipt discounts', () => {
+  const treatments = [
+    treatment({ discount: 100 }),
+    treatment({ id: 't2', discount: 25, netPayable: 775 }),
+  ];
+  const payments = [
+    paymentRecord({ discount: 50 }),
+    paymentRecord({ id: 'p2', receiptNumber: 5002, grossAmount: 500, discount: 500, netAmount: 0,
+      cashAmount: 0, cardAmount: 0, isFullDiscountZeroReceipt: true }),
+  ];
+  assert.equal(sumAppliedDiscounts(treatments, payments), 675);
+});
+
+test('daily discount totals reject negative and overflowing ledger values', () => {
+  assert.equal(sumAppliedDiscounts([], [paymentRecord({ discount: -1 })]), null);
+  assert.equal(sumAppliedDiscounts(
+    [treatment({ discount: Number.MAX_SAFE_INTEGER })],
+    [paymentRecord({ discount: 1 })],
+  ), null);
 });

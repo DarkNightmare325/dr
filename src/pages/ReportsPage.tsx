@@ -24,7 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
@@ -84,8 +84,7 @@ export const ReportsPage: React.FC = () => {
   const totalInsuranceReceived = dailyInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const totalReceived = totalCashCollected + totalCardCollected + totalInsuranceReceived;
   const totalTreatmentsGross = dailyTreatments.reduce((s, t) => s + t.grossAmount, 0);
-  const totalTreatmentsDiscounts = dailyTreatments.reduce((s, t) => s + (t.discount || 0), 0) +
-    dailyDiscountsAndZeros.reduce((s, p) => s + (p.isFullDiscountZeroReceipt ? (p.discount || 0) : 0), 0);
+  const totalTreatmentsDiscounts = sumAppliedDiscounts(dailyTreatments, dailyDiscountsAndZeros) ?? 0;
   const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
   const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
   const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((sum, expense) => sum + expense.amount, 0) : 0;

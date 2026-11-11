@@ -1,4 +1,4 @@
-import { InsuranceClaim, InsuranceReceiptRecord, TreatmentRecord } from '../types';
+import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
 
 function digits(value: string): string {
   return value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
@@ -14,6 +14,17 @@ export function isJalaliQuarter(dateValue: string, key: string): boolean {
   return /^\d{4}$/.test(year || '') && Number.isInteger(month) && month >= 1 && month <= 12 &&
     Number.isInteger(q) && q >= 1 && q <= 4 && date.startsWith(year + '/') && Math.ceil(month / 3) === q;
 }
+/** Sum treatment discounts and discounts granted directly on payment receipts. */
+export function sumAppliedDiscounts(
+  treatments: readonly TreatmentRecord[],
+  payments: readonly PaymentRecord[],
+): number | null {
+  return sumSafeIntegerAmounts([
+    ...treatments.map((treatment) => treatment.discount),
+    ...payments.map((payment) => payment.discount),
+  ]);
+}
+
 /** Sum ledger amounts only when every entry and the final total are safe non-negative integers. */
 export function sumSafeIntegerAmounts(values: readonly number[]): number | null {
   let total = 0;
