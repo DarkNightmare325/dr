@@ -34,3 +34,14 @@ test('fresh installation without persisted records may initialize an empty datab
  const f=fixture(); t.after(()=>fs.rmSync(f.directory,{recursive:true,force:true}));
  assert.doesNotThrow(()=>assertPersistedDatabasePresent({hasPersistedData:false,databasePath:f.database,keyPath:f.key}));
 });
+
+
+test('explicit backup recovery can replace a corrupt marker while preserving the damaged file', (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  fs.writeFileSync(f.marker, '{broken');
+  assert.throws(() => writeCompletedMigrationMarker(f.marker), /نشانگر مهاجرت SQLite خراب است/);
+  writeCompletedMigrationMarker(f.marker, { replaceInvalid: true });
+  assert.equal(readCompletedMigrationMarker(f.marker), true);
+  assert.equal(fs.readdirSync(f.directory).some((name) => name.startsWith('clinic-sqlite-migration.json.corrupt-') && name.endsWith('.bak')), true);
+});

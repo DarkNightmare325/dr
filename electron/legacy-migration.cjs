@@ -13,8 +13,16 @@ function readCompletedMigrationMarker(markerPath) {
   }
   return true;
 }
-function writeCompletedMigrationMarker(markerPath) {
-  if (readCompletedMigrationMarker(markerPath)) return;
+function writeCompletedMigrationMarker(markerPath, { replaceInvalid = false } = {}) {
+  if (fs.existsSync(markerPath)) {
+    try {
+      if (readCompletedMigrationMarker(markerPath)) return;
+    } catch (error) {
+      if (!replaceInvalid) throw error;
+      const archivePath = markerPath + '.corrupt-' + Date.now() + '.bak';
+      fs.copyFileSync(markerPath, archivePath, fs.constants.COPYFILE_EXCL);
+    }
+  }
   fs.mkdirSync(path.dirname(markerPath), { recursive: true });
   const temporary = markerPath + '.tmp-' + process.pid + '-' + Date.now();
   const descriptor = fs.openSync(temporary, 'wx', 0o600);

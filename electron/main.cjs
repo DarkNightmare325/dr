@@ -276,7 +276,7 @@ async function recoverClinicStorageFromSnapshot(values) {
     clinicStore.replaceAll(values);
     storageStartupError = null;
     if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
-    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER(), { replaceInvalid: true });
     return;
   }
 
@@ -313,7 +313,7 @@ async function recoverClinicStorageFromSnapshot(values) {
     clinicStore = replacementStore;
     storageStartupError = null;
     if (replacementStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
-    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER(), { replaceInvalid: true });
     await fs.promises.unlink(RECOVERY_MARKER_FILE());
   } catch (error) {
     try { replacementStore?.close(); } catch {}
