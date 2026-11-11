@@ -402,7 +402,6 @@ export const TreatmentsPage: React.FC = () => {
         </div>
 
         {canViewFinancialBalance && (
-          {/* Calculation Summary Card */}
           <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
               <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
