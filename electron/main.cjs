@@ -326,6 +326,44 @@ function mergeSafeUserUpdates(store, incoming) {
   return JSON.stringify(merged);
 }
 
+function mergeSafeAuditUpdates(store, incoming, session) {
+  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
+  const existing = JSON.parse(store.getItem('audit') || '[]');
+  if (!Array.isArray(existing)) throw new Error('گزارش ممیزی ذخیره‌شده معتبر نیست.');
+  const existingIds = new Set(existing.map(entry => entry.id));
+  const users = JSON.parse(store.getItem('users') || '[]');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
+  const additions = [];
+  const seen = new Set(existingIds);
+  for (const entry of incoming) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
+        typeof entry.actorId !== 'string' || entry.actorId !== session.userId ||
+        typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
+        typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
+        typeof entry.timestampJalali !== 'string' || entry.timestampJalali.length > 64 ||
+        (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
+        (entry.details !== undefined && (typeof entry.details !== 'string' || entry.details.length > 3000)) ||
+        (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
+        (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000))) {
+      throw new Error('ساختار رویداد ممیزی جدید معتبر نیست.');
+    }
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    additions.push({ ...entry, actorName: actor.fullName });
+  }
+  return JSON.stringify([...additions, ...existing]);
+}
+
+function preserveWorkDaySnapshot(store, incoming, session) {
+  if (session.role === 'manager' || session.permissions.includes('view_accounting')) return JSON.stringify(incoming);
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('اطلاعات روز کاری معتبر نیست.');
+  let existing = null;
+  try { existing = JSON.parse(store.getItem('workday') || 'null'); } catch { throw new Error('اطلاعات روز کاری ذخیره‌شده معتبر نیست.'); }
+  return JSON.stringify({ ...incoming, ...(existing && Object.prototype.hasOwnProperty.call(existing, 'snapshot') ? { snapshot: existing.snapshot } : {}) });
+}
+
 function safeUserList(store) {
   let users = [];
   try { users = JSON.parse(store.getItem('users') || '[]'); } catch { throw new Error('فهرست حساب‌های کاربری معتبر نیست.'); }
@@ -385,16 +423,13 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
     values = { ...values, users: mergeSafeUserUpdates(store, incoming) };
   }
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday') && !session.permissions.includes('view_accounting') && session.role !== 'manager') {
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
     const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
-    const existing = JSON.parse(store.getItem('workday') || 'null');
-    values = { ...values, workday: { ...incoming, ...(existing?.snapshot ? { snapshot: existing.snapshot } : {}) } };
+    values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
   }
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'audit') && !session.permissions.includes('view_audit') && session.role !== 'manager') {
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
     const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
-    const existing = JSON.parse(store.getItem('audit') || '[]');
-    const existingIds = new Set(existing.map(entry => entry.id));
-    values = { ...values, audit: [...incoming.filter(entry => !existingIds.has(entry.id)), ...existing] };
+    values = { ...values, audit: mergeSafeAuditUpdates(store, incoming, session) };
   }
   store.setMany(values);
   if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
@@ -487,6 +522,8 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
     if (key === 'users') value = mergeSafeUserUpdates(store, JSON.parse(value));
+    if (key === 'audit') value = mergeSafeAuditUpdates(store, JSON.parse(value), session);
+    if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
     store.setItem(key, value);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
