@@ -178,8 +178,8 @@ export const SettingsPage: React.FC = () => {
       setUserFormError('این نام کاربری قبلاً ثبت شده است.');
       return;
     }
-    if (newUserPassword.length < 10 || newUserPassword.length > 128) {
-      setUserFormError('رمز اولیه باید بین ۱۰ تا ۱۲۸ نویسه باشد.');
+    if (newUserPassword.length < 12 || newUserPassword.length > 128) {
+      setUserFormError('رمز اولیه باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
       return;
     }
     if (newUserPassword !== newUserPasswordConfirm) {
@@ -793,8 +793,8 @@ export const SettingsPage: React.FC = () => {
                     {(Object.keys(roleLabels) as UserRole[]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
                 </label>
-                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۰ نویسه)
-                  <input required type="password" minLength={10} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه)
+                  <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
                 </label>
                 <label className="text-xs text-[#B9B8C8]">تکرار رمز اولیه
                   <input required type="password" minLength={10} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(event) => setNewUserPasswordConfirm(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />

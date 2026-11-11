@@ -28,7 +28,7 @@ import {
   AuditLog,
   WorkDay,
 } from '../types';
-import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, jalaliToGregorian } from '../utils/jalali';
+import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
@@ -421,13 +421,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const login = async (username: string, password: string): Promise<boolean> => {
     // Do not allow clinic operations when persistence cannot be trusted.
     if (hasStorageReadFailure || hasStorageWriteFailure) return false;
-    const user = users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase() && u.isActive);
+    const normalizedUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!normalizedUsername || normalizedUsername.length > 32 || typeof password !== 'string' || password.length > 128) return false;
+    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
     if (user && await verifyPassword(password, user.passwordHash)) {
-      setCurrentUser(user);
-      logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${user.fullName} (${user.roleTitle}) وارد سیستم شد`);
+      let authenticatedUser = user;
+      if (!user.mustChangePassword && needsPasswordRehash(user.passwordHash)) {
+        try {
+          authenticatedUser = { ...user, passwordHash: await hashPassword(password) };
+          setUsers((previous) => previous.map((item) => item.id === user.id ? authenticatedUser : item));
+          logAuditEvent('امنیت حساب', 'ارتقای خودکار هش رمز', 'هش رمز پس از ورود موفق به هزینه محاسباتی جدید ارتقا یافت.', user.id);
+        } catch (error) {
+          // Never lock out a valid user because a transparent hash migration failed.
+          console.error('Password hash upgrade failed; legacy hash remains usable:', error);
+        }
+      }
+      setCurrentUser(authenticatedUser);
+      logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${authenticatedUser.fullName} (${authenticatedUser.roleTitle}) وارد سیستم شد`);
       return true;
     }
-    logAuditEvent('احراز هویت', 'ورود ناموفق', `تلاش ناموفق برای ورود با نام کاربری ${username}`, undefined, 'failure');
+    // Never copy the submitted username into the persistent audit log.
+    logAuditEvent('احراز هویت', 'ورود ناموفق', 'تلاش ناموفق برای ورود؛ نام کاربری یا رمز عبور نامعتبر بود.', undefined, 'failure');
     return false;
   };
 
@@ -535,7 +549,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
-    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12) return false;
+    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
     const passwordHash = await hashPassword(newPassword);

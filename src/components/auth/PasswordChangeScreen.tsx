@@ -39,8 +39,8 @@ export const PasswordChangeScreen: React.FC = () => {
           <label className="block text-xs font-semibold text-[#B9B8C8]">رمز فعلی
             <input autoComplete="current-password" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
-          <label className="block text-xs font-semibold text-[#B9B8C8]">رمز جدید (حداقل ۱۰ نویسه)
-            <input autoComplete="new-password" type="password" minLength={10} maxLength={128} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+          <label className="block text-xs font-semibold text-[#B9B8C8]">رمز جدید (حداقل ۱۲ نویسه)
+            <input autoComplete="new-password" type="password" minLength={12} maxLength={128} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
           <label className="block text-xs font-semibold text-[#B9B8C8]">تکرار رمز جدید
             <input autoComplete="new-password" type="password" minLength={10} maxLength={128} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />

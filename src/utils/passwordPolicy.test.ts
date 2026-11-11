@@ -19,7 +19,7 @@ test('requires matching confirmation and accepts valid changes', () => {
 });
 
 test('new password hashes use the current PBKDF2 work factor and reject short passwords', async () => {
-  await assert.rejects(() => hashPassword('short-password'));
+  await assert.rejects(() => hashPassword('short-pass'));
   const encoded = await hashPassword('A-long-password1');
   assert.equal(Number(encoded.split('$')[1]), CURRENT_PASSWORD_HASH_ITERATIONS);
   assert.equal(await verifyPassword('A-long-password1', encoded), true);

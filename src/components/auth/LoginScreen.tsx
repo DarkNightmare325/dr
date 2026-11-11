@@ -46,7 +46,7 @@ export const LoginScreen: React.FC = () => {
           <h2 className="text-xl font-bold text-[#F4F3F8]">{clinicIdentity.name}</h2>
           <p className="text-xs text-[#B9B8C8] mt-1">{clinicIdentity.subtitle}</p>
           <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#352746] text-[#B79AFF] text-[11px] font-medium border border-[#8B5CF6]/30">
-            <span>نسخه محلی آفلاین — Windows 11</span>
+            <span>نسخه دسکتاپ — Windows 11</span>
           </div>
         </div>
 
@@ -67,6 +67,8 @@ export const LoginScreen: React.FC = () => {
             <div className="relative">
               <input
                 type="text"
+                autoComplete="username"
+                maxLength={32}
                 value={username}
                 onChange={(e) => {
                   setUsername(e.target.value);
@@ -87,6 +89,8 @@ export const LoginScreen: React.FC = () => {
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                maxLength={128}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -115,11 +119,7 @@ export const LoginScreen: React.FC = () => {
           </button>
         </form>
 
-        <div className="mt-6 pt-4 border-t border-[#30323E] text-center text-[11px] leading-6 text-[#85869A]">
-          حساب‌های اولیه: <span dir="ltr">admin / reception / doctor / tech</span>
-          <br />
-          در اولین ورود، برای حساب خود باید رمز اختصاصی تعیین کنید.
-        </div>
+
       </div>
     </div>
   );
