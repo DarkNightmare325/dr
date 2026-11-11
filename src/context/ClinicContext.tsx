@@ -378,10 +378,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
-  // Persist the complete clinic snapshot in one atomic encrypted write.
-  // Related updates (treatment + patient balance + insurance claim, for example)
-  // must never be left half-written after a crash.
+  // Persist the complete clinic snapshot only after an authorized session is ready.
+  // Login, password recovery and storage-recovery screens must never write partially loaded records.
   useEffect(() => {
+    if (!canExposeClinicData) return;
     saveManyToStorage({
       users,
       identity: clinicIdentity,
