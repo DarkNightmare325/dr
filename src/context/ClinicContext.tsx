@@ -1239,9 +1239,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
       const delta = rejectedAmount - claim.rejectedAmount;
       if (!patient || !Number.isSafeInteger(patient.balance + delta)) return false;
-      const updatedPatient = { ...patient, balance: patient.balance + delta };
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + delta } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + delta } : prev);
     }
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
       ...item, acceptedAmount, rejectedAmount,
@@ -1255,6 +1254,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
+    const alreadyReceived = insuranceReceipts.filter((item) => item.claimId === claimId).reduce((sum, item) => sum + item.amount, 0);
+    const nextInsurerDue = claim.acceptedAmount + (decision === 'remain_receivable' ? claim.rejectedAmount : 0);
+    if (!Number.isSafeInteger(alreadyReceived) || alreadyReceived > nextInsurerDue) {
+      logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
+      return false;
+    }
     const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = decision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
@@ -1264,9 +1269,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logAuditEvent('بیمه و تعرفه', 'رد اعمال کسورات روی بیمار', 'پرونده بیمار یافت نشد یا مانده حساب قابل محاسبه نیست.', claimId, 'failure');
         return false;
       }
-      const updatedPatient = { ...patient, balance: patient.balance + balanceDelta };
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
       ...item, managerDecision: decision, decisionNotes: notes, decisionAppliedToPatient: decision === 'transfer_to_patient',
@@ -1330,9 +1334,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
     if (balanceDelta !== 0 && patient) {
-      const updatedPatient = { ...patient, balance: patient.balance + balanceDelta };
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
     if (newReceipt) setInsuranceReceipts((previous) => [newReceipt!, ...previous]);
     const receivedAfter = alreadyReceived + receiptAmount;
