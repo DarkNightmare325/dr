@@ -384,10 +384,13 @@ export async function verifyPassword(password: string, storedHash?: string): Pro
     const expected = decodePasswordHashBytes(expectedText);
     if (salt.length < 16 || salt.length > 64 || expected.length !== PASSWORD_HASH_BYTES) return false;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    // WebCrypto's TypeScript definitions require a real ArrayBuffer, not an ArrayBufferLike view.
+    const saltBuffer = new ArrayBuffer(salt.byteLength);
+    new Uint8Array(saltBuffer).set(salt);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({
       name: 'PBKDF2',
       hash: 'SHA-256',
-      salt,
+      salt: saltBuffer,
       iterations,
     }, key, PASSWORD_HASH_BYTES * 8));
     let difference = bits.length ^ expected.length;
