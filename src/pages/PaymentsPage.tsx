@@ -58,6 +58,7 @@ export const PaymentsPage: React.FC = () => {
   const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
   const [planNotes, setPlanNotes] = useState('');
   const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
+  const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -485,6 +486,15 @@ export const PaymentsPage: React.FC = () => {
                 placeholder="مبلغ پرداختی (ریال)"
                 className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
               />
+              <select
+                value={installmentPaymentMethods[inst.id] || 'cash'}
+                onChange={(e) => setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: e.target.value as 'cash' | 'card' }))}
+                aria-label="روش پرداخت قسط"
+                className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
+              >
+                <option value="cash">نقدی</option>
+                <option value="card">کارتخوان</option>
+              </select>
               <button
                 type="button"
                 onClick={() => {
@@ -493,7 +503,7 @@ export const PaymentsPage: React.FC = () => {
                     alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
                     return;
                   }
-                  const success = payInstallment(plan.id, inst.id, amount);
+                  const success = payInstallment(plan.id, inst.id, amount, installmentPaymentMethods[inst.id] || 'cash');
                   if (!success) {
                     alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
                     return;
@@ -556,15 +566,26 @@ export const PaymentsPage: React.FC = () => {
                             <span>پرداخت شد</span>
                           </span>
                         ) : (
-                          <button
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={installmentPaymentMethods[inst.id] || 'cash'}
+                              onChange={(e) => setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: e.target.value as 'cash' | 'card' }))}
+                              aria-label="روش پرداخت قسط"
+                              className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                            >
+                              <option value="cash">نقدی</option>
+                              <option value="card">کارتخوان</option>
+                            </select>
+                            <button
                             onClick={() => {
-                              const success = payInstallment(plan.id, inst.id, inst.amount);
+                              const success = payInstallment(plan.id, inst.id, inst.amount, installmentPaymentMethods[inst.id] || 'cash');
                               if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
                             }}
                             className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
                           >
                             ثبت پرداخت
-                          </button>
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
