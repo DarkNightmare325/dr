@@ -11,8 +11,15 @@ const data = {
   workDay: { dateJalali: '1405/08/20', isOpen: true, openedAtJalali: '1405/08/20' },
 };
 const envelope = (value) => JSON.stringify({ schemaVersion: 2, application: 'saadat-clinic-desktop', data: value });
+function encryptedEnvelope(value, password = 'portable-password') {
+  const raw = envelope(value), salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+  const key = crypto.pbkdf2Sync(Buffer.from(password), salt, 600000, 32, 'sha256');
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(raw, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  return JSON.stringify({ schemaVersion: 3, application: 'saadat-clinic-desktop', encryption: 'AES-256-GCM', kdf: 'PBKDF2-SHA-256', iterations: 600000, salt: salt.toString('base64'), iv: iv.toString('base64'), ciphertext: ciphertext.toString('base64') });
+}
 test('validates and maps legacy plaintext backups into all SQLite storage keys', async () => {
-  const snapshot = await createStorageSnapshot(envelope(data), undefined, { username: 'manager', password: 'correct' }, async (p,h) => p === 'correct' && h === 'hash');
+  const snapshot = await createStorageSnapshot(envelope(data), undefined, { username: 'manager' }, async () => false, false);
   assert.equal(snapshot.users[0].id, 'm1');
   assert.deepEqual(snapshot.patients, []);
   assert.deepEqual(snapshot.insurance_receipts, []);
@@ -21,14 +28,10 @@ test('validates and maps legacy plaintext backups into all SQLite storage keys',
 test('rejects damaged backup structures and incorrect recovery credentials', async () => {
   assert.throws(() => decryptBackup('{broken', undefined), /JSON/);
   assert.throws(() => decryptBackup(envelope({ ...data, patients: null }), undefined), /مجموعه/);
-  await assert.rejects(() => createStorageSnapshot(envelope(data), undefined, { username: 'manager', password: 'wrong' }, async () => false), /نام کاربری/);
+  await assert.rejects(() => createStorageSnapshot(encryptedEnvelope(data), 'portable-password', { username: 'manager', password: 'wrong' }, async () => false), /نام کاربری/);
 });
 test('decrypts schema 3 AES-GCM portable backups with the documented KDF', async () => {
-  const raw = envelope(data), salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
-  const key = crypto.pbkdf2Sync(Buffer.from('portable-password'), salt, 600000, 32, 'sha256');
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  const ciphertext = Buffer.concat([cipher.update(raw, 'utf8'), cipher.final(), cipher.getAuthTag()]);
-  const file = JSON.stringify({ schemaVersion: 3, application: 'saadat-clinic-desktop', encryption: 'AES-256-GCM', kdf: 'PBKDF2-SHA-256', iterations: 600000, salt: salt.toString('base64'), iv: iv.toString('base64'), ciphertext: ciphertext.toString('base64') });
+  const file = encryptedEnvelope(data);
   assert.equal(decryptBackup(file, 'portable-password').patients.length, 0);
   assert.throws(() => decryptBackup(file, 'incorrect-password'), /Unsupported state|authenticate|unable/i);
 });
