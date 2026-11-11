@@ -15,13 +15,14 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, formatToman, getCurrentJalaliDate } from '../utils/jalali';
-import { canPrintDocumentTemplate } from '../utils/authorization';
+import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
   const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments, currentUser } = useClinic();
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
   const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
+  const canViewFullNationalId = hasPermission(currentUser, 'view_all_patients');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_list' | 'appointment_card'>(() =>
     canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
@@ -31,6 +32,7 @@ export const DocumentsPage: React.FC = () => {
   const handleSearch = () => {
     setSearchError('');
     if (!searchQuery.trim()) {
+      setActivePatient(null);
       setSearchError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
       return;
     }
@@ -38,6 +40,7 @@ export const DocumentsPage: React.FC = () => {
     if (res.found && res.patient) {
       setActivePatient(res.patient);
     } else {
+      setActivePatient(null);
       setSearchError(res.error || 'پرونده بیمار یافت نشد.');
     }
   };
@@ -119,7 +122,7 @@ export const DocumentsPage: React.FC = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setActivePatient(null); setSearchError(''); }}
               onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
               placeholder="شماره پرونده یا کد ملی..."
               className="w-48 h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -195,7 +198,7 @@ export const DocumentsPage: React.FC = () => {
               <div>
                 <span className="text-slate-500">کد ملی بیمار:</span>
                 <div className="font-bold tabular-nums text-slate-900 mt-0.5">
-                  {toPersianDigits(activePatient.nationalId)}
+                  {canViewFullNationalId ? toPersianDigits(activePatient.nationalId) : (activePatient.nationalId ? `${toPersianDigits(activePatient.nationalId.slice(0, 3))}****${toPersianDigits(activePatient.nationalId.slice(-3))}` : '***')}
                 </div>
               </div>
               <div>
