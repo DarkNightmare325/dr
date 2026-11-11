@@ -231,6 +231,17 @@ export const StaffPage: React.FC = () => {
     setSelectedStaffId('');
   };
 
+  const handleOpenAddShift = () => {
+    setSelectedStaffId('');
+    setSelectedDoctorIds([]);
+    setShiftDate('');
+    setStartTime('');
+    setEndTime('');
+    setOvertimeHours('');
+    setShiftNotes('');
+    setIsShiftModalOpen(true);
+  };
+
   const handleOpenAddStaff = () => {
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
@@ -479,7 +490,7 @@ export const StaffPage: React.FC = () => {
           )}
           {canManageShifts && (
             <button
-              onClick={() => setIsShiftModalOpen(true)}
+              onClick={handleOpenAddShift}
               className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
             >
               <Plus size={16} />
@@ -617,7 +628,7 @@ export const StaffPage: React.FC = () => {
             </h3>
             {canManageStaff && (
               <button
-                onClick={() => setIsAddStaffModalOpen(true)}
+                onClick={handleOpenAddStaff}
                 className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
               >
                 <Plus size={14} />
@@ -724,7 +735,7 @@ export const StaffPage: React.FC = () => {
               </p>
             </div>
             <button
-              onClick={() => setIsAddStaffModalOpen(true)}
+              onClick={handleOpenAddStaff}
               className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
             >
               <UserPlus size={14} />
