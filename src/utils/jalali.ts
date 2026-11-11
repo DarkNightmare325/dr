@@ -183,20 +183,23 @@ export function generateJalaliMonthDays(
   for (let i = firstDayOfWeek - 1; i >= 0; i--) {
     const dayNum = daysInPrevMonth - i;
     const dateStr = `${prevYear}/${String(prevMonth).padStart(2, '0')}/${String(dayNum).padStart(2, '0')}`;
-    const weekday = (firstDayOfWeek - 1 - i) % 7;
+    const weekday = getJalaliDayOfWeek(prevYear, prevMonth, dayNum);
+    const officialHoliday = getOfficialHoliday(prevYear, prevMonth, dayNum);
+    const isFriday = weekday === 6;
     days.push({
       dayNumber: dayNum,
       isCurrentMonth: false,
-      isToday: false,
-      isHoliday: weekday === 6,
-      hasOccasion: false,
+      isToday: dateStr === todayStr,
+      isHoliday: isFriday || Boolean(officialHoliday),
+      hasOccasion: Boolean(officialHoliday),
+      occasionText: officialHoliday || (isFriday ? 'تعطیلی هفتگی جمعه' : ''),
       appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }
 
   // Current month days
-  const todayStr = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+  const todayStr = toEnglishDigits(getCurrentJalaliDate());
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
     const weekday = (firstDayOfWeek + d - 1) % 7;
@@ -227,13 +230,17 @@ export function generateJalaliMonthDays(
 
   for (let d = 1; d <= nextDaysNeeded; d++) {
     const dateStr = `${nextYear}/${String(nextMonth).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+    const weekday = getJalaliDayOfWeek(nextYear, nextMonth, d);
+    const officialHoliday = getOfficialHoliday(nextYear, nextMonth, d);
+    const isFriday = weekday === 6;
     days.push({
       dayNumber: d,
       isCurrentMonth: false,
-      isToday: false,
-      isHoliday: false,
-      hasOccasion: false,
-      appointmentsCount: 0,
+      isToday: dateStr === todayStr,
+      isHoliday: isFriday || Boolean(officialHoliday),
+      hasOccasion: Boolean(officialHoliday),
+      occasionText: officialHoliday || (isFriday ? 'تعطیلی هفتگی جمعه' : ''),
+      appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }

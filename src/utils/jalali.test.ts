@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, toEnglishDigits } from './jalali';
+import { generateJalaliMonthDays, getOfficialHoliday, getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, toEnglishDigits } from './jalali';
 
 test('20 Aban 1405 is Wednesday and maps to 11 November 2026', () => {
   assert.deepEqual(jalaliToGregorian(1405, 8, 20), [2026, 11, 11]);
@@ -30,4 +30,35 @@ test('masks national identifiers in print views unless explicit reveal permissio
   assert.equal(maskIranianNationalId('۱۲۳۴۵۶۷۸۹۱'), '123****891');
   assert.equal(maskIranianNationalId('123456789'), '**********');
   assert.equal(maskIranianNationalId(undefined), '**********');
+});
+
+test('adjacent calendar days retain Friday and official holiday metadata', () => {
+  const days = generateJalaliMonthDays(1405, 9, {
+    '1405/08/22': 2,
+    '1405/09/04': 3,
+  });
+  const previousHoliday = days.find((day) => day.fullDateJalali === '1405/08/22');
+  assert.ok(previousHoliday);
+  assert.equal(previousHoliday.isHoliday, true);
+  assert.equal(previousHoliday.hasOccasion, true);
+  assert.equal(previousHoliday.occasionText, getOfficialHoliday(1405, 8, 22));
+  assert.equal(previousHoliday.appointmentsCount, 2);
+
+  const nextFriday = days.find((day) => day.fullDateJalali === '1405/09/04');
+  assert.ok(nextFriday);
+  assert.equal(getJalaliDayOfWeek(1405, 9, 4), 6);
+  assert.equal(nextFriday.isHoliday, true);
+  assert.equal(nextFriday.occasionText, 'تعطیلی هفتگی جمعه');
+  assert.equal(nextFriday.appointmentsCount, 3);
+});
+
+test('adjacent days are checked against the actual Jalali weekday, not hard-coded as working days', () => {
+  const days = generateJalaliMonthDays(1405, 9);
+  for (const day of days.filter((item) => !item.isCurrentMonth)) {
+    const [year, month, date] = day.fullDateJalali.split('/').map(Number);
+    const isFriday = getJalaliDayOfWeek(year, month, date) === 6;
+    const officialHoliday = getOfficialHoliday(year, month, date);
+    assert.equal(day.isHoliday, isFriday || Boolean(officialHoliday));
+    assert.equal(day.hasOccasion, Boolean(officialHoliday));
+  }
 });
