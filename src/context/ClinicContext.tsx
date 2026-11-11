@@ -111,8 +111,8 @@ interface ClinicContextType {
   tariffs: TariffItem[];
   claims: InsuranceClaim[];
   insuranceReceipts: InsuranceReceiptRecord[];
-  addInsuranceCompany: (insurer: Omit<InsuranceCompany, 'id'>) => void;
-  updateInsuranceCompany: (id: string, updates: Partial<InsuranceCompany>) => void;
+  addInsuranceCompany: (insurer: Omit<InsuranceCompany, 'id'>) => boolean;
+  updateInsuranceCompany: (id: string, updates: Partial<InsuranceCompany>) => boolean;
   addTariff: (tariff: Omit<TariffItem, 'id'>) => boolean;
   updateTariff: (id: string, updates: Partial<TariffItem>) => boolean;
   deactivateTariff: (id: string) => boolean;
@@ -1212,17 +1212,62 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Insurance
-  const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return;
-    const newIns: InsuranceCompany = { ...insData, id: `ins_${Date.now()}` };
+  const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
+    const name = typeof insData.name === 'string' ? insData.name.trim() : '';
+    const contractNumber = typeof insData.contractNumber === 'string' ? insData.contractNumber.trim() : '';
+    const validity = toEnglishDigits(String(insData.validityJalali || '')).trim();
+    const [year, month, day] = validity.split('/').map(Number);
+    const capAmount = insData.capAmount === undefined || insData.capAmount === null ? null : insData.capAmount;
+    try { jalaliToGregorian(year, month, day); } catch {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت بیمه‌گر نامعتبر', 'تاریخ اعتبار شرکت بیمه معتبر نیست.', undefined, 'failure');
+      return false;
+    }
+    if (!name || !contractNumber || typeof insData.isActive !== 'boolean' ||
+        (capAmount !== null && (!Number.isSafeInteger(capAmount) || capAmount < 0)) ||
+        insurers.some((item) => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت بیمه‌گر نامعتبر', 'نام تکراری، شماره قرارداد یا سقف تعهد نامعتبر است.', undefined, 'failure');
+      return false;
+    }
+    const newIns: InsuranceCompany = {
+      ...insData, name, contractNumber, validityJalali: validity, capAmount,
+      id: `ins_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    };
     setInsurers((prev) => [...prev, newIns]);
     logAuditEvent('بیمه و تعرفه', 'افزودن شرکت بیمه', newIns.name);
+    return true;
   };
 
-  const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return;
-    setInsurers((prev) => prev.map((ins) => (ins.id === id ? { ...ins, ...updates } : ins)));
+  const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return false;
+    const existing = insurers.find((item) => item.id === id);
+    if (!existing) return false;
+    const name = typeof updates.name === 'string' ? updates.name.trim() : existing.name;
+    const contractNumber = typeof updates.contractNumber === 'string' ? updates.contractNumber.trim() : existing.contractNumber;
+    const validity = toEnglishDigits(String(updates.validityJalali ?? existing.validityJalali)).trim();
+    const capAmount = Object.prototype.hasOwnProperty.call(updates, 'capAmount') ? updates.capAmount : existing.capAmount;
+    const [year, month, day] = validity.split('/').map(Number);
+    try { jalaliToGregorian(year, month, day); } catch {
+      logAuditEvent('بیمه و تعرفه', 'رد ویرایش بیمه‌گر نامعتبر', 'تاریخ اعتبار شرکت بیمه معتبر نیست.', id, 'failure');
+      return false;
+    }
+    if (!name || !contractNumber ||
+        (capAmount !== undefined && capAmount !== null && (!Number.isSafeInteger(capAmount) || capAmount < 0)) ||
+        insurers.some((item) => item.id !== id && item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      logAuditEvent('بیمه و تعرفه', 'رد ویرایش بیمه‌گر نامعتبر', 'نام تکراری، شماره قرارداد یا سقف تعهد نامعتبر است.', id, 'failure');
+      return false;
+    }
+    const safeUpdates: Partial<InsuranceCompany> = {
+      name, contractNumber, validityJalali: validity, capAmount: capAmount ?? null,
+    };
+    if (updates.isActive !== undefined) {
+      if (typeof updates.isActive !== 'boolean') return false;
+      safeUpdates.isActive = updates.isActive;
+    }
+    if (updates.notes !== undefined) safeUpdates.notes = typeof updates.notes === 'string' ? updates.notes.trim().slice(0, 1000) : undefined;
+    setInsurers((prev) => prev.map((item) => item.id === id ? { ...item, ...safeUpdates } : item));
     logAuditEvent('بیمه و تعرفه', 'ویرایش شرکت بیمه', `شناسه ${id}`);
+    return true;
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
