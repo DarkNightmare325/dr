@@ -21,6 +21,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, InsuranceClaim } from '../types';
+import { normalizeTariffServiceCode } from '../utils/financialValidation';
 
 export const InsurancePage: React.FC = () => {
   const {
@@ -238,7 +239,7 @@ export const InsurancePage: React.FC = () => {
 
     const tariffData = {
       insuranceId: selectedInsurerIdForTariff,
-      serviceCode: serviceCode || 'GEN-01',
+      serviceCode: normalizeTariffServiceCode(serviceCode, serviceName),
       serviceName,
       freePrice: free,
       contractPrice: contract,
