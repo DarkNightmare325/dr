@@ -58,6 +58,7 @@ export const AccountingPage: React.FC = () => {
 
   // KPI Calculations
   const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const paidDoctorCommissions = doctorCommissionPayments.reduce((sum, payment) => sum + payment.amount, 0);
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
   const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
@@ -471,7 +472,7 @@ export const AccountingPage: React.FC = () => {
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead><tr className="text-[#85869A] border-b border-[#30323E]">
-                <th className="py-2.5">پزشک</th><th className="py-2.5">دوره</th><th className="py-2.5">مبلغ پرداخت</th><th className="py-2.5">تاریخ</th><th className="py-2.5">ثبت‌کننده</th><th className="py-2.5">توضیح</th>
+                <th className="py-2.5">پزشک</th><th className="py-2.5">دوره</th><th className="py-2.5">مبلغ پرداخت</th><th className="py-2.5">روش پرداخت</th><th className="py-2.5">تاریخ</th><th className="py-2.5">ثبت‌کننده</th><th className="py-2.5">توضیح</th>
               </tr></thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {doctorCommissionPayments.map((payment) => (
@@ -479,6 +480,7 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{payment.doctorName}</td>
                     <td className="py-3 text-[#B9B8C8]">{payment.periodType === 'patient_month' ? 'ماهانه · ' : 'فصلی · '}{payment.periodKey}</td>
                     <td className="py-3 font-bold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td>
+                    <td className="py-3">{payment.method || '—'}</td>
                     <td className="py-3">{toPersianDigits(payment.paidAtJalali)}</td>
                     <td className="py-3">{payment.paidBy}</td>
                     <td className="py-3 text-[#85869A]">{payment.note || '—'}</td>
