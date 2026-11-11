@@ -34,7 +34,11 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
     const previous = existingById.get(patient.id);
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
-      return patient;
+      const candidate = { ...patient };
+      // A create-only user must not be able to write a national identifier they
+      // are not authorized to read. Existing hidden values are preserved below.
+      if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
+      return candidate;
     }
     const candidate = { ...patient };
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;

@@ -83,3 +83,18 @@ test('insurance claim reviewers can apply approved balance adjustments without e
     role: 'accountant', permissions: ['manage_tariffs'],
   }), /ویرایش پرونده/);
 });
+
+test('users without national-id permission cannot inject identifiers when creating patients', () => {
+  const created = JSON.parse(mergePatientUpdates([], [patient()], {
+    role: 'assistant', permissions: ['create_patients'],
+  }));
+  assert.equal(created[0].nationalId, '');
+  const managerCreated = JSON.parse(mergePatientUpdates([], [patient()], {
+    role: 'manager', permissions: [],
+  }));
+  assert.equal(managerCreated[0].nationalId, '1234567890');
+  const permittedCreated = JSON.parse(mergePatientUpdates([], [patient()], {
+    role: 'assistant', permissions: ['create_patients', 'view_national_id'],
+  }));
+  assert.equal(permittedCreated[0].nationalId, '1234567890');
+});
