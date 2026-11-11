@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup } from '../utils/authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -64,6 +64,7 @@ interface ClinicContextType {
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   users: User[];
+  hasExistingUsers: boolean;
   initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => Promise<boolean>;
   addUser: (userData: Omit<User, 'id'>) => User | null;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
@@ -618,6 +619,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('تنظیمات', 'ویرایش هویت مطب', 'اطلاعات هویت مطب و تنظیمات کلینیک تغییر کرد');
   };
 
+  const projectPatient = (patient: Patient): Patient => redactPatientForPermission(currentUser, patient);
+
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
     const canSearchPatientRecords = currentUser && (
@@ -641,7 +644,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const match = patients.filter((p) => p.fileNumber === asFileNum);
       if (match.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با شماره پرونده');
-        return { found: true, patients: match };
+        return { found: true, patients: match.map(projectPatient) };
       }
     }
 
@@ -650,7 +653,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const byNational = patients.filter((p) => toEnglishDigits(p.nationalId).includes(digitConverted));
       if (byNational.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با کد ملی؛ مقدار جستجو ثبت نشد', `یافت شده: ${byNational.length} مورد`);
-        return { found: true, patients: byNational };
+        return { found: true, patients: byNational.map(projectPatient) };
       }
     }
 
@@ -668,7 +671,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (byName.length > 0) {
       logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', 'جستجو بر اساس نام؛ عبارت جستجو ثبت نشد', `یافت شده: ${byName.length} مورد`);
-      return { found: true, patients: byName };
+      return { found: true, patients: byName.map(projectPatient) };
     }
 
     return { found: false, patients: [], error: 'پرونده‌ای با این مشخصات یافت نشد.' };
@@ -2173,16 +2176,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const clientCurrentUser = currentUser ? sanitizeUserForClient(currentUser) : null;
+  const clientUsers = currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
+  const clientPatients = patients.map(projectPatient);
+  const clientActivePatient = activePatient ? projectPatient(activePatient) : null;
+  const selectActivePatient = (candidate: Patient | null) => {
+    if (!candidate) {
+      setActivePatient(null);
+      return;
+    }
+    const storedPatient = patients.find((patient) => patient.id === candidate.id && patient.isActive);
+    setActivePatient(storedPatient || null);
+  };
+
   return (
     <ClinicContext.Provider
       value={{
-        currentUser,
+        currentUser: clientCurrentUser,
         storageWarning,
         dismissStorageWarning,
         login,
         changeOwnPassword,
         logout,
-        users,
+        users: clientUsers,
+        hasExistingUsers: users.length > 0,
         initializeFirstManager,
         addUser,
         updateUser,
@@ -2192,9 +2209,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateClinicIdentity,
         activeModule,
         setActiveModule,
-        patients,
-        activePatient,
-        setActivePatient,
+        patients: clientPatients,
+        activePatient: clientActivePatient,
+        setActivePatient: selectActivePatient,
         searchPatient,
         searchPatients,
         addPatient,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -197,4 +197,77 @@ test('patient creation excludes clinical and insurance details without their per
       primaryDoctorName: 'پزشک',
     },
   );
+});
+
+
+test('user projections never expose stored password hashes', () => {
+  const safe = sanitizeUserForClient({
+    id: 'user-1',
+    username: 'reception',
+    fullName: 'پذیرش',
+    role: 'receptionist',
+    roleTitle: 'پذیرش',
+    permissions: ['view_patients'],
+    isActive: true,
+    passwordHash: 'pbkdf2$secret-hash',
+  });
+  assert.equal(Object.hasOwn(safe, 'passwordHash'), false);
+  assert.equal(safe.username, 'reception');
+});
+
+test('patient projections hide national ID, insurance, clinical and financial details by default', () => {
+  const basePatient = {
+    id: 'patient-1',
+    fileNumber: 1001,
+    nationalId: '0012345678',
+    firstName: 'بیمار',
+    lastName: 'آزمایشی',
+    fatherName: 'پدر',
+    birthDateJalali: '1370/01/01',
+    gender: 'مرد' as const,
+    phone: '02100000000',
+    mobile: '09120000000',
+    address: 'نشانی',
+    job: 'کارمند',
+    education: 'دانشگاه',
+    maritalStatus: 'متأهل',
+    acquaintance: 'معرف',
+    referrer: 'معرف',
+    primaryDoctorId: 'doctor-1',
+    primaryDoctorName: 'دکتر',
+    insuranceType: 'بیمه',
+    insuranceNumber: 'POL-10',
+    insuranceExpiry: '1406/01/01',
+    drugAllergies: 'حساسیت',
+    chronicDiseases: 'بیماری',
+    currentMedications: 'دارو',
+    imagingHandedToReception: true,
+    registrationDateJalali: '1405/01/01',
+    lastVisitJalali: '1405/01/02',
+    balance: 250000,
+    isActive: true,
+    notes: 'یادداشت پزشکی',
+  };
+  const receptionist = redactPatientForPermission(
+    { role: 'receptionist', permissions: ['view_appointments'] },
+    basePatient,
+  );
+  assert.equal(receptionist.nationalId, '**********');
+  assert.equal(receptionist.mobile, '09120000000');
+  assert.equal(receptionist.address, undefined);
+  assert.equal(receptionist.insuranceNumber, undefined);
+  assert.equal(receptionist.drugAllergies, undefined);
+  assert.equal(receptionist.balance, 0);
+
+  const doctor = redactPatientForPermission(
+    { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id'] },
+    basePatient,
+  );
+  assert.equal(doctor.nationalId, '0012345678');
+  assert.equal(doctor.drugAllergies, 'حساسیت');
+  assert.equal(doctor.insuranceNumber, undefined);
+  assert.equal(doctor.balance, 0);
+
+  const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);
+  assert.deepEqual(manager, basePatient);
 });

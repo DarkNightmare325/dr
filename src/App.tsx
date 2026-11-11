@@ -31,7 +31,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppContent: React.FC = () => {
-  const { currentUser, users, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
 
   // Patient context is module-scoped: never carry a selected patient into another module.
   useLayoutEffect(() => {
@@ -67,7 +67,7 @@ const AppContent: React.FC = () => {
         <div className="flex-1 overflow-auto">
           {storageWarning
             ? <StorageRecovery />
-            : users.length === 0 ? <FirstRunSetup /> : <LoginScreen />}
+            : !hasExistingUsers ? <FirstRunSetup /> : <LoginScreen />}
         </div>
       </div>
     );

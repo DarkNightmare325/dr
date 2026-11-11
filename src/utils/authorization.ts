@@ -96,3 +96,44 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
 export function canManageClinicBackup(user: PermissionSubject): boolean {
   return user?.role === 'manager';
 }
+
+
+/** Remove credentials and patient fields outside the caller's permissions before exposing context data. */
+export function sanitizeUserForClient(user: User): Omit<User, 'passwordHash'> {
+  const { passwordHash: _passwordHash, ...safeUser } = user;
+  return safeUser;
+}
+
+export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
+  const canViewPatients = hasPermission(user, 'view_patients');
+  const canViewInsurance = hasPermission(user, 'view_insurance');
+  const canViewTreatments = hasPermission(user, 'view_treatments');
+  const canViewNationalId = hasPermission(user, 'view_national_id');
+  const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
+  const canViewAppointments = hasPermission(user, 'view_appointments');
+
+  return {
+    ...patient,
+    nationalId: canViewNationalId ? patient.nationalId : '**********',
+    fatherName: canViewPatients ? patient.fatherName : undefined,
+    birthDateJalali: canViewPatients ? patient.birthDateJalali : undefined,
+    gender: canViewPatients ? patient.gender : '',
+    phone: canViewPatients || canViewAppointments ? patient.phone : undefined,
+    mobile: canViewPatients || canViewAppointments ? patient.mobile : '',
+    address: canViewPatients ? patient.address : undefined,
+    job: canViewPatients ? patient.job : undefined,
+    education: canViewPatients ? patient.education : undefined,
+    maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
+    acquaintance: canViewPatients ? patient.acquaintance : undefined,
+    referrer: canViewPatients ? patient.referrer : undefined,
+    insuranceType: canViewInsurance ? patient.insuranceType : undefined,
+    insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
+    insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
+    drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
+    chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
+    currentMedications: canViewTreatments ? patient.currentMedications : undefined,
+    imagingHandedToReception: canViewTreatments ? patient.imagingHandedToReception : false,
+    notes: canViewTreatments ? patient.notes : undefined,
+    balance: canViewFinancialBalance ? patient.balance : 0,
+  };
+}

@@ -238,7 +238,7 @@ export const PatientsPage: React.FC = () => {
       !isValidIranianNationalId(normalizedNationalId)
     ) {
       errors.nationalId = 'کد ملی واردشده معتبر نیست';
-    } else if (patients.some((patient) => toEnglishDigits(patient.nationalId.trim()) === normalizedNationalId && patient.id !== activePatient?.id)) {
+    } else if (canViewFullNationalId && patients.some((patient) => toEnglishDigits(patient.nationalId.trim()) === normalizedNationalId && patient.id !== activePatient?.id)) {
       errors.nationalId = 'این کد ملی قبلاً برای بیمار دیگری ثبت شده است';
     }
 
