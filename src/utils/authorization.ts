@@ -28,7 +28,8 @@ const DOCUMENT_TEMPLATE_PERMISSION: Record<DocumentTemplate, Permission> = {
 export function canPrintDocumentTemplate(user: PermissionSubject, template: DocumentTemplate): boolean {
   return hasPermission(user, 'print_documents') &&
     hasPermission(user, 'view_patients') &&
-    hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template]);
+    hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template]) &&
+    (template !== 'treatment_sheet' || hasPermission(user, 'view_financial_balance'));
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
