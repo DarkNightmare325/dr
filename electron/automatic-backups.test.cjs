@@ -70,7 +70,7 @@ test('retains only the newest seven dated backups', (t) => {
   }
   const result = createAutomaticBackup({ ...f, now: new Date(2026, 10, 10) });
   assert.equal(result.created, true);
-  const retained = fs.readdirSync(f.backupDirectory).filter(name => /^\\d{4}-\\d{2}-\\d{2}$/.test(name)).sort();
+  const retained = fs.readdirSync(f.backupDirectory).filter(name => /^\d{4}-\d{2}-\d{2}$/.test(name)).sort();
   assert.deepEqual(retained, ['2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10']);
 });
 

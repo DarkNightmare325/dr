@@ -61,7 +61,7 @@ function createAutomaticBackup({ store, databasePath, keyPath, backupDirectory, 
   }
 
   const datedDirectories = fs.readdirSync(backupDirectory, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.name))
+    .filter(entry => entry.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(entry.name))
     .map(entry => entry.name)
     .sort()
     .reverse();
