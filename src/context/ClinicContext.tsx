@@ -1139,9 +1139,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const downpaymentError = patient
       ? validateInstallmentDownpayment(downpaymentPayment, planData.downpayment, planData.fileNumber, planData.totalAmount)
       : null;
-    if (!patient || planError || downpaymentError ||
+    const configuredPaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive && !/نقد|cash/i.test(option.label))
+      .map((option) => option.label);
+    const invalidDownpaymentChannel = Boolean(downpaymentPayment && downpaymentPayment.cardAmount > 0) &&
+      !matchesConfiguredPaymentMethod(downpaymentPayment!.paymentMethod, configuredPaymentMethods);
+    if (!patient || planError || downpaymentError || invalidDownpaymentChannel ||
         (downpaymentPayment !== null && !Number.isSafeInteger(patient.balance - planData.downpayment))) {
-      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || 'پرونده فعال بیمار پیدا نشد یا مانده پس از پیش‌پرداخت از محدوده عددی مجاز خارج می‌شود.', undefined, 'failure');
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || (invalidDownpaymentChannel ? 'روش پرداخت غیرنقدی پیش‌پرداخت معتبر یا فعال نیست.' : 'پرونده فعال بیمار پیدا نشد یا مانده پس از پیش‌پرداخت از محدوده عددی مجاز خارج می‌شود.'), undefined, 'failure');
       return null;
     }
     const installmentFingerprint = planData.installments.map((item) => [item.installmentIndex, item.dueDateJalali, item.amount]);
