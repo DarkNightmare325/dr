@@ -873,25 +873,41 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const patient = patients.find((item) => item.fileNumber === tData.fileNumber && item.isActive);
+    const performingDoctor = staffList.find((member) =>
+      member.id === tData.doctorId && member.role === 'doctor' && member.status === 'active'
+    );
+    const assistant = tData.assistantId
+      ? staffList.find((member) => member.id === tData.assistantId && member.role === 'assistant' && member.status === 'active')
+      : undefined;
+    const selectedInsurer = tData.insurerId
+      ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
+      : undefined;
     const validationError = validateTreatmentAmounts(tData);
-    if (!patient || !validationError && !Number.isSafeInteger(patient.balance + tData.netPayable)) {
-      logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده بیمار یافت نشد یا مانده حساب از محدوده مجاز خارج می‌شود.', undefined, 'failure');
+    if (!patient || !performingDoctor ||
+        (tData.assistantId && !assistant) ||
+        (tData.insurerId && !selectedInsurer) ||
+        (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
+      logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
     }
     if (validationError) {
       logAuditEvent('ثبت درمان', 'رد مبلغ درمان نامعتبر', validationError, undefined, 'failure');
       return null;
     }
-    if (tData.insuranceShare > 0 && (!tData.insurerId || !insurers.some((item) => item.id === tData.insurerId))) {
-      logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه معتبر انتخاب شود.', undefined, 'failure');
+    if (tData.insuranceShare > 0 && !selectedInsurer) {
+      logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه فعال انتخاب شود.', undefined, 'failure');
       return null;
     }
-    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.serviceCode, tData.toothNumber, tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount]))) {
+    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.assistantId || '', tData.serviceCode, tData.toothNumber, tData.surfaces || [], tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount]))) {
       logAuditEvent('ثبت درمان', 'رد ثبت تکراری درمان', 'درخواست ثبت یکسان درمان در فاصله کوتاه دوباره ارسال شد.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
     const newTreatment: TreatmentRecord = {
       ...tData,
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      doctorName: performingDoctor.fullName,
+      assistantName: assistant?.fullName,
+      insuranceName: selectedInsurer?.name || 'آزاد',
       id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
       createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
@@ -912,15 +928,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } : prev);
 
     // If insurance covered, add claim
-    if (tData.insuranceShare > 0 && tData.insuranceName) {
+    if (tData.insuranceShare > 0 && selectedInsurer) {
       const newClaim: InsuranceClaim = {
         id: `clm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        fileNumber: tData.fileNumber,
-        patientName: tData.patientName,
-        insurerId: tData.insurerId || insurers.find((insurer) => insurer.name === tData.insuranceName)?.id || 'ins_gen',
-        insurerName: tData.insuranceName,
+        fileNumber: patient.fileNumber,
+        patientName: newTreatment.patientName,
+        insurerId: selectedInsurer.id,
+        insurerName: selectedInsurer.name,
         treatmentId: newTreatment.id,
-        serviceName: tData.serviceName,
+        serviceName: newTreatment.serviceName,
         postOpPhotoReceived: false,
         submissionStatus: 'unsubmitted',
         claimedAmount: tData.insuranceShare,
