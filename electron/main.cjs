@@ -33,6 +33,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
+const { createAutomaticBackup } = require('./automatic-backups.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -40,6 +41,24 @@ const DATABASE_KEY_FILE = () => path.join(app.getPath('userData'), 'clinic-db-ke
 const LEGACY_STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-data.enc');
 const SQLITE_MIGRATION_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-migration.json');
 const SQLITE_DATA_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-data-present');
+const AUTOMATIC_BACKUP_DIRECTORY = () => path.join(app.getPath('userData'), 'automatic-backups');
+let automaticBackupTimer = null;
+
+function runDailyAutomaticBackup() {
+  if (storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
+  try {
+    const result = createAutomaticBackup({
+      store: clinicStore,
+      databasePath: DATABASE_FILE(),
+      keyPath: DATABASE_KEY_FILE(),
+      backupDirectory: AUTOMATIC_BACKUP_DIRECTORY(),
+      retention: 7,
+    });
+    if (result.created) console.info('Encrypted local clinic backup created for', result.date);
+  } catch (error) {
+    console.error('Daily encrypted clinic backup was deferred:', error.message);
+  }
+}
 let clinicStore = null;
 let storageStartupError = null;
 
@@ -355,6 +374,8 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
 });
 
 app.on('before-quit', () => {
+  if (automaticBackupTimer) clearInterval(automaticBackupTimer);
+  automaticBackupTimer = null;
   try { clinicStore?.close(); }
   catch (error) { console.error('SQLite shutdown checkpoint failed:', error); }
 });
@@ -442,6 +463,8 @@ if (!hasSingleInstanceLock) {
     try { await initializeClinicStorage(); }
     catch (error) { storageStartupError = error.message; console.error('Clinic SQLite initialization failed:', error); }
     createWindow();
+    runDailyAutomaticBackup();
+    automaticBackupTimer = setInterval(runDailyAutomaticBackup, 15 * 60 * 1000);
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
