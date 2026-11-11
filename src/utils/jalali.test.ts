@@ -9,6 +9,9 @@ test('20 Aban 1405 is Wednesday and maps to 11 November 2026', () => {
 
 test('Jalali conversion round-trips known Nowruz and year-end dates', () => {
   assert.deepEqual(jalaliToGregorian(1405, 1, 1), [2026, 3, 21]);
+  assert.deepEqual(jalaliToGregorian(1405, 10, 1), [2026, 12, 22]);
+  assert.deepEqual(jalaliToGregorian(1405, 11, 1), [2027, 1, 21]);
+  assert.deepEqual(jalaliToGregorian(1405, 12, 1), [2027, 2, 20]);
   assert.deepEqual(jalaliToGregorian(1405, 12, 29), [2027, 3, 20]);
 });
 

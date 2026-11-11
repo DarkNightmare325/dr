@@ -118,8 +118,8 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
   }
 
   // Resolve the exact Persian-calendar date through the runtime's ICU calendar data.
-  // The ±20-day window covers the Gregorian/Jalali year boundary without approximating weekdays.
-  const gregorianYear = jy + 621 + (jm >= 10 ? 1 : 0);
+  // The ±35-day window covers the Gregorian/Jalali month boundary without approximating weekdays.
+  const gregorianYear = jy + 621 + (jm >= 11 ? 1 : 0);
   const gregorianMonth = (jm + 1) % 12;
   const anchor = new Date(Date.UTC(gregorianYear, gregorianMonth, 15));
   const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
