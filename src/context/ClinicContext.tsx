@@ -1168,7 +1168,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     const protectedFields: (keyof TariffItem)[] = [
       'insuranceId', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
-      'insuranceShare', 'patientShare', 'version',
+      'insuranceShare', 'patientShare', 'version', 'validFromJalali',
     ];
     const changesHistoricalData = protectedFields.some((field) => updated[field] !== target[field]);
     const validationError = validateTariffAmounts(updated);
