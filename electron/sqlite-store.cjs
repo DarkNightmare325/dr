@@ -140,11 +140,10 @@ class ClinicSqliteStore {
       this.db.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
       this.db.exec('PRAGMA key = "x\'' + hex + '\'";');
       this.db.prepare('SELECT count(*) AS count FROM sqlite_master').get();
-      const cipherVersion = this.db.pragma('cipher_version');
-      if (!Array.isArray(cipherVersion) || !cipherVersion.some(row =>
-        typeof row.cipher_version === 'string' && row.cipher_version.trim()
-      )) {
-        throw new Error('موتور رمزنگاری SQLite فعال یا قابل تأیید نیست؛ دیتابیس بدون رمزنگاری پذیرفته نشد.');
+      // SQLite3 Multiple Ciphers exposes the selected cipher via PRAGMA cipher (not SQLCipher's cipher_version pragma).
+      const activeCipher = this.db.pragma('cipher', { simple: true });
+      if (activeCipher !== 'sqlcipher') {
+        throw new Error('موتور رمزنگاری SQLCipher در SQLite فعال یا قابل تأیید نیست؛ دیتابیس بدون رمزنگاری پذیرفته نشد.');
       }
       this.db.pragma('foreign_keys = ON');
       this.db.pragma('busy_timeout = 5000');
