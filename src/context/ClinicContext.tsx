@@ -34,7 +34,7 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isDuplicateSubmission } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -1228,10 +1228,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
-    const alreadyReceived = insuranceReceipts.filter((item) => item.claimId === claimId).reduce((sum, item) => sum + item.amount, 0);
+    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     if (!claim || !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
         acceptedAmount < 0 || rejectedAmount < 0 || acceptedAmount + rejectedAmount > claim.claimedAmount ||
-        alreadyReceived > (claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? acceptedAmount : acceptedAmount + rejectedAmount)) {
+        alreadyReceived === null || alreadyReceived > (claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? acceptedAmount : acceptedAmount + rejectedAmount)) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
     }
@@ -1254,9 +1254,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
-    const alreadyReceived = insuranceReceipts.filter((item) => item.claimId === claimId).reduce((sum, item) => sum + item.amount, 0);
+    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const nextInsurerDue = claim.acceptedAmount + (decision === 'remain_receivable' ? claim.rejectedAmount : 0);
-    if (!Number.isSafeInteger(alreadyReceived) || alreadyReceived > nextInsurerDue) {
+    if (alreadyReceived === null || alreadyReceived > nextInsurerDue) {
       logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
       return false;
     }
@@ -1296,10 +1296,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت نتیجه رسیدگی بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
     }
-    const alreadyReceived = insuranceReceipts.filter((item) => item.claimId === claimId).reduce((sum, item) => sum + item.amount, 0);
+    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const receiptAmount = receipt?.amount ?? 0;
     const insurerDue = acceptedAmount + (decision === 'remain_receivable' ? rejectedAmount : 0);
-    if (!Number.isSafeInteger(receiptAmount) || receiptAmount < 0 || alreadyReceived + receiptAmount > insurerDue) {
+    if (alreadyReceived === null || !Number.isSafeInteger(receiptAmount) || receiptAmount < 0 || !Number.isSafeInteger(alreadyReceived + receiptAmount) || alreadyReceived + receiptAmount > insurerDue) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت وصول بیمه', 'مبلغ وصولی نمی‌تواند از مانده مبلغ تأییدشده بیشتر باشد.', claimId, 'failure');
       return false;
     }
@@ -1539,9 +1539,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const accrued = calculateCommissionAccrual(commissionBase, commissionRate);
-    const alreadyPaid = doctorCommissionPayments
+    const alreadyPaid = sumSafeIntegerAmounts(doctorCommissionPayments
       .filter((payment) => payment.doctorId === doctorId && payment.periodType === periodType && payment.periodKey === normalizedKey)
-      .reduce((sum, payment) => sum + payment.amount, 0);
+      .map((payment) => payment.amount));
+    if (alreadyPaid === null) {
+      logAuditEvent('کارانه پزشکان', 'رد تسویه با سابقه نامعتبر', 'مجموع پرداخت‌های قبلی کارانه معتبر نیست؛ ابتدا سابقه را بررسی کنید.', doctor.fullName, 'failure');
+      return false;
+    }
     if (amount > Math.max(0, accrued - alreadyPaid)) {
       logAuditEvent('کارانه پزشکان', 'رد پرداخت بیش از مانده', 'مبلغ پرداختی از مانده کارانه دوره بیشتر است.', doctor.fullName, 'failure');
       return false;
