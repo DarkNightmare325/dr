@@ -70,10 +70,7 @@ function assertPayloadSize(values) {
   }
 }
 
-function createSchema(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const currentVersion = db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version || 0;
-  if (currentVersion > SCHEMA_VERSION) throw new Error('نسخه دیتابیس از نسخه نرم‌افزار جدیدتر است.');
+function applySchemaV1(db) {
   db.exec([
     'CREATE TABLE IF NOT EXISTS collection_state(collection TEXT PRIMARY KEY)',
     'CREATE TABLE IF NOT EXISTS clinic_settings(setting_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
@@ -103,7 +100,35 @@ function createSchema(db) {
     'CREATE INDEX IF NOT EXISTS idx_inventory_tx_item_date ON inventory_tx(item_id, date_jalali)',
     'CREATE INDEX IF NOT EXISTS idx_audit_actor_time ON audit(actor_id, timestamp_jalali)',
   ].join(';'));
-  if (currentVersion < 1) db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)').run(1, new Date().toISOString());
+}
+
+const MIGRATIONS = Object.freeze([
+  { version: 1, up: applySchemaV1 },
+]);
+
+function createSchema(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const appliedRows = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all();
+  const applied = new Set(appliedRows.map(row => row.version));
+
+  if (appliedRows.some(row => !Number.isSafeInteger(row.version) || row.version < 1 || row.version > SCHEMA_VERSION)) {
+    throw new Error('نسخه دیتابیس از نسخه نرم‌افزار جدیدتر است.');
+  }
+  for (let index = 0; index < appliedRows.length; index += 1) {
+    if (appliedRows[index].version !== index + 1) {
+      throw new Error('تاریخچه مهاجرت دیتابیس ناقص یا نامعتبر است؛ برای جلوگیری از آسیب به اطلاعات، برنامه متوقف شد.');
+    }
+  }
+
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    const applyMigration = db.transaction(() => {
+      migration.up(db);
+      db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)')
+        .run(migration.version, new Date().toISOString());
+    });
+    applyMigration();
+  }
 }
 
 const INSERT_SQL = {
