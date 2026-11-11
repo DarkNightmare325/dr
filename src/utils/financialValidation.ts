@@ -9,6 +9,20 @@ type NewExpense = Omit<ExpenseRecord, 'id' | 'createdBy'>;
 const isSafeNonNegativeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0;
 
+export function isValidJalaliDate(value: string): boolean {
+  if (typeof value !== 'string') return false;
+  const normalized = toEnglishDigits(value).trim();
+  if (!/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(normalized)) return false;
+  const [year, month, day] = normalized.split('/').map(Number);
+  try { jalaliToGregorian(year, month, day); return true; }
+  catch { return false; }
+}
+
+export function isValidTwentyFourHourTime(value: string): boolean {
+  if (typeof value !== 'string') return false;
+  return /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(toEnglishDigits(value).trim());
+}
+
 /** Permanent adult FDI quadrants 1–4, tooth positions 1–8. */
 export function isValidFdiToothNumber(value: number): boolean {
   if (!Number.isInteger(value)) return false;
@@ -35,12 +49,8 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   if (!data.serviceCode?.trim() || !data.serviceName?.trim() || !data.doctorId?.trim() || !data.doctorName?.trim()) {
     return 'کد و عنوان خدمت و پزشک انجام‌دهنده الزامی هستند.';
   }
-  const normalizedDate = toEnglishDigits(String(data.dateJalali || '')).trim();
-  const [year, month, day] = normalizedDate.split('/').map(Number);
-  try { jalaliToGregorian(year, month, day); }
-  catch { return 'تاریخ شمسی درمان معتبر نیست.'; }
-  const normalizedTime = toEnglishDigits(String(data.time || '')).trim();
-  if (!/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(normalizedTime)) {
+  if (!isValidJalaliDate(data.dateJalali)) return 'تاریخ شمسی درمان معتبر نیست.';
+  if (!isValidTwentyFourHourTime(data.time)) {
     return 'ساعت ثبت درمان معتبر نیست.';
   }
   if (data.surfaces !== undefined) {
@@ -79,6 +89,9 @@ export function validatePaymentAmounts(data: NewPayment, patientBalance: number)
   }
   if (typeof data.paymentMethod !== 'string' || !data.paymentMethod.trim()) {
     return 'روش پرداخت الزامی است.';
+  }
+  if (!isValidJalaliDate(data.dateJalali) || !isValidTwentyFourHourTime(data.time)) {
+    return 'تاریخ یا ساعت رسید پرداخت معتبر نیست.';
   }
   return null;
 }
@@ -192,10 +205,10 @@ export function validateExpenseAmounts(data: NewExpense): string | null {
   if (!Number.isSafeInteger(data.amount) || data.amount <= 0) {
     return 'مبلغ هزینه باید عدد صحیح و بزرگ‌تر از صفر باشد.';
   }
-  if (typeof data.dateJalali !== 'string' || !data.dateJalali.trim() ||
+  if (!isValidJalaliDate(data.dateJalali) ||
       typeof data.category !== 'string' || !data.category.trim() ||
       typeof data.method !== 'string' || !data.method.trim()) {
-    return 'تاریخ، سرفصل و روش پرداخت هزینه الزامی است.';
+    return 'تاریخ معتبر، سرفصل و روش پرداخت هزینه الزامی است.';
   }
   return null;
 }
