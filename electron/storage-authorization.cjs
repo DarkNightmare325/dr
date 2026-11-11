@@ -1,0 +1,128 @@
+'use strict';
+
+function parsePatientArray(value, label) {
+  let parsed;
+  try { parsed = value === null || value === undefined ? [] : typeof value === 'string' ? JSON.parse(value || '[]') : value; }
+  catch { throw new Error(label + ' معتبر نیست.'); }
+  if (!Array.isArray(parsed)) throw new Error(label + ' باید یک فهرست معتبر باشد.');
+  return parsed;
+}
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]));
+  return value;
+}
+function sanitizePatientList(raw, session) {
+  const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
+  if (session.role === 'manager' || session.permissions.includes('view_national_id')) return JSON.stringify(patients);
+  return JSON.stringify(patients.map(patient => ({ ...patient, nationalId: '' })));
+}
+function mergePatientUpdates(existingRaw, incomingRaw, session) {
+  const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
+  const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
+  const existingById = new Map();
+  for (const patient of existing) {
+    if (!patient || typeof patient.id !== 'string' || !patient.id || existingById.has(patient.id)) throw new Error('شناسه یکی از پرونده‌های ذخیره‌شده معتبر نیست.');
+    existingById.set(patient.id, patient);
+  }
+  const incomingIds = new Set();
+  const normalized = incoming.map(patient => {
+    if (!patient || typeof patient !== 'object' || Array.isArray(patient) || typeof patient.id !== 'string' || !patient.id || incomingIds.has(patient.id)) {
+      throw new Error('شناسه پرونده ارسالی معتبر یا یکتا نیست.');
+    }
+    incomingIds.add(patient.id);
+    const previous = existingById.get(patient.id);
+    if (!previous) {
+      if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
+      return patient;
+    }
+    const candidate = { ...patient };
+    if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
+    if (JSON.stringify(stable(candidate)) !== JSON.stringify(stable(previous)) &&
+        !session.permissions.includes('edit_patients') && session.role !== 'manager') {
+      const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
+        JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
+      ));
+      const financialOnly = Array.from(changed).every(key => key === 'balance' || key === 'lastVisitJalali');
+      const canUpdateBalance = !changed.has('balance') || session.permissions.includes('create_payments') || session.permissions.includes('create_treatments');
+      const canUpdateVisit = !changed.has('lastVisitJalali') || session.permissions.includes('create_treatments');
+      if (!financialOnly || !canUpdateBalance || !canUpdateVisit) throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
+    }
+    return candidate;
+  });
+  for (const patient of existing) {
+    if (!incomingIds.has(patient.id) && !session.permissions.includes('delete_patients') && session.role !== 'manager') throw new Error('برای حذف پرونده بیمار مجوز لازم را ندارید.');
+  }
+  return JSON.stringify(normalized);
+}
+
+function parseRecordArray(value, label) {
+  return parsePatientArray(value, label);
+}
+function recordMap(records, label) {
+  const map = new Map();
+  for (const record of records) {
+    if (!record || typeof record.id !== 'string' || !record.id || map.has(record.id)) throw new Error('شناسه یکی از سوابق ' + label + ' معتبر یا یکتا نیست.');
+    map.set(record.id, record);
+  }
+  return map;
+}
+function mergeAppointments(existingRaw, incomingRaw, session) {
+  const existing = parseRecordArray(existingRaw, 'نوبت‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'نوبت‌های ارسالی');
+  const before = recordMap(existing, 'نوبت');
+  const after = recordMap(incoming, 'نوبت');
+  for (const [id, next] of after) {
+    const previous = before.get(id);
+    if (!previous) {
+      if (!session.permissions.includes('create_appointments') && session.role !== 'manager') throw new Error('برای ثبت نوبت مجوز لازم را ندارید.');
+      continue;
+    }
+    if (JSON.stringify(stable(previous)) === JSON.stringify(stable(next))) continue;
+    const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(key =>
+      JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))
+    ));
+    const cancellationOnly = next.status === 'cancelled' && previous.status !== 'cancelled' &&
+      Array.from(changed).every(key => key === 'status' || key === 'cancelReason');
+    const required = cancellationOnly ? 'cancel_appointments' : 'edit_appointments';
+    if (!session.permissions.includes(required) && session.role !== 'manager') throw new Error(cancellationOnly
+      ? 'برای لغو نوبت مجوز لازم را ندارید.' : 'برای ویرایش نوبت مجوز لازم را ندارید.');
+  }
+  for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
+  return JSON.stringify(incoming);
+}
+function mergeTreatments(existingRaw, incomingRaw, session) {
+  const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
+  const before = recordMap(existing, 'درمان');
+  const after = recordMap(incoming, 'درمان');
+  for (const [id, next] of after) {
+    const previous = before.get(id);
+    if (!previous) {
+      if (!session.permissions.includes('create_treatments') && session.role !== 'manager') throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
+    } else if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next)) &&
+      !session.permissions.includes('edit_treatments') && session.role !== 'manager') {
+      throw new Error('برای ویرایش درمان مجوز لازم را ندارید.');
+    }
+  }
+  for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
+  return JSON.stringify(incoming);
+}
+function mergePayments(existingRaw, incomingRaw, session) {
+  const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
+  const before = recordMap(existing, 'پرداخت');
+  const after = recordMap(incoming, 'پرداخت');
+  for (const [id, previous] of before) {
+    const next = after.get(id);
+    if (!next) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+    if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next))) throw new Error('ویرایش رسید ثبت‌شده مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+  }
+  for (const id of after.keys()) if (!before.has(id) &&
+    !session.permissions.includes('create_payments') && session.role !== 'manager') {
+    throw new Error('برای ثبت دریافت وجه مجوز لازم را ندارید.');
+  }
+  return JSON.stringify(incoming);
+}
+
+module.exports = { sanitizePatientList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };

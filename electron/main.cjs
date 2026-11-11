@@ -1,6 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
+const { sanitizePatientList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -262,7 +263,7 @@ function requireStorage(event, options = {}) {
 }
 
 const KEY_PERMISSIONS = Object.freeze({
-  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients'] },
+  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
   treatments: { read: ['view_treatments', 'create_treatments', 'edit_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments'] },
   payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts'] },
@@ -417,14 +418,25 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
     if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
 ipcMain.handle('clinic-storage:set-many', (event, values) => {
   const { store, session } = requireStorage(event);
-  for (const key of Object.keys(values || {})) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'users')) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
+  for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+  if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
+    const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
+    values = { ...values, patients: mergePatientUpdates(store.getItem('patients'), incoming, session) };
+  }
+  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments]]) {
+    if (Object.prototype.hasOwnProperty.call(values, key)) {
+      const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
+      values = { ...values, [key]: merger(store.getItem(key), incoming, session) };
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(values, 'users')) {
     const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
     values = { ...values, users: mergeSafeUserUpdates(store, incoming) };
   }
@@ -526,6 +538,10 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
+    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session);
+    if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
+    if (key === 'treatments') value = mergeTreatments(store.getItem('treatments'), value, session);
+    if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
     if (key === 'users') value = mergeSafeUserUpdates(store, JSON.parse(value));
     if (key === 'audit') value = mergeSafeAuditUpdates(store, JSON.parse(value), session);
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
