@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -307,4 +307,14 @@ test('staff directory access does not reveal payroll or bank details', () => {
   assert.equal(receptionist.bankInfo, undefined);
   assert.equal(receptionist.overtimeRate, undefined);
   assert.equal(redactStaffForPermission({ role: 'manager', permissions: [] }, staff).baseRate, 250000);
+});
+
+
+test('patient context selection requires access through a patient-related module', () => {
+  assert.equal(canAccessPatientRecords(null), false);
+  assert.equal(canAccessPatientRecords({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_appointments'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_treatments'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
 });

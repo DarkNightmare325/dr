@@ -6,6 +6,21 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
+const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
+  'view_patients',
+  'view_appointments',
+  'view_treatments',
+  'view_payments',
+  'view_accounting',
+  'view_insurance',
+  'view_reports',
+];
+
+/** Patient context can be selected only through a module that grants patient-related access. */
+export function canAccessPatientRecords(user: PermissionSubject): boolean {
+  return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
+}
+
 export function canManageInstallments(user: PermissionSubject): boolean {
   return user?.role === 'manager' || user?.role === 'accountant' ||
     hasPermission(user, 'manage_installments');

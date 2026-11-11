@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -625,10 +625,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
-    const canSearchPatientRecords = canExposeClinicData && currentUser && (
-      ['view_patients', 'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_insurance', 'view_reports']
-        .some((permission) => hasPermission(currentUser, permission as Permission))
-    );
+    const canSearchPatientRecords = canExposeClinicData && canAccessPatientRecords(currentUser);
     if (!canSearchPatientRecords) {
       logAuditEvent('پرونده بیماران', 'رد جستجوی بدون مجوز', 'این حساب مجوز مشاهده پرونده یا استفاده از ماژول وابسته به بیمار را ندارد.', undefined, 'failure');
       return { found: false, patients: [], error: 'دسترسی به جستجوی پرونده برای این حساب فعال نیست.' };
@@ -2198,7 +2195,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
   const selectActivePatient = (candidate: Patient | null) => {
-    if (!canExposeClinicData || !candidate) {
+    if (!canExposeClinicData || !candidate || !canAccessPatientRecords(currentUser)) {
       setActivePatient(null);
       return;
     }
