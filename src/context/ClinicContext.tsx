@@ -32,6 +32,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { getNextPatientFileNumber } from '../utils/financialValidation';
 import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
+import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
@@ -496,7 +497,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     reason?: string
   ) => {
     const newLog: AuditLog = {
-      id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: createRecordId('log'),
       timestampJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       actorId: currentUser ? currentUser.id : 'system',
       actorName: currentUser ? currentUser.fullName : 'سیستم',
@@ -591,7 +592,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'manage_settings', 'manage_features', 'view_audit', 'close_workday',
     ];
     const firstManager: User = {
-      id: `usr_manager_${Date.now()}`, username, fullName, role: 'manager', roleTitle: 'مدیر مطب',
+      id: createRecordId('usr_manager'), username, fullName, role: 'manager', roleTitle: 'مدیر مطب',
       permissions, isActive: true, passwordHash: data.passwordHash, mustChangePassword: false,
     };
     firstManagerInitializationInProgress = true;
@@ -628,7 +629,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       fullName,
       passwordHash: userData.passwordHash,
       mustChangePassword: true,
-      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('usr'),
     };
     setUsers((prev) => [...prev, newUser]);
     logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
@@ -783,7 +784,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...permittedPatientData,
       nationalId: normalizedNationalId,
       primaryDoctorName: primaryDoctor.fullName,
-      id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('p'),
       fileNumber: newFileNo,
       registrationDateJalali: getCurrentJalaliDate(),
       lastVisitJalali: getCurrentJalaliDate(),
@@ -901,7 +902,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newApt: Appointment = {
       ...normalizedAppointment,
-      id: `apt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('apt'),
       createdBy: currentUser ? currentUser.fullName : 'منشی',
       createdAtJalali: getCurrentJalaliDate(),
     };
@@ -1037,7 +1038,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
-      id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
       createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
@@ -1059,7 +1060,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // If insurance covered, add claim
     if (tData.insuranceShare > 0 && selectedInsurer) {
       const newClaim: InsuranceClaim = {
-        id: `clm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: createRecordId('clm'),
         fileNumber: patient.fileNumber,
         patientName: newTreatment.patientName,
         insurerId: selectedInsurer.id,
@@ -1130,7 +1131,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
       discountReason: pData.discount > 0 ? discountReason : undefined,
-      id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('pay'),
       receiptNumber: newReceipt,
       createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
     };
@@ -1180,7 +1181,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...planData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
-      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('plan'),
       planNumber: newPlanNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
@@ -1232,7 +1233,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...downpaymentPayment,
         fileNumber: patient.fileNumber,
         patientName: `${patient.firstName} ${patient.lastName}`,
-        id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id: createRecordId('pay'),
         receiptNumber: receiptNo,
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
@@ -1244,7 +1245,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...planData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
-      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('plan'),
       planNumber: planNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
@@ -1355,7 +1356,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newIns: InsuranceCompany = {
       ...insData, name, contractNumber, validityJalali: validity, capAmount,
-      id: `ins_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('ins'),
     };
     setInsurers((prev) => [...prev, newIns]);
     logAuditEvent('بیمه و تعرفه', 'افزودن شرکت بیمه', newIns.name);
@@ -1607,7 +1608,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (receiptAmount > 0 && receipt) {
       const treatment = treatments.find((item) => item.id === claim.treatmentId);
       newReceipt = {
-        id: `insrec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id: createRecordId('insrec'),
         claimId, treatmentId: claim.treatmentId, doctorId: treatment?.doctorId || '',
         doctorName: treatment?.doctorName || '', fileNumber: claim.fileNumber, patientName: claim.patientName,
         insurerId: claim.insurerId, insurerName: claim.insurerName, amount: receiptAmount,
@@ -1707,7 +1708,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newExp: ExpenseRecord = {
       ...expData,
-      id: `exp_${Date.now()}`,
+      id: createRecordId('exp'),
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
     };
     setExpenses((prev) => [newExp, ...prev]);
@@ -1725,7 +1726,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newStaff: Staff = {
       ...normalizedStaff,
-      id: `staff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('staff'),
     };
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
@@ -1785,7 +1786,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newShift: StaffShift = {
       ...sData, dateJalali: normalizedDate, staffName: assistant.fullName, startTime, endTime,
       doctorIds, doctorNames: doctors.map((doctor) => doctor!.fullName),
-      id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('sh'),
       createdBy: currentUser ? currentUser.fullName : 'مسئول پرسنل',
     };
     setShifts((prev) => [newShift, ...prev]);
@@ -1886,7 +1887,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const paidAtJalali = getCurrentJalaliDate();
     const paidBy = currentUser?.fullName || 'مدیر مطب';
     const payment: DoctorCommissionPayment = {
-      id: `dcpay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('dcpay'),
       doctorId,
       doctorName: doctor.fullName,
       periodType,
@@ -1930,7 +1931,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newItem: InventoryItem = {
       ...itemData,
       name: cleanName,
-      id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: createRecordId('inv'),
       status,
       lastRestockedJalali: getCurrentJalaliDate(),
     };
@@ -1980,7 +1981,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 
     const newTx: InventoryTransaction = {
-      id: `tx_${Date.now()}`,
+      id: createRecordId('tx'),
       itemId,
       itemName: targetItem.name,
       type,
@@ -2004,7 +2005,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_settings', 'تنظیمات', 'افزودن گزینه فهرست')) return;
     const sameCat = configurableOptions.filter((o) => o.categoryKey === categoryKey);
     const newOpt: ConfigurableOption = {
-      id: `opt_${Date.now()}`,
+      id: createRecordId('opt'),
       categoryKey,
       label,
       sortOrder: sameCat.length + 1,
