@@ -24,7 +24,6 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
-import { hashPassword } from '../utils/jalali';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -189,15 +188,14 @@ export const SettingsPage: React.FC = () => {
 
     setCreatingUser(true);
     try {
-      const passwordHash = await hashPassword(newUserPassword);
-      const created = addUser({
+      const created = await addUser({
         username,
         fullName: newUserName.trim(),
         role: newUserRole,
         roleTitle: roleLabels[newUserRole],
         permissions: defaultPermissions[newUserRole],
         isActive: true,
-        passwordHash,
+        password: newUserPassword,
         mustChangePassword: true,
       });
       if (!created) {

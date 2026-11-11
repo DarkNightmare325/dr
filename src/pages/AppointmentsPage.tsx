@@ -481,7 +481,7 @@ export const AppointmentsPage: React.FC = () => {
                       if (day.isCurrentMonth) setSelectedDate(day.fullDateJalali);
                     }}
                     disabled={!day.isCurrentMonth}
-                    title={day.occasionText || (day.isFriday ? 'تعطیل هفتگی' : day.fullDateJalali)}
+                    title={day.occasionText || day.fullDateJalali}
                     className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
                       !day.isCurrentMonth
                         ? 'opacity-20 cursor-default'

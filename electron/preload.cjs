@@ -7,6 +7,17 @@ contextBridge.exposeInMainWorld('clinicWindow', {
   close: () => ipcRenderer.send('clinic-window:close'),
 });
 
+contextBridge.exposeInMainWorld('clinicAuth', {
+  status: () => ipcRenderer.invoke('clinic-auth:status'),
+  getSession: () => ipcRenderer.sendSync('clinic-auth:session'),
+  login: (input) => ipcRenderer.invoke('clinic-auth:login', input),
+  setup: (input) => ipcRenderer.invoke('clinic-auth:setup', input),
+  changePassword: (input) => ipcRenderer.invoke('clinic-auth:change-password', input),
+  createUser: (input) => ipcRenderer.invoke('clinic-auth:create-user', input),
+  resetUserPassword: (input) => ipcRenderer.invoke('clinic-auth:reset-user-password', input),
+  logout: () => ipcRenderer.sendSync('clinic-auth:logout'),
+});
+
 contextBridge.exposeInMainWorld('clinicStorage', {
   getItem: (key) => {
     const result = ipcRenderer.sendSync('clinic-storage:get', key);

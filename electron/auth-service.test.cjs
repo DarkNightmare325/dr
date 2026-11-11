@@ -124,3 +124,39 @@ test('password change requires the current password and updates the stored hash'
     confirmPassword: 'ThirdPassword!2026',
   }), /رمز عبور فعلی صحیح نیست/);
 });
+
+test('manager-only user creation hashes passwords in the main process and never returns hashes', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  const created = await service.createUser(10, {
+    username: 'secretary', fullName: 'Clinic Secretary', role: 'receptionist', roleTitle: 'منشی',
+    permissions: ['view_patients', 'create_appointments'], password: 'SecretaryPass!2026',
+  });
+  assert.equal(created.username, 'secretary');
+  assert.equal(Object.hasOwn(created, 'passwordHash'), false);
+  assert.equal(await verifyPassword('SecretaryPass!2026', store.users()[1].passwordHash), true);
+  await assert.rejects(() => service.createUser(11, {
+    username: 'intruder', fullName: 'Intruder', role: 'assistant', roleTitle: 'دستیار',
+    permissions: [], password: 'IntruderPass!2026',
+  }), /ورود معتبر/);
+  await assert.rejects(() => service.createUser(10, {
+    username: 'manager2', fullName: 'Second Manager', role: 'manager', roleTitle: 'مدیر',
+    permissions: [], password: 'ManagerPass!2026',
+  }), /اطلاعات حساب/);
+});
+
+test('manager password reset revokes target sessions and requires a new login', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  const target = await service.createUser(10, {
+    username: 'doctor1', fullName: 'Clinic Doctor', role: 'doctor', roleTitle: 'پزشک',
+    permissions: ['view_patients'], password: 'DoctorPass!2026',
+  });
+  await service.login({ username: 'doctor1', password: 'DoctorPass!2026' }, 11);
+  const reset = await service.resetUserPassword(10, target.id, 'ReplacementDoctor!2026');
+  assert.equal(reset.mustChangePassword, true);
+  assert.throws(() => service.requireSession(11), /ورود معتبر/);
+  assert.equal(await verifyPassword('ReplacementDoctor!2026', store.users()[1].passwordHash), true);
+});

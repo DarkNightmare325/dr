@@ -25,6 +25,13 @@ test('rejects invalid Jalali dates instead of silently producing a weekday', () 
   assert.throws(() => jalaliToGregorian(1405, 8, 31), RangeError);
 });
 
+test('converts Jalali months across the Gregorian year without an off-by-one month', () => {
+  assert.deepEqual(jalaliToGregorian(1405, 7, 1), [2026, 9, 23]);
+  assert.deepEqual(jalaliToGregorian(1405, 8, 1), [2026, 10, 23]);
+  assert.deepEqual(jalaliToGregorian(1405, 9, 1), [2026, 11, 22]);
+  assert.equal(getJalaliDayOfWeek(1405, 8, 20), 4);
+});
+
 test('masks national identifiers in print views unless explicit reveal permission is present', () => {
   assert.equal(maskIranianNationalId('1234567891'), '123****891');
   assert.equal(maskIranianNationalId('۱۲۳۴۵۶۷۸۹۱'), '123****891');

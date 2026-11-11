@@ -34,6 +34,7 @@ const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
+const { ClinicAuthService } = require('./auth-service.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -61,6 +62,7 @@ function runDailyAutomaticBackup() {
 }
 let clinicStore = null;
 let storageStartupError = null;
+let clinicAuth = null;
 
 async function assertSafeStorageAvailable() {
   const available = typeof safeStorage.isAsyncEncryptionAvailable === 'function'
@@ -251,32 +253,149 @@ function isTrustedStorageSender(event) {
   }
 }
 
-function requireStorage(event) {
+function requireStorage(event, options = {}) {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
-  if (storageStartupError || !clinicStore) {
-    throw new Error(storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.');
-  }
-  return clinicStore;
+  if (storageStartupError || !clinicStore || !clinicAuth) throw new Error(storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.');
+  const session = clinicAuth.requireSession(event.sender.id);
+  if (options.manager) clinicAuth.requireManager(event.sender.id);
+  return { store: clinicStore, session };
 }
 
+const KEY_PERMISSIONS = Object.freeze({
+  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients'] },
+  appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
+  treatments: { read: ['view_treatments', 'create_treatments', 'edit_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments'] },
+  payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts'] },
+  installment_plans: { read: ['view_payments', 'manage_installments', 'manage_installments_restricted', 'view_accounting'], write: ['manage_installments', 'manage_installments_restricted'] },
+  insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
+  tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
+  claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
+  insurance_receipts: { read: ['view_insurance', 'view_accounting', 'settle_doctors'], write: ['view_insurance', 'view_accounting', 'settle_doctors'] },
+  expenses: { read: ['view_accounting', 'manage_expenses'], write: ['manage_expenses'] },
+  staff: { read: ['view_staff', 'manage_staff', 'settle_doctors', 'view_accounting'], write: ['manage_staff'] },
+  shifts: { read: ['view_staff', 'manage_shifts', 'settle_doctors'], write: ['manage_shifts'] },
+  doctor_commission_payments: { read: ['settle_doctors', 'view_accounting'], write: ['settle_doctors'] },
+  inventory: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
+  inventory_tx: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
+  features: { read: ['manage_features'], write: ['manage_features'] },
+  audit: { read: ['view_audit'], write: [] },
+  options: { read: [], write: ['manage_settings'] },
+  workday: { read: ['view_dashboard'], write: ['close_workday'] },
+  identity: { read: [], write: [] },
+  users: { read: [], write: [] },
+});
+
+function hasKeyPermission(session, key, operation) {
+  if (session.role === 'manager') return true;
+  if (key === 'identity' || key === 'users') return operation === 'read';
+  const rule = KEY_PERMISSIONS[key];
+  if (!rule) return false;
+  const permissions = rule[operation];
+  return permissions.length === 0 || permissions.some(permission => session.permissions.includes(permission));
+}
+
+function safeWorkDay(store, session) {
+  const raw = store.getItem('workday');
+  if (!raw) return null;
+  let value;
+  try { value = JSON.parse(raw); } catch { throw new Error('اطلاعات روز کاری معتبر نیست.'); }
+  if (!session.permissions.includes('view_accounting') && session.role !== 'manager' && value && typeof value === 'object') {
+    const safe = { ...value }; delete safe.snapshot; return JSON.stringify(safe);
+  }
+  return JSON.stringify(value);
+}
+
+function mergeSafeUserUpdates(store, incoming) {
+  if (!Array.isArray(incoming)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
+  const existing = JSON.parse(store.getItem('users') || '[]');
+  const hashes = new Map(existing.map(user => [user.id, user.passwordHash]));
+  const existingIds = new Set(existing.map(user => user.id));
+  const seen = new Set();
+  if (incoming.length !== existing.length) throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
+  for (const user of incoming) {
+    if (!user || typeof user.id !== 'string' || !existingIds.has(user.id) || seen.has(user.id)) {
+      throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
+    }
+    seen.add(user.id);
+  }
+  const merged = incoming.map(user => {
+    const passwordHash = hashes.get(user.id);
+    if (typeof passwordHash !== 'string' || !passwordHash) throw new Error('هش رمز حساب موجود معتبر نیست.');
+    return { ...user, passwordHash };
+  });
+  return JSON.stringify(merged);
+}
+
+function safeUserList(store) {
+  let users = [];
+  try { users = JSON.parse(store.getItem('users') || '[]'); } catch { throw new Error('فهرست حساب‌های کاربری معتبر نیست.'); }
+  if (!Array.isArray(users)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
+  return users.map(user => { const safe = { ...user }; delete safe.passwordHash; return safe; });
+}
+
+ipcMain.handle('clinic-auth:status', (event) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
+  return clinicAuth.getStatus();
+});
+ipcMain.on('clinic-auth:session', (event) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) { event.returnValue = null; return; }
+  try { const session = clinicAuth.requireSession(event.sender.id); event.returnValue = safeUserList(clinicStore).find(item => item.id === session.userId) || null; }
+  catch { event.returnValue = null; }
+});
+ipcMain.handle('clinic-auth:login', async (event, input) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('ورود به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
+  return await clinicAuth.login(input, event.sender.id);
+});
+ipcMain.handle('clinic-auth:setup', async (event, input) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
+  return await clinicAuth.setupFirstManager(input, event.sender.id);
+});
+ipcMain.handle('clinic-auth:create-user', async (event, input) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('مدیریت حساب‌ها در دسترس نیست.');
+  return await clinicAuth.createUser(event.sender.id, input);
+});
+ipcMain.handle('clinic-auth:reset-user-password', async (event, input) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('بازنشانی رمز در دسترس نیست.');
+  return await clinicAuth.resetUserPassword(event.sender.id, input.userId, input.newPassword);
+});
+ipcMain.handle('clinic-auth:change-password', async (event, input) => {
+  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('تغییر رمز در دسترس نیست.');
+  return await clinicAuth.changeOwnPassword(event.sender.id, input);
+});
+ipcMain.on('clinic-auth:logout', (event) => { if (isTrustedStorageSender(event)) { clinicAuth?.logout(event.sender.id); event.returnValue = true; } else event.returnValue = false; });
+
 ipcMain.on('clinic-storage:get', (event, key) => {
-  if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) {
-    event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' };
-    return;
-  }
-  if (storageStartupError || !clinicStore) {
-    event.returnValue = { ok: false, error: storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.' };
-    return;
-  }
+  if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
+  if (storageStartupError || !clinicStore || !clinicAuth) { event.returnValue = { ok: false, error: storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.' }; return; }
   try {
-    event.returnValue = { ok: true, value: clinicStore.getItem(key) };
-  } catch (error) {
-    event.returnValue = { ok: false, error: error.message };
-  }
+    if (!clinicAuth.sessions.has(event.sender.id)) {
+      event.returnValue = key === 'users' ? { ok: true, value: JSON.stringify(safeUserList(clinicStore)) } : { ok: true, value: null };
+      return;
+    }
+    const activeSession = clinicAuth.requireSession(event.sender.id);
+    if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : clinicStore.getItem(key) };
+  } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
 ipcMain.handle('clinic-storage:set-many', (event, values) => {
-  const store = requireStorage(event);
+  const { store, session } = requireStorage(event);
+  for (const key of Object.keys(values || {})) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'users')) {
+    const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
+    values = { ...values, users: mergeSafeUserUpdates(store, incoming) };
+  }
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday') && !session.permissions.includes('view_accounting') && session.role !== 'manager') {
+    const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
+    const existing = JSON.parse(store.getItem('workday') || 'null');
+    values = { ...values, workday: { ...incoming, ...(existing?.snapshot ? { snapshot: existing.snapshot } : {}) } };
+  }
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'audit') && !session.permissions.includes('view_audit') && session.role !== 'manager') {
+    const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
+    const existing = JSON.parse(store.getItem('audit') || '[]');
+    const existingIds = new Set(existing.map(entry => entry.id));
+    values = { ...values, audit: [...incoming.filter(entry => !existingIds.has(entry.id)), ...existing] };
+  }
   store.setMany(values);
   if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
   writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
@@ -346,6 +465,8 @@ async function recoverClinicStorageFromSnapshot(values) {
 
 ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
+  if (!clinicAuth) throw new Error('سرویس احراز هویت آماده نیست.');
+  clinicAuth.requireManager(event.sender.id);
   if (storageStartupError || !clinicStore) {
     await recoverClinicStorageFromSnapshot(values);
     return { ok: true };
@@ -363,7 +484,9 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     return;
   }
   try {
-    const store = requireStorage(event);
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
+    if (key === 'users') value = mergeSafeUserUpdates(store, JSON.parse(value));
     store.setItem(key, value);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
@@ -404,6 +527,7 @@ function createWindow() {
 
   mainWindow = win;
   win.on('closed', () => {
+    clinicAuth?.logout(win.webContents.id);
     if (mainWindow === win) mainWindow = null;
   });
 
@@ -460,7 +584,7 @@ if (!hasSingleInstanceLock) {
     // geolocation, notifications, etc.); deny requests at the session boundary.
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
-    try { await initializeClinicStorage(); }
+    try { await initializeClinicStorage(); clinicAuth = new ClinicAuthService({ store: clinicStore }); }
     catch (error) { storageStartupError = error.message; console.error('Clinic SQLite initialization failed:', error); }
     createWindow();
     runDailyAutomaticBackup();

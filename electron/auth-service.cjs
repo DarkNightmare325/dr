@@ -174,6 +174,45 @@ class ClinicAuthService {
     return session;
   }
 
+  async createUser(webContentsId, input) {
+    this.requireManager(webContentsId);
+    const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+    const allowedRoles = new Set(['receptionist', 'doctor', 'accountant', 'assistant', 'tech_admin']);
+    const permissions = Array.isArray(input.permissions) ? [...new Set(input.permissions)] : [];
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
+        !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
+        input.roleTitle.length > 60 || permissions.some(permission => !MANAGER_PERMISSIONS.includes(permission))) {
+      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+    }
+    const users = this.readUsers();
+    if (users.some(user => user.username.trim().toLowerCase() === username)) throw new Error('این نام کاربری قبلاً ثبت شده است.');
+    const user = {
+      id: 'usr_' + crypto.randomUUID(),
+      username, fullName, role: input.role, roleTitle: input.roleTitle.trim(),
+      permissions, isActive: true, mustChangePassword: true,
+      passwordHash: await hashPassword(input.password),
+    };
+    users.push(user);
+    this.store.setItem('users', JSON.stringify(users));
+    return publicUser(user);
+  }
+
+  async resetUserPassword(webContentsId, userId, newPassword) {
+    this.requireManager(webContentsId);
+    if (typeof userId !== 'string' || typeof newPassword !== 'string' ||
+        newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new Error('اطلاعات بازنشانی رمز عبور معتبر نیست.');
+    }
+    const users = this.readUsers();
+    const index = users.findIndex(user => user.id === userId && user.role !== 'manager');
+    if (index < 0) throw new Error('حساب موردنظر برای بازنشانی پیدا نشد.');
+    users[index] = { ...users[index], passwordHash: await hashPassword(newPassword), mustChangePassword: true };
+    this.store.setItem('users', JSON.stringify(users));
+    for (const [rendererId, session] of this.sessions) if (session.userId === userId) this.sessions.delete(rendererId);
+    return publicUser(users[index]);
+  }
+
   async changeOwnPassword(webContentsId, input) {
     const session = this.requireSession(webContentsId);
     const currentPassword = input.currentPassword;

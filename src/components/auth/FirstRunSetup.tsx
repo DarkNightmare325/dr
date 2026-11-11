@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Stethoscope } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { hashPassword } from '../../utils/jalali';
 
 export const FirstRunSetup: React.FC = () => {
   const { initializeFirstManager, storageWarning } = useClinic();
@@ -30,8 +29,7 @@ export const FirstRunSetup: React.FC = () => {
     }
     setBusy(true);
     try {
-      const passwordHash = await hashPassword(password);
-      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), passwordHash })) {
+      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), password })) {
         setError('ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره اجرا کنید.');
       }
     } catch {

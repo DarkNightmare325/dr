@@ -68,8 +68,8 @@ interface ClinicContextType {
   logout: () => void;
   users: User[];
   hasExistingUsers: boolean;
-  initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => Promise<boolean>;
-  addUser: (userData: Omit<User, 'id'>) => Omit<User, 'passwordHash'> | null;
+  initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<boolean>;
+  addUser: (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }) => Promise<Omit<User, 'passwordHash'> | null>;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
   resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
@@ -277,6 +277,8 @@ function loadFromStorage<T>(key: string, fallback: T): T {
 
       // One-time migration: copy legacy browser data into encrypted app storage,
       // then remove the plaintext browser copy only after encryption succeeds.
+      // Legacy migration is handled in the main process; never inspect or import renderer storage in the packaged app.
+      if (isPackagedDesktopRuntime()) return fallback;
       const legacyValue = localStorage.getItem(`saadat_${key}`);
       if (legacyValue !== null) {
         const migratedValue = parseStoredValue<T>(legacyValue, fallback);
@@ -320,7 +322,9 @@ function saveManyToStorage(data: Record<string, unknown>): void {
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
+  });
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
@@ -349,7 +353,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
     const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : user.permissions;
 
-    const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+    const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
       ...user,
       permissions: normalizedPermissions || [],
@@ -453,11 +457,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       workday: workDay,
     };
     const previous = lastPersistedSnapshot.current;
-    const changed = previous
-      ? Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value))
-      : snapshot;
     lastPersistedSnapshot.current = snapshot;
-    if (!canExposeClinicData || Object.keys(changed).length === 0) return;
+    // Hydration is read-only. Persist only deliberate state changes after the first complete render.
+    if (!previous || !canExposeClinicData) return;
+    const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    if (Object.keys(changed).length === 0) return;
     saveManyToStorage(changed);
   }, [
     canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
@@ -520,120 +524,114 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
-    // Do not allow clinic operations when persistence cannot be trusted.
-    if (hasStorageReadFailure || hasStorageWriteFailure) return false;
-    const normalizedUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
-    if (!normalizedUsername || normalizedUsername.length > 32 || typeof password !== 'string' || password.length > 128) return false;
-    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
-    if (user && await verifyPassword(password, user.passwordHash)) {
-      let authenticatedUser = user;
-      if (!user.mustChangePassword && needsPasswordRehash(user.passwordHash)) {
-        try {
-          authenticatedUser = { ...user, passwordHash: await hashPassword(password) };
-          setUsers((previous) => previous.map((item) => item.id === user.id ? authenticatedUser : item));
-          logAuditEvent('امنیت حساب', 'ارتقای خودکار هش رمز', 'هش رمز پس از ورود موفق به هزینه محاسباتی جدید ارتقا یافت.', user.id);
-        } catch (error) {
-          // Never lock out a valid user because a transparent hash migration failed.
-          console.error('Password hash upgrade failed; legacy hash remains usable:', error);
-        }
-      }
-      setCurrentUser(authenticatedUser);
-      logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${authenticatedUser.fullName} (${authenticatedUser.roleTitle}) وارد سیستم شد`);
-      return true;
+    if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
+    if (isPackagedDesktopRuntime()) {
+      try {
+        const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
+        if (!authenticatedUser) return false;
+        // The authenticated reload hydrates the records only after the main process has granted this renderer a session.
+        window.location.reload();
+        return true;
+      } catch (error) { console.error('Secure sign-in failed:', error); return false; }
     }
-    // Never copy the submitted username into the persistent audit log.
-    logAuditEvent('احراز هویت', 'ورود ناموفق', 'تلاش ناموفق برای ورود؛ نام کاربری یا رمز عبور نامعتبر بود.', undefined, 'failure');
+    if (hasStorageReadFailure || hasStorageWriteFailure) return false;
+    const normalizedUsername = username.trim().toLowerCase();
+    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
+    if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
     return false;
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
     if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
-
     const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
     if (policyError) return { success: false, message: policyError };
-    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) {
-      return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    if (isPackagedDesktopRuntime()) {
+      try {
+        const updatedUser = await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
+        setCurrentUser(updatedUser);
+        setUsers(previous => previous.map(user => user.id === updatedUser.id ? updatedUser : user));
+        return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
+      } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'تغییر رمز عبور ناموفق بود.' }; }
     }
-
-    const updatedUser: User = {
-      ...currentUser,
-      passwordHash: await hashPassword(newPassword),
-      mustChangePassword: false,
-    };
-    setUsers((prev) => prev.map((user) => user.id === updatedUser.id ? updatedUser : user));
+    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    const updatedUser: User = { ...currentUser, passwordHash: await hashPassword(newPassword), mustChangePassword: false };
+    setUsers(previous => previous.map(user => user.id === updatedUser.id ? updatedUser : user));
     setCurrentUser(updatedUser);
-    logAuditEvent('امنیت حساب', 'تغییر رمز عبور', `رمز عبور حساب ${updatedUser.username} تغییر یافت`);
     return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
   };
 
   // Logout handler (Clears session & patient context - Section 13.3)
   const logout = () => {
-    if (currentUser) {
-      logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
+    if (isPackagedDesktopRuntime()) {
+      (window as any).clinicAuth?.logout?.();
+      window.location.reload();
+      return;
     }
+    if (currentUser) logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
     setCurrentUser(null);
     setActivePatient(null);
     setActiveModule('dashboard');
   };
 
-  const initializeFirstManager = async (data: { username: string; fullName: string; passwordHash: string }): Promise<boolean> => {
-    if (users.length !== 0 || hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) return false;
-    const username = data.username.trim().toLowerCase();
-    const fullName = data.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !data.passwordHash) return false;
-    const permissions: Permission[] = [
-      'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
-      'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
-      'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
-      'edit_treatments', 'view_payments', 'create_payments', 'manage_installments',
-      'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
-      'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
-      'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
-      'manage_settings', 'manage_features', 'view_audit', 'close_workday',
-    ];
-    const firstManager: User = {
-      id: createRecordId('usr_manager'), username, fullName, role: 'manager', roleTitle: 'مدیر مطب',
-      permissions, isActive: true, passwordHash: data.passwordHash, mustChangePassword: false,
-    };
+  const initializeFirstManager = async (data: { username: string; fullName: string; password: string }): Promise<boolean> => {
+    if (hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) return false;
     firstManagerInitializationInProgress = true;
     try {
-      if (window.clinicStorage) await window.clinicStorage.setMany({ users: [firstManager] });
-      else if (isPackagedDesktopRuntime()) return false;
-      else localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
-      setUsers([firstManager]);
-      setCurrentUser(firstManager);
-      logAuditEvent('راه‌اندازی اولیه', 'ایجاد مدیر اصلی', 'اولین حساب مدیر با رمز اختصاصی ایجاد شد.');
+      if (isPackagedDesktopRuntime()) {
+        const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
+        if (!manager) return false;
+        window.location.reload();
+        return true;
+      }
+      if (users.length !== 0) return false;
+      const permissions: Permission[] = [
+        'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
+        'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
+        'cancel_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'view_payments', 'create_payments',
+        'manage_installments', 'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
+        'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff', 'view_inventory', 'manage_inventory',
+        'view_reports', 'print_documents', 'manage_settings', 'manage_features', 'view_audit', 'close_workday',
+      ];
+      const passwordHash = await hashPassword(data.password);
+      const firstManager: User = {
+        id: createRecordId('usr_manager'), username: data.username.trim().toLowerCase(), fullName: data.fullName.trim(),
+        role: 'manager', roleTitle: 'مدیر مطب', permissions, isActive: true, passwordHash, mustChangePassword: false,
+      };
+      localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
+      setUsers([firstManager]); setCurrentUser(firstManager);
       return true;
-    } catch (error) {
-      console.error('Initial manager could not be persisted:', error);
-      hasStorageWriteFailure = true;
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'users' }));
-      return false;
-    } finally {
-      firstManagerInitializationInProgress = false;
-    }
+    } catch (error) { console.error('Initial manager setup failed:', error); return false; }
+    finally { firstManagerInitializationInProgress = false; }
   };
 
-  const addUser = (userData: Omit<User, 'id'>): User | null => {
+  const addUser = async (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }): Promise<Omit<User, 'passwordHash'> | null> => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !userData.passwordHash ||
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 12 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
       logAuditEvent('مدیریت کاربران', 'رد تعریف کاربر', 'اطلاعات کاربر نامعتبر یا نام کاربری تکراری است.', undefined, 'failure');
       return null;
     }
-    const newUser: User = {
-      ...userData,
-      username,
-      fullName,
-      passwordHash: userData.passwordHash,
-      mustChangePassword: true,
-      id: createRecordId('usr'),
-    };
-    setUsers((prev) => [...prev, newUser]);
-    logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
-    return sanitizeUserForClient(newUser);
+    try {
+      if (isPackagedDesktopRuntime()) {
+        const created = await (window as any).clinicAuth.createUser({
+          username, fullName, role: userData.role, roleTitle: userData.roleTitle,
+          permissions: userData.permissions, password: userData.password,
+        });
+        setUsers(previous => [...previous, created]);
+        logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${created.roleTitle} ایجاد شد.`);
+        return created;
+      }
+      const { password, ...details } = userData;
+      const newUser: User = { ...details, username, fullName, passwordHash: await hashPassword(password), mustChangePassword: true, id: createRecordId('usr') };
+      setUsers(previous => [...previous, newUser]);
+      logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
+      return sanitizeUserForClient(newUser);
+    } catch (error) {
+      console.error('User creation failed:', error);
+      return null;
+    }
   };
 
   const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
@@ -654,10 +652,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
-    const passwordHash = await hashPassword(newPassword);
-    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, passwordHash, mustChangePassword: true } : user));
-    logAuditEvent('امنیت حساب', 'بازنشانی رمز عبور کاربر', `مدیر رمز عبور حساب ${target.username} را بازنشانی کرد؛ تغییر رمز در ورود بعدی الزامی است.`, userId);
-    return true;
+    try {
+      if (isPackagedDesktopRuntime()) {
+        await (window as any).clinicAuth.resetUserPassword({ userId, newPassword });
+        setUsers(previous => previous.map(user => user.id === userId ? { ...user, mustChangePassword: true } : user));
+      } else {
+        const passwordHash = await hashPassword(newPassword);
+        setUsers(previous => previous.map(user => user.id === userId ? { ...user, passwordHash, mustChangePassword: true } : user));
+      }
+      logAuditEvent('امنیت حساب', 'بازنشانی رمز عبور کاربر', `مدیر رمز عبور حساب ${target.username} را بازنشانی کرد؛ تغییر رمز در ورود بعدی الزامی است.`, userId);
+      return true;
+    } catch (error) { console.error('User password reset failed:', error); return false; }
   };
 
   const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {

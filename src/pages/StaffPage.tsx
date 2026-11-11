@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffShift, User, UserRole, Permission } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, hashPassword } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateCommissionAccrual, calculateFixedOvertimePayroll, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 
 // Permission groups for easy toggling
@@ -327,9 +327,9 @@ export const StaffPage: React.FC = () => {
 
     let loginUsername = '';
     let temporaryPassword = '';
-    let loginPasswordHash = '';
 
     if (createLoginUser) {
+      if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
       if (selectedNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز لازم را صریحاً انتخاب کنید.'); return; }
       if (currentUser?.role !== 'manager') {
         alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
@@ -345,12 +345,6 @@ export const StaffPage: React.FC = () => {
       const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
       const randomBytes = crypto.getRandomValues(new Uint8Array(18));
       temporaryPassword = Array.from(randomBytes, (byte) => alphabet[byte % alphabet.length]).join('');
-      try {
-        loginPasswordHash = await hashPassword(temporaryPassword);
-      } catch {
-        alert('ساخت رمز موقت امن ناموفق بود؛ پرسنل ثبت نشد.');
-        return;
-      }
     }
 
     const parsedRate = parseCurrencyNumber(staffBaseRate);
@@ -385,14 +379,14 @@ export const StaffPage: React.FC = () => {
         assistant: 'دستیار دندان‌پزشک',
         tech_admin: 'مسئول فنی',
       };
-      const createdUser = addUser({
+      const createdUser = await addUser({
         username: loginUsername,
         fullName: staffFullName.trim(),
         role: selectedRole,
         roleTitle: roleTitles[selectedRole],
         permissions: selectedNewPermissions,
         isActive: true,
-        passwordHash: loginPasswordHash,
+        password: temporaryPassword,
       });
       if (!createdUser) {
         alert('پرسنل ثبت شد، اما حساب ورود ساخته نشد. از بخش مدیریت کاربران اقدام کنید.');
