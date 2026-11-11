@@ -93,6 +93,8 @@ jobs:
             }
           }
           exit 1
+      - name: Verify offline Persian font bundle
+        run: node electron/verify-offline-assets.cjs
       - name: Verify packaged SQLite native binding
         shell: pwsh
         run: |
