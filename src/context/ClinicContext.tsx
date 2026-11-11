@@ -1594,14 +1594,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
     const startMinutes = timePattern.test(startTime) ? Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5)) : -1;
     const endMinutes = timePattern.test(endTime) ? Number(endTime.slice(0, 2)) * 60 + Number(endTime.slice(3, 5)) : -1;
-    const doctorIds = [...new Set(sData.doctorIds)];
+    const suppliedDoctorIds = Array.isArray(sData.doctorIds) ? sData.doctorIds : [];
+    const doctorIds = [...new Set(suppliedDoctorIds)];
     const doctors = doctorIds.map((doctorId) => staffList.find((member) => member.id === doctorId && member.role === 'doctor' && member.status === 'active'));
+    const assistantHasOverlap = shifts.some((shift) => {
+      if (shift.staffId !== sData.staffId || toEnglishDigits(shift.dateJalali) !== normalizedDate) return false;
+      const existingStart = normalizeTime(shift.startTime);
+      const existingEnd = normalizeTime(shift.endTime);
+      if (!timePattern.test(existingStart) || !timePattern.test(existingEnd)) return false;
+      const existingStartMinutes = Number(existingStart.slice(0, 2)) * 60 + Number(existingStart.slice(3, 5));
+      const existingEndMinutes = Number(existingEnd.slice(0, 2)) * 60 + Number(existingEnd.slice(3, 5));
+      return startMinutes < existingEndMinutes && existingStartMinutes < endMinutes;
+    });
     if (!assistant || !timePattern.test(startTime) || !timePattern.test(endTime) ||
         startMinutes < 0 || endMinutes <= startMinutes || doctorIds.length < 1 || doctorIds.length > 2 ||
-        doctors.some((doctor) => !doctor) || sData.shiftUnits !== doctorIds.length ||
+        doctorIds.length !== suppliedDoctorIds.length || doctors.some((doctor) => !doctor) ||
+        sData.shiftUnits !== doctorIds.length || assistantHasOverlap ||
         !Number.isSafeInteger(sData.overtimeHours) || sData.overtimeHours < 0 || sData.overtimeHours > 24 ||
         !['present', 'absent', 'leave', 'delay'].includes(sData.presence)) {
-      logAuditEvent('مدیریت پرسنل', 'رد ثبت شیفت نامعتبر', 'دستیار، پزشک، تاریخ، ساعت یا واحد شیفت معتبر نیست.', undefined, 'failure');
+      logAuditEvent('مدیریت پرسنل', 'رد ثبت شیفت نامعتبر', assistantHasOverlap
+        ? 'این دستیار در همین بازه زمانی شیفت دیگری دارد.'
+        : 'دستیار، پزشک، تاریخ، ساعت یا واحد شیفت معتبر نیست.', undefined, 'failure');
       return null;
     }
     const newShift: StaffShift = {
