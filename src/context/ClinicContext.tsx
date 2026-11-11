@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -741,9 +741,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
+    // Enforce field-level permissions even when a caller bypasses the visible form.
+    const permittedUpdates = filterPatientUpdatesByPermission(currentUser, updates);
     const normalizedUpdates = Object.fromEntries(
-      editableFields.filter((field) => Object.prototype.hasOwnProperty.call(updates, field))
-        .map((field) => [field, updates[field]])
+      editableFields.filter((field) => Object.prototype.hasOwnProperty.call(permittedUpdates, field))
+        .map((field) => [field, permittedUpdates[field]])
     ) as Partial<Patient>;
     if (Object.keys(normalizedUpdates).length === 0) return false;
     if (normalizedUpdates.firstName !== undefined && !normalizedUpdates.firstName.trim()) return false;

@@ -1,4 +1,4 @@
-import type { Permission, User } from '../types';
+import type { Permission, Patient, User } from '../types';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
@@ -35,4 +35,34 @@ export function canPrintDocumentTemplate(user: PermissionSubject, template: Docu
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
   return (['treatment_sheet', 'insurance_list', 'appointment_card'] as const)
     .some((template) => canPrintDocumentTemplate(user, template));
+}
+
+
+/**
+ * Limits patient edits to fields the signed-in user is allowed to access.
+ * Hiding a field in the UI is not sufficient: callers can still submit it
+ * through the context API, so enforce the same boundary before state changes.
+ */
+export function filterPatientUpdatesByPermission(
+  user: PermissionSubject,
+  updates: Partial<Patient>,
+): Partial<Patient> {
+  const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
+    nationalId: 'view_national_id',
+    insuranceType: 'view_insurance',
+    insuranceNumber: 'view_insurance',
+    insuranceExpiry: 'view_insurance',
+    drugAllergies: 'view_treatments',
+    chronicDiseases: 'view_treatments',
+    currentMedications: 'view_treatments',
+    imagingHandedToReception: 'view_treatments',
+    notes: 'view_treatments',
+  };
+
+  return Object.fromEntries(
+    Object.entries(updates).filter(([field]) => {
+      const requiredPermission = fieldPermissions[field as keyof Patient];
+      return requiredPermission === undefined || hasPermission(user, requiredPermission);
+    }),
+  ) as Partial<Patient>;
 }

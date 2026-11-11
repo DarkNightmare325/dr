@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -105,4 +105,55 @@ test('viewing the complete patient list does not grant access to full national I
     permissions: ['view_patients', 'view_national_id'],
   };
   assert.equal(hasPermission(authorized, 'view_national_id'), true);
+});
+
+
+test('patient edits cannot change protected fields without their dedicated permissions', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['edit_patients'],
+  };
+  const requested = {
+    firstName: 'نام جدید',
+    nationalId: '0012345678',
+    insuranceType: 'بیمه نمونه',
+    insuranceNumber: 'POL-100',
+    insuranceExpiry: '1406/01/01',
+    drugAllergies: 'حساسیت دارویی',
+    chronicDiseases: 'بیماری زمینه‌ای',
+    currentMedications: 'دارو',
+    imagingHandedToReception: true,
+    notes: 'یادداشت محرمانه',
+  };
+  assert.deepEqual(
+    filterPatientUpdatesByPermission(receptionist, requested),
+    { firstName: 'نام جدید' },
+  );
+});
+
+test('field-level patient edits are allowed only with the matching data permissions', () => {
+  const clinicalAndInsuranceUser: Pick<User, 'role' | 'permissions'> = {
+    role: 'doctor',
+    permissions: ['edit_patients', 'view_national_id', 'view_insurance', 'view_treatments'],
+  };
+  const requested = {
+    firstName: 'نام جدید',
+    nationalId: '0012345678',
+    insuranceType: 'بیمه نمونه',
+    insuranceNumber: 'POL-100',
+    insuranceExpiry: '1406/01/01',
+    drugAllergies: 'حساسیت دارویی',
+    chronicDiseases: 'بیماری زمینه‌ای',
+    currentMedications: 'دارو',
+    imagingHandedToReception: true,
+    notes: 'یادداشت محرمانه',
+  };
+  assert.deepEqual(filterPatientUpdatesByPermission(clinicalAndInsuranceUser, requested), requested);
+  assert.deepEqual(
+    filterPatientUpdatesByPermission(
+      { role: 'manager', permissions: [] },
+      requested,
+    ),
+    requested,
+  );
 });
