@@ -46,7 +46,7 @@ export const ReportsPage: React.FC = () => {
 
   // Doctor-centric report state: Doctor selection FIRST (Section 14.15)
   const doctors = staffList.filter((s) => s.role === 'doctor');
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>(doctors[0]?.id || '');
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const todayParts = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
   const [selectedMonth, setSelectedMonth] = useState(`${todayParts[0]}/${String(todayParts[1]).padStart(2, '0')}`);
   const monthOptions = Array.from({ length: 12 }, (_, index) => {
@@ -92,8 +92,8 @@ export const ReportsPage: React.FC = () => {
   const netDailyCashFlow = totalReceived - totalExpensesAmount;
 
   // 2. Doctor Performance Data (Section 14.15)
-  const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0];
-  const doctorTreatments = treatments.filter((t) => t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth));
+  const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
+  const doctorTreatments = selectedDoctorId ? treatments.filter((t) => t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
   const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
@@ -196,9 +196,10 @@ export const ReportsPage: React.FC = () => {
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
                 className="h-10 bg-[#343644] border border-[#8B5CF6] rounded-xl px-4 text-[#F4F3F8] font-bold cursor-pointer"
               >
+                <option value="">-- انتخاب دندان‌پزشک --</option>
                 {doctors.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.fullName} (کارانه {toPersianDigits(d.doctorCommissionRate || 40)}٪)
+                    {d.fullName} (کارانه {toPersianDigits(d.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE)}٪)
                   </option>
                 ))}
               </select>
