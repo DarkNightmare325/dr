@@ -31,6 +31,7 @@ import {
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { getNextPatientFileNumber } from '../utils/financialValidation';
+import { getWorkDayForCurrentDate } from '../utils/workDay';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
@@ -401,6 +402,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
+
+  // A closed workday must never block operations on a later Jalali date.
+  // Reconcile on login and whenever the desktop window regains focus.
+  useEffect(() => {
+    if (!canExposeClinicData) return;
+    const reconcileWorkDay = () => {
+      const today = getCurrentJalaliDate();
+      setWorkDay((previous) => getWorkDayForCurrentDate(previous, today, getCurrentTehranTime()));
+    };
+    reconcileWorkDay();
+    window.addEventListener('focus', reconcileWorkDay);
+    return () => window.removeEventListener('focus', reconcileWorkDay);
+  }, [canExposeClinicData]);
 
   // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
   // Login, password recovery and storage-recovery screens must never write partially loaded records.
