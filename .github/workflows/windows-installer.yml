@@ -36,7 +36,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Cache Electron binary
         uses: actions/cache@v4
         with:
@@ -52,7 +52,7 @@ jobs:
         run: |
           $maxAttempts = 3
           for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-            npm install --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+            npm install --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
             if ($LASTEXITCODE -eq 0) { exit 0 }
             if ($attempt -lt $maxAttempts) {
               Write-Host "Dependency installation failed; retrying in $($attempt * 15) seconds..."
@@ -60,6 +60,8 @@ jobs:
             }
           }
           exit 1
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
       - name: Type-check
         run: npm run lint
       - name: Unit tests

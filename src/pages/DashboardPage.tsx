@@ -556,7 +556,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.7</span>
+                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.8</span>
               </div>
             </div>
           </div>
