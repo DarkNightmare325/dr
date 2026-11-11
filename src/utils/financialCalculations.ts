@@ -49,9 +49,12 @@ export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: In
   const received = sumSafeIntegerAmounts(receipts.filter((r) => r.claimId === claim.id).map((r) => r.amount));
   if (received === null) return 0;
   const rejectedReceivable = claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? 0 : claim.rejectedAmount;
-  return Math.max(0, claim.acceptedAmount + rejectedReceivable - received);
+  const insurerDue = claim.acceptedAmount + rejectedReceivable;
+  if (!Number.isSafeInteger(insurerDue) || insurerDue < 0) return 0;
+  return Math.max(0, insurerDue - received);
 }
 export function calculateFixedOvertimePayroll(base: number, hours: number, rate: number): number {
   if (![base, hours, rate].every(Number.isFinite) || base < 0 || hours < 0 || rate < 0) return 0;
-  return Math.round(base + hours * rate);
+  const total = Math.round(base + hours * rate);
+  return Number.isSafeInteger(total) ? total : 0;
 }
