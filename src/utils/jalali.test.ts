@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getJalaliDayOfWeek, jalaliToGregorian, toEnglishDigits } from './jalali';
+import { getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, toEnglishDigits } from './jalali';
 
 test('20 Aban 1405 is Wednesday and maps to 11 November 2026', () => {
   assert.deepEqual(jalaliToGregorian(1405, 8, 20), [2026, 11, 11]);
@@ -23,4 +23,11 @@ test('normalizes Persian and Arabic-Indic digits', () => {
 test('rejects invalid Jalali dates instead of silently producing a weekday', () => {
   assert.throws(() => jalaliToGregorian(1405, 13, 1), RangeError);
   assert.throws(() => jalaliToGregorian(1405, 8, 31), RangeError);
+});
+
+test('masks national identifiers in print views unless explicit reveal permission is present', () => {
+  assert.equal(maskIranianNationalId('1234567891'), '123****891');
+  assert.equal(maskIranianNationalId('۱۲۳۴۵۶۷۸۹۱'), '123****891');
+  assert.equal(maskIranianNationalId('123456789'), '**********');
+  assert.equal(maskIranianNationalId(undefined), '**********');
 });

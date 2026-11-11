@@ -241,6 +241,14 @@ export function generateJalaliMonthDays(
   return days;
 }
 
+/** Masks a national identifier on printed documents unless the caller has explicit reveal permission. */
+export function maskIranianNationalId(value: string | undefined | null): string {
+  if (typeof value !== 'string') return '**********';
+  const normalized = toEnglishDigits(value).replace(/\s/g, '');
+  if (!/^\d{10}$/.test(normalized)) return '**********';
+  return `${normalized.slice(0, 3)}****${normalized.slice(-3)}`;
+}
+
 // Iranian National ID validation
 export function isValidIranianNationalId(code: string): boolean {
   if (!code || code.length !== 10 || !/^\d{10}$/.test(code)) return false;

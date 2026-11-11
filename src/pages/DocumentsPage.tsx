@@ -14,7 +14,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { toPersianDigits, formatToman, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
@@ -52,6 +52,18 @@ export const DocumentsPage: React.FC = () => {
   const patientAppointments = activePatient
     ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber)
     : [];
+  const todayKey = toEnglishDigits(getCurrentJalaliDate());
+  const nextPatientAppointment = [...patientAppointments]
+    .filter((appointment) =>
+      appointment.status !== 'cancelled' &&
+      appointment.status !== 'done' &&
+      toEnglishDigits(appointment.dateJalali) >= todayKey
+    )
+    .sort((left, right) =>
+      `${toEnglishDigits(left.dateJalali)} ${toEnglishDigits(left.time)}`.localeCompare(
+        `${toEnglishDigits(right.dateJalali)} ${toEnglishDigits(right.time)}`
+      )
+    )[0];
 
   return (
     <div className="space-y-4">
@@ -290,12 +302,19 @@ export const DocumentsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {claims.map((c, i) => (
+                  {claims.filter((claim) => claim.submissionStatus === 'submitted').length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="p-6 border border-slate-300 text-center text-slate-500">
+                        پرونده‌ای برای ارسال به بیمه ثبت نشده است.
+                      </td>
+                    </tr>
+                  )}
+                  {claims.filter((claim) => claim.submissionStatus === 'submitted').map((c, i) => (
                     <tr key={c.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(i + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold">#{toPersianDigits(c.fileNumber)}</td>
                       <td className="p-2 border border-slate-300 font-bold">{c.patientName}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(c.patientNationalId || '—')}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{canViewFullNationalId ? toPersianDigits(c.patientNationalId || '—') : toPersianDigits(maskIranianNationalId(c.patientNationalId))}</td>
                       <td className="p-2 border border-slate-300">{c.insurerName}</td>
                       <td className="p-2 border border-slate-300">{c.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-emerald-800">{formatToman(c.claimedAmount)} ریال</td>
@@ -330,19 +349,19 @@ export const DocumentsPage: React.FC = () => {
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">دندان‌پزشک معالج:</span>
                 <span className="font-bold text-purple-800">
-                  {patientAppointments[0]?.doctorName || 'ثبت نشده'}
+                  {nextPatientAppointment?.doctorName || 'نوبت آینده‌ای ثبت نشده'}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">تاریخ مراجعه:</span>
                 <span className="font-bold text-slate-900 tabular-nums">
-                  {toPersianDigits(patientAppointments[0]?.dateJalali || '—')}
+                  {toPersianDigits(nextPatientAppointment?.dateJalali || '—')}
                 </span>
               </div>
               <div className="flex justify-between p-2 rounded-xl bg-purple-50">
                 <span className="text-slate-500">ساعت حضور در مطب:</span>
                 <span className="font-bold text-emerald-700 text-sm tabular-nums">
-                  {toPersianDigits(patientAppointments[0]?.time || '—')}
+                  {toPersianDigits(nextPatientAppointment?.time || '—')}
                 </span>
               </div>
             </div>
