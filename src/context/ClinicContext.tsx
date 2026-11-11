@@ -34,7 +34,7 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
-import { calculateCommissionAccrual, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -1328,8 +1328,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Staff & Shifts (Section 4.10 & 14.13)
   const addStaff = (staffData: Omit<Staff, 'id'>): Staff | null => {
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
+    const commissionRate = staffData.role === 'doctor'
+      ? staffData.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE
+      : undefined;
+    if (staffData.role === 'doctor' &&
+        (!Number.isSafeInteger(commissionRate) || commissionRate! < 0 || commissionRate! > 100)) {
+      logAuditEvent('مدیریت پرسنل', 'رد ثبت درصد کارانه نامعتبر', 'درصد کارانه پزشک باید عدد صحیح بین صفر تا صد باشد.', staffData.fullName, 'failure');
+      return null;
+    }
     const newStaff: Staff = {
       ...staffData,
+      ...(staffData.role === 'doctor' ? { doctorCommissionRate: commissionRate } : {}),
       id: `staff_${Date.now()}`,
     };
     setStaffList((prev) => [newStaff, ...prev]);
@@ -1339,8 +1348,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateStaff = (id: string, updates: Partial<Staff>): boolean => {
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
-    if (!staffList.some((staff) => staff.id === id)) return false;
-    setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...staff, ...updates } : staff)));
+    const existing = staffList.find((staff) => staff.id === id);
+    if (!existing) return false;
+    const nextRole = updates.role ?? existing.role;
+    const commissionRate = updates.doctorCommissionRate ?? existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
+    if (nextRole === 'doctor' &&
+        (!Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100)) {
+      logAuditEvent('مدیریت پرسنل', 'رد ویرایش درصد کارانه نامعتبر', 'درصد کارانه پزشک باید عدد صحیح بین صفر تا صد باشد.', existing.fullName, 'failure');
+      return false;
+    }
+    const safeUpdates = {
+      ...updates,
+      doctorCommissionRate: nextRole === 'doctor' ? commissionRate : undefined,
+    };
+    setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...staff, ...safeUpdates } : staff)));
     logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
     return true;
   };
@@ -1424,7 +1445,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const commissionBase = periodType === 'patient_month'
       ? getPatientCommissionBase(treatments, doctorId, normalizedKey)
       : getInsuranceCommissionBase(insuranceReceipts, doctorId, normalizedKey);
-    const accrued = calculateCommissionAccrual(commissionBase);
+    const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
+    if (!Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) {
+      logAuditEvent('کارانه پزشکان', 'رد محاسبه کارانه', 'درصد کارانه ثبت‌شده برای پزشک معتبر نیست؛ ابتدا اطلاعات پرسنل را اصلاح کنید.', doctor.fullName, 'failure');
+      return false;
+    }
+    const accrued = calculateCommissionAccrual(commissionBase, commissionRate);
     const alreadyPaid = doctorCommissionPayments
       .filter((payment) => payment.doctorId === doctorId && payment.periodType === periodType && payment.periodKey === normalizedKey)
       .reduce((sum, payment) => sum + payment.amount, 0);
