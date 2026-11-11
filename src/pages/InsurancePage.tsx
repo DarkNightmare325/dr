@@ -259,7 +259,7 @@ export const InsurancePage: React.FC = () => {
       insuranceShare: ishare,
       patientShare: pshare,
       version: tariffVersion.trim(),
-      validFromJalali: getCurrentJalaliDate(),
+      validFromJalali: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.validFromJalali || getCurrentJalaliDate() : getCurrentJalaliDate(),
       isActive: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.isActive !== false : true,
     };
     if (editingTariffId) {
