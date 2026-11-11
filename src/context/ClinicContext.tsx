@@ -1859,16 +1859,31 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const today = getCurrentJalaliDate();
     const now = getCurrentTehranTime();
+    const todayKey = toEnglishDigits(today);
+    const todayPayments = payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
+    const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
+    const todayExpenses = expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
+    const cashCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
+    const posCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
+    const paymentRevenue = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
+    const insuranceCollected = sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
+    const expensesTotal = sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
+    const grossRevenue = paymentRevenue === null || insuranceCollected === null
+      ? null
+      : sumSafeIntegerAmounts([paymentRevenue, insuranceCollected]);
+    if ([cashCollected, posCollected, paymentRevenue, insuranceCollected, expensesTotal, grossRevenue].some((amount) => amount === null)) {
+      logAuditEvent('بستن روز کاری', 'رد بستن روز به علت مغایرت مالی', 'یکی از مجموع‌های صندوق، دریافت بیمه یا هزینه نامعتبر/بیش از محدوده امن است؛ ابتدا سوابق مالی را بررسی کنید.', undefined, 'failure');
+      return false;
+    }
     const snapshot = {
-      appointmentsCount: appointments.filter((a) => a.dateJalali === today).length,
-      treatmentsCount: treatments.filter((t) => t.dateJalali === today).length,
-      grossRevenue: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.netAmount, 0) +
-        insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === toEnglishDigits(today)).reduce((sum, receipt) => sum + receipt.amount, 0),
-      insuranceCollected: insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === toEnglishDigits(today)).reduce((sum, receipt) => sum + receipt.amount, 0),
-      cashCollected: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.cashAmount, 0),
-      posCollected: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.cardAmount, 0),
-      expensesTotal: expenses.filter((expense) => expense.dateJalali === today).reduce((sum, expense) => sum + expense.amount, 0),
-      inventoryChanges: inventoryTransactions.filter((transaction) => transaction.dateJalali === today).length,
+      appointmentsCount: appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
+      treatmentsCount: treatments.filter((treatment) => toEnglishDigits(treatment.dateJalali) === todayKey).length,
+      grossRevenue: grossRevenue!,
+      insuranceCollected: insuranceCollected!,
+      cashCollected: cashCollected!,
+      posCollected: posCollected!,
+      expensesTotal: expensesTotal!,
+      inventoryChanges: inventoryTransactions.filter((transaction) => toEnglishDigits(transaction.dateJalali) === todayKey).length,
     };
 
     setWorkDay({
@@ -1885,7 +1900,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const reopenWorkDay = (reason: string): boolean => {
-    if (!currentUser || currentUser.role !== 'manager' || !reason.trim()) {
+    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+    if (!currentUser || currentUser.role !== 'manager' || !safeReason) {
       logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'بازگشایی فقط با حساب مدیر و ثبت دلیل مجاز است.', undefined, 'failure');
       return false;
     }
@@ -1898,7 +1914,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? prev.openedAtJalali
         : `${today} - ${getCurrentTehranTime()}`,
       closedAtJalali: undefined,
-      reopenReason: reason,
+      reopenReason: safeReason,
       reopenedBy: currentUser ? currentUser.fullName : 'مدیر کلینیک',
     }));
     logAuditEvent('بستن روز کاری', 'بازگشایی مجدد روز کاری', 'روز کاری با ثبت دلیل بازگشایی شد.');
