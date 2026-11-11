@@ -33,6 +33,8 @@ export interface ClinicBackupData {
   };
 }
 
+const MAX_BACKUP_TEXT_LENGTH = 90 * 1024 * 1024;
+
 const REQUIRED_ARRAYS = [
   'patients', 'appointments', 'treatments', 'payments', 'installmentPlans',
   'insurers', 'tariffs', 'claims', 'expenses', 'staffList', 'shifts',
@@ -45,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseClinicBackup(raw: string): ClinicBackupData | null {
-  if (!raw || raw.length > 100 * 1024 * 1024) return null;
+  if (!raw || raw.length > MAX_BACKUP_TEXT_LENGTH) return null;
 
   try {
     const root: unknown = JSON.parse(raw);
@@ -84,7 +86,6 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
 
 
 const BACKUP_ENCRYPTION_ITERATIONS = 600_000;
-const MAX_BACKUP_TEXT_LENGTH = 100 * 1024 * 1024;
 
 function encodeBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -129,7 +130,7 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!password || password.length < 12 || password.length > 128) {
     throw new Error('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
   }
-  if (!backupJson || backupJson.length > MAX_BACKUP_TEXT_LENGTH) {
+  if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
