@@ -641,8 +641,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedQuery = normalizePersianText(rawCleaned);
 
     // 1. Try exact file number match
-    const asFileNum = parseInt(digitConverted, 10);
-    if (!isNaN(asFileNum) && asFileNum > 0 && digitConverted.length <= 6) {
+    const asFileNum = /^\d{1,6}$/.test(digitConverted) ? Number(digitConverted) : Number.NaN;
+    if (Number.isSafeInteger(asFileNum) && asFileNum > 0) {
       const match = patients.filter((p) => p.fileNumber === asFileNum);
       if (match.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با شماره پرونده');
@@ -772,7 +772,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!doctor) return false;
       normalizedUpdates.primaryDoctorName = doctor.fullName;
     }
-    if (updates.nationalId !== undefined) {
+    if (normalizedUpdates.nationalId !== undefined) {
       const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).trim();
       if (!isValidIranianNationalId(normalizedNationalId)) {
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
@@ -801,10 +801,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const softDeletePatient = (patientId: string, reason: string): boolean => {
+    if (!requirePermission('delete_patients', 'پرونده بیماران', 'غیرفعال‌سازی پرونده')) return false;
     const patient = patients.find((item) => item.id === patientId);
-    const canDelete = currentUser?.role === 'manager' || currentUser?.permissions?.includes('delete_patients');
     const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!canDelete || !patient || !patient.isActive || !safeReason) {
+    if (!patient || !patient.isActive || !safeReason) {
       logAuditEvent('پرونده بیماران', 'رد غیرفعال‌سازی پرونده', 'مجوز، پرونده یا دلیل غیرفعال‌سازی معتبر نیست.', `شناسه ${patientId}`, 'failure');
       return false;
     }
