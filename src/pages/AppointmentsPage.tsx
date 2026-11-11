@@ -111,7 +111,7 @@ export const AppointmentsPage: React.FC = () => {
 
   // Patient lookup by file number inside modal
   const handleFileNumberLookup = (val: string) => {
-    setFormData((prev) => ({ ...prev, fileNumber: val }));
+    setFormData((prev) => ({ ...prev, fileNumber: val, patientName: '', patientPhone: '', doctorId: '', doctorName: '' }));
     const num = parseInt(toEnglishDigits(val), 10);
     if (!isNaN(num)) {
       const match = patients.find((p) => p.fileNumber === num);
