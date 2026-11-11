@@ -36,6 +36,8 @@ const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
 const { ClinicAuthService } = require('./auth-service.cjs');
+const { createStorageSnapshot } = require('./portable-backup.cjs');
+const { verifyPassword } = require('./auth-service.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -462,12 +464,20 @@ async function recoverClinicStorageFromSnapshot(values) {
   }
   await assertSafeStorageAvailable();
 
-  if (clinicStore) {
-    clinicStore.replaceAll(values);
-    storageStartupError = null;
-    if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
-    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER(), { replaceInvalid: true });
-    return;
+  if (clinicStore && !storageStartupError) {
+    try {
+      clinicStore.replaceAll(values);
+      if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+      writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER(), { replaceInvalid: true });
+      return;
+    } catch (error) {
+      storageStartupError = error.message;
+      try { clinicStore.close(); } catch {}
+      clinicStore = null;
+    }
+  } else if (clinicStore) {
+    try { clinicStore.close(); } catch {}
+    clinicStore = null;
   }
 
   const suffix = '.recovery-' + Date.now() + '.bak';
@@ -514,6 +524,19 @@ async function recoverClinicStorageFromSnapshot(values) {
     throw error;
   }
 }
+
+ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
+  const healthySession = Boolean(clinicAuth && clinicStore && !storageStartupError);
+  if (healthySession) clinicAuth.requireManager(event.sender.id);
+  const credentials = healthySession ? null : request?.manager;
+  const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword);
+  await recoverClinicStorageFromSnapshot(snapshot);
+  clinicAuth = new ClinicAuthService({ store: clinicStore });
+  clinicAuth.clearAllSessions();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+  return { ok: true };
+});
 
 ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');

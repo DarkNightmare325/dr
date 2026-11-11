@@ -169,7 +169,7 @@ interface ClinicContextType {
 
   // Backup & Restore (Section 8)
   exportBackup: (password: string) => Promise<string>;
-  restoreBackup: (backupJson: string, password?: string) => Promise<boolean>;
+  restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
@@ -195,6 +195,7 @@ declare global {
       setItem: (key: string, value: string) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
       replaceAll: (values: Record<string, unknown>) => Promise<void>;
+      restoreBackup: (request: { backupJson: string; password?: string; manager?: { username: string; password: string } | null }) => Promise<void>;
     };
   }
 }
@@ -2149,7 +2150,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return encryptedBackup;
   };
 
-  const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
+  const restoreBackup = async (backupJson: string, password?: string, manager?: { username: string; password: string }): Promise<boolean> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.restoreBackup) {
+      const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+      const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
+      if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
+          (currentUser !== null && !managerAuthorized) ||
+          (currentUser === null && !recoveryMode)) return false;
+      try {
+        await window.clinicStorage.restoreBackup({ backupJson, password, manager: manager || null });
+        return true;
+      } catch (error) {
+        console.error('Main-process backup recovery failed:', error);
+        return false;
+      }
+    }
     const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
     const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
     if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
