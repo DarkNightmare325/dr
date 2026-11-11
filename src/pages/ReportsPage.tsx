@@ -24,7 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
-import { calculateCommissionAccrual, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
@@ -98,9 +98,9 @@ export const ReportsPage: React.FC = () => {
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
   const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
-  const commissionPercent = 50;
+  const commissionPercent = currentSelectedDoctor?.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
   const docCommissionBase = getPatientCommissionBase(treatments, currentSelectedDoctor?.id || '', selectedMonth);
-  const docCommissionEarnings = calculateCommissionAccrual(docCommissionBase);
+  const docCommissionEarnings = calculateCommissionAccrual(docCommissionBase, commissionPercent);
 
   // 3. Debtors
   const debtorPatients = patients.filter((p) => p.balance > 0);
