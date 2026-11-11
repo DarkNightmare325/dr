@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDuplicateSubmission,
+  normalizeTariffServiceCode,
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
@@ -155,4 +156,10 @@ test('blocks repeated financial submissions inside the double-click protection w
   assert.equal(isDuplicateSubmission('payment:case-1', 1500), true);
   assert.equal(isDuplicateSubmission('payment:case-1', 2800), false);
   assert.equal(isDuplicateSubmission('', 3000), true);
+});
+
+test('generates distinct deterministic tariff service codes when the optional code is blank', () => {
+  assert.equal(normalizeTariffServiceCode('', 'درمان ریشه دندان'), 'GEN-درمان-ریشه-دندان');
+  assert.equal(normalizeTariffServiceCode(' RCT-03 ', 'درمان ریشه'), 'RCT-03');
+  assert.equal(normalizeTariffServiceCode('', '   '), '');
 });
