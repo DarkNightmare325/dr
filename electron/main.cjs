@@ -530,7 +530,7 @@ ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   const healthySession = Boolean(clinicAuth && clinicStore && !storageStartupError);
   if (healthySession) clinicAuth.requireManager(event.sender.id);
   const credentials = healthySession ? null : request?.manager;
-  const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword);
+  const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword, !healthySession);
   await recoverClinicStorageFromSnapshot(snapshot);
   clinicAuth = new ClinicAuthService({ store: clinicStore });
   clinicAuth.clearAllSessions();

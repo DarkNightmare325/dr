@@ -67,14 +67,15 @@ function decryptBackup(raw, password) {
   }
   return validateData(parsed);
 }
-async function createStorageSnapshot(raw, password, credentials, verifyPassword) {
+async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true) {
   const data = decryptBackup(raw, password);
   const users = data.users || [];
   const username = typeof credentials?.username === 'string' ? credentials.username.trim().toLowerCase() : '';
   const managerPassword = credentials?.password;
   const manager = users.find(user => user.role === 'manager' && user.isActive !== false &&
     user.username?.trim().toLowerCase() === username);
-  if (!manager || typeof managerPassword !== 'string' || !await verifyPassword(managerPassword, manager.passwordHash)) {
+  if (!manager) throw new Error('فایل پشتیبان حساب مدیر فعال ندارد.');
+  if (requireCredentials && (typeof managerPassword !== 'string' || !await verifyPassword(managerPassword, manager.passwordHash))) {
     throw new Error('نام کاربری یا رمز مدیر در نسخه پشتیبان صحیح نیست.');
   }
   return {
