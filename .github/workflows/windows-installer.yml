@@ -44,6 +44,8 @@ jobs:
             ${{ runner.temp }}/electron-cache
             ${{ runner.temp }}/electron-builder-cache
           key: windows-packaging-${{ runner.os }}-${{ hashFiles('package.json') }}
+          restore-keys: |
+            windows-packaging-${{ runner.os }}-
       - name: Install dependencies
         env:
           ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
@@ -66,6 +68,8 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: Verify safeStorage and SQLite in Electron runtime
+        run: npx electron electron/sqlite-electron-smoke.cjs
       - name: Build Windows installer
         env:
           ELECTRON_CACHE: ${{ runner.temp }}/electron-cache
@@ -82,6 +86,15 @@ jobs:
             }
           }
           exit 1
+      - name: Verify packaged SQLite native binding
+        shell: pwsh
+        run: |
+          $modulePath = "release/win-unpacked/resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers"
+          if (-not (Test-Path $modulePath)) { throw "Packaged SQLite module directory is missing." }
+          $binding = Get-ChildItem -Path $modulePath -Filter "win32-x64.node" -Recurse | Select-Object -First 1
+          if (-not $binding) { throw "Packaged Windows x64 SQLite native binding is missing." }
+          node -e "require(process.argv[1]); console.log('Packaged SQLite native binding loaded successfully.')" "$($binding.FullName)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:

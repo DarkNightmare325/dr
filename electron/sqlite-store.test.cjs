@@ -1,0 +1,110 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { randomBytes } = require('node:crypto');
+const Database = require('better-sqlite3-multiple-ciphers');
+const { ClinicSqliteStore } = require('./sqlite-store.cjs');
+
+function fixture() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-sqlite-'));
+  const databasePath = path.join(directory, 'clinic.sqlite');
+  const key = randomBytes(32);
+  const store = new ClinicSqliteStore({ Database, databasePath, encryptionKey: key });
+  return { directory, databasePath, key, store };
+}
+
+function patient(id, fileNumber, nationalId) {
+  return { id, fileNumber, nationalId, firstName: 'آزمایشی', lastName: 'بیمار' };
+}
+
+test('stores collection records in encrypted SQLite and preserves order', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    identity: { name: 'مطب آزمایشی' },
+  });
+  assert.deepEqual(JSON.parse(f.store.getItem('patients')), [
+    patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789'),
+  ]);
+  assert.deepEqual(JSON.parse(f.store.getItem('identity')), { name: 'مطب آزمایشی' });
+  assert.equal(f.store.integrityCheck(), true);
+  const header = fs.readFileSync(f.databasePath).subarray(0, 16).toString('utf8');
+  assert.notEqual(header, 'SQLite format 3\u0000');
+});
+
+test('rejects orphaned payment records and rolls back the entire transaction', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({ patients: [patient('p-1', 1, '0012345678')], payments: [] });
+  assert.throws(() => f.store.setMany({
+    patients: [],
+    payments: [{ id: 'pay-1', fileNumber: 999, receiptNumber: 1 }],
+  }));
+  assert.equal(JSON.parse(f.store.getItem('patients')).length, 1);
+  assert.deepEqual(JSON.parse(f.store.getItem('payments')), []);
+});
+
+test('enforces unique national identifiers after Persian-digit normalization', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  assert.throws(() => f.store.setMany({
+    patients: [
+      patient('p-1', 1, '0012345678'),
+      patient('p-2', 2, '۰۰۱۲۳۴۵۶۷۸'),
+    ],
+  }));
+  assert.equal(f.store.getItem('patients'), null);
+});
+
+test('failed restore leaves the previous snapshot intact and creates an encrypted safety copy', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({ patients: [patient('p-1', 1, '0012345678')], payments: [] });
+  assert.throws(() => f.store.replaceAll({
+    patients: [],
+    payments: [{ id: 'pay-orphan', fileNumber: 404, receiptNumber: 2 }],
+  }));
+  assert.equal(JSON.parse(f.store.getItem('patients')).length, 1);
+  assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-restore-') && name.endsWith('.bak')), true);
+});
+
+test('database cannot be opened with a different encryption key', (t) => {
+  const f = fixture();
+  f.store.close();
+  assert.throws(() => new ClinicSqliteStore({
+    Database,
+    databasePath: f.databasePath,
+    encryptionKey: randomBytes(32),
+  }));
+  fs.rmSync(f.directory, { recursive: true, force: true });
+});
+
+
+test('partial collection writes leave unrelated collections untouched', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    payments: [{ id: 'pay-1', fileNumber: 1, receiptNumber: 10 }],
+  });
+  f.store.setMany({ patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')] });
+  assert.equal(JSON.parse(f.store.getItem('patients')).length, 2);
+  assert.equal(JSON.parse(f.store.getItem('payments')).length, 1);
+});
+
+
+test('imports legacy JSON-string collection values without changing their records', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const legacyPatients = [patient('legacy-p1', 7, '۰۰۱۲۳۴۵۶۷۸')];
+  f.store.setMany({
+    patients: JSON.stringify(legacyPatients),
+    identity: JSON.stringify({ name: 'مطب قدیمی' }),
+  });
+  assert.deepEqual(JSON.parse(f.store.getItem('patients')), legacyPatients);
+  assert.deepEqual(JSON.parse(f.store.getItem('identity')), { name: 'مطب قدیمی' });
+});

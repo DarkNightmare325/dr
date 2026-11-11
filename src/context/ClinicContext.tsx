@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   ClinicIdentity,
   User,
@@ -172,6 +172,12 @@ interface ClinicContextType {
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
+const LEGACY_STORAGE_KEYS = [
+  'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
+  'installment_plans', 'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
+  'shifts', 'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday',
+];
+
 let hasStorageReadFailure = false;
 let hasStorageWriteFailure = false;
 let firstManagerInitializationInProgress = false;
@@ -247,11 +253,24 @@ function parseStoredValue<T>(serialized: string, fallback: T): T {
   return parsed as T;
 }
 
+function isPackagedDesktopRuntime(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'file:';
+}
+
 function loadFromStorage<T>(key: string, fallback: T): T {
+  if (isPackagedDesktopRuntime() && !window.clinicStorage) {
+    hasStorageReadFailure = true;
+    initialStorageReadError = initialStorageReadError || key;
+    return fallback;
+  }
   try {
     if (window.clinicStorage) {
       const encryptedValue = window.clinicStorage.getItem(key);
-      if (encryptedValue !== null) return parseStoredValue(encryptedValue, fallback);
+      if (encryptedValue !== null) {
+        // A previous migration may have committed to SQLite and crashed before removing its plaintext localStorage source.
+        if (isPackagedDesktopRuntime()) localStorage.removeItem(`saadat_${key}`);
+        return parseStoredValue(encryptedValue, fallback);
+      }
 
       // One-time migration: copy legacy browser data into encrypted app storage,
       // then remove the plaintext browser copy only after encryption succeeds.
@@ -282,8 +301,12 @@ function saveManyToStorage(data: Record<string, unknown>): void {
     hasStorageWriteFailure = true;
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
   };
+  if (isPackagedDesktopRuntime() && !window.clinicStorage) {
+    reportFailure(new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.'));
+    return;
+  }
   if (window.clinicStorage) {
-    // Structured data crosses IPC directly; JSON serialization and encrypted disk I/O happen in Electron's main process.
+    // Structured data crosses IPC directly; SQLite transactions and encrypted disk I/O happen in Electron's main process.
     void window.clinicStorage.setMany(data).catch(reportFailure);
     return;
   }
@@ -378,11 +401,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
-  // Persist the complete clinic snapshot only after an authorized session is ready.
+  // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
   // Login, password recovery and storage-recovery screens must never write partially loaded records.
+  const lastPersistedSnapshot = useRef<Record<string, unknown> | null>(null);
   useEffect(() => {
-    if (!canExposeClinicData) return;
-    saveManyToStorage({
+    const snapshot: Record<string, unknown> = {
       users,
       identity: clinicIdentity,
       patients,
@@ -404,9 +427,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       features: featureFlags,
       audit: auditLogs,
       workday: workDay,
-    });
+    };
+    const previous = lastPersistedSnapshot.current;
+    const changed = previous
+      ? Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value))
+      : snapshot;
+    lastPersistedSnapshot.current = snapshot;
+    if (!canExposeClinicData || Object.keys(changed).length === 0) return;
+    saveManyToStorage(changed);
   }, [
-    users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
+    canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
@@ -544,6 +574,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     firstManagerInitializationInProgress = true;
     try {
       if (window.clinicStorage) await window.clinicStorage.setMany({ users: [firstManager] });
+      else if (isPackagedDesktopRuntime()) return false;
       else localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
       setUsers([firstManager]);
       setCurrentUser(firstManager);
@@ -2077,7 +2108,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
-    if (!canExposeClinicData || !canManageClinicBackup(currentUser)) {
+    const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+    const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
+    if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
+        (currentUser !== null && !managerAuthorized) ||
+        (currentUser === null && !recoveryMode)) {
       logAuditEvent('پشتیبان‌گیری', 'رد بازیابی نسخه پشتیبان', 'بازیابی نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
       return false;
     }
@@ -2130,6 +2165,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       if (window.clinicStorage) {
         await window.clinicStorage.replaceAll(restoredSnapshot);
+        if (isPackagedDesktopRuntime()) {
+          for (const key of LEGACY_STORAGE_KEYS) localStorage.removeItem(`saadat_${key}`);
+        }
+      } else if (isPackagedDesktopRuntime()) {
+        throw new Error('پل بازیابی امن دسکتاپ در دسترس نیست.');
       } else {
         for (const [key, value] of Object.entries(restoredSnapshot)) localStorage.setItem(`saadat_${key}`, JSON.stringify(value));
       }
