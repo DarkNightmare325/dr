@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDuplicateSubmission,
+  isValidFdiToothNumber,
   normalizeTariffServiceCode,
   validateExpenseAmounts,
   validateInstallmentDownpayment,
@@ -162,4 +163,15 @@ test('generates distinct deterministic tariff service codes when the optional co
   assert.equal(normalizeTariffServiceCode('', 'درمان ریشه دندان'), 'GEN-درمان-ریشه-دندان');
   assert.equal(normalizeTariffServiceCode(' RCT-03 ', 'درمان ریشه'), 'RCT-03');
   assert.equal(normalizeTariffServiceCode('', '   '), '');
+});
+
+test('accepts all adult permanent FDI teeth and rejects invalid quadrant positions', () => {
+  for (const tooth of [11, 18, 21, 28, 31, 38, 41, 48]) {
+    assert.equal(isValidFdiToothNumber(tooth), true, `FDI tooth ${tooth}`);
+    assert.equal(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }), null);
+  }
+  for (const tooth of [0, 10, 19, 20, 29, 30, 39, 40, 49, 50, 51, 85, 1, 32, 33]) {
+    assert.equal(isValidFdiToothNumber(tooth), false, `invalid FDI tooth ${tooth}`);
+    assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }));
+  }
 });
