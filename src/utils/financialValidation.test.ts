@@ -36,6 +36,15 @@ const plan = {
 
 test('accepts internally consistent treatment amounts', () => {
   assert.equal(validateTreatmentAmounts(treatment), null);
+  assert.equal(validateTreatmentAmounts({ ...treatment, surfaces: ['O', 'M', 'D'] }), null);
+});
+
+test('rejects invalid treatment dates, times, empty services and malformed tooth surfaces', () => {
+  assert.ok(validateTreatmentAmounts({ ...treatment, dateJalali: '1405/12/30' }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, time: '25:00' }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, serviceName: '   ' }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, surfaces: ['O', 'O'] }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, surfaces: ['X'] }));
 });
 
 test('rejects inconsistent treatment shares, discounts and tooth numbers', () => {
