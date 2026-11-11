@@ -1027,7 +1027,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const validationError = validatePaymentAmounts(pData, patient.balance);
     const discountReason = typeof pData.discountReason === 'string' ? pData.discountReason.trim().slice(0, 500) : '';
     const configuredPaymentMethods = configurableOptions
-      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive && !/نقد|cash/i.test(option.label))
       .map((option) => option.label);
     const invalidCardChannel = pData.cardAmount > 0 &&
       !matchesConfiguredPaymentMethod(pData.paymentMethod, configuredPaymentMethods);
@@ -1197,7 +1197,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
     const configuredPaymentMethods = configurableOptions
-      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive && !/نقد|cash/i.test(option.label))
       .map((option) => option.label);
     const validCardChannel = method === 'card' &&
       typeof paymentChannel === 'string' &&

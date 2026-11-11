@@ -233,6 +233,7 @@ test('installment and standard card receipts must use an active configured payme
   assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان - پرداخت قسط', channels), true);
   assert.equal(matchesConfiguredPaymentMethod('انتقال شبا / پایا / ساتنا - پیش‌پرداخت اقساط', channels), true);
   assert.equal(matchesConfiguredPaymentMethod('کارتخوان نامعتبر', channels), false);
+  assert.equal(matchesConfiguredPaymentMethod('وجه نقد (صندوق مطب) - پرداخت قسط', ['وجه نقد (صندوق مطب)']), false);
   assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان', []), false);
   assert.equal(matchesConfiguredPaymentMethod('   ', channels), false);
 });

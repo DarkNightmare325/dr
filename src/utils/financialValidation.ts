@@ -228,6 +228,7 @@ export function matchesConfiguredPaymentMethod(paymentMethod: string, configured
   if (!candidate) return false;
   return configuredMethods.some((configured) => {
     const label = typeof configured === 'string' ? configured.trim() : '';
-    return Boolean(label) && (candidate === label || candidate.startsWith(`${label} - `));
+    if (!label || /نقد|cash/i.test(label)) return false;
+    return candidate === label || candidate.startsWith(`${label} - `);
   });
 }

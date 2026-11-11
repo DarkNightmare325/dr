@@ -65,6 +65,7 @@ export const PaymentsPage: React.FC = () => {
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
 
   const paymentMethodOptions = getOptionsFor('paymentMethod');
+  const paymentChannelOptions = paymentMethodOptions.filter((option) => !/نقد|cash/i.test(option.label));
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
   const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
@@ -210,7 +211,7 @@ export const PaymentsPage: React.FC = () => {
     }
 
     const isDownpaymentCash = planDownpaymentMethod === 'cash';
-    const isValidDownpaymentChannel = paymentMethodOptions.some((option) => option.label === planDownpaymentMethod);
+    const isValidDownpaymentChannel = paymentChannelOptions.some((option) => option.label === planDownpaymentMethod);
     if (down > 0 && !isDownpaymentCash && !isValidDownpaymentChannel) {
       alert('برای پیش‌پرداخت، یک روش پرداخت فعال و معتبر انتخاب کنید.');
       return;
@@ -446,7 +447,7 @@ export const PaymentsPage: React.FC = () => {
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
               >
                 <option value="">-- انتخاب روش پرداخت --</option>
-                {paymentMethodOptions.map((opt) => (
+                {paymentChannelOptions.map((opt) => (
                   <option key={opt.id} value={opt.label}>{opt.label}</option>
                 ))}
               </select>
@@ -544,7 +545,7 @@ export const PaymentsPage: React.FC = () => {
                   className="h-9 min-w-[170px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
                 >
                   <option value="">انتخاب دستگاه / درگاه</option>
-                  {paymentMethodOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                  {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
                 </select>
               )}
               <button
@@ -643,7 +644,7 @@ export const PaymentsPage: React.FC = () => {
                                 className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
                               >
                                 <option value="">انتخاب دستگاه</option>
-                                {paymentMethodOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                                {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
                               </select>
                             )}
                             <button
@@ -782,7 +783,7 @@ export const PaymentsPage: React.FC = () => {
                     >
                       <option value="">-- انتخاب روش پرداخت --</option>
                       <option value="cash">نقدی</option>
-                      {paymentMethodOptions.map((option) => (
+                      {paymentChannelOptions.map((option) => (
                         <option key={option.id} value={option.label}>{option.label}</option>
                       ))}
                     </select>
