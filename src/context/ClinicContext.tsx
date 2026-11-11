@@ -32,7 +32,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isDuplicateSubmission } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 import {
@@ -766,6 +766,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedAppointment = { ...candidate, doctorName: doctor.fullName };
     const conflict = findAppointmentConflict(appointments, normalizedAppointment);
     if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
+    if (isDuplicateSubmission(JSON.stringify(['appointment', candidate.fileNumber ?? null, candidate.patientName, candidate.doctorId, candidate.dateJalali, candidate.time, candidate.reason]))) {
+      logAuditEvent('نوبت‌دهی', 'رد ثبت تکراری نوبت', 'درخواست یکسان در فاصله کوتاه دوباره ارسال شد.', undefined, 'failure');
+      return { success: false, conflictMessage: 'این نوبت همین الان ثبت شده یا درخواست آن در حال انجام است.' };
+    }
 
     const newApt: Appointment = {
       ...normalizedAppointment,
@@ -867,6 +871,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه معتبر انتخاب شود.', undefined, 'failure');
       return null;
     }
+    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.serviceCode, tData.toothNumber, tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount]))) {
+      logAuditEvent('ثبت درمان', 'رد ثبت تکراری درمان', 'درخواست ثبت یکسان درمان در فاصله کوتاه دوباره ارسال شد.', `پرونده ${tData.fileNumber}`, 'failure');
+      return null;
+    }
     const newTreatment: TreatmentRecord = {
       ...tData,
       id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -876,13 +884,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setTreatments((prev) => [newTreatment, ...prev]);
 
     // Update patient balance & last visit
-    const updatedPatient: Patient = {
-      ...patient,
-      balance: patient.balance + tData.netPayable,
-      lastVisitJalali: getCurrentJalaliDate(),
-    };
-    setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-    if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+    const treatmentDate = getCurrentJalaliDate();
+    setPatients((prev) => prev.map((item) => item.id === patient.id ? {
+      ...item,
+      balance: item.balance + tData.netPayable,
+      lastVisitJalali: treatmentDate,
+    } : item));
+    setActivePatient((prev) => prev?.id === patient.id ? {
+      ...prev,
+      balance: prev.balance + tData.netPayable,
+      lastVisitJalali: treatmentDate,
+    } : prev);
 
     // If insurance covered, add claim
     if (tData.insuranceShare > 0 && tData.insuranceName) {
@@ -931,6 +943,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد صدور رسید', 'شماره رسید از محدوده مجاز خارج شده است.', undefined, 'failure');
       return null;
     }
+    if (isDuplicateSubmission(JSON.stringify(['payment', pData.fileNumber, pData.grossAmount, pData.discount, pData.netAmount, pData.cashAmount, pData.cardAmount, pData.paymentMethod, pData.trackingNumber || '', pData.dateJalali, pData.time, pData.notes || '']))) {
+      logAuditEvent('پرداخت', 'رد ثبت تکراری دریافت', 'درخواست یکسان دریافت وجه در فاصله کوتاه دوباره ارسال شد.', `پرونده ${pData.fileNumber}`, 'failure');
+      return null;
+    }
 
     const newPayment: PaymentRecord = {
       ...pData,
@@ -945,9 +961,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const deductTotal = pData.isFullDiscountZeroReceipt
       ? (pData.discount || 0)
       : (pData.netAmount + (pData.discount || 0));
-    const updatedPatient: Patient = { ...patient, balance: patient.balance - deductTotal };
-    setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-    if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+    setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - deductTotal } : item));
+    setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - deductTotal } : prev);
 
     logAuditEvent(
       'پرداخت',
@@ -1013,6 +1028,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
       return null;
     }
+    const installmentFingerprint = planData.installments.map((item) => [item.installmentIndex, item.dueDateJalali, item.amount]);
+    const downpaymentFingerprint = downpaymentPayment ? [downpaymentPayment.grossAmount, downpaymentPayment.paymentMethod, downpaymentPayment.cashAmount, downpaymentPayment.cardAmount, downpaymentPayment.trackingNumber || ''] : null;
+    if (isDuplicateSubmission(JSON.stringify(['installment-plan', planData.fileNumber, planData.totalAmount, planData.downpayment, planData.installmentCount, planData.firstDueDateJalali, installmentFingerprint, downpaymentFingerprint]))) {
+      logAuditEvent('اقساط', 'رد ثبت تکراری طرح', 'درخواست یکسان طرح اقساط در فاصله کوتاه دوباره ارسال شد.', `پرونده ${planData.fileNumber}`, 'failure');
+      return null;
+    }
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
       const receiptNo = payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000) + 1;
@@ -1037,9 +1058,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setInstallmentPlans((prev) => [plan, ...prev]);
     if (receipt) {
       setPayments((prev) => [receipt!, ...prev]);
-      const updatedPatient: Patient = { ...patient, balance: patient.balance - planData.downpayment };
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? updatedPatient : item));
-      if (activePatient?.id === patient.id) setActivePatient(updatedPatient);
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - planData.downpayment } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - planData.downpayment } : prev);
     }
     logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'طرح و پیش‌پرداخت آن در یک عملیات ثبت شد.', `طرح ${planNo}`);
     return { plan, receipt };
@@ -1066,6 +1086,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newPaid = installment.paidAmount + amount;
     if (!Number.isSafeInteger(newPaid)) return false;
+    if (isDuplicateSubmission(JSON.stringify(['installment-payment', planId, installmentId, amount]))) {
+      logAuditEvent('اقساط', 'رد پرداخت تکراری قسط', 'درخواست یکسان پرداخت قسط در فاصله کوتاه دوباره ارسال شد.', `طرح ${planId} / قسط ${installmentId}`, 'failure');
+      return false;
+    }
 
     // Record the financial receipt first; never mark an installment paid if the ledger rejects it.
     const receipt = addPayment({
@@ -1366,6 +1390,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const validationError = validateExpenseAmounts(expData);
     if (validationError) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه نامعتبر', validationError, undefined, 'failure');
+      return null;
+    }
+    if (isDuplicateSubmission(JSON.stringify(['expense', expData.dateJalali, expData.category, expData.amount, expData.method, expData.description]))) {
+      logAuditEvent('حسابداری', 'رد ثبت تکراری هزینه', 'درخواست یکسان ثبت هزینه در فاصله کوتاه دوباره ارسال شد.', expData.category, 'failure');
       return null;
     }
     const newExp: ExpenseRecord = {
