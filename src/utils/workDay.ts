@@ -20,3 +20,8 @@ export function getWorkDayForCurrentDate(previous: WorkDay, today: string, curre
     },
   };
 }
+
+/** Treat a previous-date closure as a new open day even before React's rollover tick runs. */
+export function isWorkDayOpenForDate(workDay: WorkDay, today: string): boolean {
+  return workDay.isOpen || toEnglishDigits(workDay.dateJalali).trim() !== toEnglishDigits(today).trim();
+}

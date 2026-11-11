@@ -43,3 +43,11 @@ test('normalizes Persian and Latin date digits before deciding whether rollover 
   const openToday: WorkDay = { ...closedPreviousDay, dateJalali: '۱۴۰۵/۰۸/۲۰', isOpen: true };
   assert.equal(getWorkDayForCurrentDate(openToday, '1405/08/20', '09:00'), openToday);
 });
+
+
+test('does not let a previous date closure block the new day before state rollover completes', async () => {
+  const { isWorkDayOpenForDate } = await import('./workDay');
+  assert.equal(isWorkDayOpenForDate(closedPreviousDay, '۱۴۰۵/۰۸/۲۱'), true);
+  assert.equal(isWorkDayOpenForDate(closedPreviousDay, '1405/08/20'), false);
+  assert.equal(isWorkDayOpenForDate({ ...closedPreviousDay, isOpen: true }, '1405/08/20'), true);
+});

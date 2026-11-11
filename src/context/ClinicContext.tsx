@@ -31,7 +31,7 @@ import {
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { getNextPatientFileNumber } from '../utils/financialValidation';
-import { getWorkDayForCurrentDate } from '../utils/workDay';
+import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
@@ -402,6 +402,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
+  const currentDate = getCurrentJalaliDate();
+  const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
 
   // A closed workday must never block operations on a later Jalali date.
   // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
@@ -881,7 +883,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد اطلاعات نوبت نامعتبر', validationError || 'بیمار، پزشک یا مبلغ نوبت معتبر نیست.', undefined, 'failure');
       return { success: false, conflictMessage: validationError || 'پرونده بیمار، پزشک یا مبلغ نوبت معتبر نیست.' };
     }
-    if (!workDay.isOpen && candidate.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && candidate.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
@@ -918,7 +920,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (updates.status !== undefined && !canTransitionAppointmentStatus(existingAppointment.status, updates.status)) {
       return { success: false, conflictMessage: 'وضعیت نوبت قابل بازگشت یا تغییر از این مرحله نیست.' };
     }
-    if (!workDay.isOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
@@ -973,7 +975,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
       return false;
     }
-    if (!workDay.isOpen && toEnglishDigits(appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && toEnglishDigits(appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
@@ -987,7 +989,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
     if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1081,7 +1083,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
     if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1156,7 +1158,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Installment Plans
   const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan | null => {
     if (!canExposeClinicData || !canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مدیریت کامل اقساط وجود ندارد.', undefined, 'failure'); return null; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1195,7 +1197,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
   ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
     if (!canExposeClinicData || !canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1260,7 +1262,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
     if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;
     }
@@ -1587,7 +1589,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logAuditEvent('بیمه و تعرفه', 'رد تاریخ وصول بیمه', 'تاریخ وصول شمسی معتبر نیست.', claimId, 'failure');
         return false;
       }
-      if (!receipt?.method?.trim() || !workDay.isOpen) return false;
+      if (!receipt?.method?.trim() || !isCurrentWorkDayOpen) return false;
     }
     if (isDuplicateSubmission(JSON.stringify(['claim-review', claimId, acceptedAmount, rejectedAmount, decision, notes || '', receiptAmount, receipt?.dateJalali || '', receipt?.method || '', receipt?.trackingNumber || '']))) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری نتیجه بیمه', 'درخواست یکسان نتیجه رسیدگی در فاصله کوتاه دوباره ارسال شد.', claimId, 'failure');
@@ -1684,7 +1686,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Expenses
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
     if (!requirePermission('manage_expenses', 'حسابداری', 'ثبت هزینه')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1837,7 +1839,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     note?: string
   ): boolean => {
     if (!requirePermission('settle_doctors', 'کارانه پزشکان', 'ثبت پرداخت کارانه')) return false;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('کارانه پزشکان', 'رد پرداخت در روز بسته', 'برای ثبت پرداخت کارانه، روز کاری باید باز باشد.', doctorId, 'failure');
       return false;
     }
@@ -1939,7 +1941,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
     if (!requirePermission('manage_inventory', 'انبار', 'ثبت گردش کالا')) return false;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
     }
@@ -2052,7 +2054,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = (): boolean => {
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !workDay.isOpen) {
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !isCurrentWorkDayOpen) {
       logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'فقط مدیر مطب می‌تواند روز کاری باز را ببندد.', undefined, 'failure');
       return false;
     }
