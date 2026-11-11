@@ -1,4 +1,4 @@
-import { ExpenseRecord, InstallmentPlan, PaymentRecord, TreatmentRecord } from '../types';
+import { ExpenseRecord, InstallmentPlan, PaymentRecord, TariffItem, TreatmentRecord } from '../types';
 
 type NewTreatment = Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>;
 type NewPayment = Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>;
@@ -112,6 +112,19 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
   }
   if (sum !== data.totalAmount - data.downpayment) {
     return 'جمع اقساط باید دقیقاً برابر مانده مبلغ پس از پیش‌پرداخت باشد.';
+  }
+  return null;
+}
+
+
+export function validateTariffAmounts(data: Pick<TariffItem, 'freePrice' | 'contractPrice' | 'insuranceShare' | 'patientShare'>): string | null {
+  const amounts = [data.freePrice, data.contractPrice, data.insuranceShare, data.patientShare];
+  if (!amounts.every(isSafeNonNegativeInteger)) {
+    return 'مبالغ تعرفه باید اعداد صحیح و غیرمنفی باشند.';
+  }
+  const allocated = data.insuranceShare + data.patientShare;
+  if (!Number.isSafeInteger(allocated) || allocated !== data.contractPrice) {
+    return 'مجموع سهم بیمه و بیمار باید دقیقاً برابر مبلغ قرارداد باشد.';
   }
   return null;
 }
