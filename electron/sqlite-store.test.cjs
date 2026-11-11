@@ -20,6 +20,27 @@ function patient(id, fileNumber, nationalId) {
   return { id, fileNumber, nationalId, firstName: 'آزمایشی', lastName: 'بیمار' };
 }
 
+test('applies schema migrations exactly once and records the installed version', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+  f.store.close();
+  const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+  reopened.close();
+});
+
+test('refuses databases created by a newer unsupported schema version', (t) => {
+  const f = fixture();
+  f.store.db.prepare('UPDATE schema_migrations SET version = 999 WHERE version = 1').run();
+  f.store.close();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  assert.throws(
+    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
+    /نسخه دیتابیس از نسخه نرم‌افزار جدیدتر است/,
+  );
+});
+
 test('stores collection records in encrypted SQLite and preserves order', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
