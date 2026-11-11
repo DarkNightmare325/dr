@@ -847,6 +847,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const existingAppointment = appointments.find((appointment) => appointment.id === id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
     if (existingAppointment.status === 'cancelled') return { success: false, conflictMessage: 'نوبت لغوشده قابل ویرایش نیست.' };
+    if (existingAppointment.status === 'done') return { success: false, conflictMessage: 'نوبت تکمیل‌شده قابل ویرایش نیست؛ سابقه درمان باید بدون تغییر باقی بماند.' };
     if (updates.status === 'cancelled') return { success: false, conflictMessage: 'برای لغو نوبت، ثبت دلیل لغو الزامی است؛ از عملیات لغو استفاده کنید.' };
     if (updates.status !== undefined && !canTransitionAppointmentStatus(existingAppointment.status, updates.status)) {
       return { success: false, conflictMessage: 'وضعیت نوبت قابل بازگشت یا تغییر از این مرحله نیست.' };
@@ -885,8 +886,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       normalizedAppointment.patientPhone = patient.mobile;
     }
     const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
-    const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && normalizedAppointment.status !== 'cancelled';
-    if (normalizedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
+    if (scheduleChanged) {
       const conflict = findAppointmentConflict(appointments, normalizedAppointment, id);
       if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     }
