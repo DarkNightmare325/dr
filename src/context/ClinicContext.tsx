@@ -1644,7 +1644,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const existing = shifts.find((shift) => shift.id === id);
     if (!existing || existing.dateJalali === normalized) return Boolean(existing);
     const timeToMinutes = (value: string): number | null => {
-      const match = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.exec(toEnglishDigits(value || '').trim());
+      const match = /^(?:[01]\d|2[0-3]):[0-5]\d$/.exec(toEnglishDigits(value || '').trim());
       return match ? Number(match[0].slice(0, 2)) * 60 + Number(match[0].slice(3, 5)) : null;
     };
     const start = timeToMinutes(existing.startTime);
