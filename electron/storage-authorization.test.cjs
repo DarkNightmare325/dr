@@ -1,0 +1,85 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { sanitizePatientList, mergePatientUpdates } = require('./storage-authorization.cjs');
+const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
+test('patient reads do not expose national identifiers without explicit permission', () => {
+  const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
+  assert.equal(result[0].nationalId, '');
+  const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] }));
+  assert.equal(permitted[0].nationalId, '1234567890');
+});
+test('patient writes preserve hidden national identifiers on unrelated edits', () => {
+  const result = JSON.parse(mergePatientUpdates([patient()], [patient({ firstName: 'Updated', nationalId: '' })], { role: 'doctor', permissions: ['edit_patients'] }));
+  assert.equal(result[0].nationalId, '1234567890');
+  assert.equal(result[0].firstName, 'Updated');
+});
+test('create-only permission cannot edit or delete existing patient records', () => {
+  assert.throws(() => mergePatientUpdates([patient()], [patient({ lastName: 'Tampered' })], { role: 'assistant', permissions: ['create_patients'] }), /ویرایش پرونده/);
+  assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['create_patients'] }), /حذف پرونده/);
+});
+test('create, edit, and delete permissions are checked independently', () => {
+  const created = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], created, { role: 'assistant', permissions: ['create_patients'] })).length, 2);
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['edit_patients'] }))[0].lastName, 'Edited');
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] })).length, 0);
+});
+test('duplicate and malformed patient identifiers are rejected', () => {
+  assert.throws(() => mergePatientUpdates([], [patient(), patient()], { role: 'manager', permissions: [] }), /یکتا/);
+  assert.throws(() => mergePatientUpdates('not-json', [], { role: 'manager', permissions: [] }), /ذخیره‌شده/);
+});
+
+const { mergeAppointments, mergeTreatments, mergePayments } = require('./storage-authorization.cjs');
+const appointment = (overrides = {}) => ({ id: 'a-1', dateJalali: '1405/08/20', time: '10:00', status: 'registered', ...overrides });
+test('appointment create, edit and cancellation permissions are independently enforced', () => {
+  const original = [appointment()];
+  assert.equal(JSON.parse(mergeAppointments([], original, { role: 'assistant', permissions: ['create_appointments'] })).length, 1);
+  assert.throws(() => mergeAppointments(original, [appointment({ time: '11:00' })], { role: 'assistant', permissions: ['create_appointments'] }), /ویرایش نوبت/);
+  assert.equal(JSON.parse(mergeAppointments(original, [appointment({ status: 'cancelled', cancelReason: 'بیمار لغو کرد' })], { role: 'assistant', permissions: ['cancel_appointments'] }))[0].status, 'cancelled');
+  assert.throws(() => mergeAppointments(original, [], { role: 'assistant', permissions: ['cancel_appointments'] }), /حذف مستقیم نوبت/);
+});
+test('treatments cannot be created or edited with unrelated permissions or deleted', () => {
+  const original = [{ id: 't-1', amount: 100 }];
+  assert.throws(() => mergeTreatments([], original, { role: 'assistant', permissions: ['edit_treatments'] }), /ثبت درمان/);
+  assert.throws(() => mergeTreatments(original, [{ id: 't-1', amount: 200 }], { role: 'assistant', permissions: ['create_treatments'] }), /ویرایش درمان/);
+  assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['edit_treatments'] }), /حذف مستقیم/);
+});
+test('payment receipts are immutable and append-only', () => {
+  const original = [{ id: 'pay-1', amount: 100 }];
+  assert.equal(JSON.parse(mergePayments(original, [...original, { id: 'pay-2', amount: 50 }], { role: 'accountant', permissions: ['create_payments'] })).length, 2);
+  assert.throws(() => mergePayments(original, [{ id: 'pay-1', amount: 200 }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
+  assert.throws(() => mergePayments(original, [], { role: 'accountant', permissions: ['create_payments'] }), /حذف رسید/);
+});
+
+test('financial permissions may update only the patient ledger summary fields', () => {
+  const original = [patient()];
+  const paid = [patient({ balance: -100 })];
+  assert.equal(JSON.parse(mergePatientUpdates(original, paid, { role: 'accountant', permissions: ['create_payments'] }))[0].balance, -100);
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: -100, firstName: 'Changed' })], {
+    role: 'accountant', permissions: ['create_payments'],
+  }), /ویرایش پرونده/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
+    role: 'accountant', permissions: ['create_payments'],
+  }), /ویرایش پرونده/);
+  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 200, lastVisitJalali: '1405/08/20' })], {
+    role: 'doctor', permissions: ['create_treatments'],
+  }))[0].balance, 200);
+});
+
+test('new installations accept an unset patient collection as empty', () => {
+  assert.equal(JSON.parse(mergePatientUpdates(null, [patient()], { role: 'assistant', permissions: ['create_patients'] })).length, 1);
+  assert.deepEqual(JSON.parse(mergeAppointments(null, [], { role: 'assistant', permissions: ['create_appointments'] })), []);
+  assert.deepEqual(JSON.parse(mergeTreatments(null, [], { role: 'doctor', permissions: ['create_treatments'] })), []);
+  assert.deepEqual(JSON.parse(mergePayments(null, [], { role: 'accountant', permissions: ['create_payments'] })), []);
+});
+
+test('insurance claim reviewers can apply approved balance adjustments without editing demographics', () => {
+  const original = [patient()];
+  const adjusted = [patient({ balance: 250 })];
+  assert.equal(JSON.parse(mergePatientUpdates(original, adjusted, {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }))[0].balance, 250);
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 250, mobile: '09120000000' })], {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }), /ویرایش پرونده/);
+});

@@ -1,0 +1,204 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useLayoutEffect, useState } from 'react';
+import { ClinicProvider, useClinic } from './context/ClinicContext';
+import { WindowFrame } from './components/layout/WindowFrame';
+import { Header } from './components/layout/Header';
+import { Sidebar } from './components/layout/Sidebar';
+import { BottomBar } from './components/layout/BottomBar';
+import { LoginScreen } from './components/auth/LoginScreen';
+import { FirstRunSetup } from './components/auth/FirstRunSetup';
+import { StorageRecovery } from './components/auth/StorageRecovery';
+import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
+import { WorkDayModal } from './components/workday/WorkDayModal';
+import { canAccessDocumentsModule } from './utils/authorization';
+
+// Pages
+import { DashboardPage } from './pages/DashboardPage';
+import { PatientsPage } from './pages/PatientsPage';
+import { AppointmentsPage } from './pages/AppointmentsPage';
+import { TreatmentsPage } from './pages/TreatmentsPage';
+import { PaymentsPage } from './pages/PaymentsPage';
+import { InsurancePage } from './pages/InsurancePage';
+import { AccountingPage } from './pages/AccountingPage';
+import { StaffPage } from './pages/StaffPage';
+import { InventoryPage } from './pages/InventoryPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { DocumentsPage } from './pages/DocumentsPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+const AppContent: React.FC = () => {
+  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+
+  // Patient context is module-scoped: never carry a selected patient into another module.
+  useLayoutEffect(() => {
+    setActivePatient(null);
+  }, [activeModule, setActivePatient]);
+  const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
+  const storageAlert = storageWarning ? (
+    <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
+      <span>هشدار ذخیره‌سازی: خواندن یا ذخیره اطلاعات «{storageWarning}» با خطا مواجه شد. ممکن است اطلاعات ناقص یا تغییرات ثبت‌نشده باشند؛ پیش از ادامه کار، وضعیت پشتیبان را بررسی کنید.</span>
+      <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
+    </div>
+  ) : null;
+
+  // A storage integrity warning must block every authenticated workflow.
+  // Never allow financial or clinical edits while persisted data may be inconsistent.
+  if (storageWarning) {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          <StorageRecovery />
+        </div>
+      </div>
+    );
+  }
+
+  // Section 13.3: Every start begins with Login Screen!
+  if (!currentUser) {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          {storageWarning
+            ? <StorageRecovery />
+            : !hasExistingUsers ? <FirstRunSetup /> : <LoginScreen />}
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          <PasswordChangeScreen />
+        </div>
+      </div>
+    );
+  }
+
+  // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
+  const manager = currentUser.role === 'manager';
+  // Technical administration is not blanket access to patient or financial records.
+  const elevated = manager;
+  const modulePermissions: Record<string, import('./types').Permission> = {
+    patients: 'view_patients',
+    appointments: 'view_appointments',
+    treatments: 'view_treatments',
+    payments: 'view_payments',
+    insurance: 'view_insurance',
+    accounting: 'view_accounting',
+    staff: 'view_staff',
+    inventory: 'view_inventory',
+    reports: 'view_reports',
+    documents: 'print_documents',
+  };
+  const moduleFeatures: Record<string, string> = {
+    patients: 'module_patients',
+    appointments: 'module_appointments',
+    treatments: 'module_treatments',
+    payments: 'module_payments',
+    insurance: 'module_insurance',
+    accounting: 'module_accounting',
+    staff: 'module_staff',
+    inventory: 'module_inventory',
+    reports: 'module_reports',
+    documents: 'module_documents',
+  };
+  const hasModulePermission =
+    activeModule === 'dashboard'
+      ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
+      : activeModule === 'settings'
+        ? manager
+        : activeModule === 'documents'
+          ? elevated || canAccessDocumentsModule(currentUser)
+          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+  const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
+
+  // Active module view routing
+  const renderModuleView = () => {
+    if (!hasModulePermission || lockedModule) {
+      return (
+        <div role="alert" className="rounded-2xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-6 text-sm text-[#F4B3BA]">
+          دسترسی به این بخش برای حساب کاربری شما فعال نیست.
+        </div>
+      );
+    }
+    switch (activeModule) {
+      case 'dashboard':
+        return <DashboardPage />;
+      case 'patients':
+        return <PatientsPage />;
+      case 'appointments':
+        return <AppointmentsPage />;
+      case 'treatments':
+        return <TreatmentsPage />;
+      case 'payments':
+        return <PaymentsPage />;
+      case 'insurance':
+        return <InsurancePage />;
+      case 'accounting':
+        return <AccountingPage />;
+      case 'staff':
+        return <StaffPage />;
+      case 'inventory':
+        return <InventoryPage />;
+      case 'reports':
+        return <ReportsPage />;
+      case 'documents':
+        return <DocumentsPage />;
+      case 'settings':
+        return <SettingsPage />;
+      default:
+        return <DashboardPage />;
+    }
+  };
+
+  return (
+    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      {/* Windows 11 Chrome Title Bar */}
+      <WindowFrame />
+
+      {/* 72px Clinic Header */}
+      <Header onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+      {storageAlert}
+
+      {/* Main Workspace: Sidebar + Scrollable Viewport */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Right Sidebar 240px */}
+        <Sidebar />
+
+        {/* Content Viewport */}
+        <main className="flex-1 overflow-y-auto p-5 bg-[#171821] text-[#F4F3F8]">
+          <div className="max-w-[1500px] mx-auto">
+            {renderModuleView()}
+          </div>
+        </main>
+      </div>
+
+      {/* Bottom Status Bar */}
+      <BottomBar onOpenWorkDayModal={() => setIsWorkDayModalOpen(true)} />
+
+      {/* End of Day Modal */}
+      {isWorkDayModalOpen && (
+        <WorkDayModal onClose={() => setIsWorkDayModalOpen(false)} />
+      )}
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <ClinicProvider>
+      <AppContent />
+    </ClinicProvider>
+  );
+}

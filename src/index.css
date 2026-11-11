@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --app-bg: #171821;
+    --sidebar-bg: #20212B;
+    --surface-1: #242631;
+    --surface-2: #2B2D39;
+    --surface-3: #343644;
+    --border: #3D4050;
+    --border-subtle: #30323E;
+    --text-primary: #F4F3F8;
+    --text-secondary: #B9B8C8;
+    --text-muted: #85869A;
+    --primary: #8B5CF6;
+    --primary-hover: #9B70FA;
+    --primary-pressed: #7442D8;
+    --primary-soft: #352746;
+    --success: #2EC4A6;
+    --warning: #F5B544;
+    --danger: #EF5B6B;
+    --info: #59A7F5;
+  }
+
+  body {
+    font-family: 'Vazirmatn Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background-color: #171821;
+    color: #F4F3F8;
+  }
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #171821;
+}
+::-webkit-scrollbar-thumb {
+  background: #343644;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8B5CF6;
+}
+
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

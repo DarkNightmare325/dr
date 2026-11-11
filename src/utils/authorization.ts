@@ -1,0 +1,189 @@
+import type { Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+
+type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
+
+export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
+  return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
+}
+
+const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
+  'view_patients',
+  'view_appointments',
+  'view_treatments',
+  'view_payments',
+  'view_accounting',
+  'view_insurance',
+  'view_reports',
+];
+
+/** Patient context can be selected only through a module that grants patient-related access. */
+export function canAccessPatientRecords(user: PermissionSubject): boolean {
+  return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
+}
+
+export function canManageInstallments(user: PermissionSubject): boolean {
+  return user?.role === 'manager' || user?.role === 'accountant' ||
+    hasPermission(user, 'manage_installments');
+}
+
+export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
+  return canManageInstallments(user) || hasPermission(user, 'manage_installments_restricted');
+}
+
+
+export type DocumentTemplate = 'treatment_sheet' | 'insurance_list' | 'appointment_card';
+
+const DOCUMENT_TEMPLATE_PERMISSION: Record<DocumentTemplate, Permission> = {
+  treatment_sheet: 'view_treatments',
+  insurance_list: 'view_insurance',
+  appointment_card: 'view_appointments',
+};
+
+/** Printing is not a substitute for permission to read the underlying patient data. */
+export function canPrintDocumentTemplate(user: PermissionSubject, template: DocumentTemplate): boolean {
+  return hasPermission(user, 'print_documents') &&
+    hasPermission(user, 'view_patients') &&
+    hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template]) &&
+    (template !== 'treatment_sheet' || hasPermission(user, 'view_financial_balance'));
+}
+
+export function canAccessDocumentsModule(user: PermissionSubject): boolean {
+  return (['treatment_sheet', 'insurance_list', 'appointment_card'] as const)
+    .some((template) => canPrintDocumentTemplate(user, template));
+}
+
+
+/**
+ * Limits patient edits to fields the signed-in user is allowed to access.
+ * Hiding a field in the UI is not sufficient: callers can still submit it
+ * through the context API, so enforce the same boundary before state changes.
+ */
+export function filterPatientUpdatesByPermission(
+  user: PermissionSubject,
+  updates: Partial<Patient>,
+): Partial<Patient> {
+  const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
+    nationalId: 'view_national_id',
+    insuranceType: 'view_insurance',
+    insuranceNumber: 'view_insurance',
+    insuranceExpiry: 'view_insurance',
+    drugAllergies: 'view_treatments',
+    chronicDiseases: 'view_treatments',
+    currentMedications: 'view_treatments',
+    imagingHandedToReception: 'view_treatments',
+    notes: 'view_treatments',
+  };
+
+  return Object.fromEntries(
+    Object.entries(updates).filter(([field]) => {
+      const requiredPermission = fieldPermissions[field as keyof Patient];
+      return requiredPermission === undefined || hasPermission(user, requiredPermission);
+    }),
+  ) as Partial<Patient>;
+}
+
+
+/** Remove clinical and insurance fields when creating a patient without the matching access. */
+export function filterPatientCreationFieldsByPermission<T extends Partial<Patient>>(
+  user: PermissionSubject,
+  data: T,
+): T {
+  const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
+    insuranceType: 'view_insurance',
+    insuranceNumber: 'view_insurance',
+    insuranceExpiry: 'view_insurance',
+    drugAllergies: 'view_treatments',
+    chronicDiseases: 'view_treatments',
+    currentMedications: 'view_treatments',
+    imagingHandedToReception: 'view_treatments',
+    notes: 'view_treatments',
+  };
+
+  return Object.fromEntries(
+    Object.entries(data).filter(([field]) => {
+      const requiredPermission = fieldPermissions[field as keyof Patient];
+      return requiredPermission === undefined || hasPermission(user, requiredPermission);
+    }),
+  ) as T;
+}
+
+/** Backup and restore replace the entire clinic dataset and are manager-only. */
+export function canManageClinicBackup(user: PermissionSubject): boolean {
+  return user?.role === 'manager';
+}
+
+
+/** Remove credentials and patient fields outside the caller's permissions before exposing context data. */
+export function sanitizeUserForClient(user: User): Omit<User, 'passwordHash'> {
+  const { passwordHash: _passwordHash, ...safeUser } = user;
+  return safeUser;
+}
+
+export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
+  const canViewPatients = hasPermission(user, 'view_patients');
+  const canViewInsurance = hasPermission(user, 'view_insurance');
+  const canViewTreatments = hasPermission(user, 'view_treatments');
+  const canViewNationalId = hasPermission(user, 'view_national_id');
+  const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
+  const canViewAppointments = hasPermission(user, 'view_appointments');
+
+  return {
+    ...patient,
+    nationalId: canViewNationalId ? patient.nationalId : '**********',
+    fatherName: canViewPatients ? patient.fatherName : undefined,
+    birthDateJalali: canViewPatients ? patient.birthDateJalali : undefined,
+    gender: canViewPatients ? patient.gender : '',
+    phone: canViewPatients || canViewAppointments ? patient.phone : undefined,
+    mobile: canViewPatients || canViewAppointments ? patient.mobile : '',
+    address: canViewPatients ? patient.address : undefined,
+    job: canViewPatients ? patient.job : undefined,
+    education: canViewPatients ? patient.education : undefined,
+    maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
+    acquaintance: canViewPatients ? patient.acquaintance : undefined,
+    referrer: canViewPatients ? patient.referrer : undefined,
+    insuranceType: canViewInsurance ? patient.insuranceType : undefined,
+    insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
+    insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
+    drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
+    chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
+    currentMedications: canViewTreatments ? patient.currentMedications : undefined,
+    imagingHandedToReception: canViewTreatments ? patient.imagingHandedToReception : false,
+    notes: canViewTreatments ? patient.notes : undefined,
+    balance: canViewFinancialBalance ? patient.balance : 0,
+  };
+}
+
+
+/** Keep clinic records out of the renderer until the user has a fully authorized session. */
+export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T[] {
+  return sessionReady ? records : [];
+}
+
+
+/** Hide treatment amounts from users who can see clinical care but not financial balances. */
+export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
+  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'view_accounting')) return treatment;
+  return {
+    ...treatment,
+    grossAmount: 0,
+    insuranceShare: 0,
+    patientShare: 0,
+    discount: 0,
+    discountReason: undefined,
+    netPayable: 0,
+    isFullySettled: undefined,
+  };
+}
+
+/** Staff directory access does not automatically grant access to payroll or bank details. */
+export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
+  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
+  return {
+    ...staff,
+    payModel: 'fixed',
+    baseRate: 0,
+    overtimeRate: undefined,
+    doctorCommissionRate: undefined,
+    bankInfo: undefined,
+  };
+}

@@ -1,0 +1,178 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useClinic } from '../../context/ClinicContext';
+import { toPersianDigits } from '../../utils/jalali';
+
+interface HeaderProps {
+  onOpenWorkDayModal: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
+  const { clinicIdentity, currentUser, logout, workDay, inventory } = useClinic();
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+
+  // Real-time clock formatted nicely in Persian
+  const [currentTime, setCurrentTime] = useState('');
+  const [currentDate, setCurrentDate] = useState('');
+
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      const h = String(now.getHours()).padStart(2, '0');
+      const m = String(now.getMinutes()).padStart(2, '0');
+      setCurrentTime(toPersianDigits(`${h}:${m}`));
+      setCurrentDate(new Intl.DateTimeFormat('fa-IR', {
+        timeZone: 'Asia/Tehran', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      }).format(now));
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Compute actual low-stock inventory alerts
+  const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
+  const alertCount = lowStockItems.length;
+
+  return (
+    <header className="h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
+      {/* Right Zone: Logo & Clinic Brand */}
+      <div className="flex items-center gap-3">
+        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#8B5CF6]/30 to-[#352746] border border-[#8B5CF6]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#8B5CF6]/20">
+          <svg className="w-6 h-6 text-[#9B70FA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
+            <path d="M9 7c1 1 2 1 3 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{clinicIdentity.name}</h1>
+          <p className="text-xs text-[#B9B8C8]">{clinicIdentity.subtitle}</p>
+        </div>
+      </div>
+
+      {/* Center Zone: Jalali Date & Time Clock */}
+      <div className="hidden md:flex items-center gap-8 text-sm text-[#F4F3F8]">
+        <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
+          <Calendar size={16} className="text-[#8B5CF6]" />
+          <span className="font-medium text-[#F4F3F8]">{currentDate}</span>
+        </div>
+        <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
+          <Clock size={16} className="text-[#8B5CF6]" />
+          <span className="font-medium text-[#F4F3F8] tabular-nums">ساعت: {currentTime}</span>
+        </div>
+      </div>
+
+      {/* Left Zone: Notifications & User Profile */}
+      <div className="flex items-center gap-4">
+        {/* Notifications */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              setShowNotifications(!showNotifications);
+              setShowUserMenu(false);
+            }}
+            className="w-10 h-10 rounded-xl bg-[#242631] border border-[#3D4050] hover:bg-[#2B2D39] text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center justify-center transition-colors relative"
+            title="اعلان‌ها و هشدارها"
+          >
+            <Bell size={18} />
+            {alertCount > 0 && (
+              <span className="absolute -top-1 -right-1 bg-[#EF5B6B] text-white text-[11px] font-bold w-5 h-5 rounded-full flex items-center justify-center border-2 border-[#20212B] tabular-nums">
+                {toPersianDigits(alertCount)}
+              </span>
+            )}
+          </button>
+
+          {/* Notifications Dropdown */}
+          {showNotifications && (
+            <div className="absolute left-0 mt-2 w-80 bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+              <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
+                <span className="text-sm font-semibold text-[#F4F3F8]">اعلان‌ها و هشدارهای سیستم</span>
+                <span className="text-xs bg-[#EF5B6B]/20 text-[#EF5B6B] px-2 py-0.5 rounded-md">
+                  {toPersianDigits(alertCount)} هشدار
+                </span>
+              </div>
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {lowStockItems.map((item) => (
+                  <div key={item.id} className="p-2.5 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-start gap-2.5">
+                    <AlertTriangle size={16} className="text-[#F5B544] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-semibold text-[#F4F3F8]">کسری موجودی در انبار</p>
+                      <p className="text-[11px] text-[#B9B8C8] mt-0.5">
+                        {item.name} به حداقل آستانه رسید ({toPersianDigits(item.quantity)} {item.unit} باقی‌مانده).
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                <div className="p-2.5 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-start gap-2.5">
+                  <CheckCircle2 size={16} className="text-[#2EC4A6] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-semibold text-[#F4F3F8]">ذخیره‌سازی رمزنگاری‌شده محلی</p>
+                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">داده‌ها محلی و رمزنگاری‌شده ذخیره می‌شوند؛ تهیه فایل پشتیبان قابل‌انتقال به‌صورت دستی انجام می‌شود.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* User Profile Pill */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              setShowUserMenu(!showUserMenu);
+              setShowNotifications(false);
+            }}
+            className="flex items-center gap-3 bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] py-1.5 px-3 rounded-xl transition-colors text-right"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#352746] border border-[#8B5CF6]/40 flex items-center justify-center text-sm">
+              {currentUser?.avatar || <UserIcon size={16} className="text-[#8B5CF6]" />}
+            </div>
+            <div className="hidden sm:block">
+              <div className="text-xs font-semibold text-[#F4F3F8] flex items-center gap-1.5">
+                <span>کاربر: {currentUser?.fullName || 'ناشناس'}</span>
+                <ChevronDown size={12} className="text-[#85869A]" />
+              </div>
+              <span className="text-[11px] text-[#85869A]">{currentUser?.roleTitle || ''}</span>
+            </div>
+          </button>
+
+          {/* User Menu Dropdown */}
+          {showUserMenu && (
+            <div className="absolute left-0 mt-2 w-56 bg-[#242631] border border-[#3D4050] rounded-xl shadow-2xl p-2 z-50">
+              <div className="px-3 py-2 border-b border-[#30323E] mb-1">
+                <p className="text-xs font-semibold text-[#F4F3F8]">{currentUser?.fullName}</p>
+                <p className="text-[11px] text-[#B9B8C8]">{currentUser?.roleTitle}</p>
+              </div>
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  onOpenWorkDayModal();
+                }}
+                className="w-full text-right px-3 py-2 text-xs rounded-lg text-[#B9B8C8] hover:text-[#F4F3F8] hover:bg-[#2B2D39] flex items-center gap-2"
+              >
+                <ShieldCheck size={14} className="text-[#2EC4A6]" />
+                <span>وضعیت روز کاری ({workDay.isOpen ? 'باز' : 'بسته'})</span>
+              </button>
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  logout();
+                }}
+                className="w-full text-right px-3 py-2 text-xs rounded-lg text-[#EF5B6B] hover:bg-[#EF5B6B]/10 flex items-center gap-2 mt-1 border-t border-[#30323E]"
+              >
+                <LogOut size={14} />
+                <span>خروج از حساب کاربری</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};

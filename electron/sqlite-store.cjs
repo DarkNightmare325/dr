@@ -1,0 +1,281 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const COLLECTIONS = Object.freeze({
+  users: { table: 'users', columns: r => [r.username ?? null, r.role ?? null, r.isActive === false ? 0 : 1] },
+  patients: { table: 'patients', columns: r => [intOrNull(r.fileNumber), digits(r.nationalId)] },
+  appointments: { table: 'appointments', columns: r => [intOrNull(r.fileNumber), r.doctorId ?? null, r.dateJalali ?? null, r.time ?? null, r.status ?? null] },
+  treatments: { table: 'treatments', columns: r => [intOrNull(r.fileNumber), r.insurerId ?? null, r.dateJalali ?? null] },
+  payments: { table: 'payments', columns: r => [intOrNull(r.fileNumber), intOrNull(r.receiptNumber), r.dateJalali ?? null] },
+  installment_plans: { table: 'installment_plans', columns: r => [intOrNull(r.fileNumber), intOrNull(r.planNumber)] },
+  insurers: { table: 'insurers', columns: r => [r.name ?? null] },
+  tariffs: { table: 'tariffs', columns: r => [r.insuranceId ?? null, r.version ?? null, r.serviceCode ?? null] },
+  claims: { table: 'claims', columns: r => [intOrNull(r.fileNumber), r.treatmentId ?? null, r.insurerId ?? null, r.status ?? null] },
+  insurance_receipts: { table: 'insurance_receipts', columns: r => [r.claimId ?? null, r.treatmentId ?? null, r.insurerId ?? null, intOrNull(r.fileNumber)] },
+  expenses: { table: 'expenses', columns: r => [r.dateJalali ?? null, r.category ?? null] },
+  staff: { table: 'staff', columns: r => [digits(r.nationalId), r.role ?? null, r.status ?? null] },
+  shifts: { table: 'shifts', columns: r => [r.staffId ?? null, r.dateJalali ?? null] },
+  doctor_commission_payments: { table: 'doctor_commission_payments', columns: r => [r.doctorId ?? null, r.periodKey ?? null] },
+  inventory: { table: 'inventory', columns: r => [r.name ?? null, r.category ?? null] },
+  inventory_tx: { table: 'inventory_tx', columns: r => [r.itemId ?? null, r.type ?? null, r.dateJalali ?? null] },
+  options: { table: 'options', columns: r => [r.categoryKey ?? null, r.label ?? null] },
+  features: { table: 'features', columns: r => [r.key ?? null, r.isLocked ? 1 : 0] },
+  audit: { table: 'audit', columns: r => [r.actorId ?? null, r.module ?? null, r.action ?? null, r.timestampJalali ?? null] },
+});
+const SETTINGS = new Set(['identity', 'workday']);
+const STORAGE_KEYS = new Set([...Object.keys(COLLECTIONS), ...SETTINGS]);
+const SCHEMA_VERSION = 1;
+
+function intOrNull(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isSafeInteger(n)) throw new Error('شناسه عددی در داده ذخیره‌شده معتبر نیست.');
+  return n;
+}
+function digits(value) {
+  if (value == null) return null;
+  const s = String(value).trim()
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  return s || null;
+}
+function parseValue(key, value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('JSON مجموعه «' + key + '» معتبر نیست.'); }
+  }
+  if (COLLECTIONS[key]) {
+    if (!Array.isArray(data) || !data.every(r => r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id.trim())) {
+      throw new Error('مجموعه «' + key + '» باید آرایه‌ای از رکوردهای دارای شناسه معتبر باشد.');
+    }
+    return data;
+  }
+  if (SETTINGS.has(key) && data && typeof data === 'object' && !Array.isArray(data)) return data;
+  throw new Error('کلید ذخیره‌سازی ناشناخته یا مقدار نامعتبر است.');
+}
+
+function assertPayloadSize(values) {
+  let totalBytes = 0;
+  for (const value of Object.values(values)) {
+    let serialized;
+    try { serialized = typeof value === 'string' ? value : JSON.stringify(value); }
+    catch { throw new Error('داده ارسالی برای ذخیره‌سازی قابل سریال‌سازی نیست.'); }
+    if (typeof serialized !== 'string') throw new Error('ساختار داده ذخیره‌سازی معتبر نیست.');
+    const bytes = Buffer.byteLength(serialized, 'utf8');
+    totalBytes += bytes;
+    if (bytes > 90 * 1024 * 1024 || totalBytes > 90 * 1024 * 1024) {
+      throw new Error('حجم داده ذخیره‌سازی از سقف مجاز بیشتر است.');
+    }
+  }
+}
+
+function applySchemaV1(db) {
+  db.exec([
+    'CREATE TABLE IF NOT EXISTS collection_state(collection TEXT PRIMARY KEY)',
+    'CREATE TABLE IF NOT EXISTS clinic_settings(setting_key TEXT PRIMARY KEY, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS users(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, username TEXT COLLATE NOCASE UNIQUE, role TEXT, is_active INTEGER NOT NULL, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS patients(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, file_number INTEGER UNIQUE, national_id TEXT UNIQUE, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS appointments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER, doctor_id TEXT, date_jalali TEXT, time TEXT, status TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS treatments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, insurer_id TEXT, date_jalali TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, receipt_number INTEGER UNIQUE, date_jalali TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS installment_plans(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, plan_number INTEGER UNIQUE, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS insurers(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, name TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS claims(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, patient_file_number INTEGER NOT NULL, treatment_id TEXT NOT NULL, insurer_id TEXT NOT NULL, status TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(treatment_id) REFERENCES treatments(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS insurance_receipts(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, claim_id TEXT NOT NULL, treatment_id TEXT NOT NULL, insurer_id TEXT NOT NULL, patient_file_number INTEGER NOT NULL, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(claim_id) REFERENCES claims(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(treatment_id) REFERENCES treatments(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, FOREIGN KEY(patient_file_number) REFERENCES patients(file_number) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS expenses(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, date_jalali TEXT, category TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS staff(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, national_id TEXT UNIQUE, role TEXT, status TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS shifts(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, staff_id TEXT NOT NULL, date_jalali TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(staff_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS doctor_commission_payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, doctor_id TEXT NOT NULL, period_key TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(doctor_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS inventory(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, name TEXT, category TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS inventory_tx(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, item_id TEXT NOT NULL, type TEXT, date_jalali TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(item_id) REFERENCES inventory(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE TABLE IF NOT EXISTS options(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, category_key TEXT, label TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS features(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, feature_key TEXT, is_locked INTEGER NOT NULL, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE TABLE IF NOT EXISTS audit(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, actor_id TEXT, module TEXT, action TEXT, timestamp_jalali TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)))',
+    'CREATE INDEX IF NOT EXISTS idx_appointments_patient_date ON appointments(patient_file_number, date_jalali, time)',
+    'CREATE INDEX IF NOT EXISTS idx_treatments_patient_date ON treatments(patient_file_number, date_jalali)',
+    'CREATE INDEX IF NOT EXISTS idx_payments_patient_date ON payments(patient_file_number, date_jalali)',
+    'CREATE INDEX IF NOT EXISTS idx_claims_patient_status ON claims(patient_file_number, status)',
+    'CREATE INDEX IF NOT EXISTS idx_inventory_tx_item_date ON inventory_tx(item_id, date_jalali)',
+    'CREATE INDEX IF NOT EXISTS idx_audit_actor_time ON audit(actor_id, timestamp_jalali)',
+  ].join(';'));
+}
+
+const MIGRATIONS = Object.freeze([
+  { version: 1, up: applySchemaV1 },
+]);
+
+function createSchema(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const appliedRows = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all();
+  const applied = new Set(appliedRows.map(row => row.version));
+
+  if (appliedRows.some(row => !Number.isSafeInteger(row.version) || row.version < 1 || row.version > SCHEMA_VERSION)) {
+    throw new Error('نسخه دیتابیس از نسخه نرم‌افزار جدیدتر است.');
+  }
+  for (let index = 0; index < appliedRows.length; index += 1) {
+    if (appliedRows[index].version !== index + 1) {
+      throw new Error('تاریخچه مهاجرت دیتابیس ناقص یا نامعتبر است؛ برای جلوگیری از آسیب به اطلاعات، برنامه متوقف شد.');
+    }
+  }
+
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    const applyMigration = db.transaction(() => {
+      migration.up(db);
+      db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)')
+        .run(migration.version, new Date().toISOString());
+    });
+    applyMigration();
+  }
+}
+
+const INSERT_SQL = {
+  users: 'INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)',
+  patients: 'INSERT INTO patients VALUES (?, ?, ?, ?, ?)',
+  appointments: 'INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  treatments: 'INSERT INTO treatments VALUES (?, ?, ?, ?, ?, ?)',
+  payments: 'INSERT INTO payments VALUES (?, ?, ?, ?, ?, ?)',
+  installment_plans: 'INSERT INTO installment_plans VALUES (?, ?, ?, ?, ?)',
+  insurers: 'INSERT INTO insurers VALUES (?, ?, ?, ?)',
+  tariffs: 'INSERT INTO tariffs VALUES (?, ?, ?, ?, ?, ?)',
+  claims: 'INSERT INTO claims VALUES (?, ?, ?, ?, ?, ?, ?)',
+  insurance_receipts: 'INSERT INTO insurance_receipts VALUES (?, ?, ?, ?, ?, ?, ?)',
+  expenses: 'INSERT INTO expenses VALUES (?, ?, ?, ?, ?)',
+  staff: 'INSERT INTO staff VALUES (?, ?, ?, ?, ?, ?)',
+  shifts: 'INSERT INTO shifts VALUES (?, ?, ?, ?, ?)',
+  doctor_commission_payments: 'INSERT INTO doctor_commission_payments VALUES (?, ?, ?, ?, ?)',
+  inventory: 'INSERT INTO inventory VALUES (?, ?, ?, ?, ?)',
+  inventory_tx: 'INSERT INTO inventory_tx VALUES (?, ?, ?, ?, ?, ?)',
+  options: 'INSERT INTO options VALUES (?, ?, ?, ?, ?)',
+  features: 'INSERT INTO features VALUES (?, ?, ?, ?, ?)',
+  audit: 'INSERT INTO audit VALUES (?, ?, ?, ?, ?, ?, ?)',
+};
+
+class ClinicSqliteStore {
+  constructor({ Database, databasePath, encryptionKey }) {
+    if (typeof Database !== 'function') throw new Error('درایور SQLite بارگذاری نشد.');
+    if (!Buffer.isBuffer(encryptionKey) || encryptionKey.length !== 32) throw new Error('کلید رمزنگاری دیتابیس معتبر نیست.');
+    this.databasePath = databasePath;
+    fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+    this.db = new Database(databasePath);
+    try {
+      const hex = encryptionKey.toString('hex');
+      this.db.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
+      this.db.exec('PRAGMA key = "x\'' + hex + '\'";');
+      this.db.prepare('SELECT count(*) AS count FROM sqlite_master').get();
+      // SQLite3 Multiple Ciphers exposes the selected cipher via PRAGMA cipher (not SQLCipher's cipher_version pragma).
+      const activeCipher = this.db.pragma('cipher', { simple: true });
+      if (activeCipher !== 'sqlcipher') {
+        throw new Error('موتور رمزنگاری SQLCipher در SQLite فعال یا قابل تأیید نیست؛ دیتابیس بدون رمزنگاری پذیرفته نشد.');
+      }
+      this.db.pragma('foreign_keys = ON');
+      this.db.pragma('busy_timeout = 5000');
+      this.db.pragma('synchronous = FULL');
+      this.db.pragma('secure_delete = ON');
+      this.db.pragma('temp_store = MEMORY');
+      createSchema(this.db);
+      this.db.pragma('journal_mode = WAL');
+      this.db.pragma('wal_autocheckpoint = 1000');
+      const check = this.db.pragma('quick_check');
+      if (!check.length || check[0].quick_check !== 'ok') throw new Error('بررسی سلامت دیتابیس ناموفق بود.');
+      this.assertForeignKeys();
+    } catch (error) {
+      try { this.db.close(); } catch {}
+      throw error;
+    }
+  }
+
+  getItem(key) {
+    if (!STORAGE_KEYS.has(key)) throw new Error('کلید ذخیره‌سازی معتبر نیست.');
+    if (SETTINGS.has(key)) {
+      const row = this.db.prepare('SELECT payload_json FROM clinic_settings WHERE setting_key = ?').get(key);
+      return row ? row.payload_json : null;
+    }
+    if (!this.db.prepare('SELECT 1 FROM collection_state WHERE collection = ?').get(key)) return null;
+    const rows = this.db.prepare('SELECT payload_json FROM ' + COLLECTIONS[key].table + ' ORDER BY ordinal').all();
+    return JSON.stringify(rows.map(row => JSON.parse(row.payload_json)));
+  }
+
+  setItem(key, value) { this.setMany({ [key]: value }); }
+
+  setMany(values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('درخواست ذخیره گروهی معتبر نیست.');
+    assertPayloadSize(values);
+    const parsed = Object.entries(values).map(([key, value]) => [key, parseValue(key, value)]);
+    const transaction = this.db.transaction(() => {
+      this.db.pragma('defer_foreign_keys = ON');
+      for (const [key, data] of parsed) this.writeCollection(key, data);
+    });
+    transaction();
+    this.assertForeignKeys();
+  }
+
+  writeCollection(key, data) {
+    if (SETTINGS.has(key)) {
+      this.db.prepare('INSERT INTO clinic_settings(setting_key, payload_json) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET payload_json = excluded.payload_json')
+        .run(key, JSON.stringify(data));
+      return;
+    }
+    const table = COLLECTIONS[key].table;
+    this.db.prepare('DELETE FROM ' + table).run();
+    const insert = this.db.prepare(INSERT_SQL[key]);
+    data.forEach((record, ordinal) => insert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
+    this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
+  }
+
+  replaceAll(values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('داده بازیابی معتبر نیست.');
+    assertPayloadSize(values);
+    const parsed = Object.entries(values).map(([key, value]) => [key, parseValue(key, value)]);
+    this.createSafetyBackup();
+    const transaction = this.db.transaction(() => {
+      this.db.pragma('defer_foreign_keys = ON');
+      for (const config of Object.values(COLLECTIONS)) this.db.prepare('DELETE FROM ' + config.table).run();
+      this.db.prepare('DELETE FROM clinic_settings').run();
+      this.db.prepare('DELETE FROM collection_state').run();
+      for (const [key, data] of parsed) this.writeCollection(key, data);
+    });
+    transaction();
+    this.assertForeignKeys();
+  }
+
+  assertForeignKeys() {
+    const errors = this.db.pragma('foreign_key_check');
+    if (errors.length) throw new Error('ارتباط رکوردها در دیتابیس معتبر نیست (' + errors[0].table + ').');
+  }
+
+  createSafetyBackup() {
+    const checkpoint = this.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+    if (checkpoint && checkpoint.busy) throw new Error('تهیه نسخه ایمنی دیتابیس انجام نشد؛ بازیابی متوقف شد.');
+    if (fs.existsSync(this.databasePath)) {
+      fs.copyFileSync(this.databasePath, this.databasePath + '.pre-restore-' + Date.now() + '.bak', fs.constants.COPYFILE_EXCL);
+    }
+  }
+
+  hasStoredData() {
+    return this.db.prepare('SELECT COUNT(*) AS count FROM collection_state').get().count > 0 ||
+      this.db.prepare('SELECT COUNT(*) AS count FROM clinic_settings').get().count > 0;
+  }
+
+  getCounts() {
+    const counts = {};
+    for (const [key, config] of Object.entries(COLLECTIONS)) counts[key] = this.db.prepare('SELECT COUNT(*) AS count FROM ' + config.table).get().count;
+    return counts;
+  }
+
+  integrityCheck() {
+    const result = this.db.pragma('integrity_check');
+    return result.length > 0 && result.every(row => row.integrity_check === 'ok') && this.db.pragma('foreign_key_check').length === 0;
+  }
+
+  close() {
+    if (this.db && this.db.open) {
+      this.db.pragma('wal_checkpoint(TRUNCATE)');
+      this.db.close();
+    }
+  }
+}
+
+module.exports = { ClinicSqliteStore, STORAGE_KEYS, COLLECTIONS, SCHEMA_VERSION, parseValue };
