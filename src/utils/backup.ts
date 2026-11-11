@@ -47,7 +47,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseClinicBackup(raw: string): ClinicBackupData | null {
-  if (!raw || raw.length > MAX_BACKUP_TEXT_LENGTH) return null;
+  if (!raw || new TextEncoder().encode(raw).byteLength > MAX_BACKUP_TEXT_LENGTH) return null;
 
   try {
     const root: unknown = JSON.parse(raw);
