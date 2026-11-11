@@ -404,7 +404,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
 
   // A closed workday must never block operations on a later Jalali date.
-  // Reconcile on login and whenever the desktop window regains focus.
+  // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
   useEffect(() => {
     if (!canExposeClinicData) return;
     const reconcileWorkDay = () => {
@@ -412,8 +412,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setWorkDay((previous) => getWorkDayForCurrentDate(previous, today, getCurrentTehranTime()));
     };
     reconcileWorkDay();
+    const intervalId = window.setInterval(reconcileWorkDay, 60_000);
     window.addEventListener('focus', reconcileWorkDay);
-    return () => window.removeEventListener('focus', reconcileWorkDay);
+    document.addEventListener('visibilitychange', reconcileWorkDay);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', reconcileWorkDay);
+      document.removeEventListener('visibilitychange', reconcileWorkDay);
+    };
   }, [canExposeClinicData]);
 
   // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
