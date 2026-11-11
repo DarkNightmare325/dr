@@ -339,7 +339,7 @@ ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
 
 ipcMain.on('clinic-storage:set', (event, key, value) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key) ||
-      typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 100 * 1024 * 1024) {
+      typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > 90 * 1024 * 1024) {
     event.returnValue = { ok: false, error: 'درخواست ذخیره اطلاعات معتبر نیست.' };
     return;
   }
