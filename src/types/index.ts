@@ -22,6 +22,7 @@ export type Permission =
   | 'edit_treatments'
   | 'view_payments'
   | 'create_payments'
+  | 'manage_discounts'
   | 'manage_installments'
   | 'manage_installments_restricted'
   | 'view_accounting'
