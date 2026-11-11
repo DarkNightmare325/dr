@@ -151,7 +151,11 @@ export const InsurancePage: React.FC = () => {
       alert('لطفاً حداقل یک پرونده را برای ارسال به بیمه انتخاب کنید.');
       return;
     }
-    submitClaimBatch(selectedClaimIds, batchNumberInput);
+    const submitted = submitClaimBatch(selectedClaimIds, batchNumberInput);
+    if (!submitted) {
+      alert('ارسال انجام نشد؛ شماره دسته را بررسی کنید و فقط پرونده‌های ارسال‌نشده را انتخاب کنید.');
+      return;
+    }
     alert(`تعداد ${selectedClaimIds.length} پرونده با موفقیت در قالب دسته "${batchNumberInput}" به شرکت بیمه ارسال گردید.`);
     setSelectedClaimIds([]);
   };
