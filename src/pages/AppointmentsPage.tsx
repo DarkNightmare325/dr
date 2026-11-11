@@ -68,8 +68,8 @@ export const AppointmentsPage: React.FC = () => {
     patientPhone: '',
     doctorId: '',
     doctorName: '',
-    dateJalali: selectedDate,
-    time: '۰۹:۰۰',
+    dateJalali: '',
+    time: '',
     durationMinutes: 30,
     reason: '',
     amount: '',
@@ -120,7 +120,6 @@ export const AppointmentsPage: React.FC = () => {
           ...prev,
           patientName: `${match.firstName} ${match.lastName}`,
           patientPhone: match.mobile,
-          doctorId: prev.doctorId || match.primaryDoctorId,
         }));
       }
     }
@@ -134,8 +133,8 @@ export const AppointmentsPage: React.FC = () => {
       patientPhone: '',
       doctorId: '',
       doctorName: '',
-      dateJalali: selectedDate,
-      time: '۰۹:۰۰',
+      dateJalali: '',
+      time: '',
       durationMinutes: 30,
       reason: '',
       amount: '',
