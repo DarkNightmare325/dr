@@ -342,10 +342,15 @@ export const PaymentsPage: React.FC = () => {
             {canManageInstallments && (
             <button
               onClick={() => {
-                setPlanTotal(activePatient.balance > 0 ? formatCurrencyWithCommas(activePatient.balance * 10) : '');
-                setPlanDownpayment('0');
-                setPlanCount('4');
+                setPlanTotal('');
+                setPlanDownpayment('');
+                setPlanDownpaymentMethod('');
+                setPlanDownpaymentTracking('');
+                setPlanCount('');
+                setFirstDueDate('');
+                setPlanNotes('');
                 setInstallmentAmounts({});
+                setInstallmentPaymentMethods({});
                 setIsPlanModalOpen(true);
               }}
               className="h-9 px-3.5 bg-[#352746] hover:bg-[#352746]/80 text-[#9B70FA] text-xs font-semibold rounded-xl border border-[#8B5CF6]/40 flex items-center gap-1.5"
