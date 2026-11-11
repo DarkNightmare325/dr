@@ -1024,6 +1024,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newPayment: PaymentRecord = {
       ...pData,
+      fileNumber: patient.fileNumber,
+      patientName: `${patient.firstName} ${patient.lastName}`,
       id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       receiptNumber: newReceipt,
       createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
@@ -1072,6 +1074,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     lastInstallmentPlanNumber = newPlanNo;
     const newPlan: InstallmentPlan = {
       ...planData,
+      fileNumber: patient.fileNumber,
+      patientName: `${patient.firstName} ${patient.lastName}`,
       id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       planNumber: newPlanNo,
       status: 'active',
@@ -1117,6 +1121,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       lastReceiptNumber = receiptNo;
       receipt = {
         ...downpaymentPayment,
+        fileNumber: patient.fileNumber,
+        patientName: `${patient.firstName} ${patient.lastName}`,
         id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         receiptNumber: receiptNo,
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
@@ -1127,6 +1133,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     lastInstallmentPlanNumber = planNo;
     const plan: InstallmentPlan = {
       ...planData,
+      fileNumber: patient.fileNumber,
+      patientName: `${patient.firstName} ${patient.lastName}`,
       id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       planNumber: planNo,
       status: 'active',
