@@ -26,7 +26,7 @@ export const DEFAULT_DOCTOR_COMMISSION_RATE = 40;
 
 export function calculateCommissionAccrual(base: number, commissionRate = DEFAULT_DOCTOR_COMMISSION_RATE): number {
   if (!Number.isSafeInteger(base) || base < 0 || !Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) return 0;
-  const accrued = Math.round(base * commissionRate / 100);
+  const accrued = Number((BigInt(base) * BigInt(commissionRate) + 50n) / 100n);
   return Number.isSafeInteger(accrued) ? accrued : 0;
 }
 export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: InsuranceReceiptRecord[]): number {
