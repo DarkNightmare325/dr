@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission } from '../utils/authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -297,6 +297,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
+  // The renderer receives clinic records only after login, mandatory password change, and storage recovery are complete.
+  const canExposeClinicData = Boolean(currentUser && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
@@ -337,41 +339,58 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
 
   // Appointments
-  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const [
+        appointments: exposeRecordsToClient(canExposeClinicData, appointments), setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
 
   // Treatments & Dental
-  const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
+  const [
+        treatments: exposeRecordsToClient(canExposeClinicData, treatments), setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
 
   // Payments & Installments
-  const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
-  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
+  const [
+        payments: exposeRecordsToClient(canExposeClinicData, payments), setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
+  const [
+        installmentPlans: exposeRecordsToClient(canExposeClinicData, installmentPlans), setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
 
   // Insurance & Tariffs
-  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
-  const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
-  const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
-  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
+  const [
+        insurers: exposeRecordsToClient(canExposeClinicData, insurers), setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
+  const [
+        tariffs: exposeRecordsToClient(canExposeClinicData, tariffs), setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
+  const [
+        claims: exposeRecordsToClient(canExposeClinicData, claims), setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
+  const [
+        insuranceReceipts: exposeRecordsToClient(canExposeClinicData, insuranceReceipts), setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
 
   // Accounting & Expenses
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
+  const [
+        expenses: exposeRecordsToClient(canExposeClinicData, expenses), setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
 
   // Staff & Shifts
-  const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
-  const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
-  const [doctorCommissionPayments, setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
+  const [
+        staffList: exposeRecordsToClient(canExposeClinicData, staffList), setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
+  const [
+        shifts: exposeRecordsToClient(canExposeClinicData, shifts), setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
+  const [
+        doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData, doctorCommissionPayments), setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
 
   // Inventory
-  const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
-  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
+  const [
+        inventory: exposeRecordsToClient(canExposeClinicData, inventory), setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
+  const [
+        inventoryTransactions: exposeRecordsToClient(canExposeClinicData, inventoryTransactions), setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
 
   // Configurable Dropdowns
-  const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
+  const [
+        configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions), setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
 
   // Feature Flags (Section 13.4)
-  const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
+  const [
+        featureFlags: exposeRecordsToClient(canExposeClinicData, featureFlags), setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
 
   // Audit Logs (Section 4.15)
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
+  const [
+        auditLogs: exposeRecordsToClient(canExposeClinicData, auditLogs), setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
@@ -457,7 +476,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Enforce permissions at the data layer; hiding a button is not authorization.
   const requirePermission = (permission: Permission, module: string, action: string): boolean => {
-    if (hasPermission(currentUser, permission)) return true;
+    if (canExposeClinicData && hasPermission(currentUser, permission)) return true;
     logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
     return false;
   };
@@ -558,7 +577,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addUser = (userData: Omit<User, 'id'>): User | null => {
-    if (!currentUser || currentUser.role !== 'manager') return null;
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !userData.passwordHash ||
@@ -580,7 +599,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
-    if (!currentUser || currentUser.role !== 'manager' || typeof updates.isActive !== 'boolean') return false;
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || typeof updates.isActive !== 'boolean') return false;
     const target = users.find((user) => user.id === userId);
     if (!target || userId === currentUser.id) return false;
     if (target.role === 'manager' && updates.isActive === false &&
@@ -594,7 +613,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
-    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
     const passwordHash = await hashPassword(newPassword);
@@ -604,7 +623,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {
-    if (!currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
     const uniquePermissions = [...new Set(permissions)];
@@ -623,7 +642,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
-    const canSearchPatientRecords = currentUser && (
+    const canSearchPatientRecords = canExposeClinicData && currentUser && (
       ['view_patients', 'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_insurance', 'view_reports']
         .some((permission) => hasPermission(currentUser, permission as Permission))
     );
@@ -1103,7 +1122,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Installment Plans
   const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan | null => {
-    if (!canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مدیریت کامل اقساط وجود ندارد.', undefined, 'failure'); return null; }
+    if (!canExposeClinicData || !canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مدیریت کامل اقساط وجود ندارد.', undefined, 'failure'); return null; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -1142,7 +1161,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>,
     downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
   ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
-    if (!canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
+    if (!canExposeClinicData || !canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
@@ -1207,7 +1226,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
-    if (!canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
+    if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!workDay.isOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;
@@ -1988,7 +2007,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = (): boolean => {
-    if (!currentUser || currentUser.role !== 'manager' || !workDay.isOpen) {
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !workDay.isOpen) {
       logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'فقط مدیر مطب می‌تواند روز کاری باز را ببندد.', undefined, 'failure');
       return false;
     }
@@ -2036,7 +2055,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const reopenWorkDay = (reason: string): boolean => {
     const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!currentUser || currentUser.role !== 'manager' || !safeReason) {
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !safeReason) {
       logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'بازگشایی فقط با حساب مدیر و ثبت دلیل مجاز است.', undefined, 'failure');
       return false;
     }
@@ -2058,7 +2077,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Backup & Restore
   const exportBackup = async (password: string): Promise<string> => {
-    if (!canManageClinicBackup(currentUser)) {
+    if (!canExposeClinicData || !canManageClinicBackup(currentUser)) {
       logAuditEvent('پشتیبان‌گیری', 'رد تهیه نسخه پشتیبان', 'تهیه نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
       throw new Error('تهیه نسخه پشتیبان فقط برای مدیر مطب مجاز است.');
     }
@@ -2078,7 +2097,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
-    if (!canManageClinicBackup(currentUser)) {
+    if (!canExposeClinicData || !canManageClinicBackup(currentUser)) {
       logAuditEvent('پشتیبان‌گیری', 'رد بازیابی نسخه پشتیبان', 'بازیابی نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
       return false;
     }
@@ -2177,11 +2196,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const clientCurrentUser = currentUser ? sanitizeUserForClient(currentUser) : null;
-  const clientUsers = currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
-  const clientPatients = patients.map(projectPatient);
-  const clientActivePatient = activePatient ? projectPatient(activePatient) : null;
+  const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
+  const clientPatients = exposeRecordsToClient(canExposeClinicData, patients.map(projectPatient));
+  const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
+  const clientWorkDay = canExposeClinicData ? workDay : {
+    dateJalali: '',
+    isOpen: false,
+    openedAtJalali: '',
+  };
   const selectActivePatient = (candidate: Patient | null) => {
-    if (!candidate) {
+    if (!canExposeClinicData || !candidate) {
       setActivePatient(null);
       return;
     }
@@ -2259,7 +2283,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addInventoryItem,
         recordStockMovement,
         configurableOptions,
-        getOptionsFor,
+        getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],
         addConfigurableOption,
         updateConfigurableOption,
         featureFlags,
@@ -2267,7 +2291,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         toggleFeatureLock,
         auditLogs,
         logAuditEvent,
-        workDay,
+        workDay: clientWorkDay,
         closeWorkDay,
         reopenWorkDay,
         exportBackup,

@@ -137,3 +137,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     balance: canViewFinancialBalance ? patient.balance : 0,
   };
 }
+
+
+/** Keep clinic records out of the renderer until the user has a fully authorized session. */
+export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T[] {
+  return sessionReady ? records : [];
+}

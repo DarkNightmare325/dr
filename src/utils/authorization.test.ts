@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -270,4 +270,11 @@ test('patient projections hide national ID, insurance, clinical and financial de
 
   const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);
   assert.deepEqual(manager, basePatient);
+});
+
+
+test('clinic records are never exposed before a fully authorized session is ready', () => {
+  const records = [{ id: 'patient-1', name: 'اطلاعات محرمانه' }];
+  assert.deepEqual(exposeRecordsToClient(false, records), []);
+  assert.strictEqual(exposeRecordsToClient(true, records), records);
 });
