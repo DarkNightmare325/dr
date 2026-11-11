@@ -43,6 +43,7 @@ test('fixed overtime payroll uses a separate hourly overtime rate', () => {
   assert.equal(calculateFixedOvertimePayroll(30000000,6,150000),30900000);
   assert.equal(calculateFixedOvertimePayroll(30000000,0,150000),30000000);
   assert.equal(calculateFixedOvertimePayroll(-1,3,100),0);
+  assert.equal(calculateFixedOvertimePayroll(Number.MAX_SAFE_INTEGER, 1, Number.MAX_SAFE_INTEGER), 0);
 });
 
 test('commission accrual honors zero and maximum valid doctor rates and rejects invalid rates', () => {
