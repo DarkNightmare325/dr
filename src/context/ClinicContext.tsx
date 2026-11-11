@@ -189,6 +189,47 @@ declare global {
   }
 }
 
+function normalizeAndValidateStaffRecord(
+  input: Omit<Staff, 'id'>,
+  existing: readonly Staff[],
+  excludeId?: string
+): Omit<Staff, 'id'> | null {
+  const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+  const nationalId = toEnglishDigits(String(input.nationalId || '')).trim();
+  const validRoles = ['doctor', 'assistant', 'receptionist', 'accountant', 'manager', 'tech_admin'];
+  const validPayModels = ['fixed', 'shift', 'hourly', 'fixed_overtime'];
+  const validStatuses = ['active', 'inactive'];
+  const startDateJalali = toEnglishDigits(String(input.startDateJalali || '')).trim();
+  const [year, month, day] = startDateJalali.split('/').map(Number);
+  try { jalaliToGregorian(year, month, day); } catch { return null; }
+  if (!fullName || !validRoles.includes(input.role) ||
+      !validPayModels.includes(input.payModel) || !validStatuses.includes(input.status) ||
+      !Number.isSafeInteger(input.baseRate) || input.baseRate < 0 ||
+      (input.overtimeRate !== undefined &&
+        (!Number.isSafeInteger(input.overtimeRate) || input.overtimeRate < 0)) ||
+      (input.payModel === 'fixed_overtime' &&
+        (!Number.isSafeInteger(input.overtimeRate) || (input.overtimeRate ?? 0) <= 0)) ||
+      (nationalId && !isValidIranianNationalId(nationalId)) ||
+      (nationalId && existing.some((member) =>
+        member.id !== excludeId && toEnglishDigits(String(member.nationalId || '')).trim() === nationalId
+      ))) return null;
+
+  const commissionRate = input.role === 'doctor'
+    ? input.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE
+    : undefined;
+  if (input.role === 'doctor' &&
+      (!Number.isSafeInteger(commissionRate) || (commissionRate ?? -1) < 0 || (commissionRate ?? 101) > 100)) {
+    return null;
+  }
+  return {
+    ...input,
+    fullName,
+    nationalId,
+    startDateJalali,
+    doctorCommissionRate: commissionRate,
+  };
+}
+
 function isStoredRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -1458,18 +1499,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Staff & Shifts (Section 4.10 & 14.13)
   const addStaff = (staffData: Omit<Staff, 'id'>): Staff | null => {
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
-    const commissionRate = staffData.role === 'doctor'
-      ? staffData.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE
-      : undefined;
-    if (staffData.role === 'doctor' &&
-        (!Number.isSafeInteger(commissionRate) || commissionRate! < 0 || commissionRate! > 100)) {
-      logAuditEvent('مدیریت پرسنل', 'رد ثبت درصد کارانه نامعتبر', 'درصد کارانه پزشک باید عدد صحیح بین صفر تا صد باشد.', staffData.fullName, 'failure');
+    const normalizedStaff = normalizeAndValidateStaffRecord(staffData, staffList);
+    if (!normalizedStaff) {
+      logAuditEvent('مدیریت پرسنل', 'رد ثبت اطلاعات پرسنل نامعتبر', 'نام، شناسه، تاریخ شروع، مدل حقوق، مبلغ پایه، نقش یا درصد کارانه معتبر نیست.', undefined, 'failure');
       return null;
     }
     const newStaff: Staff = {
-      ...staffData,
-      ...(staffData.role === 'doctor' ? { doctorCommissionRate: commissionRate } : {}),
-      id: `staff_${Date.now()}`,
+      ...normalizedStaff,
+      id: `staff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     };
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
@@ -1480,18 +1517,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
-    const nextRole = updates.role ?? existing.role;
-    const commissionRate = updates.doctorCommissionRate ?? existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-    if (nextRole === 'doctor' &&
-        (!Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100)) {
-      logAuditEvent('مدیریت پرسنل', 'رد ویرایش درصد کارانه نامعتبر', 'درصد کارانه پزشک باید عدد صحیح بین صفر تا صد باشد.', existing.fullName, 'failure');
+    const { id: _staffId, ...mergedData } = { ...existing, ...updates };
+    const normalizedStaff = normalizeAndValidateStaffRecord(mergedData, staffList, id);
+    if (!normalizedStaff) {
+      logAuditEvent('مدیریت پرسنل', 'رد ویرایش اطلاعات پرسنل نامعتبر', 'نام، شناسه، تاریخ شروع، مدل حقوق، مبلغ پایه، نقش یا درصد کارانه معتبر نیست.', id, 'failure');
       return false;
     }
-    const safeUpdates = {
-      ...updates,
-      doctorCommissionRate: nextRole === 'doctor' ? commissionRate : undefined,
-    };
-    setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...staff, ...safeUpdates } : staff)));
+    setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...normalizedStaff, id } : staff)));
     logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
     return true;
   };
