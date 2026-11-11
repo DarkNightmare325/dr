@@ -350,9 +350,21 @@ export const TreatmentsPage: React.FC = () => {
               type="text"
               inputMode="numeric"
               value={discountAmount}
+              disabled={!hasPermission(currentUser, 'manage_discounts')}
               onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
-              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40 disabled:cursor-not-allowed"
             />
+            {!hasPermission(currentUser, 'manage_discounts') && <p className="mt-1 text-[10px] text-[#85869A]">اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.</p>}
+            {hasPermission(currentUser, 'manage_discounts') && (
+              <input
+                type="text"
+                value={discountReason}
+                maxLength={500}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                placeholder="دلیل اعطای تخفیف (الزامی)"
+                className="w-full h-9 mt-2 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+              />
+            )}
           </div>
         </div>
 
