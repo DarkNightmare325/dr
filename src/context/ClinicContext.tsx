@@ -174,6 +174,9 @@ let initialStorageReadError: string | null = null;
 let hasStorageReadFailure = false;
 let hasStorageWriteFailure = false;
 let firstManagerInitializationInProgress = false;
+// Keep document sequences monotonic even across rapid updates before React rerenders.
+let lastReceiptNumber = 5000;
+let lastInstallmentPlanNumber = 200;
 
 declare global {
   interface Window {
@@ -938,7 +941,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
-    const newReceipt = maxReceipt + 1;
+    const newReceipt = Math.max(lastReceiptNumber, maxReceipt) + 1;
     if (!Number.isSafeInteger(newReceipt)) {
       logAuditEvent('پرداخت', 'رد صدور رسید', 'شماره رسید از محدوده مجاز خارج شده است.', undefined, 'failure');
       return null;
@@ -947,6 +950,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت تکراری دریافت', 'درخواست یکسان دریافت وجه در فاصله کوتاه دوباره ارسال شد.', `پرونده ${pData.fileNumber}`, 'failure');
       return null;
     }
+
+    lastReceiptNumber = newReceipt;
 
     const newPayment: PaymentRecord = {
       ...pData,
@@ -989,12 +994,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const maxPlan = installmentPlans.reduce((max, p) => (p.planNumber > max ? p.planNumber : max), 200);
-    const newPlanNo = maxPlan + 1;
+    const newPlanNo = Math.max(lastInstallmentPlanNumber, maxPlan) + 1;
     if (!Number.isSafeInteger(newPlanNo)) {
       logAuditEvent('اقساط', 'رد شماره‌گذاری طرح', 'شماره طرح از محدوده مجاز خارج شده است.', undefined, 'failure');
       return null;
     }
 
+    lastInstallmentPlanNumber = newPlanNo;
     const newPlan: InstallmentPlan = {
       ...planData,
       id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1036,8 +1042,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
-      const receiptNo = payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000) + 1;
+      const receiptNo = Math.max(lastReceiptNumber, payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000)) + 1;
       if (!Number.isSafeInteger(receiptNo)) return null;
+      lastReceiptNumber = receiptNo;
       receipt = {
         ...downpaymentPayment,
         id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -1045,8 +1052,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
     }
-    const planNo = installmentPlans.reduce((max, item) => Math.max(max, item.planNumber), 200) + 1;
+    const planNo = Math.max(lastInstallmentPlanNumber, installmentPlans.reduce((max, item) => Math.max(max, item.planNumber), 200)) + 1;
     if (!Number.isSafeInteger(planNo)) return null;
+    lastInstallmentPlanNumber = planNo;
     const plan: InstallmentPlan = {
       ...planData,
       id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
