@@ -819,7 +819,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
-    const normalizedAppointment = { ...candidate, doctorName: doctor.fullName };
+    const normalizedAppointment = {
+      ...candidate,
+      doctorName: doctor.fullName,
+      ...(patient ? { patientName: `${patient.firstName} ${patient.lastName}`, patientPhone: patient.mobile } : {}),
+    };
     const conflict = findAppointmentConflict(appointments, normalizedAppointment);
     if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     if (isDuplicateSubmission(JSON.stringify(['appointment', candidate.fileNumber ?? null, candidate.patientName, candidate.doctorId, candidate.dateJalali, candidate.time, candidate.reason]))) {
@@ -864,7 +868,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     const validationError = validateAppointmentSlot(normalizedAppointment);
     const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
-    const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber);
+    const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber && item.isActive);
     if (validationError || !doctor || !normalizedAppointment.patientName.trim() ||
         (normalizedAppointment.fileNumber !== undefined && (!Number.isSafeInteger(normalizedAppointment.fileNumber) || !patient)) ||
         (normalizedAppointment.amount !== undefined && (!Number.isSafeInteger(normalizedAppointment.amount) || normalizedAppointment.amount < 0)) ||
@@ -872,6 +876,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: false, conflictMessage: validationError || 'پرونده بیمار، پزشک، وضعیت یا مبلغ نوبت معتبر نیست.' };
     }
     normalizedAppointment.doctorName = doctor.fullName;
+    if (patient) {
+      normalizedAppointment.patientName = `${patient.firstName} ${patient.lastName}`;
+      normalizedAppointment.patientPhone = patient.mobile;
+    }
     const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
     const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && normalizedAppointment.status !== 'cancelled';
     if (normalizedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
