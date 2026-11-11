@@ -129,6 +129,24 @@ export function validateTariffAmounts(data: Pick<TariffItem, 'freePrice' | 'cont
   return null;
 }
 
+const recentSubmissionTimestamps = new Map<string, number>();
+
+/** Rejects exact duplicate submissions inside a short window (for example, a double-click). */
+export function isDuplicateSubmission(key: string, now = Date.now(), windowMs = 1800): boolean {
+  if (!key || !Number.isFinite(now) || !Number.isFinite(windowMs) || windowMs <= 0) return true;
+  const previous = recentSubmissionTimestamps.get(key);
+  if (previous !== undefined && now >= previous && now - previous < windowMs) return true;
+  recentSubmissionTimestamps.set(key, now);
+  for (const [candidate, timestamp] of recentSubmissionTimestamps) {
+    if (now < timestamp || now - timestamp >= windowMs) recentSubmissionTimestamps.delete(candidate);
+  }
+  if (recentSubmissionTimestamps.size > 500) {
+    const oldest = recentSubmissionTimestamps.keys().next().value;
+    if (oldest !== undefined) recentSubmissionTimestamps.delete(oldest);
+  }
+  return false;
+}
+
 export function validateExpenseAmounts(data: NewExpense): string | null {
   if (!Number.isSafeInteger(data.amount) || data.amount <= 0) {
     return 'مبلغ هزینه باید عدد صحیح و بزرگ‌تر از صفر باشد.';
