@@ -297,7 +297,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
-  // The renderer receives clinic records only after login, mandatory password change, and storage recovery are complete.
+  // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
   const canExposeClinicData = Boolean(currentUser && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
@@ -339,58 +339,41 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
 
   // Appointments
-  const [
-        appointments: exposeRecordsToClient(canExposeClinicData, appointments), setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
 
   // Treatments & Dental
-  const [
-        treatments: exposeRecordsToClient(canExposeClinicData, treatments), setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
+  const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
 
   // Payments & Installments
-  const [
-        payments: exposeRecordsToClient(canExposeClinicData, payments), setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
-  const [
-        installmentPlans: exposeRecordsToClient(canExposeClinicData, installmentPlans), setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
+  const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
+  const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
 
   // Insurance & Tariffs
-  const [
-        insurers: exposeRecordsToClient(canExposeClinicData, insurers), setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
-  const [
-        tariffs: exposeRecordsToClient(canExposeClinicData, tariffs), setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
-  const [
-        claims: exposeRecordsToClient(canExposeClinicData, claims), setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
-  const [
-        insuranceReceipts: exposeRecordsToClient(canExposeClinicData, insuranceReceipts), setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
+  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
+  const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
+  const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
+  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
 
   // Accounting & Expenses
-  const [
-        expenses: exposeRecordsToClient(canExposeClinicData, expenses), setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
 
   // Staff & Shifts
-  const [
-        staffList: exposeRecordsToClient(canExposeClinicData, staffList), setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
-  const [
-        shifts: exposeRecordsToClient(canExposeClinicData, shifts), setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
-  const [
-        doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData, doctorCommissionPayments), setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
+  const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
+  const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
+  const [doctorCommissionPayments, setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
 
   // Inventory
-  const [
-        inventory: exposeRecordsToClient(canExposeClinicData, inventory), setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
-  const [
-        inventoryTransactions: exposeRecordsToClient(canExposeClinicData, inventoryTransactions), setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
+  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
 
   // Configurable Dropdowns
-  const [
-        configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions), setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
+  const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
 
   // Feature Flags (Section 13.4)
-  const [
-        featureFlags: exposeRecordsToClient(canExposeClinicData, featureFlags), setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlag[]>(() => loadFromStorage('features', INITIAL_FEATURE_FLAGS));
 
   // Audit Logs (Section 4.15)
-  const [
-        auditLogs: exposeRecordsToClient(canExposeClinicData, auditLogs), setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
@@ -2199,11 +2182,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
   const clientPatients = exposeRecordsToClient(canExposeClinicData, patients.map(projectPatient));
   const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
-  const clientWorkDay = canExposeClinicData ? workDay : {
-    dateJalali: '',
-    isOpen: false,
-    openedAtJalali: '',
-  };
+  const clientWorkDay = canExposeClinicData ? workDay : { dateJalali: '', isOpen: false, openedAtJalali: '' };
   const selectActivePatient = (candidate: Patient | null) => {
     if (!canExposeClinicData || !candidate) {
       setActivePatient(null);
@@ -2241,22 +2220,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPatient,
         updatePatient,
         softDeletePatient,
-        appointments,
+        appointments: exposeRecordsToClient(canExposeClinicData, appointments),
         addAppointment,
         updateAppointment,
         cancelAppointment,
-        treatments,
+        treatments: exposeRecordsToClient(canExposeClinicData, treatments),
         addTreatment,
-        payments,
+        payments: exposeRecordsToClient(canExposeClinicData, payments),
         addPayment,
-        installmentPlans,
+        installmentPlans: exposeRecordsToClient(canExposeClinicData, installmentPlans),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,
         payInstallment,
-        insurers,
-        tariffs,
-        claims,
-        insuranceReceipts,
+        insurers: exposeRecordsToClient(canExposeClinicData, insurers),
+        tariffs: exposeRecordsToClient(canExposeClinicData, tariffs),
+        claims: exposeRecordsToClient(canExposeClinicData, claims),
+        insuranceReceipts: exposeRecordsToClient(canExposeClinicData, insuranceReceipts),
         addInsuranceCompany,
         updateInsuranceCompany,
         addTariff,
@@ -2267,29 +2246,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateClaimReview,
         updateClaimPhotos,
         submitClaimBatch,
-        expenses,
+        expenses: exposeRecordsToClient(canExposeClinicData, expenses),
         addExpense,
-        staffList,
+        staffList: exposeRecordsToClient(canExposeClinicData, staffList),
         addStaff,
         updateStaff,
-        shifts,
+        shifts: exposeRecordsToClient(canExposeClinicData, shifts),
         addShift,
         updateShiftPresence,
         updateShiftDate,
-        doctorCommissionPayments,
+        doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData, doctorCommissionPayments),
         addDoctorCommissionPayment,
-        inventory,
-        inventoryTransactions,
+        inventory: exposeRecordsToClient(canExposeClinicData, inventory),
+        inventoryTransactions: exposeRecordsToClient(canExposeClinicData, inventoryTransactions),
         addInventoryItem,
         recordStockMovement,
-        configurableOptions,
+        configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions),
         getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],
         addConfigurableOption,
         updateConfigurableOption,
-        featureFlags,
+        featureFlags: exposeRecordsToClient(canExposeClinicData, featureFlags),
         isFeatureLocked,
         toggleFeatureLock,
-        auditLogs,
+        auditLogs: exposeRecordsToClient(canExposeClinicData, auditLogs),
         logAuditEvent,
         workDay: clientWorkDay,
         closeWorkDay,
