@@ -41,7 +41,7 @@ test('accepts internally consistent treatment amounts', () => {
 test('rejects inconsistent treatment shares, discounts and tooth numbers', () => {
   assert.ok(validateTreatmentAmounts({ ...treatment, netPayable: 800 }));
   assert.ok(validateTreatmentAmounts({ ...treatment, insuranceShare: 900 }));
-  assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: 33 }));
+  assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: 49 }));
 });
 
 test('accepts a payment whose cash, card, discount and gross totals reconcile', () => {
@@ -166,11 +166,11 @@ test('generates distinct deterministic tariff service codes when the optional co
 });
 
 test('accepts all adult permanent FDI teeth and rejects invalid quadrant positions', () => {
-  for (const tooth of [11, 18, 21, 28, 31, 38, 41, 48]) {
+  for (const tooth of [11, 18, 21, 28, 31, 33, 38, 41, 48]) {
     assert.equal(isValidFdiToothNumber(tooth), true, `FDI tooth ${tooth}`);
     assert.equal(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }), null);
   }
-  for (const tooth of [0, 10, 19, 20, 29, 30, 39, 40, 49, 50, 51, 85, 1, 32, 33]) {
+  for (const tooth of [0, 10, 19, 20, 29, 30, 39, 40, 49, 50, 51, 85, 1, 32]) {
     assert.equal(isValidFdiToothNumber(tooth), false, `invalid FDI tooth ${tooth}`);
     assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }));
   }
