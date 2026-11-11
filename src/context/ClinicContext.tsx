@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient } from '../utils/authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -66,7 +66,7 @@ interface ClinicContextType {
   users: User[];
   hasExistingUsers: boolean;
   initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => Promise<boolean>;
-  addUser: (userData: Omit<User, 'id'>) => User | null;
+  addUser: (userData: Omit<User, 'id'>) => Omit<User, 'passwordHash'> | null;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
   resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
@@ -578,7 +578,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setUsers((prev) => [...prev, newUser]);
     logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
-    return newUser;
+    return sanitizeUserForClient(newUser);
   };
 
   const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
@@ -741,7 +741,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setPatients((prev) => [newPatient, ...prev]);
     logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', 'پرونده بیمار جدید ثبت شد', `پرونده ${newFileNo}`);
-    return newPatient;
+    return projectPatient(newPatient);
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
@@ -1665,7 +1665,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
-    return newStaff;
+    return redactStaffForPermission(currentUser, newStaff);
   };
 
   const updateStaff = (id: string, updates: Partial<Staff>): boolean => {
@@ -2180,9 +2180,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const clientCurrentUser = currentUser ? sanitizeUserForClient(currentUser) : null;
   const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
-  const clientPatients = exposeRecordsToClient(canExposeClinicData, patients.map(projectPatient));
+  const canViewAllPatientRows = hasPermission(currentUser, 'view_all_patients');
+  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance') || hasPermission(currentUser, 'view_accounting');
+  const visiblePatientRows = canViewAllPatientRows ? patients : canViewPatientBalances ? patients.filter((patient) => patient.balance !== 0) : [];
+  const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));
   const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
-  const clientWorkDay = canExposeClinicData ? workDay : { dateJalali: '', isOpen: false, openedAtJalali: '' };
+  const canViewAppointments = hasPermission(currentUser, 'view_appointments');
+  const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_accounting');
+  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_accounting');
+  const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
+  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
+  const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
+  const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
+  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'view_accounting');
+  const clientWorkDay = canExposeClinicData
+    ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
+    : { dateJalali: '', isOpen: false, openedAtJalali: '' };
   const selectActivePatient = (candidate: Patient | null) => {
     if (!canExposeClinicData || !candidate) {
       setActivePatient(null);
@@ -2220,22 +2234,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPatient,
         updatePatient,
         softDeletePatient,
-        appointments: exposeRecordsToClient(canExposeClinicData, appointments),
+        appointments: exposeRecordsToClient(canExposeClinicData && canViewAppointments, appointments),
         addAppointment,
         updateAppointment,
         cancelAppointment,
-        treatments: exposeRecordsToClient(canExposeClinicData, treatments),
+        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.map((record) => redactTreatmentForPermission(currentUser, record))),
         addTreatment,
-        payments: exposeRecordsToClient(canExposeClinicData, payments),
+        payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
-        installmentPlans: exposeRecordsToClient(canExposeClinicData, installmentPlans),
+        installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPayments, installmentPlans),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,
         payInstallment,
-        insurers: exposeRecordsToClient(canExposeClinicData, insurers),
-        tariffs: exposeRecordsToClient(canExposeClinicData, tariffs),
-        claims: exposeRecordsToClient(canExposeClinicData, claims),
-        insuranceReceipts: exposeRecordsToClient(canExposeClinicData, insuranceReceipts),
+        insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insurers),
+        tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
+        claims: exposeRecordsToClient(canExposeClinicData && canViewInsurance, claims),
+        insuranceReceipts: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insuranceReceipts),
         addInsuranceCompany,
         updateInsuranceCompany,
         addTariff,
@@ -2246,29 +2260,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateClaimReview,
         updateClaimPhotos,
         submitClaimBatch,
-        expenses: exposeRecordsToClient(canExposeClinicData, expenses),
+        expenses: exposeRecordsToClient(canExposeClinicData && canViewExpenses, expenses),
         addExpense,
-        staffList: exposeRecordsToClient(canExposeClinicData, staffList),
+        staffList: exposeRecordsToClient(canExposeClinicData && canViewStaff, staffList.map((record) => redactStaffForPermission(currentUser, record))),
         addStaff,
         updateStaff,
-        shifts: exposeRecordsToClient(canExposeClinicData, shifts),
+        shifts: exposeRecordsToClient(canExposeClinicData && canViewShifts, shifts),
         addShift,
         updateShiftPresence,
         updateShiftDate,
-        doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData, doctorCommissionPayments),
+        doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorCommissionPayments),
         addDoctorCommissionPayment,
-        inventory: exposeRecordsToClient(canExposeClinicData, inventory),
-        inventoryTransactions: exposeRecordsToClient(canExposeClinicData, inventoryTransactions),
+        inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
+        inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventoryTransactions),
         addInventoryItem,
         recordStockMovement,
         configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions),
         getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],
         addConfigurableOption,
         updateConfigurableOption,
-        featureFlags: exposeRecordsToClient(canExposeClinicData, featureFlags),
+        featureFlags: exposeRecordsToClient(canExposeClinicData && hasPermission(currentUser, 'manage_features'), featureFlags),
         isFeatureLocked,
         toggleFeatureLock,
-        auditLogs: exposeRecordsToClient(canExposeClinicData, auditLogs),
+        auditLogs: exposeRecordsToClient(canExposeClinicData && hasPermission(currentUser, 'view_audit'), auditLogs),
         logAuditEvent,
         workDay: clientWorkDay,
         closeWorkDay,

@@ -1,4 +1,4 @@
-import type { Permission, Patient, User } from '../types';
+import type { Permission, Patient, Staff, TreatmentRecord, User } from '../types';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
@@ -142,4 +142,33 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
 /** Keep clinic records out of the renderer until the user has a fully authorized session. */
 export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T[] {
   return sessionReady ? records : [];
+}
+
+
+/** Hide treatment amounts from users who can see clinical care but not financial balances. */
+export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
+  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'view_accounting')) return treatment;
+  return {
+    ...treatment,
+    grossAmount: 0,
+    insuranceShare: 0,
+    patientShare: 0,
+    discount: 0,
+    discountReason: undefined,
+    netPayable: 0,
+    isFullySettled: undefined,
+  };
+}
+
+/** Staff directory access does not automatically grant access to payroll or bank details. */
+export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
+  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
+  return {
+    ...staff,
+    payModel: 'fixed',
+    baseRate: 0,
+    overtimeRate: undefined,
+    doctorCommissionRate: undefined,
+    bankInfo: undefined,
+  };
 }

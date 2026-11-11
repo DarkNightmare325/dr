@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -277,4 +277,34 @@ test('clinic records are never exposed before a fully authorized session is read
   const records = [{ id: 'patient-1', name: 'اطلاعات محرمانه' }];
   assert.deepEqual(exposeRecordsToClient(false, records), []);
   assert.strictEqual(exposeRecordsToClient(true, records), records);
+});
+
+
+test('clinical treatment access does not expose payment and insurance amounts', () => {
+  const treatment = {
+    id: 't1', fileNumber: 1001, patientName: 'بیمار', doctorId: 'd1', doctorName: 'دکتر',
+    serviceCode: 'S1', serviceName: 'درمان', toothNumber: 16, dateJalali: '1405/08/18',
+    time: '09:00', grossAmount: 100000, insuranceShare: 30000, patientShare: 70000,
+    discount: 10000, netPayable: 60000, tariffVersion: '1', createdBy: 'دکتر', createdAtJalali: '1405/08/18',
+  };
+  const doctor = redactTreatmentForPermission({ role: 'doctor', permissions: ['view_treatments'] }, treatment);
+  assert.equal(doctor.serviceName, 'درمان');
+  assert.equal(doctor.grossAmount, 0);
+  assert.equal(doctor.insuranceShare, 0);
+  assert.equal(doctor.netPayable, 0);
+  assert.equal(redactTreatmentForPermission({ role: 'manager', permissions: [] }, treatment).netPayable, 60000);
+});
+
+test('staff directory access does not reveal payroll or bank details', () => {
+  const staff = {
+    id: 's1', fullName: 'پرسنل', nationalId: '0012345678', phone: '09120000000',
+    role: 'assistant' as const, payModel: 'hourly' as const, baseRate: 250000,
+    overtimeRate: 350000, status: 'active' as const, startDateJalali: '1405/01/01',
+    doctorCommissionRate: undefined, bankInfo: 'شماره حساب محرمانه',
+  };
+  const receptionist = redactStaffForPermission({ role: 'receptionist', permissions: ['view_staff'] }, staff);
+  assert.equal(receptionist.baseRate, 0);
+  assert.equal(receptionist.bankInfo, undefined);
+  assert.equal(receptionist.overtimeRate, undefined);
+  assert.equal(redactStaffForPermission({ role: 'manager', permissions: [] }, staff).baseRate, 250000);
 });
