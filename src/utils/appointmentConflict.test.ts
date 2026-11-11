@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Appointment } from '../types';
-import { findAppointmentConflict, validateAppointmentSlot } from './appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from './appointmentConflict';
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
@@ -36,4 +36,14 @@ test('validates persisted Jalali dates, time ranges and durations', () => {
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۳:۵۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۵:۰۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 0 }));
+});
+
+test('appointment status transitions move forward and keep terminal states closed', () => {
+  assert.equal(canTransitionAppointmentStatus('registered', 'waiting'), true);
+  assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
+  assert.equal(canTransitionAppointmentStatus('waiting', 'done'), true);
+  assert.equal(canTransitionAppointmentStatus('visiting', 'done'), true);
+  assert.equal(canTransitionAppointmentStatus('done', 'registered'), false);
+  assert.equal(canTransitionAppointmentStatus('cancelled', 'registered'), false);
+  assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
 });
