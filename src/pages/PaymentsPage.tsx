@@ -42,7 +42,7 @@ export const PaymentsPage: React.FC = () => {
   // Payment Form State (starts blank)
   const [cashAmount, setCashAmount] = useState('');
   const [cardAmount, setCardAmount] = useState('');
-  const [discountAmount, setDiscountAmount] = useState('0');
+  const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -51,11 +51,11 @@ export const PaymentsPage: React.FC = () => {
   // Installment Plan Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [planTotal, setPlanTotal] = useState('');
-  const [planDownpayment, setPlanDownpayment] = useState('0');
-  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState<'نقدی' | 'کارتخوان'>('نقدی');
+  const [planDownpayment, setPlanDownpayment] = useState('');
+  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState<'نقدی' | 'کارتخوان' | ''>('');
   const [planDownpaymentTracking, setPlanDownpaymentTracking] = useState('');
-  const [planCount, setPlanCount] = useState('4');
-  const [firstDueDate, setFirstDueDate] = useState(getCurrentJalaliDate());
+  const [planCount, setPlanCount] = useState('');
+  const [firstDueDate, setFirstDueDate] = useState('');
   const [planNotes, setPlanNotes] = useState('');
   const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
   const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
@@ -81,13 +81,10 @@ export const PaymentsPage: React.FC = () => {
       // Never carry payment amounts from the previously selected patient.
       setCashAmount('');
       setCardAmount('');
-      setDiscountAmount('0');
+      setDiscountAmount('');
       setDiscountReason('');
       setPaymentMethod('');
       setActivePatient(res.patient);
-      if (res.patient.balance > 0) {
-        setCardAmount(formatCurrencyWithCommas(res.patient.balance * 10));
-      }
     } else {
       setLookupError(res.error || 'بیمار یافت نشد.');
     }
@@ -99,7 +96,7 @@ export const PaymentsPage: React.FC = () => {
     setLookupError('');
     setCashAmount('');
     setCardAmount('');
-    setDiscountAmount('0');
+    setDiscountAmount('');
     setDiscountReason('');
     setPaymentMethod('');
   };
@@ -194,6 +191,11 @@ export const PaymentsPage: React.FC = () => {
 
     if (!Number.isInteger(count) || count < 1 || count > 60 || count > total - down) {
       alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
+      return;
+    }
+
+    if (down > 0 && !planDownpaymentMethod) {
+      alert('برای پیش‌پرداخت، روش دریافت وجه را انتخاب کنید.');
       return;
     }
 
@@ -701,6 +703,7 @@ export const PaymentsPage: React.FC = () => {
                     onChange={(e) => setPlanCount(e.target.value)}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   >
+                    <option value="">-- انتخاب تعداد اقساط --</option>
                     <option value="2">۲ قسط (۲ ماهه)</option>
                     <option value="3">۳ قسط (۳ ماهه)</option>
                     <option value="4">۴ قسط (۴ ماهه)</option>
@@ -716,9 +719,10 @@ export const PaymentsPage: React.FC = () => {
                     <label className="block text-[#B9B8C8] mb-1 font-medium">روش دریافت پیش‌پرداخت</label>
                     <select
                       value={planDownpaymentMethod}
-                      onChange={(e) => setPlanDownpaymentMethod(e.target.value as 'نقدی' | 'کارتخوان')}
+                      onChange={(e) => setPlanDownpaymentMethod(e.target.value as 'نقدی' | 'کارتخوان' | '')}
                       className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                     >
+                      <option value="">-- انتخاب روش پرداخت --</option>
                       <option value="نقدی">نقدی</option>
                       <option value="کارتخوان">کارتخوان</option>
                     </select>
