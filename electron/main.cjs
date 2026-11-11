@@ -1,11 +1,16 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+
+let mainWindow = null;
+const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
 
 function getSenderWindow(event) {
-  // Only accept window controls from the top-level application frame.
-  // Embedded or navigated frames must never be able to control the native window.
+  // Only the single, top-level application window may invoke native capabilities.
   if (event.senderFrame !== event.sender.mainFrame) return null;
-  return BrowserWindow.fromWebContents(event.sender);
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win !== mainWindow || win.isDestroyed()) return null;
+  return win;
 }
 
 ipcMain.on('clinic-window:minimize', (event) => {
@@ -35,8 +40,17 @@ const MAX_STORAGE_VALUE_BYTES = 100 * 1024 * 1024;
 const STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-data.enc');
 
 function isTrustedStorageSender(event) {
-  if (event.senderFrame !== event.sender.mainFrame) return false;
-  return event.senderFrame.url.startsWith('file://');
+  const win = getSenderWindow(event);
+  if (!win) return false;
+
+  // A file:// prefix is not an origin check: it also trusts every other local HTML file.
+  // Bind storage IPC to the exact renderer document shipped in the packaged application.
+  try {
+    const senderPath = path.resolve(fileURLToPath(new URL(event.senderFrame.url)));
+    return senderPath === TRUSTED_RENDERER_PATH;
+  } catch {
+    return false;
+  }
 }
 
 function readEncryptedStore() {
@@ -209,7 +223,12 @@ function createWindow() {
     }
   });
 
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
+  win.loadFile(TRUSTED_RENDERER_PATH);
 
   const openTrustedExternalUrl = (targetUrl) => {
     try {
