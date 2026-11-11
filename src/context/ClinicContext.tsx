@@ -1042,8 +1042,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const downpaymentError = patient
       ? validateInstallmentDownpayment(downpaymentPayment, planData.downpayment, planData.fileNumber, planData.totalAmount)
       : null;
-    if (!patient || planError || downpaymentError) {
-      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
+    if (!patient || planError || downpaymentError ||
+        (downpaymentPayment !== null && !Number.isSafeInteger(patient.balance - planData.downpayment))) {
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || 'پرونده فعال بیمار پیدا نشد یا مانده پس از پیش‌پرداخت از محدوده عددی مجاز خارج می‌شود.', undefined, 'failure');
       return null;
     }
     const installmentFingerprint = planData.installments.map((item) => [item.installmentIndex, item.dueDateJalali, item.amount]);
