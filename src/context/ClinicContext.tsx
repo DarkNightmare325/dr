@@ -1308,8 +1308,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const claim = claims.find((item) => item.id === claimId);
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     if (!claim || !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
+        !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
+        !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0 ||
         !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
-        acceptedAmount < 0 || rejectedAmount < 0 || acceptedAmount + rejectedAmount > claim.claimedAmount ||
+        acceptedAmount < 0 || rejectedAmount < 0 ||
+        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > claim.claimedAmount ||
         alreadyReceived === null || alreadyReceived > (claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? acceptedAmount : acceptedAmount + rejectedAmount)) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
@@ -1334,9 +1337,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const acceptedAndRejected = claim.acceptedAmount + claim.rejectedAmount;
     const nextInsurerDue = claim.acceptedAmount + (decision === 'remain_receivable' ? claim.rejectedAmount : 0);
-    if (!Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
+    if (!['transfer_to_patient', 'discount', 'remain_receivable'].includes(decision) ||
+        !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
+        !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
         !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0 ||
+        !Number.isSafeInteger(acceptedAndRejected) || acceptedAndRejected > claim.claimedAmount ||
         !Number.isSafeInteger(nextInsurerDue) || nextInsurerDue < 0 ||
         alreadyReceived === null || alreadyReceived > nextInsurerDue) {
       logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
@@ -1375,7 +1382,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const claim = claims.find((item) => item.id === claimId);
     if (!claim || !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
         !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
-        acceptedAmount < 0 || rejectedAmount < 0 || acceptedAmount + rejectedAmount > claim.claimedAmount) {
+        acceptedAmount < 0 || rejectedAmount < 0 ||
+        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > claim.claimedAmount ||
+        !['transfer_to_patient', 'discount', 'remain_receivable'].includes(decision)) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت نتیجه رسیدگی بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
     }
