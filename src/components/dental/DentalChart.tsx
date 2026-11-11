@@ -31,7 +31,13 @@ export const DentalChart: React.FC<DentalChartProps> = ({
   const lowerRightAdult = [48, 47, 46, 45, 44, 43, 42, 41];
   const lowerLeftAdult = [31, 32, 33, 34, 35, 36, 37, 38];
 
-  const renderToothButton = (num: number) => {
+  // Primary (deciduous) FDI teeth: quadrants 5–8, positions 1–5.
+  const upperRightPrimary = [55, 54, 53, 52, 51];
+  const upperLeftPrimary = [61, 62, 63, 64, 65];
+  const lowerRightPrimary = [85, 84, 83, 82, 81];
+  const lowerLeftPrimary = [71, 72, 73, 74, 75];
+
+  const renderToothButton = (num: number, primary = false) => {
     const isSelected = selectedTooth === num;
     const hasHistory = teethWithTreatments.includes(num);
 
@@ -40,7 +46,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         key={num}
         type="button"
         onClick={() => onSelectTooth(num)}
-        className={`w-9 h-12 rounded-xl flex flex-col items-center justify-between py-1.5 transition-all text-xs font-semibold relative ${
+        className={`${primary ? 'w-8 h-10' : 'w-9 h-12'} rounded-xl flex flex-col items-center justify-between py-1.5 transition-all text-xs font-semibold relative ${
           isSelected
             ? 'bg-[#8B5CF6] text-white shadow-md shadow-[#8B5CF6]/50 ring-2 ring-[#B79AFF]'
             : hasHistory
@@ -51,7 +57,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       >
         <span className="text-[10px] tabular-nums font-mono">{toPersianDigits(num)}</span>
         {/* Stylized Tooth SVG shape */}
-        <svg className="w-4 h-5" viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#8B5CF6' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
+        <svg className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#8B5CF6' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
           <path d="M12 2C8 2 5 4.5 5 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-7-6z" />
         </svg>
       </button>
@@ -99,6 +105,16 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         </div>
       </div>
 
+      {/* Primary upper arch: smaller controls distinguish deciduous from adult teeth. */}
+      <div className="space-y-1">
+        <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک بالا</div>
+        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+          <div className="flex gap-1">{upperRightPrimary.map((num) => renderToothButton(num, true))}</div>
+          <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" title="خط وسط (Midline)" />
+          <div className="flex gap-1">{upperLeftPrimary.map((num) => renderToothButton(num, true))}</div>
+        </div>
+      </div>
+
       {/* Occlusal / Arch Separator line */}
       <div className="relative flex items-center justify-center my-2">
         <div className="w-full border-t border-[#30323E]" />
@@ -122,6 +138,16 @@ export const DentalChart: React.FC<DentalChartProps> = ({
           <span className="font-semibold text-[#B9B8C8]">فک پایین (Mandible)</span>
           <span>چپ بیمار</span>
         </div>
+      </div>
+
+      {/* Primary lower arch */}
+      <div className="space-y-1">
+        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+          <div className="flex gap-1">{lowerRightPrimary.map((num) => renderToothButton(num, true))}</div>
+          <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" />
+          <div className="flex gap-1">{lowerLeftPrimary.map((num) => renderToothButton(num, true))}</div>
+        </div>
+        <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک پایین</div>
       </div>
 
       {/* TOOTH SURFACES SELECTOR (Occlusal, Mesial, Distal, Buccal, Lingual) */}

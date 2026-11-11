@@ -212,16 +212,18 @@ test('generates distinct deterministic tariff service codes when the optional co
   assert.equal(normalizeTariffServiceCode('', '   '), '');
 });
 
-test('accepts all adult permanent FDI teeth and rejects invalid quadrant positions', () => {
+test('accepts permanent and primary FDI teeth and rejects invalid quadrant positions', () => {
   const validAdultPermanentTeeth = [11, 12, 13, 14, 15, 16, 17, 18,
     21, 22, 23, 24, 25, 26, 27, 28,
     31, 32, 33, 34, 35, 36, 37, 38,
     41, 42, 43, 44, 45, 46, 47, 48];
-  for (const tooth of validAdultPermanentTeeth) {
+  const validPrimaryTeeth = [51, 52, 53, 54, 55, 61, 62, 63, 64, 65,
+    71, 72, 73, 74, 75, 81, 82, 83, 84, 85];
+  for (const tooth of [...validAdultPermanentTeeth, ...validPrimaryTeeth]) {
     assert.equal(isValidFdiToothNumber(tooth), true, `FDI tooth ${tooth}`);
     assert.equal(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }), null);
   }
-  for (const tooth of [0, 10, 19, 20, 29, 30, 39, 40, 49, 50, 51, 85, 1]) {
+  for (const tooth of [0, 10, 19, 20, 29, 30, 39, 40, 49, 50, 56, 60, 66, 70, 76, 80, 86, 90, 1]) {
     assert.equal(isValidFdiToothNumber(tooth), false, `invalid FDI tooth ${tooth}`);
     assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: tooth }));
   }

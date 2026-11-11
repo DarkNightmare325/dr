@@ -23,12 +23,14 @@ export function isValidTwentyFourHourTime(value: string): boolean {
   return /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(toEnglishDigits(value).trim());
 }
 
-/** Permanent adult FDI quadrants 1–4, tooth positions 1–8. */
+/** FDI permanent quadrants 1–4 (positions 1–8) and primary quadrants 5–8 (positions 1–5). */
 export function isValidFdiToothNumber(value: number): boolean {
   if (!Number.isInteger(value)) return false;
   const quadrant = Math.floor(value / 10);
   const position = value % 10;
-  return quadrant >= 1 && quadrant <= 4 && position >= 1 && position <= 8;
+  if (quadrant >= 1 && quadrant <= 4) return position >= 1 && position <= 8;
+  if (quadrant >= 5 && quadrant <= 8) return position >= 1 && position <= 5;
+  return false;
 }
 
 export function validateTreatmentAmounts(data: NewTreatment): string | null {
