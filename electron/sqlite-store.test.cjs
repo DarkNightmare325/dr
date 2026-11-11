@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
-const { ClinicSqliteStore } = require('./sqlite-store.cjs');
+const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-sqlite-'));
@@ -107,4 +107,26 @@ test('imports legacy JSON-string collection values without changing their record
   });
   assert.deepEqual(JSON.parse(f.store.getItem('patients')), legacyPatients);
   assert.deepEqual(JSON.parse(f.store.getItem('identity')), { name: 'مطب قدیمی' });
+});
+
+
+test('valid full restore replaces all collections and survives reopening the encrypted database', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({ patients: [patient('before', 1, '0012345678')], payments: [] });
+  const snapshot = Object.fromEntries([...STORAGE_KEYS].map((key) => [
+    key,
+    key === 'identity' || key === 'workday' ? {} : [],
+  ]));
+  snapshot.patients = [patient('restored', 8, '0087654321')];
+  snapshot.payments = [];
+  f.store.replaceAll(snapshot);
+  assert.deepEqual(JSON.parse(f.store.getItem('patients')), [patient('restored', 8, '0087654321')]);
+  assert.equal(f.store.integrityCheck(), true);
+  f.store.close();
+  const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  try {
+    assert.deepEqual(JSON.parse(reopened.getItem('patients')), [patient('restored', 8, '0087654321')]);
+    assert.equal(reopened.integrityCheck(), true);
+  } finally { reopened.close(); }
 });

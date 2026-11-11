@@ -35,6 +35,9 @@ async function runSmokeTest() {
       lastName: 'Electron',
     };
     store.setMany({ patients: [expectedPatient], payments: [] });
+    const cipherVersion = store.db.pragma('cipher_version');
+    assert.ok(cipherVersion.some((row) => typeof row.cipher_version === 'string' && row.cipher_version.trim()),
+      'SQLCipher-compatible runtime must expose its active cipher version');
     store.close();
     store = null;
 
