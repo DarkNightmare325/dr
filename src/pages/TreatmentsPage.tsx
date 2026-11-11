@@ -52,11 +52,11 @@ export const TreatmentsPage: React.FC = () => {
   const [selectedTariffId, setSelectedTariffId] = useState('');
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
-  const [discountAmount, setDiscountAmount] = useState('0');
+  const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
   const [notes, setNotes] = useState('');
   const [serviceCustomName, setServiceCustomName] = useState('');
-  const [serviceCustomPrice, setServiceCustomPrice] = useState('0');
+  const [serviceCustomPrice, setServiceCustomPrice] = useState('');
 
   // Search patient handler
   const handleLookup = () => {
@@ -69,17 +69,17 @@ export const TreatmentsPage: React.FC = () => {
     if (res.found && res.patient) {
       setSelectedTooth(null);
       setSelectedSurfaces([]);
-      setDiscountAmount('0');
+      setDiscountAmount('');
       setDiscountReason('');
       setNotes('');
       setServiceCustomName('');
-      setServiceCustomPrice('0');
+      setServiceCustomPrice('');
       setSelectedTariffId('');
+      setSelectedInsurerId('');
+      setAssistantId('');
       setActivePatient(res.patient);
-      setPerformingDoctorId(res.patient.primaryDoctorId);
-      // Auto find matching insurer if patient has one
-      const matchIns = insurers.find((i) => i.name === res.patient?.insuranceType);
-      if (matchIns) setSelectedInsurerId(matchIns.id);
+      // Selectable providers and insurers remain blank until the operator chooses them.
+      setPerformingDoctorId('');
     } else {
       setLookupError(res.error || 'پرونده بیمار یافت نشد.');
     }
@@ -91,12 +91,15 @@ export const TreatmentsPage: React.FC = () => {
     setLookupError('');
     setSelectedTooth(null);
     setSelectedSurfaces([]);
-    setDiscountAmount('0');
+    setDiscountAmount('');
     setDiscountReason('');
     setNotes('');
     setServiceCustomName('');
-    setServiceCustomPrice('0');
+    setServiceCustomPrice('');
     setSelectedTariffId('');
+    setSelectedInsurerId('');
+    setPerformingDoctorId('');
+    setAssistantId('');
   };
 
   const handleToggleSurface = (surf: 'O' | 'M' | 'D' | 'B' | 'L') => {
@@ -207,7 +210,7 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedTooth(null);
     setSelectedSurfaces([]);
     setNotes('');
-    setDiscountAmount('0');
+    setDiscountAmount('');
     setDiscountReason('');
   };
 
