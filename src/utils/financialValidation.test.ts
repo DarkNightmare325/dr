@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDuplicateSubmission,
+  isValidJalaliDate,
+  isValidTwentyFourHourTime,
   isValidFdiToothNumber,
   normalizeTariffServiceCode,
   validateExpenseAmounts,
@@ -33,6 +35,17 @@ const plan = {
     { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' as const },
   ],
 };
+
+test('validates Jalali dates and 24-hour times including Persian digits', () => {
+  assert.equal(isValidJalaliDate('۱۴۰۵/۰۸/۱۸'), true);
+  assert.equal(isValidJalaliDate('1405/12/30'), false);
+  assert.equal(isValidJalaliDate('1405/13/01'), false);
+  assert.equal(isValidJalaliDate('1405-08-18'), false);
+  assert.equal(isValidTwentyFourHourTime('۰۹:۳۰'), true);
+  assert.equal(isValidTwentyFourHourTime('23:59'), true);
+  assert.equal(isValidTwentyFourHourTime('24:00'), false);
+  assert.equal(isValidTwentyFourHourTime('12:60'), false);
+});
 
 test('accepts internally consistent treatment amounts', () => {
   assert.equal(validateTreatmentAmounts(treatment), null);
@@ -128,10 +141,19 @@ test('accepts valid expenses and rejects invalid or incomplete amounts', () => {
     dateJalali: '1405/08/18', category: '', amount: 1000,
     method: 'کارتخوان', description: '',
   }));
+  assert.ok(validateExpenseAmounts({
+    dateJalali: '1405/12/30', category: 'اجاره', amount: 1000,
+    method: 'کارتخوان', description: '',
+  }));
 });
 
 test('rejects payments without a payment method', () => {
   assert.ok(validatePaymentAmounts({ ...payment, paymentMethod: '   ' }, 1500));
+});
+
+test('rejects payments with invalid Jalali dates or receipt times', () => {
+  assert.ok(validatePaymentAmounts({ ...payment, dateJalali: '1405/12/30' }, 1500));
+  assert.ok(validatePaymentAmounts({ ...payment, time: '24:00' }, 1500));
 });
 
 
