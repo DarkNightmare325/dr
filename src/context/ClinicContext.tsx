@@ -31,7 +31,7 @@ import {
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
-import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
@@ -846,7 +846,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('edit_appointments', 'نوبت‌دهی', 'ویرایش نوبت')) return { success: false, conflictMessage: 'مجوز ویرایش نوبت برای این حساب فعال نیست.' };
     const existingAppointment = appointments.find((appointment) => appointment.id === id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
+    if (existingAppointment.status === 'cancelled') return { success: false, conflictMessage: 'نوبت لغوشده قابل ویرایش نیست.' };
     if (updates.status === 'cancelled') return { success: false, conflictMessage: 'برای لغو نوبت، ثبت دلیل لغو الزامی است؛ از عملیات لغو استفاده کنید.' };
+    if (updates.status !== undefined && !canTransitionAppointmentStatus(existingAppointment.status, updates.status)) {
+      return { success: false, conflictMessage: 'وضعیت نوبت قابل بازگشت یا تغییر از این مرحله نیست.' };
+    }
     if (!workDay.isOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
@@ -899,7 +903,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت بدون دلیل', 'ثبت دلیل لغو نوبت الزامی است.', id, 'failure');
       return false;
     }
-    if (!appointment || appointment.status === 'cancelled') {
+    if (!appointment || appointment.status === 'cancelled' || appointment.status === 'done') {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
       return false;
     }
