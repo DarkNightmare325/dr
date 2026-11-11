@@ -64,7 +64,7 @@ test('rejects workday records that cannot be safely restored', () => {
 });
 
 test('rejects oversized backup payloads', () => {
-  assert.equal(parseClinicBackup('x'.repeat(100 * 1024 * 1024 + 1)), null);
+  assert.equal(parseClinicBackup('x'.repeat(90 * 1024 * 1024 + 1)), null);
 });
 
 test('rejects backup collections containing malformed entries', () => {
