@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase } from './financialCalculations';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from './financialCalculations';
 import { InsuranceClaim, InsuranceReceiptRecord, TreatmentRecord } from '../types';
 
 const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
@@ -51,4 +51,13 @@ test('commission accrual honors zero and maximum valid doctor rates and rejects 
   assert.equal(calculateCommissionAccrual(1000, 101), 0);
   assert.equal(calculateCommissionAccrual(1000, -1), 0);
   assert.equal(calculateCommissionAccrual(Number.MAX_SAFE_INTEGER, 100), Number.MAX_SAFE_INTEGER);
+});
+
+test('insurance and commission ledgers fail closed when amounts are malformed or overflow', () => {
+  assert.equal(sumSafeIntegerAmounts([100, 200, 300]), 600);
+  assert.equal(sumSafeIntegerAmounts([100, -1]), null);
+  assert.equal(sumSafeIntegerAmounts([100, 1.5]), null);
+  assert.equal(sumSafeIntegerAmounts([Number.MAX_SAFE_INTEGER, 1]), null);
+  assert.equal(getClaimInsuranceOutstanding(claim(), [receipt({ amount: -1 })]), 0);
+  assert.equal(getClaimInsuranceOutstanding(claim(), [receipt({ amount: Number.MAX_SAFE_INTEGER }), receipt({ id: 'r2', amount: 1 })]), 0);
 });
