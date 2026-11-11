@@ -43,6 +43,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     permissions: [
       { key: 'view_patients', label: 'مشاهده پرونده بیماران' },
       { key: 'view_all_patients', label: 'مشاهده کل لیست بیماران (بدون جستجو)' },
+      { key: 'view_national_id', label: 'مشاهده کد ملی کامل بیماران' },
       { key: 'create_patients', label: 'تشکیل پرونده بیمار جدید' },
       { key: 'edit_patients', label: 'ویرایش مشخصات پرونده' },
       { key: 'delete_patients', label: 'حذف یا غیرفعال‌سازی پرونده' },

@@ -22,7 +22,7 @@ export const DocumentsPage: React.FC = () => {
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
   const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
-  const canViewFullNationalId = hasPermission(currentUser, 'view_all_patients');
+  const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_list' | 'appointment_card'>(() =>
     canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
@@ -210,7 +210,7 @@ export const DocumentsPage: React.FC = () => {
               <div>
                 <span className="text-slate-500">کد ملی بیمار:</span>
                 <div className="font-bold tabular-nums text-slate-900 mt-0.5">
-                  {canViewFullNationalId ? toPersianDigits(activePatient.nationalId) : (activePatient.nationalId ? `${toPersianDigits(activePatient.nationalId.slice(0, 3))}****${toPersianDigits(activePatient.nationalId.slice(-3))}` : '***')}
+                  {canViewFullNationalId ? toPersianDigits(activePatient.nationalId) : toPersianDigits(maskIranianNationalId(activePatient.nationalId))}
                 </div>
               </div>
               <div>

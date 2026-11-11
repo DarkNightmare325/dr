@@ -9,6 +9,7 @@ export type Permission =
   | 'view_dashboard'
   | 'view_patients'
   | 'view_all_patients'
+  | 'view_national_id'
   | 'create_patients'
   | 'edit_patients'
   | 'delete_patients'

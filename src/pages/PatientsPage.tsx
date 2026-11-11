@@ -23,7 +23,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 
 const normalizePatientSearchText = (value: string) =>
   toEnglishDigits(value)
@@ -63,17 +63,15 @@ export const PatientsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
+  const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
 
-  const maskNationalId = (nid: string) => {
-    if (canViewAll) return toPersianDigits(nid);
-    if (!nid || nid.length < 6) return '***';
-    return toPersianDigits(`${nid.substring(0, 3)}****${nid.substring(nid.length - 3)}`);
-  };
+  const maskNationalId = (nid: string) =>
+    canViewFullNationalId ? toPersianDigits(nid) : toPersianDigits(maskIranianNationalId(nid));
 
   // Form states - strictly starts BLANK as required by Section 12.1 and 13.1
   const [formData, setFormData] = useState({

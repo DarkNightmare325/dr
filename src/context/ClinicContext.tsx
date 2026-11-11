@@ -525,7 +525,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const fullName = data.fullName.trim();
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !data.passwordHash) return false;
     const permissions: Permission[] = [
-      'view_dashboard', 'view_patients', 'view_all_patients', 'create_patients', 'edit_patients',
+      'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
       'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
       'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
       'edit_treatments', 'view_payments', 'create_payments', 'manage_installments',
