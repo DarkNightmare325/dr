@@ -49,7 +49,7 @@ const AppContent: React.FC = () => {
   // Never allow financial or clinical edits while persisted data may be inconsistent.
   if (storageWarning) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto">
           <StorageRecovery />
@@ -61,7 +61,7 @@ const AppContent: React.FC = () => {
   // Section 13.3: Every start begins with Login Screen!
   if (!currentUser) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
@@ -75,7 +75,7 @@ const AppContent: React.FC = () => {
 
   if (currentUser.mustChangePassword) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
@@ -163,7 +163,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
       {/* Windows 11 Chrome Title Bar */}
       <WindowFrame />
 
