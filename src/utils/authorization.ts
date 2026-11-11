@@ -69,10 +69,10 @@ export function filterPatientUpdatesByPermission(
 
 
 /** Remove clinical and insurance fields when creating a patient without the matching access. */
-export function filterPatientCreationFieldsByPermission(
+export function filterPatientCreationFieldsByPermission<T extends Partial<Patient>>(
   user: PermissionSubject,
-  data: Partial<Patient>,
-): Partial<Patient> {
+  data: T,
+): T {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     insuranceType: 'view_insurance',
     insuranceNumber: 'view_insurance',
@@ -89,7 +89,7 @@ export function filterPatientCreationFieldsByPermission(
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
-  ) as Partial<Patient>;
+  ) as T;
 }
 
 /** Backup and restore replace the entire clinic dataset and are manager-only. */
