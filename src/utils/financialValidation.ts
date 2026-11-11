@@ -117,6 +117,19 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
 }
 
 
+/** Creates a stable unique service code from the service name when the operator leaves it blank. */
+export function normalizeTariffServiceCode(serviceCode: string, serviceName: string): string {
+  const explicit = typeof serviceCode === 'string' ? serviceCode.trim() : '';
+  if (explicit) return explicit;
+  const slug = (typeof serviceName === 'string' ? serviceName : '')
+    .normalize('NFKC')
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug ? `GEN-${slug}` : '';
+}
+
 export function validateTariffAmounts(data: Pick<TariffItem, 'freePrice' | 'contractPrice' | 'insuranceShare' | 'patientShare'>): string | null {
   const amounts = [data.freePrice, data.contractPrice, data.insuranceShare, data.patientShare];
   if (!amounts.every(isSafeNonNegativeInteger)) {
