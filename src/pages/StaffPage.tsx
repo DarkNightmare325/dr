@@ -297,7 +297,7 @@ export const StaffPage: React.FC = () => {
         doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
-      if (!saved) { alert('ویرایش اطلاعات پرسنل انجام نشد. مجوز مدیریت پرسنل را بررسی کنید.'); return; }
+      if (!saved) { alert('ویرایش انجام نشد؛ مجوز، کد ملی، تاریخ شروع و اطلاعات حقوق و کارانه را بررسی کنید.'); return; }
       setIsAddStaffModalOpen(false); setEditingStaffId(null); alert('اطلاعات پرسنل با موفقیت ویرایش شد.'); return;
     }
 
@@ -347,7 +347,7 @@ export const StaffPage: React.FC = () => {
       notes: staffNotesInput.trim() || undefined,
     });
     if (!newStaff) {
-      alert('مجوز مدیریت پرسنل برای این حساب فعال نیست.');
+      alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
       return;
     }
 
