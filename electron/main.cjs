@@ -1,6 +1,6 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
 const path = require('node:path');
-const { fileURLToPath } = require('node:url');
+const { isTrustedRendererUrl } = require('./trust.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -46,8 +46,7 @@ function isTrustedStorageSender(event) {
   // A file:// prefix is not an origin check: it also trusts every other local HTML file.
   // Bind storage IPC to the exact renderer document shipped in the packaged application.
   try {
-    const senderPath = path.resolve(fileURLToPath(new URL(event.senderFrame.url)));
-    return senderPath === TRUSTED_RENDERER_PATH;
+    return isTrustedRendererUrl(event.senderFrame.url, TRUSTED_RENDERER_PATH);
   } catch {
     return false;
   }
