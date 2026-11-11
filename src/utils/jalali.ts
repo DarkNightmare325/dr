@@ -119,7 +119,7 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
 
   // Persian month 1 begins in March; the middle of Jalali month N is near
   // Gregorian month N+2 (zero-based). Scan around that anchor using ICU data.
-  const gregorianYear = jy + 621 + (jm >= 11 ? 1 : 0);
+  const gregorianYear = jy + 621 + (jm >= 10 ? 1 : 0);
   const gregorianMonth = (jm + 2) % 12;
   const anchor = new Date(Date.UTC(gregorianYear, gregorianMonth, 15));
   const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
