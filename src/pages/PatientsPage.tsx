@@ -1062,6 +1062,9 @@ export const PatientsPage: React.FC = () => {
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 >
                   <option value="">-- انتخاب بیمه (آزاد / تکمیلی) --</option>
+                  {formData.insuranceType && !insurers.some((insurer) => insurer.isActive && insurer.name === formData.insuranceType) && (
+                    <option value={formData.insuranceType}>{formData.insuranceType} (قرارداد غیرفعال / سابق)</option>
+                  )}
                   {insurers.filter((insurer) => insurer.isActive).map((insurer) => (
                     <option key={insurer.id} value={insurer.name}>{insurer.name}</option>
                   ))}
