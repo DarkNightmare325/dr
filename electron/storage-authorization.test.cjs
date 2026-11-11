@@ -72,3 +72,14 @@ test('new installations accept an unset patient collection as empty', () => {
   assert.deepEqual(JSON.parse(mergeTreatments(null, [], { role: 'doctor', permissions: ['create_treatments'] })), []);
   assert.deepEqual(JSON.parse(mergePayments(null, [], { role: 'accountant', permissions: ['create_payments'] })), []);
 });
+
+test('insurance claim reviewers can apply approved balance adjustments without editing demographics', () => {
+  const original = [patient()];
+  const adjusted = [patient({ balance: 250 })];
+  assert.equal(JSON.parse(mergePatientUpdates(original, adjusted, {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }))[0].balance, 250);
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 250, mobile: '09120000000' })], {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }), /ویرایش پرونده/);
+});
