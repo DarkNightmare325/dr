@@ -53,6 +53,7 @@ export const TreatmentsPage: React.FC = () => {
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [discountAmount, setDiscountAmount] = useState('0');
+  const [discountReason, setDiscountReason] = useState('');
   const [notes, setNotes] = useState('');
   const [serviceCustomName, setServiceCustomName] = useState('');
   const [serviceCustomPrice, setServiceCustomPrice] = useState('0');
@@ -66,6 +67,14 @@ export const TreatmentsPage: React.FC = () => {
     }
     const res = searchPatient(lookupQuery);
     if (res.found && res.patient) {
+      setSelectedTooth(null);
+      setSelectedSurfaces([]);
+      setDiscountAmount('0');
+      setDiscountReason('');
+      setNotes('');
+      setServiceCustomName('');
+      setServiceCustomPrice('0');
+      setSelectedTariffId('');
       setActivePatient(res.patient);
       setPerformingDoctorId(res.patient.primaryDoctorId);
       // Auto find matching insurer if patient has one
@@ -80,6 +89,14 @@ export const TreatmentsPage: React.FC = () => {
     setActivePatient(null);
     setLookupQuery('');
     setLookupError('');
+    setSelectedTooth(null);
+    setSelectedSurfaces([]);
+    setDiscountAmount('0');
+    setDiscountReason('');
+    setNotes('');
+    setServiceCustomName('');
+    setServiceCustomPrice('0');
+    setSelectedTariffId('');
   };
 
   const handleToggleSurface = (surf: 'O' | 'M' | 'D' | 'B' | 'L') => {
@@ -127,6 +144,14 @@ export const TreatmentsPage: React.FC = () => {
       alert('تخفیف نمی‌تواند منفی یا بیشتر از سهم بیمار باشد.');
       return;
     }
+    if (discount > 0 && !hasPermission(currentUser, 'manage_discounts')) {
+      alert('مجوز اعطای تخفیف برای این حساب فعال نیست.');
+      return;
+    }
+    if (discount > 0 && !discountReason.trim()) {
+      alert('برای تخفیف درمان، ثبت دلیل الزامی است.');
+      return;
+    }
 
     // Check if performing doctor differs from primary doctor (Section 4.5)
     if (performingDoctorId !== activePatient.primaryDoctorId) {
@@ -165,6 +190,7 @@ export const TreatmentsPage: React.FC = () => {
       insuranceShare: insShare,
       patientShare: initialPatientShare,
       discount,
+      discountReason: discount > 0 ? discountReason.trim() : undefined,
       isFullDiscount: initialPatientShare > 0 && discount === initialPatientShare,
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
@@ -181,6 +207,8 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedTooth(null);
     setSelectedSurfaces([]);
     setNotes('');
+    setDiscountAmount('0');
+    setDiscountReason('');
   };
 
   // Get teeth with treatments for this patient
