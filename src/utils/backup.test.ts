@@ -165,5 +165,6 @@ test('continues to accept validated legacy plaintext backups for migration', asy
     data: validData(),
   });
   assert.equal(await decryptClinicBackup(legacy), legacy);
+  assert.equal(await decryptClinicBackup(String.fromCharCode(0xfeff) + legacy), legacy);
 });
 

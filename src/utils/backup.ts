@@ -156,13 +156,14 @@ export async function encryptClinicBackup(backupJson: string, password: string):
 
 /** Decrypts portable backups; accepts validated v2 plaintext files for legacy recovery. */
 export async function decryptClinicBackup(raw: string, password?: string): Promise<string | null> {
-  if (!raw || raw.length > 140 * 1024 * 1024) return null;
+  const normalizedRaw = typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  if (!normalizedRaw || normalizedRaw.length > 140 * 1024 * 1024) return null;
   try {
-    const root: unknown = JSON.parse(raw);
+    const root: unknown = JSON.parse(normalizedRaw);
     if (!isRecord(root)) return null;
 
     if (root.schemaVersion !== 3) {
-      return parseClinicBackup(raw) ? raw : null;
+      return parseClinicBackup(normalizedRaw) ? normalizedRaw : null;
     }
     if (
       root.application !== 'saadat-clinic-desktop' ||
