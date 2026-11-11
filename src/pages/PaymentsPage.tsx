@@ -306,7 +306,7 @@ export const PaymentsPage: React.FC = () => {
             <input
               type="text"
               value={lookupQuery}
-              onChange={(e) => { setLookupQuery(e.target.value); handleClearPatient(); }}
+              onChange={(e) => { const query = e.target.value; handleClearPatient(); setLookupQuery(query); }}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
               placeholder="شماره پرونده، کد ملی یا نام بیمار..."
               className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
