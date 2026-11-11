@@ -175,6 +175,8 @@ export function generateJalaliMonthDays(
 
   const days: JalaliCalendarDay[] = [];
 
+  const todayStr = toEnglishDigits(getCurrentJalaliDate());
+
   // Previous month trailing days
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
@@ -199,7 +201,6 @@ export function generateJalaliMonthDays(
   }
 
   // Current month days
-  const todayStr = toEnglishDigits(getCurrentJalaliDate());
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
     const weekday = (firstDayOfWeek + d - 1) % 7;
