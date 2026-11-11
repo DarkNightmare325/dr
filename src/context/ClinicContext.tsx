@@ -547,9 +547,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (policyError) return { success: false, message: policyError };
     if (isPackagedDesktopRuntime()) {
       try {
-        const updatedUser = await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
-        setCurrentUser(updatedUser);
-        setUsers(previous => previous.map(user => user.id === updatedUser.id ? updatedUser : user));
+        await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
+        // Recreate the renderer state only after the main process has lifted the mandatory-password gate.
+        window.location.reload();
         return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
       } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'تغییر رمز عبور ناموفق بود.' }; }
     }

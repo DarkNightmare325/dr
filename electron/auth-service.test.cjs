@@ -160,3 +160,23 @@ test('manager password reset revokes target sessions and requires a new login', 
   assert.throws(() => service.requireSession(11), /ورود معتبر/);
   assert.equal(await verifyPassword('ReplacementDoctor!2026', store.users()[1].passwordHash), true);
 });
+
+test('users with a temporary password can change it but cannot access clinic records first', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({ username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  const user = await service.createUser(10, {
+    username: 'newdoctor', fullName: 'New Doctor', role: 'doctor', roleTitle: 'پزشک',
+    permissions: ['view_patients'], password: 'TemporaryPass!2026',
+  });
+  await service.login({ username: 'newdoctor', password: 'TemporaryPass!2026' }, 11);
+  assert.equal(service.getSessionUser(11).mustChangePassword, true);
+  assert.throws(() => service.requireSession(11), /ابتدا رمز عبور اختصاصی/);
+  await service.changeOwnPassword(11, {
+    currentPassword: 'TemporaryPass!2026',
+    newPassword: 'PersonalPassword!2026',
+    confirmPassword: 'PersonalPassword!2026',
+  });
+  assert.equal(service.getSessionUser(11).mustChangePassword, false);
+  assert.equal(service.requireSession(11).userId, user.id);
+});

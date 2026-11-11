@@ -155,13 +155,29 @@ class ClinicAuthService {
     return publicUser(user);
   }
 
-  requireSession(webContentsId) {
+  getSessionUser(webContentsId) {
+    const session = this.sessions.get(webContentsId);
+    if (!session) return null;
+    const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
+    if (!user) {
+      this.sessions.delete(webContentsId);
+      return null;
+    }
+    session.role = user.role;
+    session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
+    return publicUser(user);
+  }
+
+  requireSession(webContentsId, options = {}) {
     const session = this.sessions.get(webContentsId);
     if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
     if (!user) {
       this.sessions.delete(webContentsId);
       throw new Error('حساب کاربری غیرفعال شده یا دیگر معتبر نیست؛ دوباره وارد شوید.');
+    }
+    if (user.mustChangePassword && options.allowPasswordChange !== true) {
+      throw new Error('برای دسترسی به اطلاعات مطب، ابتدا رمز عبور اختصاصی خود را تعیین کنید.');
     }
     session.role = user.role;
     session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
@@ -214,7 +230,7 @@ class ClinicAuthService {
   }
 
   async changeOwnPassword(webContentsId, input) {
-    const session = this.requireSession(webContentsId);
+    const session = this.requireSession(webContentsId, { allowPasswordChange: true });
     const currentPassword = input.currentPassword;
     const newPassword = input.newPassword;
     const confirmPassword = input.confirmPassword;

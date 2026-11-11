@@ -377,7 +377,7 @@ ipcMain.handle('clinic-auth:status', (event) => {
 });
 ipcMain.on('clinic-auth:session', (event) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) { event.returnValue = null; return; }
-  try { const session = clinicAuth.requireSession(event.sender.id); event.returnValue = safeUserList(clinicStore).find(item => item.id === session.userId) || null; }
+  try { event.returnValue = clinicAuth.getSessionUser(event.sender.id); }
   catch { event.returnValue = null; }
 });
 ipcMain.handle('clinic-auth:login', async (event, input) => {
@@ -407,6 +407,11 @@ ipcMain.on('clinic-storage:get', (event, key) => {
   if (storageStartupError || !clinicStore || !clinicAuth) { event.returnValue = { ok: false, error: storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.' }; return; }
   try {
     if (!clinicAuth.sessions.has(event.sender.id)) {
+      event.returnValue = key === 'users' ? { ok: true, value: JSON.stringify(safeUserList(clinicStore)) } : { ok: true, value: null };
+      return;
+    }
+    const sessionUser = clinicAuth.getSessionUser(event.sender.id);
+    if (sessionUser?.mustChangePassword) {
       event.returnValue = key === 'users' ? { ok: true, value: JSON.stringify(safeUserList(clinicStore)) } : { ok: true, value: null };
       return;
     }
