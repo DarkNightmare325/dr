@@ -26,7 +26,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, hashPassword } from '../utils/jalali';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -279,6 +279,14 @@ export const StaffPage: React.FC = () => {
       return;
     }
 
+    const commissionText = toEnglishDigits(staffCommission).trim();
+    const parsedCommission = commissionText === '' ? Number.NaN : Number(commissionText);
+    if (staffRole === 'doctor' &&
+        (!/^\d+$/.test(commissionText) || !Number.isSafeInteger(parsedCommission) || parsedCommission < 0 || parsedCommission > 100)) {
+      alert('درصد کارانه پزشک باید عدد صحیحی بین صفر تا صد باشد.');
+      return;
+    }
+
     if (editingStaffId) {
       const overtimeRate = parseCurrencyNumber(staffOvertimeRate);
       if (staffPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
@@ -286,7 +294,7 @@ export const StaffPage: React.FC = () => {
         fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
         role: staffRole, payModel: staffPayModel, baseRate: parseCurrencyNumber(staffBaseRate),
         overtimeRate: staffPayModel === 'fixed_overtime' ? overtimeRate : undefined,
-        doctorCommissionRate: staffRole === 'doctor' ? (parseInt(staffCommission, 10) || 0) : undefined,
+        doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
       if (!saved) { alert('ویرایش اطلاعات پرسنل انجام نشد. مجوز مدیریت پرسنل را بررسی کنید.'); return; }
@@ -323,7 +331,6 @@ export const StaffPage: React.FC = () => {
     const parsedRate = parseCurrencyNumber(staffBaseRate);
     const parsedOvertimeRate = parseCurrencyNumber(staffOvertimeRate);
     if (staffPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
-    const parsedCommission = parseInt(staffCommission, 10) || 0;
 
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
@@ -891,7 +898,8 @@ export const StaffPage: React.FC = () => {
                     ? getPatientCommissionBase(treatments, doctor.id, period.key)
                     : getInsuranceCommissionBase(insuranceReceipts, doctor.id, period.key);
                   const periodActivityCount = period.type === 'patient_month' ? periodTreatments.length : periodReceipts.length;
-                  const accrued = calculateCommissionAccrual(base);
+                  const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
+                  const accrued = calculateCommissionAccrual(base, commissionRate);
                   const paid = doctorCommissionPayments.filter((payment) => payment.doctorId === doctor.id && payment.periodType === period.type && payment.periodKey === period.key).reduce((sum, payment) => sum + payment.amount, 0);
                   const remaining = Math.max(0, accrued - paid);
                   const draftKey = `${doctor.id}:${period.type}:${period.key}`;
@@ -903,7 +911,7 @@ export const StaffPage: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[10px]">
                         <div><span className="text-[#85869A] block">{period.baseLabel}</span><b className="text-[#B9B8C8]">{formatToman(base)}</b></div>
-                        <div><span className="text-[#85869A] block">سهم ۵۰٪ پزشک</span><b className="text-[#2EC4A6]">{formatToman(accrued)}</b></div>
+                        <div><span className="text-[#85869A] block">سهم {toPersianDigits(commissionRate)}٪ پزشک</span><b className="text-[#2EC4A6]">{formatToman(accrued)}</b></div>
                         <div><span className="text-[#85869A] block">پرداخت‌شده / مانده</span><b className="text-[#F5B544]">{formatToman(paid)} / {formatToman(remaining)}</b></div>
                       </div>
                       <div className="flex gap-2">
@@ -1021,6 +1029,10 @@ export const StaffPage: React.FC = () => {
                     <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
                     <input
                       type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      inputMode="numeric"
                       value={staffCommission}
                       onChange={(e) => setStaffCommission(e.target.value)}
                       className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
