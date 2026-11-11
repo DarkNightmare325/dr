@@ -103,7 +103,8 @@ export const ReportsPage: React.FC = () => {
   const docCommissionEarnings = calculateCommissionAccrual(docCommissionBase, commissionPercent);
 
   // 3. Debtors
-  const debtorPatients = patients.filter((p) => p.balance > 0);
+  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
+  const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
 
   if (!hasPermission(currentUser, 'view_accounting')) {
     return (

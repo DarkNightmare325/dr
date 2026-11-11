@@ -1025,7 +1025,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     logAuditEvent('ثبت درمان', 'ثبت درمان دندانپزشکی', 'درمان برای پرونده ثبت شد', `شناسه درمان ${newTreatment.id}`);
-    return newTreatment;
+    return redactTreatmentForPermission(currentUser, newTreatment);
   };
 
   // Payments (Section 4.7 & 14.7)
@@ -2181,7 +2181,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientCurrentUser = currentUser ? sanitizeUserForClient(currentUser) : null;
   const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
   const canViewAllPatientRows = hasPermission(currentUser, 'view_all_patients');
-  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance') || hasPermission(currentUser, 'view_accounting');
+  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const visiblePatientRows = canViewAllPatientRows ? patients : canViewPatientBalances ? patients.filter((patient) => patient.balance !== 0) : [];
   const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));
   const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
