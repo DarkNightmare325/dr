@@ -106,13 +106,33 @@ function validateStorageValues(values, label) {
   return entries;
 }
 
+function writeDurablySync(filePath, data) {
+  const descriptor = fs.openSync(filePath, 'w', 0o600);
+  try {
+    fs.writeFileSync(descriptor, data);
+    fs.fsyncSync(descriptor);
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+async function writeDurably(filePath, data) {
+  const handle = await fs.promises.open(filePath, 'w', 0o600);
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 function writeEncryptedStore(store) {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('رمزنگاری امن ویندوز در دسترس نیست؛ اطلاعات ذخیره نشد.');
   const file = STORAGE_FILE();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
   const temporary = file + '.tmp';
-  fs.writeFileSync(temporary, safeStorage.encryptString(JSON.stringify(store)), { mode: 0o600 });
+  writeDurablySync(temporary, safeStorage.encryptString(JSON.stringify(store)));
   fs.renameSync(temporary, file);
 }
 
@@ -128,7 +148,7 @@ async function writeEncryptedStoreAsync(store, options = {}) {
     try { await fs.promises.copyFile(file, backupFile); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  await fs.promises.writeFile(temporary, encrypted, { mode: 0o600 });
+  await writeDurably(temporary, encrypted);
   await fs.promises.rename(temporary, file);
 }
 
