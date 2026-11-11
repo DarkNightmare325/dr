@@ -14,13 +14,26 @@ export function isJalaliQuarter(dateValue: string, key: string): boolean {
   return /^\d{4}$/.test(year || '') && Number.isInteger(month) && month >= 1 && month <= 12 &&
     Number.isInteger(q) && q >= 1 && q <= 4 && date.startsWith(year + '/') && Math.ceil(month / 3) === q;
 }
+/** Sum ledger amounts only when every entry and the final total are safe non-negative integers. */
+export function sumSafeIntegerAmounts(values: readonly number[]): number | null {
+  let total = 0;
+  for (const value of values) {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    total += value;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
+
 export function getPatientCommissionBase(rows: TreatmentRecord[], doctorId: string, month: string): number {
-  return rows.filter((t) => t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
-    .reduce((sum, t) => sum + (t.isFullDiscount ? t.grossAmount : Math.max(0, t.patientShare - t.discount)), 0);
+  const values = rows.filter((t) => t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
+    .map((t) => t.isFullDiscount ? t.grossAmount : Math.max(0, t.patientShare - t.discount));
+  return sumSafeIntegerAmounts(values) ?? 0;
 }
 export function getInsuranceCommissionBase(rows: InsuranceReceiptRecord[], doctorId: string, quarter: string): number {
-  return rows.filter((r) => r.doctorId === doctorId && isJalaliQuarter(r.dateJalali, quarter))
-    .reduce((sum, r) => sum + r.amount, 0);
+  const values = rows.filter((r) => r.doctorId === doctorId && isJalaliQuarter(r.dateJalali, quarter))
+    .map((r) => r.amount);
+  return sumSafeIntegerAmounts(values) ?? 0;
 }
 export const DEFAULT_DOCTOR_COMMISSION_RATE = 40;
 
@@ -31,7 +44,10 @@ export function calculateCommissionAccrual(base: number, commissionRate = DEFAUL
 }
 export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: InsuranceReceiptRecord[]): number {
   if (claim.submissionStatus !== 'submitted' || claim.status === 'paid') return 0;
-  const received = receipts.filter((r) => r.claimId === claim.id).reduce((sum, r) => sum + r.amount, 0);
+  if (!Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
+      !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0) return 0;
+  const received = sumSafeIntegerAmounts(receipts.filter((r) => r.claimId === claim.id).map((r) => r.amount));
+  if (received === null) return 0;
   const rejectedReceivable = claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? 0 : claim.rejectedAmount;
   return Math.max(0, claim.acceptedAmount + rejectedReceivable - received);
 }
