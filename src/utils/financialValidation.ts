@@ -124,6 +124,7 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
     data.downpayment >= data.totalAmount ||
     data.installmentCount < 1 ||
     data.installmentCount > 60 ||
+    !isValidJalaliDate(data.firstDueDateJalali) ||
     !Array.isArray(data.installments) ||
     data.installments.length !== data.installmentCount
   ) return 'مبلغ کل، پیش‌پرداخت یا تعداد اقساط معتبر نیست.';
@@ -143,13 +144,19 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
       installment.installmentIndex < 1 ||
       installment.installmentIndex > data.installmentCount ||
       installmentIndexes.has(installment.installmentIndex) ||
-      typeof installment.dueDateJalali !== 'string' ||
-      !installment.dueDateJalali.trim()
+      !isValidJalaliDate(installment.dueDateJalali)
     ) return 'اطلاعات یکی از اقساط معتبر نیست.';
     ids.add(installment.id);
     installmentIndexes.add(installment.installmentIndex);
     sum += installment.amount;
     if (!Number.isSafeInteger(sum)) return 'مجموع اقساط از محدوده عددی مجاز بیشتر است.';
+  }
+  const orderedInstallments = [...data.installments].sort((a, b) => a.installmentIndex - b.installmentIndex);
+  const normalizedFirstDueDate = toEnglishDigits(data.firstDueDateJalali).trim();
+  if (toEnglishDigits(orderedInstallments[0].dueDateJalali).trim() !== normalizedFirstDueDate ||
+      orderedInstallments.some((item, index) => index > 0 &&
+        toEnglishDigits(item.dueDateJalali).trim() <= toEnglishDigits(orderedInstallments[index - 1].dueDateJalali).trim())) {
+    return 'تاریخ سررسید اقساط باید معتبر، صعودی و مطابق تاریخ اولین قسط باشد.';
   }
   if (sum !== data.totalAmount - data.downpayment) {
     return 'جمع اقساط باید دقیقاً برابر مانده مبلغ پس از پیش‌پرداخت باشد.';
