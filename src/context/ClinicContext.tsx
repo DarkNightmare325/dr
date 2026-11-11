@@ -650,21 +650,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const duplicateNationalId = patients.some((patient) =>
       toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
     );
+    const primaryDoctor = staffList.find((member) =>
+      member.id === patientData.primaryDoctorId && member.role === 'doctor' && member.status === 'active'
+    );
 
-    // Enforce validity and uniqueness in the data layer as well as in the form.
+    // Enforce mandatory identity and active-clinician links in the data layer as well as in the form.
+    if (!patientData.firstName?.trim() || !patientData.lastName?.trim() || !patientData.mobile?.trim() || !primaryDoctor) {
+      logAuditEvent('پرونده بیماران', 'رد پرونده ناقص', 'نام، نام خانوادگی، تلفن همراه و پزشک فعال الزامی هستند.', undefined, 'failure');
+      return null;
+    }
     if (duplicateNationalId) {
       logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
       return null;
     }
 
-    // Generate next unique file number (starts at 1001, never recycled)
+    // Generate next unique file number (starts at 1001, never recycled).
     const maxFileNo = patients.reduce((max, p) => (p.fileNumber > max ? p.fileNumber : max), 1000);
     const newFileNo = maxFileNo + 1;
+    if (!Number.isSafeInteger(maxFileNo) || !Number.isSafeInteger(newFileNo) || maxFileNo < 1000) {
+      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده از محدوده عددی مجاز خارج شده است.', undefined, 'failure');
+      return null;
+    }
 
     const newPatient: Patient = {
       ...patientData,
       nationalId: normalizedNationalId,
-      id: `p_${Date.now()}`,
+      primaryDoctorName: primaryDoctor.fullName,
+      id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       fileNumber: newFileNo,
       registrationDateJalali: getCurrentJalaliDate(),
       lastVisitJalali: getCurrentJalaliDate(),
