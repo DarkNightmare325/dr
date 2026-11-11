@@ -36,6 +36,8 @@ export const TreatmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
+  const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
 
@@ -338,7 +340,7 @@ export const TreatmentsPage: React.FC = () => {
               <option value="">-- انتخاب خدمت از لیست تعرفه --</option>
               {availableTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — قیمت مصوب: {formatToman(tar.contractPrice)} ریال (سهم بیمه: {formatToman(tar.insuranceShare)} ریال)
+                  {tar.serviceName} ({tar.serviceCode}){canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
                 </option>
               ))}
             </select>
@@ -399,25 +401,28 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Calculation Summary Card */}
-        <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div>
-            <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
-            <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div>
+        {canViewFinancialBalance && (
+          {/* Calculation Summary Card */}
+          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
+              <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div>
+            </div>
+            <div>
+              <span className="text-[#85869A]">سهم تعهد بیمه:</span>
+              <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div>
+            </div>
+            <div>
+              <span className="text-[#85869A]">تخفیف پزشک:</span>
+              <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div>
+            </div>
+            <div>
+              <span className="text-[#85869A]">سهم خالص بیمار (قابل پرداخت):</span>
+              <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div>
+            </div>
           </div>
-          <div>
-            <span className="text-[#85869A]">سهم تعهد بیمه:</span>
-            <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div>
-          </div>
-          <div>
-            <span className="text-[#85869A]">تخفیف پزشک:</span>
-            <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div>
-          </div>
-          <div>
-            <span className="text-[#85869A]">سهم خالص بیمار (قابل پرداخت):</span>
-            <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div>
-          </div>
-        </div>
+        )}
+
 
         {/* Notes */}
         <div>
@@ -458,10 +463,10 @@ export const TreatmentsPage: React.FC = () => {
                 <th className="py-2.5 font-medium">شرح خدمت</th>
                 <th className="py-2.5 font-medium">پزشک انجام‌دهنده</th>
                 <th className="py-2.5 font-medium">کاربر ثبت‌کننده</th>
-                <th className="py-2.5 font-medium">مبلغ کل</th>
-                <th className="py-2.5 font-medium">سهم بیمه</th>
-                <th className="py-2.5 font-medium">تخفیف</th>
-                <th className="py-2.5 font-medium">سهم خالص بیمار</th>
+                {canViewFinancialBalance && <th className="py-2.5 font-medium">مبلغ کل</th>}
+                {canViewFinancialBalance && <th className="py-2.5 font-medium">سهم بیمه</th>}
+                {canViewFinancialBalance && <th className="py-2.5 font-medium">تخفیف</th>}
+                {canViewFinancialBalance && <th className="py-2.5 font-medium">سهم خالص بیمار</th>}
                 <th className="py-2.5 font-medium">تعرفه</th>
               </tr>
             </thead>
@@ -485,16 +490,18 @@ export const TreatmentsPage: React.FC = () => {
                   <td className="py-3 text-[11px] text-[#9B70FA] font-medium">
                     {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
                   </td>
-                  <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
-                  <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>
-                  <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ریال` : '—'}</td>
-                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
-                    {t.netPayable === 0 && t.discount > 0 ? (
-                      <span className="text-[#F5B544]">۰ ت (تخفیف کامل)</span>
-                    ) : (
-                      `${formatToman(t.netPayable)} ریال`
-                    )}
-                  </td>
+                  {canViewFinancialBalance && <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
+                  {canViewFinancialBalance && <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
+                  {canViewFinancialBalance && <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ریال` : '—'}</td>}
+                  {canViewFinancialBalance && (
+                    <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
+                      {t.netPayable === 0 && t.discount > 0 ? (
+                        <span className="text-[#F5B544]">۰ ت (تخفیف کامل)</span>
+                      ) : (
+                        `${formatToman(t.netPayable)} ریال`
+                      )}
+                    </td>
+                  )}
                   <td className="py-3 text-[#85869A] text-[11px]">{t.tariffVersion}</td>
                 </tr>
               ))}
