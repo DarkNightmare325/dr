@@ -5,6 +5,7 @@ import {
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
   validatePaymentAmounts,
+  validateTariffAmounts,
   validateTreatmentAmounts,
 } from './financialValidation';
 
@@ -138,4 +139,12 @@ test('rejects duplicate installment indices even when installment totals reconci
     ],
   };
   assert.ok(validateInstallmentPlanAmounts(duplicateIndexPlan));
+});
+
+test('insurance tariff shares must reconcile exactly to the contract price', () => {
+  const validTariff = { freePrice: 1200, contractPrice: 1000, insuranceShare: 700, patientShare: 300 };
+  assert.equal(validateTariffAmounts(validTariff), null);
+  assert.ok(validateTariffAmounts({ ...validTariff, patientShare: 0 }));
+  assert.ok(validateTariffAmounts({ ...validTariff, insuranceShare: -1 }));
+  assert.ok(validateTariffAmounts({ ...validTariff, contractPrice: Number.MAX_SAFE_INTEGER + 1 }));
 });
