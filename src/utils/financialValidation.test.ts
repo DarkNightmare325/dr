@@ -127,3 +127,15 @@ test('formats stored tomans as rials and parses rial input back to ledger tomans
   assert.equal(parseCurrencyNumber('۱,۲۵۰,۰۰۰'), 125000);
   assert.equal(parseCurrencyNumber('۹۰'), 9);
 });
+
+
+test('rejects duplicate installment indices even when installment totals reconcile', () => {
+  const duplicateIndexPlan = {
+    ...plan,
+    installments: [
+      plan.installments[0],
+      { ...plan.installments[1], installmentIndex: 1 },
+    ],
+  };
+  assert.ok(validateInstallmentPlanAmounts(duplicateIndexPlan));
+});
