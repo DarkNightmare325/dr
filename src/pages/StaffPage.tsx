@@ -150,7 +150,7 @@ export const StaffPage: React.FC = () => {
   const [staffPayModel, setStaffPayModel] = useState<Staff['payModel']>('shift');
   const [staffBaseRate, setStaffBaseRate] = useState('۴,۵۰۰,۰۰۰');
   const [staffOvertimeRate, setStaffOvertimeRate] = useState('');
-  const [staffCommission, setStaffCommission] = useState('۴۰');
+  const [staffCommission, setStaffCommission] = useState('۵۰');
   const [staffBankInfo, setStaffBankInfo] = useState('');
   const [staffNotesInput, setStaffNotesInput] = useState('');
   const [createLoginUser, setCreateLoginUser] = useState(true);
@@ -234,7 +234,7 @@ export const StaffPage: React.FC = () => {
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
     setStaffRole('assistant'); setStaffPayModel('shift');
-    setStaffBaseRate('۴,۵۰۰,۰۰۰'); setStaffOvertimeRate(''); setStaffCommission('۴۰');
+    setStaffBaseRate('۴,۵۰۰,۰۰۰'); setStaffOvertimeRate(''); setStaffCommission('۵۰');
     setStaffBankInfo(''); setStaffNotesInput('');
     setCreateLoginUser(true); setNewUsername('');
     setIsAddStaffModalOpen(true);
@@ -250,7 +250,7 @@ export const StaffPage: React.FC = () => {
     setStaffPayModel(person.payModel);
     setStaffBaseRate(formatCurrencyWithCommas(person.baseRate));
     setStaffOvertimeRate(person.overtimeRate ? formatCurrencyWithCommas(person.overtimeRate) : '');
-    setStaffCommission(String(person.doctorCommissionRate ?? 40));
+    setStaffCommission(String(person.doctorCommissionRate ?? 50));
     setStaffBankInfo(person.bankInfo || '');
     setStaffNotesInput(person.notes || '');
     setCreateLoginUser(false);
