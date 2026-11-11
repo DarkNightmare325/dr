@@ -1005,8 +1005,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const validationError = validatePaymentAmounts(pData, patient.balance);
-    if (validationError || !pData.paymentMethod.trim()) {
-      logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', validationError || 'روش پرداخت معتبر نیست.', undefined, 'failure');
+    const discountReason = typeof pData.discountReason === 'string' ? pData.discountReason.trim().slice(0, 500) : '';
+    if (validationError || !pData.paymentMethod.trim() ||
+        (pData.discount > 0 && (!hasPermission(currentUser, 'manage_discounts') || !discountReason))) {
+      const reason = validationError ||
+        (pData.discount > 0 && !hasPermission(currentUser, 'manage_discounts')
+          ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
+          : pData.discount > 0 && !discountReason
+            ? 'ثبت دلیل تخفیف الزامی است.'
+            : 'روش پرداخت معتبر نیست.');
+      logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', reason, undefined, 'failure');
       return null;
     }
     const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
@@ -1026,6 +1034,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...pData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
+      discountReason: pData.discount > 0 ? discountReason : undefined,
       id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       receiptNumber: newReceipt,
       createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
