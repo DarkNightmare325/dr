@@ -123,6 +123,21 @@ test('rejects installment plans with a wrong sum, duplicate ids or paid starter 
   assert.ok(validateInstallmentPlanAmounts({ ...plan, installments: [ { ...plan.installments[0], paidAmount: 50 }, plan.installments[1] ] }));
 });
 
+test('rejects invalid or non-chronological installment due dates', () => {
+  assert.ok(validateInstallmentPlanAmounts({ ...plan, firstDueDateJalali: '1405/12/30' }));
+  assert.ok(validateInstallmentPlanAmounts({
+    ...plan,
+    installments: [
+      plan.installments[0],
+      { ...plan.installments[1], dueDateJalali: '1405/08/30' },
+    ],
+  }));
+  assert.ok(validateInstallmentPlanAmounts({
+    ...plan,
+    firstDueDateJalali: '1405/08/01',
+  }));
+});
+
 test('rejects treatment records with unallocated portions of the gross amount', () => {
   assert.ok(validateTreatmentAmounts({ ...treatment, patientShare: 700 }));
   assert.ok(validateTreatmentAmounts({ ...treatment, insuranceShare: 100 }));
