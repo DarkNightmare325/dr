@@ -108,6 +108,7 @@ export const StaffPage: React.FC = () => {
     doctorCommissionPayments,
     insuranceReceipts,
     addDoctorCommissionPayment,
+    getOptionsFor,
     addStaff,
     updateStaff,
     shifts,
@@ -137,6 +138,7 @@ export const StaffPage: React.FC = () => {
   const [commissionMonth, setCommissionMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
   const [commissionQuarter, setCommissionQuarter] = useState(() => { const [year, month] = toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number); return `${year}-Q${Math.ceil(month / 3)}`; });
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
+  const [commissionMethodDrafts, setCommissionMethodDrafts] = useState<Record<string, string>>({});
 
   // Add Staff Modal
   const [isAddStaffModalOpen, setIsAddStaffModalOpen] = useState(false);
@@ -164,6 +166,8 @@ export const StaffPage: React.FC = () => {
   const [editPermissions, setEditPermissions] = useState<Permission[]>([]);
 
   const doctors = staffList.filter((s) => s.role === 'doctor');
+  const configuredCommissionMethods = getOptionsFor('paymentMethod').map((option) => option.label);
+  const commissionPaymentMethods = configuredCommissionMethods.length ? configuredCommissionMethods : ['نقدی', 'کارتخوان', 'انتقال بانکی'];
   const assistants = staffList.filter((s) => s.role === 'assistant');
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
   const isManager = currentUser?.role === 'manager';
@@ -399,11 +403,13 @@ export const StaffPage: React.FC = () => {
   const handlePayCommission = (doctor: Staff, periodType: 'patient_month' | 'insurance_quarter', periodKey: string) => {
     const draftKey = `${doctor.id}:${periodType}:${periodKey}`;
     const amount = parseCurrencyNumber(commissionDrafts[draftKey] || '');
+    const method = commissionMethodDrafts[draftKey] || commissionPaymentMethods[0];
     if (!amount || amount <= 0) { alert('مبلغ پرداختی معتبر وارد کنید.'); return; }
-    const saved = addDoctorCommissionPayment(doctor.id, periodType, periodKey, amount);
+    if (!method) { alert('روش پرداخت کارانه را انتخاب کنید.'); return; }
+    const saved = addDoctorCommissionPayment(doctor.id, periodType, periodKey, amount, method);
     if (!saved) { alert('پرداخت انجام نشد؛ مانده کارانه، مبلغ واردشده و مجوز دسترسی را بررسی کنید.'); return; }
     setCommissionDrafts((previous) => ({ ...previous, [draftKey]: '' }));
-    alert('پرداخت کارانه ثبت شد و مانده بدهی پزشک به‌روزرسانی گردید.');
+    alert('پرداخت کارانه در دفتر تسویه و هزینه‌های حسابداری ثبت شد؛ مانده بدهی پزشک به‌روزرسانی گردید.');
   };
 
   const handleTogglePermission = (permKey: Permission) => {
@@ -863,7 +869,7 @@ export const StaffPage: React.FC = () => {
             ]).map((period) => (
               <div key={period.type} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
                 <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
-                {staffList.filter((person) => person.role === 'doctor' && person.status === 'active').map((doctor) => {
+                {staffList.filter((person) => person.role === 'doctor').map((doctor) => {
                   const periodTreatments = treatments.filter((treatment) => {
                     if (treatment.doctorId !== doctor.id) return false;
                     const date = toEnglishDigits(treatment.dateJalali);
@@ -892,7 +898,7 @@ export const StaffPage: React.FC = () => {
                   return (
                     <div key={doctor.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#F4F3F8]">{doctor.fullName}</span>
+                        <span className="font-bold text-[#F4F3F8]">{doctor.fullName}{doctor.status === 'inactive' ? ' (غیرفعال)' : ''}</span>
                         <span className="text-[10px] text-[#85869A]">{toPersianDigits(periodActivityCount)} {period.type === 'patient_month' ? 'درمان' : 'وصول بیمه'}</span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[10px]">
@@ -902,6 +908,9 @@ export const StaffPage: React.FC = () => {
                       </div>
                       <div className="flex gap-2">
                         <input value={commissionDrafts[draftKey] || ''} onChange={(e) => setCommissionDrafts((previous) => ({ ...previous, [draftKey]: formatCurrencyWithCommas(e.target.value) }))} placeholder="مبلغ پرداختی (ریال)" className="h-9 min-w-0 flex-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                        <select value={commissionMethodDrafts[draftKey] || commissionPaymentMethods[0]} onChange={(e) => setCommissionMethodDrafts((previous) => ({ ...previous, [draftKey]: e.target.value }))} aria-label="روش پرداخت کارانه" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">
+                          {commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
+                        </select>
                         <button type="button" disabled={remaining <= 0} onClick={() => handlePayCommission(doctor, period.type, period.key)} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button>
                       </div>
                     </div>

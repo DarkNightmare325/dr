@@ -88,9 +88,7 @@ export const ReportsPage: React.FC = () => {
     dailyDiscountsAndZeros.reduce((s, p) => s + (p.isFullDiscountZeroReceipt ? (p.discount || 0) : 0), 0);
   const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
   const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const totalExpensesAmount = canViewExpenses
-    ? dailyExpenses.reduce((s, e) => s + e.amount, 0) + dailyCommissionPayouts.reduce((sum, payment) => sum + payment.amount, 0)
-    : 0;
+  const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((sum, expense) => sum + expense.amount, 0) : 0;
   const netDailyCashFlow = totalReceived - totalExpensesAmount;
 
   // 2. Doctor Performance Data (Section 14.15)

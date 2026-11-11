@@ -58,8 +58,7 @@ export const AccountingPage: React.FC = () => {
 
   // KPI Calculations
   const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const paidDoctorCommissions = doctorCommissionPayments.reduce((sum, payment) => sum + payment.amount, 0);
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0) + paidDoctorCommissions;
+  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
   const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
   const totalInsuranceReceivable = claims.reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);

@@ -135,7 +135,7 @@ interface ClinicContextType {
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
   updateShiftDate: (id: string, dateJalali: string) => boolean;
   doctorCommissionPayments: DoctorCommissionPayment[];
-  addDoctorCommissionPayment: (doctorId: string, periodType: DoctorCommissionPayment['periodType'], periodKey: string, amount: number, note?: string) => boolean;
+  addDoctorCommissionPayment: (doctorId: string, periodType: DoctorCommissionPayment['periodType'], periodKey: string, amount: number, method: string, note?: string) => boolean;
 
   // Inventory (Section 4.11)
   inventory: InventoryItem[];
@@ -363,6 +363,28 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
+
+  // Migrate commission settlements created by older builds into the expense ledger exactly once.
+  useEffect(() => {
+    const knownExpenseIds = new Set(expenses.map((expense) => expense.id));
+    const migratedExpenses = doctorCommissionPayments
+      .filter((payment) => !knownExpenseIds.has(`exp_commission_${payment.id}`))
+      .map((payment): ExpenseRecord => ({
+        id: `exp_commission_${payment.id}`,
+        dateJalali: payment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDate(),
+        category: 'تسویه کارانه پزشکان',
+        amount: payment.amount,
+        method: payment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
+        description: `پرداخت کارانه ${payment.doctorName} برای دوره ${payment.periodKey} (مهاجرت سوابق)`,
+        createdBy: payment.paidBy || 'سیستم',
+      }));
+    if (migratedExpenses.length) {
+      setExpenses((previous) => {
+        const currentIds = new Set(previous.map((expense) => expense.id));
+        return [...migratedExpenses.filter((expense) => !currentIds.has(expense.id)), ...previous];
+      });
+    }
+  }, [doctorCommissionPayments, expenses]);
 
   // Helper for audit logging
   const logAuditEvent = (
@@ -1367,13 +1389,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     periodType: DoctorCommissionPayment['periodType'],
     periodKey: string,
     amount: number,
+    method: string,
     note?: string
   ): boolean => {
     if (!requirePermission('settle_doctors', 'کارانه پزشکان', 'ثبت پرداخت کارانه')) return false;
-    if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+    if (!workDay.isOpen) {
+      logAuditEvent('کارانه پزشکان', 'رد پرداخت در روز بسته', 'برای ثبت پرداخت کارانه، روز کاری باید باز باشد.', doctorId, 'failure');
+      return false;
+    }
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !['patient_month', 'insurance_quarter'].includes(periodType)) return false;
+    const safeMethod = typeof method === 'string' ? method.trim().slice(0, 100) : '';
+    if (!safeMethod) return false;
     const doctor = staffList.find((person) => person.id === doctorId && person.role === 'doctor');
     if (!doctor) return false;
-    const normalizedKey = toEnglishDigits(periodKey);
+    const normalizedKey = toEnglishDigits(periodKey).trim();
+    const validKey = periodType === 'patient_month'
+      ? /^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedKey)
+      : /^\d{4}-Q[1-4]$/.test(normalizedKey);
+    if (!validKey) return false;
     const commissionBase = periodType === 'patient_month'
       ? getPatientCommissionBase(treatments, doctorId, normalizedKey)
       : getInsuranceCommissionBase(insuranceReceipts, doctorId, normalizedKey);
@@ -1385,6 +1418,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('کارانه پزشکان', 'رد پرداخت بیش از مانده', 'مبلغ پرداختی از مانده کارانه دوره بیشتر است.', doctor.fullName, 'failure');
       return false;
     }
+    const paidAtJalali = getCurrentJalaliDate();
+    const paidBy = currentUser?.fullName || 'مدیر مطب';
     const payment: DoctorCommissionPayment = {
       id: `dcpay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       doctorId,
@@ -1392,12 +1427,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       periodType,
       periodKey: normalizedKey,
       amount,
-      paidAtJalali: getCurrentJalaliDate(),
-      paidBy: currentUser?.fullName || 'مدیر مطب',
+      paidAtJalali,
+      paidBy,
+      method: safeMethod,
       note: note?.trim() || undefined,
     };
+    const expense: ExpenseRecord = {
+      id: `exp_commission_${payment.id}`,
+      dateJalali: paidAtJalali,
+      category: 'تسویه کارانه پزشکان',
+      amount,
+      method: safeMethod,
+      description: `پرداخت کارانه ${doctor.fullName} برای دوره ${normalizedKey} (${periodType === 'patient_month' ? 'ماهانه' : 'فصلی'})${note?.trim() ? ' - ' + note.trim().slice(0, 300) : ''}`,
+      createdBy: paidBy,
+    };
     setDoctorCommissionPayments((previous) => [payment, ...previous]);
-    logAuditEvent('کارانه پزشکان', 'ثبت پرداخت کارانه', `پرداخت ${amount} برای ${normalizedKey} / ${periodType}`, doctor.fullName);
+    setExpenses((previous) => [expense, ...previous]);
+    logAuditEvent('کارانه پزشکان', 'ثبت پرداخت کارانه', `پرداخت ${amount} برای ${normalizedKey} / ${periodType} از روش ${safeMethod}`, doctor.fullName);
     return true;
   };
 
@@ -1548,9 +1594,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const snapshot = {
       appointmentsCount: appointments.filter((a) => a.dateJalali === today).length,
       treatmentsCount: treatments.filter((t) => t.dateJalali === today).length,
-      grossRevenue: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.netAmount, 0),
-      cashCollected: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.cashAmount, 0),
-      posCollected: payments.filter((p) => p.dateJalali === today).reduce((sum, payment) => sum + payment.cardAmount, 0),
+      grossRevenue: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.netAmount, 0) +
+        insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === toEnglishDigits(today)).reduce((sum, receipt) => sum + receipt.amount, 0),
+      insuranceCollected: insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === toEnglishDigits(today)).reduce((sum, receipt) => sum + receipt.amount, 0),
+      cashCollected: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.cashAmount, 0),
+      posCollected: payments.filter((p) => toEnglishDigits(p.dateJalali) === toEnglishDigits(today)).reduce((sum, payment) => sum + payment.cardAmount, 0),
       expensesTotal: expenses.filter((expense) => expense.dateJalali === today).reduce((sum, expense) => sum + expense.amount, 0),
       inventoryChanges: inventoryTransactions.filter((transaction) => transaction.dateJalali === today).length,
     };

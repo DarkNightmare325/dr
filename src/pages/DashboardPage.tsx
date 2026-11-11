@@ -39,7 +39,6 @@ export const DashboardPage: React.FC = () => {
     treatments,
     payments,
     insuranceReceipts,
-    doctorCommissionPayments,
     inventory,
     patients,
     expenses,
@@ -84,9 +83,8 @@ export const DashboardPage: React.FC = () => {
   const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
   const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
   const monthInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali).startsWith(monthPrefix));
-  const monthDoctorPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]).startsWith(monthPrefix));
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0) + monthDoctorPayouts.reduce((sum, payment) => sum + payment.amount, 0);
+  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
 
   // Next/prev month

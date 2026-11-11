@@ -260,6 +260,7 @@ export interface DoctorCommissionPayment {
   amount: number;
   paidAtJalali: string;
   paidBy: string;
+  method?: string;
   note?: string;
 }
 
@@ -395,6 +396,7 @@ export interface WorkDay {
     appointmentsCount: number;
     treatmentsCount: number;
     grossRevenue: number;
+    insuranceCollected?: number;
     cashCollected: number;
     posCollected: number;
     expensesTotal: number;
