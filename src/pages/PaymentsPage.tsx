@@ -175,7 +175,7 @@ export const PaymentsPage: React.FC = () => {
     setPrintedReceipt(recorded);
     setCashAmount('');
     setCardAmount('');
-    setDiscountAmount('0');
+    setDiscountAmount('');
     setDiscountReason('');
     setPaymentNotes('');
     setTrackingNumber('');
