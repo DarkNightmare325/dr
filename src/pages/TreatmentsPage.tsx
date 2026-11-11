@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
-import { toPersianDigits, formatToman, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
+import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { TariffItem } from '../types';
 import { hasPermission } from '../utils/authorization';
 
@@ -346,9 +346,10 @@ export const TreatmentsPage: React.FC = () => {
           <div>
             <label className="block text-[#B9B8C8] mb-1 font-medium">تخفیف (ریال)</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               value={discountAmount}
-              onChange={(e) => setDiscountAmount(e.target.value)}
+              onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
           </div>

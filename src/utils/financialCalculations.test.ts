@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase } from './financialCalculations';
+import { InsuranceClaim, InsuranceReceiptRecord, TreatmentRecord } from '../types';
+
+const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
+  id: 't1', fileNumber: 1001, patientName: 'بیمار', doctorId: 'doc1', doctorName: 'پزشک',
+  serviceCode: 'S1', serviceName: 'درمان', toothNumber: 16, dateJalali: '1405/08/10',
+  time: '09:00', grossAmount: 1000, insuranceShare: 200, patientShare: 800, discount: 100,
+  netPayable: 700, tariffVersion: '1', createdBy: 'ثبت‌کننده', createdAtJalali: '1405/08/10 - 09:00', ...patch,
+});
+const receipt = (patch: Partial<InsuranceReceiptRecord> = {}): InsuranceReceiptRecord => ({
+  id: 'r1', claimId: 'c1', treatmentId: 't1', doctorId: 'doc1', doctorName: 'پزشک',
+  fileNumber: 1001, patientName: 'بیمار', insurerId: 'ins1', insurerName: 'بیمه',
+  amount: 300, dateJalali: '1405/08/10', method: 'انتقال بانکی', createdBy: 'مدیر', ...patch,
+});
+const claim = (patch: Partial<InsuranceClaim> = {}): InsuranceClaim => ({
+  id: 'c1', fileNumber: 1001, patientName: 'بیمار', insurerId: 'ins1', insurerName: 'بیمه',
+  treatmentId: 't1', serviceName: 'درمان', postOpPhotoReceived: false, submissionStatus: 'submitted',
+  claimedAmount: 1000, acceptedAmount: 700, rejectedAmount: 300, status: 'rejected', ...patch,
+});
+test('monthly commission uses net patient share plus gross value of free services', () => {
+  const rows = [treatment(), treatment({id:'t2',dateJalali:'1405/08/11',isFullDiscount:true,grossAmount:500}),
+    treatment({id:'t3',dateJalali:'1405/07/30'}), treatment({id:'t4',doctorId:'doc2'})];
+  assert.equal(getPatientCommissionBase(rows,'doc1','1405/08'),1200);
+  assert.equal(calculateCommissionAccrual(1200),600);
+});
+test('quarterly commission uses actual insurer receipts in that quarter', () => {
+  const rows = [receipt({amount:300}),receipt({id:'r2',claimId:'c2',amount:200,dateJalali:'1405/09/30'}),
+    receipt({id:'r3',amount:900,dateJalali:'1405/10/01'}),receipt({id:'r4',amount:700,doctorId:'doc2'})];
+  assert.equal(getInsuranceCommissionBase(rows,'doc1','1405-Q3'),500);
+  assert.equal(calculateCommissionAccrual(500),250);
+});
+test('insurance outstanding subtracts receipts and excludes patient-transferred or discounted deductions', () => {
+  assert.equal(getClaimInsuranceOutstanding(claim(),[receipt({amount:200})]),800);
+  assert.equal(getClaimInsuranceOutstanding(claim({managerDecision:'transfer_to_patient'}),[receipt({amount:200})]),500);
+  assert.equal(getClaimInsuranceOutstanding(claim({managerDecision:'discount'}),[]),700);
+  assert.equal(getClaimInsuranceOutstanding(claim({managerDecision:'remain_receivable'}),[receipt({amount:1000})]),0);
+  assert.equal(getClaimInsuranceOutstanding(claim({submissionStatus:'unsubmitted'}),[]),0);
+});
+test('fixed overtime payroll uses a separate hourly overtime rate', () => {
+  assert.equal(calculateFixedOvertimePayroll(30000000,6,150000),30900000);
+  assert.equal(calculateFixedOvertimePayroll(30000000,0,150000),30000000);
+  assert.equal(calculateFixedOvertimePayroll(-1,3,100),0);
+});

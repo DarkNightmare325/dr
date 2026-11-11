@@ -38,6 +38,8 @@ export const DashboardPage: React.FC = () => {
     appointments,
     treatments,
     payments,
+    insuranceReceipts,
+    doctorCommissionPayments,
     inventory,
     patients,
     expenses,
@@ -72,7 +74,8 @@ export const DashboardPage: React.FC = () => {
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const todayTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === todayKey);
   const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
-  const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0);
+  const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
+  const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
   const lowStockItems = inventory.filter((item) => item.status === 'low' || item.status === 'depleted');
   const activeInventoryItems = inventory.filter((item) => item.status !== 'depleted').length;
@@ -80,8 +83,10 @@ export const DashboardPage: React.FC = () => {
   const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
   const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
-  const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0);
-  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const monthInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali).startsWith(monthPrefix));
+  const monthDoctorPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]).startsWith(monthPrefix));
+  const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0) + monthDoctorPayouts.reduce((sum, payment) => sum + payment.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
 
   // Next/prev month
@@ -553,7 +558,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.6</span>
+                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.7</span>
               </div>
             </div>
           </div>

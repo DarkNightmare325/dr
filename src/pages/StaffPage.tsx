@@ -26,6 +26,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, hashPassword } from '../utils/jalali';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -105,6 +106,7 @@ export const StaffPage: React.FC = () => {
     staffList,
     treatments,
     doctorCommissionPayments,
+    insuranceReceipts,
     addDoctorCommissionPayment,
     addStaff,
     updateStaff,
@@ -145,6 +147,7 @@ export const StaffPage: React.FC = () => {
   const [staffRole, setStaffRole] = useState<Staff['role']>('assistant');
   const [staffPayModel, setStaffPayModel] = useState<Staff['payModel']>('shift');
   const [staffBaseRate, setStaffBaseRate] = useState('۴,۵۰۰,۰۰۰');
+  const [staffOvertimeRate, setStaffOvertimeRate] = useState('');
   const [staffCommission, setStaffCommission] = useState('۴۰');
   const [staffBankInfo, setStaffBankInfo] = useState('');
   const [staffNotesInput, setStaffNotesInput] = useState('');
@@ -227,7 +230,7 @@ export const StaffPage: React.FC = () => {
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
     setStaffRole('assistant'); setStaffPayModel('shift');
-    setStaffBaseRate('۴,۵۰۰,۰۰۰'); setStaffCommission('۴۰');
+    setStaffBaseRate('۴,۵۰۰,۰۰۰'); setStaffOvertimeRate(''); setStaffCommission('۴۰');
     setStaffBankInfo(''); setStaffNotesInput('');
     setCreateLoginUser(true); setNewUsername('');
     setIsAddStaffModalOpen(true);
@@ -242,6 +245,7 @@ export const StaffPage: React.FC = () => {
     setStaffRole(person.role);
     setStaffPayModel(person.payModel);
     setStaffBaseRate(formatCurrencyWithCommas(person.baseRate));
+    setStaffOvertimeRate(person.overtimeRate ? formatCurrencyWithCommas(person.overtimeRate) : '');
     setStaffCommission(String(person.doctorCommissionRate ?? 40));
     setStaffBankInfo(person.bankInfo || '');
     setStaffNotesInput(person.notes || '');
@@ -272,9 +276,12 @@ export const StaffPage: React.FC = () => {
     }
 
     if (editingStaffId) {
+      const overtimeRate = parseCurrencyNumber(staffOvertimeRate);
+      if (staffPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
       const saved = updateStaff(editingStaffId, {
         fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
         role: staffRole, payModel: staffPayModel, baseRate: parseCurrencyNumber(staffBaseRate),
+        overtimeRate: staffPayModel === 'fixed_overtime' ? overtimeRate : undefined,
         doctorCommissionRate: staffRole === 'doctor' ? (parseInt(staffCommission, 10) || 0) : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
@@ -310,6 +317,8 @@ export const StaffPage: React.FC = () => {
     }
 
     const parsedRate = parseCurrencyNumber(staffBaseRate);
+    const parsedOvertimeRate = parseCurrencyNumber(staffOvertimeRate);
+    if (staffPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
     const parsedCommission = parseInt(staffCommission, 10) || 0;
 
     const newStaff = addStaff({
@@ -319,6 +328,7 @@ export const StaffPage: React.FC = () => {
       role: staffRole,
       payModel: staffPayModel,
       baseRate: parsedRate,
+      overtimeRate: staffPayModel === 'fixed_overtime' ? parsedOvertimeRate : undefined,
       doctorCommissionRate: staffRole === 'doctor' ? parsedCommission : undefined,
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
@@ -790,22 +800,23 @@ export const StaffPage: React.FC = () => {
                   const dualShifts = astShifts.filter((s) => s.shiftUnits >= 2).length;
                   const totalUnits = astShifts.reduce((s, sh) => s + sh.shiftUnits, 0);
                   const rate = ast.baseRate || 0;
+                  const overtimeHoursTotal = astShifts.reduce((sum, shift) => sum + Math.max(0, shift.overtimeHours || 0), 0);
                   const workedHours = astShifts.reduce((sum, shift) => {
                     const parseTime = (value: string) => {
                       const [hours, minutes] = value.replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).split(':').map(Number);
                       return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : 0;
                     };
                     const duration = Math.max(0, parseTime(shift.endTime) - parseTime(shift.startTime));
-                    return sum + duration / 60 + Math.max(0, shift.overtimeHours || 0);
+                    return sum + duration / 60;
                   }, 0);
                   const totalPay = ast.payModel === 'fixed'
                     ? rate
                     : ast.payModel === 'fixed_overtime'
-                      ? rate + workedHours * (rate / 220)
+                      ? calculateFixedOvertimePayroll(rate, overtimeHoursTotal, ast.overtimeRate || 0)
                       : ast.payModel === 'hourly'
-                        ? workedHours * rate
+                        ? (workedHours + overtimeHoursTotal) * rate
                         : totalUnits * rate;
-                  const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? 'حقوق ثابت + اضافه‌کاری' : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
+                  const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatToman(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
 
                   return (
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
@@ -848,7 +859,7 @@ export const StaffPage: React.FC = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {([
               { type: 'patient_month' as const, title: 'تسویه ماهانه فرانشیز و درمان رایگان', key: commissionMonth, baseLabel: 'مبنای فرانشیز / درمان رایگان' },
-              { type: 'insurance_quarter' as const, title: 'تسویه فصلی سهم بیمه', key: commissionQuarter, baseLabel: 'مبنای سهم بیمه' },
+              { type: 'insurance_quarter' as const, title: 'تسویه فصلی سهم بیمه', key: commissionQuarter, baseLabel: 'مبلغ وصول‌شده از بیمه' },
             ]).map((period) => (
               <div key={period.type} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
                 <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
@@ -862,10 +873,19 @@ export const StaffPage: React.FC = () => {
                     const quarter = Number(quarterText);
                     return date.startsWith(year + '/') && month >= (quarter - 1) * 3 + 1 && month <= quarter * 3;
                   });
+                  const periodReceipts = insuranceReceipts.filter((receipt) => {
+                    if (receipt.doctorId !== doctor.id) return false;
+                    const [year, quarterText] = period.key.split('-Q');
+                    const date = toEnglishDigits(receipt.dateJalali);
+                    const month = Number(date.split('/')[1]);
+                    return period.type === 'insurance_quarter' && date.startsWith(year + '/') &&
+                      Number.isInteger(month) && Math.ceil(month / 3) === Number(quarterText);
+                  });
                   const base = period.type === 'patient_month'
-                    ? periodTreatments.reduce((sum, treatment) => sum + (treatment.isFullDiscount ? treatment.grossAmount : Math.max(0, treatment.patientShare - treatment.discount)), 0)
-                    : periodTreatments.reduce((sum, treatment) => sum + treatment.insuranceShare, 0);
-                  const accrued = Math.round(base * 0.5);
+                    ? getPatientCommissionBase(treatments, doctor.id, period.key)
+                    : getInsuranceCommissionBase(insuranceReceipts, doctor.id, period.key);
+                  const periodActivityCount = period.type === 'patient_month' ? periodTreatments.length : periodReceipts.length;
+                  const accrued = calculateCommissionAccrual(base);
                   const paid = doctorCommissionPayments.filter((payment) => payment.doctorId === doctor.id && payment.periodType === period.type && payment.periodKey === period.key).reduce((sum, payment) => sum + payment.amount, 0);
                   const remaining = Math.max(0, accrued - paid);
                   const draftKey = `${doctor.id}:${period.type}:${period.key}`;
@@ -873,7 +893,7 @@ export const StaffPage: React.FC = () => {
                     <div key={doctor.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-[#F4F3F8]">{doctor.fullName}</span>
-                        <span className="text-[10px] text-[#85869A]">{toPersianDigits(periodTreatments.length)} درمان</span>
+                        <span className="text-[10px] text-[#85869A]">{toPersianDigits(periodActivityCount)} {period.type === 'patient_month' ? 'درمان' : 'وصول بیمه'}</span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[10px]">
                         <div><span className="text-[#85869A] block">{period.baseLabel}</span><b className="text-[#B9B8C8]">{formatToman(base)}</b></div>
@@ -972,7 +992,7 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ پایه / حقوق هر شیفت (ریال)</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال)' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال)' : 'نرخ هر واحد شیفت (ریال)'}</label>
                   <input
                     type="text"
                     value={staffBaseRate}
@@ -981,6 +1001,12 @@ export const StaffPage: React.FC = () => {
                   />
                 </div>
 
+                {staffPayModel === 'fixed_overtime' && (
+                  <div>
+                    <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ هر ساعت اضافه‌کاری (ریال) *</label>
+                    <input type="text" inputMode="numeric" value={staffOvertimeRate} onChange={(e) => setStaffOvertimeRate(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono" />
+                  </div>
+                )}
                 {staffRole === 'doctor' && (
                   <div>
                     <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>

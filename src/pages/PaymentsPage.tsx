@@ -481,7 +481,7 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={installmentAmounts[inst.id] ?? ''}
-                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: e.target.value }))}
+                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(e.target.value) })))}
                 placeholder="مبلغ پرداختی (ریال)"
                 className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
               />
@@ -637,9 +637,10 @@ export const PaymentsPage: React.FC = () => {
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ کل هزینه درمان (ریال) *</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={planTotal}
-                  onChange={(e) => setPlanTotal(e.target.value)}
+                  onChange={(e) => setPlanTotal(formatCurrencyWithCommas(e.target.value))}
                   placeholder="مثلاً: ۱۵,۰۰۰,۰۰۰"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required
@@ -653,7 +654,7 @@ export const PaymentsPage: React.FC = () => {
                     type="text"
                     inputMode="numeric"
                     value={planDownpayment}
-                    onChange={(e) => setPlanDownpayment(e.target.value)}
+                    onChange={(e) => setPlanDownpayment(formatCurrencyWithCommas(e.target.value))}
                     placeholder="۰"
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   />

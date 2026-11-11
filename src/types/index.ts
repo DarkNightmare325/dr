@@ -245,6 +245,12 @@ export interface InsuranceClaim {
   decisionNotes?: string;
 }
 
+export interface InsuranceReceiptRecord {
+  id: string; claimId: string; treatmentId: string; doctorId: string; doctorName: string;
+  fileNumber: number; patientName: string; insurerId: string; insurerName: string;
+  amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string; createdBy: string;
+}
+
 export interface DoctorCommissionPayment {
   id: string;
   doctorId: string;
@@ -275,6 +281,7 @@ export interface Staff {
   role: 'doctor' | 'assistant' | 'receptionist' | 'accountant' | 'manager' | 'tech_admin';
   payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime';
   baseRate: number; // Monthly fixed or per shift rate or hourly rate
+  overtimeRate?: number;
   doctorCommissionRate?: number; // percentage e.g. 40% for doctors
   status: 'active' | 'inactive';
   startDateJalali: string;

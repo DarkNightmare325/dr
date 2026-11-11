@@ -1,0 +1,37 @@
+import { InsuranceClaim, InsuranceReceiptRecord, TreatmentRecord } from '../types';
+
+function digits(value: string): string {
+  return value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+export function isJalaliMonth(dateValue: string, key: string): boolean {
+  const date = digits(dateValue); const month = digits(key);
+  return /^\d{4}\/\d{2}$/.test(month) && date.startsWith(month + '/');
+}
+export function isJalaliQuarter(dateValue: string, key: string): boolean {
+  const date = digits(dateValue); const [year, qText] = digits(key).split('-Q');
+  const month = Number(date.split('/')[1]); const q = Number(qText);
+  return /^\d{4}$/.test(year || '') && Number.isInteger(month) && month >= 1 && month <= 12 &&
+    Number.isInteger(q) && q >= 1 && q <= 4 && date.startsWith(year + '/') && Math.ceil(month / 3) === q;
+}
+export function getPatientCommissionBase(rows: TreatmentRecord[], doctorId: string, month: string): number {
+  return rows.filter((t) => t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
+    .reduce((sum, t) => sum + (t.isFullDiscount ? t.grossAmount : Math.max(0, t.patientShare - t.discount)), 0);
+}
+export function getInsuranceCommissionBase(rows: InsuranceReceiptRecord[], doctorId: string, quarter: string): number {
+  return rows.filter((r) => r.doctorId === doctorId && isJalaliQuarter(r.dateJalali, quarter))
+    .reduce((sum, r) => sum + r.amount, 0);
+}
+export function calculateCommissionAccrual(base: number): number {
+  return Number.isSafeInteger(base) && base >= 0 ? Math.round(base * 0.5) : 0;
+}
+export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: InsuranceReceiptRecord[]): number {
+  if (claim.submissionStatus !== 'submitted' || claim.status === 'paid') return 0;
+  const received = receipts.filter((r) => r.claimId === claim.id).reduce((sum, r) => sum + r.amount, 0);
+  const rejectedReceivable = claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? 0 : claim.rejectedAmount;
+  return Math.max(0, claim.acceptedAmount + rejectedReceivable - received);
+}
+export function calculateFixedOvertimePayroll(base: number, hours: number, rate: number): number {
+  if (![base, hours, rate].every(Number.isFinite) || base < 0 || hours < 0 || rate < 0) return 0;
+  return Math.round(base + hours * rate);
+}

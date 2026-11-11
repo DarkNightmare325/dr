@@ -28,7 +28,7 @@ const fs = require('node:fs');
 
 const STORAGE_KEYS = new Set([
   'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
-  'installment_plans', 'insurers', 'tariffs', 'claims', 'expenses', 'staff',
+  'installment_plans', 'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
   'shifts', 'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday'
 ]);
 const MAX_STORAGE_VALUE_BYTES = 100 * 1024 * 1024;
@@ -72,14 +72,22 @@ let quittingAfterFlush = false;
 
 function validateStorageValues(values, label) {
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error(label);
-  const entries = Object.entries(values);
+  const entries = [];
   let totalBytes = 0;
-  for (const [key, value] of entries) {
-    if (!STORAGE_KEYS.has(key) || typeof value !== 'string') throw new Error('کلید یا مقدار اطلاعات ذخیره‌سازی معتبر نیست.');
-    const bytes = Buffer.byteLength(value, 'utf8');
+  for (const [key, value] of Object.entries(values)) {
+    if (!STORAGE_KEYS.has(key)) throw new Error('کلید ذخیره‌سازی معتبر نیست.');
+    let serialized;
+    try {
+      serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    } catch {
+      throw new Error('ساختار یکی از مجموعه‌های اطلاعات قابل ذخیره‌سازی نیست.');
+    }
+    if (typeof serialized !== 'string') throw new Error('مقدار یکی از مجموعه‌های اطلاعات معتبر نیست.');
+    const bytes = Buffer.byteLength(serialized, 'utf8');
     totalBytes += bytes;
     if (bytes > MAX_STORAGE_VALUE_BYTES || totalBytes > 250 * 1024 * 1024) throw new Error('حجم اطلاعات بیش از حد مجاز است.');
-    try { JSON.parse(value); } catch { throw new Error('ساختار یکی از مجموعه‌های اطلاعات معتبر نیست.'); }
+    try { JSON.parse(serialized); } catch { throw new Error('ساختار یکی از مجموعه‌های اطلاعات معتبر نیست.'); }
+    entries.push([key, serialized]);
   }
   return entries;
 }

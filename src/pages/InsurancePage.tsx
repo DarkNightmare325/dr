@@ -27,6 +27,7 @@ export const InsurancePage: React.FC = () => {
     insurers,
     tariffs,
     claims,
+    insuranceReceipts,
     addInsuranceCompany,
     updateInsuranceCompany,
     addTariff,
@@ -72,10 +73,14 @@ export const InsurancePage: React.FC = () => {
 
   // Claim Decision Modal
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
-  const [claimDecision, setClaimDecision] = useState<'transfer_to_patient' | 'discount' | 'remain_receivable'>('transfer_to_patient');
+  const [claimDecision, setClaimDecision] = useState<'transfer_to_patient' | 'discount' | 'remain_receivable'>('remain_receivable');
   const [decisionNotes, setDecisionNotes] = useState('');
   const [claimAcceptedAmount, setClaimAcceptedAmount] = useState('');
   const [claimRejectedAmount, setClaimRejectedAmount] = useState('');
+  const [claimReceiptAmount, setClaimReceiptAmount] = useState('');
+  const [claimReceiptDate, setClaimReceiptDate] = useState(getCurrentJalaliDate());
+  const [claimReceiptMethod, setClaimReceiptMethod] = useState('انتقال بانکی');
+  const [claimReceiptTracking, setClaimReceiptTracking] = useState('');
 
   // Flag introduction letters that are at least 20 calendar days old (Tehran local date).
   const isOverdue20Days = (dateJalali?: string) => {
@@ -263,8 +268,11 @@ export const InsurancePage: React.FC = () => {
     if (!claim) return;
     const accepted = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
     const rejected = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
-    if (!updateClaimReview(activeClaimId, accepted, rejected, claimDecision, decisionNotes)) { alert('ثبت نتیجه انجام نشد؛ مبالغ، پرونده بیمار یا مجوزها را بررسی کنید.'); return; }
-    alert('تصمیم مدیر ثبت شد و اثر مالی آن در مانده بیمار یا مطالبات بیمه اعمال گردید.');
+    const receivedNow = claimReceiptAmount.trim() ? parseCurrencyNumber(claimReceiptAmount) : 0;
+    const receipt = receivedNow > 0 ? { amount: receivedNow, dateJalali: claimReceiptDate, method: claimReceiptMethod, trackingNumber: claimReceiptTracking } : undefined;
+    if (claimReceiptAmount.trim() && (!Number.isSafeInteger(receivedNow) || receivedNow < 0)) { alert('مبلغ وصولی معتبر نیست.'); return; }
+    if (!updateClaimReview(activeClaimId, accepted, rejected, claimDecision, decisionNotes, receipt)) { alert('ثبت نتیجه یا وصول انجام نشد؛ مبلغ وصولی نباید از مانده مبلغ تأییدشده بیمه بیشتر باشد.'); return; }
+    alert(receivedNow > 0 ? 'نتیجه رسیدگی و رسید وصول بیمه ثبت شد.' : 'تصمیم مدیر ثبت شد و اثر مالی آن اعمال گردید.');
     setActiveClaimId(null);
   };
 
@@ -672,7 +680,7 @@ export const InsurancePage: React.FC = () => {
                     </td>
                     <td className="py-3 text-center">
                       <button
-                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount)); setDecisionNotes(c.decisionNotes || ''); }}
+                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }}
                         className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-[11px] cursor-pointer"
                       >
                         تصمیم‌گیری کسورات
@@ -909,6 +917,29 @@ export const InsurancePage: React.FC = () => {
                 </div>
               </div>
               <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از مبلغ مطالبه‌شده بیشتر باشد؛ باقی‌مانده می‌تواند تا اعلام نهایی بیمه باز بماند.</p>
+              <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
+                  <span className="text-[10px] text-[#85869A]">وصول قبلی: {formatToman(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[10px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
+                    <input type="text" inputMode="numeric" value={claimReceiptAmount} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" placeholder="در صورت عدم وصول خالی بماند" />
+                  </label>
+                  <label className="text-[10px] text-[#B9B8C8]">تاریخ وصول (شمسی)
+                    <input type="text" value={claimReceiptDate} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                  </label>
+                  <label className="text-[10px] text-[#B9B8C8]">روش وصول
+                    <select value={claimReceiptMethod} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">
+                      <option value="انتقال بانکی">انتقال بانکی</option><option value="چک">چک</option><option value="نقدی">نقدی</option><option value="سایر">سایر</option>
+                    </select>
+                  </label>
+                  <label className="text-[10px] text-[#B9B8C8]">شناسه/شماره پیگیری
+                    <input type="text" value={claimReceiptTracking} onChange={(e) => setClaimReceiptTracking(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                  </label>
+                </div>
+                <p className="text-[10px] text-[#85869A]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
+              </div>
               <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
               <div className="space-y-2">

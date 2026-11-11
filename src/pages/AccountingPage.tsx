@@ -19,7 +19,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber } from '../utils/jalali';
+import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
+import { getClaimInsuranceOutstanding } from '../utils/financialCalculations';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -33,6 +34,9 @@ export const AccountingPage: React.FC = () => {
     staffList,
     treatments,
     claims,
+    insuranceReceipts,
+    doctorCommissionPayments,
+    setActiveModule,
     getOptionsFor,
     currentUser,
   } = useClinic();
@@ -53,11 +57,12 @@ export const AccountingPage: React.FC = () => {
   const paymentMethodOptions = getOptionsFor('paymentMethod');
 
   // KPI Calculations
-  const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0);
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const paidDoctorCommissions = doctorCommissionPayments.reduce((sum, payment) => sum + payment.amount, 0);
+  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0) + paidDoctorCommissions;
   const netProfit = totalRevenue - totalExpenses;
-  const totalPatientDebt = patients.filter((p) => p.balance > 0).reduce((s, p) => s + p.balance, 0);
-  const totalInsuranceReceivable = claims.filter((c) => c.status === 'submitted' || c.status === 'accepted').reduce((s, c) => s + (c.acceptedAmount || c.claimedAmount), 0);
+  const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
+  const totalInsuranceReceivable = claims.reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
 
   // Doctors
   const doctors = staffList.filter((s) => s.role === 'doctor');
@@ -448,78 +453,41 @@ export const AccountingPage: React.FC = () => {
 
       {/* TAB 5: DOCTOR COMMISSION SETTLEMENT */}
       {activeTab === 'settlements' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#30323E]">
             <div>
-              <h3 className="text-sm font-bold text-[#F4F3F8]">محاسبه کارانه و تسویه درصدی پزشکان</h3>
-              <p className="text-xs text-[#85869A] mt-0.5">
-                مبنای تسویه: سهم دریافتی بیمار ماهانه + سهم بیمه فصلی
-              </p>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">دفتر واقعی پرداخت کارانه پزشکان</h3>
+              <p className="text-xs text-[#85869A] mt-1">پرداخت فقط زمانی ثبت می‌شود که سند آن در دفتر کارانه مدیریت پرسنل ایجاد شده باشد.</p>
             </div>
-            <button onClick={() => window.print()} className="text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
-              <Printer size={13} />
-              <span>چاپ فیش تسویه</span>
-            </button>
+            <button onClick={() => setActiveModule('staff')} className="h-9 px-4 rounded-lg bg-[#8B5CF6] text-white text-xs font-bold">رفتن به مدیریت کارانه</button>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {doctors.map((doc) => {
-              const docTreatments = treatments.filter((t) => t.doctorId === doc.id);
-              const totalGross = docTreatments.reduce((s, t) => s + t.grossAmount, 0);
-              const totalNet = docTreatments.reduce((s, t) => s + t.netPayable, 0);
-              const rate = doc.doctorCommissionRate || 40;
-              const doctorShare = Math.round((totalNet * rate) / 100);
-              const clinicShare = totalNet - doctorShare;
-
-              return (
-                <div key={doc.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
-                    <div>
-                      <h4 className="font-bold text-sm text-[#F4F3F8]">{doc.fullName}</h4>
-                      <p className="text-[11px] text-[#8B5CF6] mt-0.5">درصد توافق شده کارانه: {toPersianDigits(rate)}٪</p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] text-[10px] font-bold">
-                      چرخه: ماهانه
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5 text-[#B9B8C8]">
-                    <div className="flex justify-between">
-                      <span>تعداد درمان‌های انجام شده:</span>
-                      <span className="font-bold text-[#F4F3F8] tabular-nums">{toPersianDigits(docTreatments.length)} مورد</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>کل کارکرد ناخالص:</span>
-                      <span className="tabular-nums font-semibold text-[#F4F3F8]">{formatToman(totalGross)} ریال</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>خالص دریافتی (پس از کسر تخفیف):</span>
-                      <span className="tabular-nums font-semibold text-[#F4F3F8]">{formatToman(totalNet)} ریال</span>
-                    </div>
-                    <div className="flex justify-between pt-2 border-t border-[#30323E] text-[#2EC4A6] font-bold text-sm">
-                      <span>سهم قابل پرداخت به پزشک:</span>
-                      <span className="tabular-nums">{formatToman(doctorShare)} ریال</span>
-                    </div>
-                    <div className="flex justify-between text-[#85869A] text-[11px]">
-                      <span>سهم مانده کلینیک:</span>
-                      <span className="tabular-nums">{formatToman(clinicShare)} ریال</span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => alert(`تسویه حساب ${doc.fullName} به مبلغ ${formatToman(doctorShare)} ریال ثبت شد.`)}
-                    className="w-full mt-2 h-9 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
-                  >
-                    صدور سند تسویه پزشک
-                  </button>
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap gap-4 text-xs">
+            <span className="text-[#B9B8C8]">کل پرداخت ثبت‌شده: <b className="text-[#2EC4A6]">{formatToman(paidDoctorCommissions)} ریال</b></span>
+            <span className="text-[#85869A]">تعداد اسناد پرداخت: {toPersianDigits(doctorCommissionPayments.length)}</span>
+          </div>
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                <th className="py-2.5">پزشک</th><th className="py-2.5">دوره</th><th className="py-2.5">مبلغ پرداخت</th><th className="py-2.5">تاریخ</th><th className="py-2.5">ثبت‌کننده</th><th className="py-2.5">توضیح</th>
+              </tr></thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {doctorCommissionPayments.map((payment) => (
+                  <tr key={payment.id}>
+                    <td className="py-3 font-bold text-[#F4F3F8]">{payment.doctorName}</td>
+                    <td className="py-3 text-[#B9B8C8]">{payment.periodType === 'patient_month' ? 'ماهانه · ' : 'فصلی · '}{payment.periodKey}</td>
+                    <td className="py-3 font-bold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td>
+                    <td className="py-3">{toPersianDigits(payment.paidAtJalali)}</td>
+                    <td className="py-3">{payment.paidBy}</td>
+                    <td className="py-3 text-[#85869A]">{payment.note || '—'}</td>
+                  </tr>
+                ))}
+                {doctorCommissionPayments.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-[#85869A]">هنوز پرداخت کارانه‌ای ثبت نشده است.</td></tr>}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
-
-      {/* TAB 6: INSURANCE CLAIMS */}
+{/* TAB 6: INSURANCE CLAIMS */}
       {activeTab === 'claims' && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
@@ -539,11 +507,13 @@ export const AccountingPage: React.FC = () => {
                   <th className="py-2.5">شرح خدمت</th>
                   <th className="py-2.5">مبلغ ادعایی</th>
                   <th className="py-2.5">مبلغ تأیید شده</th>
+                  <th className="py-2.5">وصول‌شده</th>
+                  <th className="py-2.5">مانده مطالبه</th>
                   <th className="py-2.5">وضعیت</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.map((c) => (
+                {claims.filter((c) => getClaimInsuranceOutstanding(c, insuranceReceipts) > 0).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
@@ -551,6 +521,8 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
                     <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
+                    <td className="py-3 tabular-nums">{formatToman(insuranceReceipts.filter((receipt) => receipt.claimId === c.id).reduce((sum, receipt) => sum + receipt.amount, 0))} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(getClaimInsuranceOutstanding(c, insuranceReceipts))} ریال</td>
                     <td className="py-3">
                       <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
                         c.status === 'accepted' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#59A7F5]/20 text-[#59A7F5]'
@@ -596,9 +568,10 @@ export const AccountingPage: React.FC = () => {
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ هزینه (ریال) *</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={expenseAmount}
-                  onChange={(e) => setExpenseAmount(e.target.value)}
+                  onChange={(e) => setExpenseAmount(formatCurrencyWithCommas(e.target.value))}
                   placeholder="مبلغ به ت"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required

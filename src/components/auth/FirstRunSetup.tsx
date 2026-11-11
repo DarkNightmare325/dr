@@ -31,7 +31,7 @@ export const FirstRunSetup: React.FC = () => {
     setBusy(true);
     try {
       const passwordHash = await hashPassword(password);
-      if (!initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), passwordHash })) {
+      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), passwordHash })) {
         setError('ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره اجرا کنید.');
       }
     } catch {

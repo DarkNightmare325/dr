@@ -24,6 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { calculateCommissionAccrual, getPatientCommissionBase } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
@@ -34,6 +35,8 @@ export const ReportsPage: React.FC = () => {
     staffList,
     patients,
     claims,
+    insuranceReceipts,
+    doctorCommissionPayments,
     clinicIdentity,
     currentUser,
   } = useClinic();
@@ -72,17 +75,22 @@ export const ReportsPage: React.FC = () => {
   
   // Daily expenses
   const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
+  const dailyInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === reportDateKey);
+  const dailyCommissionPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]) === reportDateKey);
 
   // Daily Totals (Section 14.14 Table 6)
   const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
   const totalCardCollected = dailyRealPayments.reduce((s, p) => s + (p.cardAmount || 0), 0);
-  const totalReceived = totalCashCollected + totalCardCollected;
+  const totalInsuranceReceived = dailyInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const totalReceived = totalCashCollected + totalCardCollected + totalInsuranceReceived;
   const totalTreatmentsGross = dailyTreatments.reduce((s, t) => s + t.grossAmount, 0);
   const totalTreatmentsDiscounts = dailyTreatments.reduce((s, t) => s + (t.discount || 0), 0) +
     dailyDiscountsAndZeros.reduce((s, p) => s + (p.isFullDiscountZeroReceipt ? (p.discount || 0) : 0), 0);
   const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
   const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((s, e) => s + e.amount, 0) : 0;
+  const totalExpensesAmount = canViewExpenses
+    ? dailyExpenses.reduce((s, e) => s + e.amount, 0) + dailyCommissionPayouts.reduce((sum, payment) => sum + payment.amount, 0)
+    : 0;
   const netDailyCashFlow = totalReceived - totalExpensesAmount;
 
   // 2. Doctor Performance Data (Section 14.15)
@@ -92,8 +100,9 @@ export const ReportsPage: React.FC = () => {
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
   const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
-  const commissionPercent = currentSelectedDoctor?.doctorCommissionRate || 40;
-  const docCommissionEarnings = Math.round((docNetTotal * commissionPercent) / 100);
+  const commissionPercent = 50;
+  const docCommissionBase = getPatientCommissionBase(treatments, currentSelectedDoctor?.id || '', selectedMonth);
+  const docCommissionEarnings = calculateCommissionAccrual(docCommissionBase);
 
   // 3. Debtors
   const debtorPatients = patients.filter((p) => p.balance > 0);
