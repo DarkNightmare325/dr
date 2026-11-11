@@ -322,28 +322,76 @@ export function getCurrentTehranTime(): string {
 
 
 /** Hash a password with PBKDF2-SHA256 and a per-password random salt. */
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, key, 256);
-  const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-  return `pbkdf2$310000$${toBase64(salt)}$${toBase64(new Uint8Array(bits))}`;
+export const CURRENT_PASSWORD_HASH_ITERATIONS = 600_000;
+const MIN_PASSWORD_HASH_ITERATIONS = 100_000;
+const MAX_PASSWORD_HASH_ITERATIONS = 1_000_000;
+const PASSWORD_HASH_BYTES = 32;
+
+function encodePasswordHashBytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
 }
 
-/** Verify a PBKDF2 password hash without ever storing the plaintext password. */
-export async function verifyPassword(password: string, storedHash?: string): Promise<boolean> {
+function decodePasswordHashBytes(value: string): Uint8Array {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) throw new Error('Invalid base64');
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+/** New credentials use PBKDF2-HMAC-SHA256 with the current OWASP work factor. */
+export async function hashPassword(password: string): Promise<string> {
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
+    throw new Error('Password must contain between 12 and 128 characters.');
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({
+    name: 'PBKDF2',
+    hash: 'SHA-256',
+    salt,
+    iterations: CURRENT_PASSWORD_HASH_ITERATIONS,
+  }, key, PASSWORD_HASH_BYTES * 8);
+  return `pbkdf2$${CURRENT_PASSWORD_HASH_ITERATIONS}$${encodePasswordHashBytes(salt)}$${encodePasswordHashBytes(new Uint8Array(bits))}`;
+}
+
+/** True when a valid older PBKDF2 hash should be upgraded after successful authentication. */
+export function needsPasswordRehash(storedHash?: string): boolean {
   if (!storedHash) return false;
-  const [scheme, iterationText, saltText, expectedText] = storedHash.split('$');
-  if (scheme !== 'pbkdf2' || !iterationText || !saltText || !expectedText) return false;
+  const [scheme, iterationText] = storedHash.split('$');
+  const iterations = Number(iterationText);
+  return scheme === 'pbkdf2' && Number.isSafeInteger(iterations) &&
+    iterations >= MIN_PASSWORD_HASH_ITERATIONS && iterations < CURRENT_PASSWORD_HASH_ITERATIONS;
+}
+
+/** Verify current and legacy PBKDF2 hashes while rejecting hostile work factors and malformed salts. */
+export async function verifyPassword(password: string, storedHash?: string): Promise<boolean> {
+  if (typeof password !== 'string' || password.length > 128 || !storedHash || storedHash.length > 512) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 4) return false;
+  const [scheme, iterationText, saltText, expectedText] = parts;
+  const iterations = Number(iterationText);
+  if (scheme !== 'pbkdf2' || !/^\\d+$/.test(iterationText) ||
+      !Number.isSafeInteger(iterations) || iterations < MIN_PASSWORD_HASH_ITERATIONS ||
+      iterations > MAX_PASSWORD_HASH_ITERATIONS) return false;
+
   try {
-    const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
-    const salt = fromBase64(saltText);
-    const expected = fromBase64(expectedText);
+    const salt = decodePasswordHashBytes(saltText);
+    const expected = decodePasswordHashBytes(expectedText);
+    if (salt.length < 16 || salt.length > 64 || expected.length !== PASSWORD_HASH_BYTES) return false;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: Number(iterationText) }, key, 256));
-    if (bits.length !== expected.length) return false;
-    let difference = 0;
-    for (let i = 0; i < bits.length; i++) difference |= bits[i] ^ expected[i];
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt,
+      iterations,
+    }, key, PASSWORD_HASH_BYTES * 8));
+    let difference = bits.length ^ expected.length;
+    for (let index = 0; index < PASSWORD_HASH_BYTES; index += 1) difference |= bits[index] ^ expected[index];
     return difference === 0;
   } catch {
     return false;
