@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission } from './authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup } from './authorization';
 import type { User } from '../types';
 
 test('manager retains full operational access', () => {
@@ -155,5 +155,46 @@ test('field-level patient edits are allowed only with the matching data permissi
       requested,
     ),
     requested,
+  );
+});
+
+
+test('only the manager can export or restore the complete clinic dataset', () => {
+  assert.equal(canManageClinicBackup({ role: 'manager', permissions: [] }), true);
+  assert.equal(canManageClinicBackup({ role: 'tech_admin', permissions: ['manage_settings'] }), false);
+  assert.equal(canManageClinicBackup({ role: 'accountant', permissions: ['view_accounting'] }), false);
+  assert.equal(canManageClinicBackup(null), false);
+});
+
+test('patient creation excludes clinical and insurance details without their permissions', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['create_patients'],
+  };
+  const requested = {
+    nationalId: '0012345678',
+    firstName: 'نام',
+    lastName: 'خانوادگی',
+    gender: '' as const,
+    mobile: '09120000000',
+    primaryDoctorId: 'doctor-1',
+    primaryDoctorName: 'پزشک',
+    imagingHandedToReception: true,
+    insuranceType: 'بیمه نمونه',
+    insuranceNumber: 'POL-100',
+    drugAllergies: 'حساسیت',
+    notes: 'یادداشت پزشکی',
+  };
+  assert.deepEqual(
+    filterPatientCreationFieldsByPermission(receptionist, requested),
+    {
+      nationalId: '0012345678',
+      firstName: 'نام',
+      lastName: 'خانوادگی',
+      gender: '',
+      mobile: '09120000000',
+      primaryDoctorId: 'doctor-1',
+      primaryDoctorName: 'پزشک',
+    },
   );
 });

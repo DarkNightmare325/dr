@@ -66,3 +66,33 @@ export function filterPatientUpdatesByPermission(
     }),
   ) as Partial<Patient>;
 }
+
+
+/** Remove clinical and insurance fields when creating a patient without the matching access. */
+export function filterPatientCreationFieldsByPermission(
+  user: PermissionSubject,
+  data: Partial<Patient>,
+): Partial<Patient> {
+  const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
+    insuranceType: 'view_insurance',
+    insuranceNumber: 'view_insurance',
+    insuranceExpiry: 'view_insurance',
+    drugAllergies: 'view_treatments',
+    chronicDiseases: 'view_treatments',
+    currentMedications: 'view_treatments',
+    imagingHandedToReception: 'view_treatments',
+    notes: 'view_treatments',
+  };
+
+  return Object.fromEntries(
+    Object.entries(data).filter(([field]) => {
+      const requiredPermission = fieldPermissions[field as keyof Patient];
+      return requiredPermission === undefined || hasPermission(user, requiredPermission);
+    }),
+  ) as Partial<Patient>;
+}
+
+/** Backup and restore replace the entire clinic dataset and are manager-only. */
+export function canManageClinicBackup(user: PermissionSubject): boolean {
+  return user?.role === 'manager';
+}

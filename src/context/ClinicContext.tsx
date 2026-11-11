@@ -33,7 +33,7 @@ import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission } from '../utils/authorization';
+import { hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -620,6 +620,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
+    const canSearchPatientRecords = currentUser && (
+      ['view_patients', 'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_insurance', 'view_reports']
+        .some((permission) => hasPermission(currentUser, permission as Permission))
+    );
+    if (!canSearchPatientRecords) {
+      logAuditEvent('پرونده بیماران', 'رد جستجوی بدون مجوز', 'این حساب مجوز مشاهده پرونده یا استفاده از ماژول وابسته به بیمار را ندارد.', undefined, 'failure');
+      return { found: false, patients: [], error: 'دسترسی به جستجوی پرونده برای این حساب فعال نیست.' };
+    }
     const rawCleaned = query.trim();
     if (!rawCleaned) {
       return { found: false, patients: [], error: 'لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.' };
@@ -713,8 +721,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
 
+    const permittedPatientData = filterPatientCreationFieldsByPermission(currentUser, patientData);
     const newPatient: Patient = {
-      ...patientData,
+      ...permittedPatientData,
       nationalId: normalizedNationalId,
       primaryDoctorName: primaryDoctor.fullName,
       id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -2046,6 +2055,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Backup & Restore
   const exportBackup = async (password: string): Promise<string> => {
+    if (!canManageClinicBackup(currentUser)) {
+      logAuditEvent('پشتیبان‌گیری', 'رد تهیه نسخه پشتیبان', 'تهیه نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
+      throw new Error('تهیه نسخه پشتیبان فقط برای مدیر مطب مجاز است.');
+    }
     const backupData = {
       schemaVersion: 2,
       application: 'saadat-clinic-desktop',
@@ -2062,6 +2075,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
+    if (!canManageClinicBackup(currentUser)) {
+      logAuditEvent('پشتیبان‌گیری', 'رد بازیابی نسخه پشتیبان', 'بازیابی نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
+      return false;
+    }
     const decryptedBackup = await decryptClinicBackup(backupJson, password);
     const data = decryptedBackup ? parseClinicBackup(decryptedBackup) : null;
     if (!data) {
