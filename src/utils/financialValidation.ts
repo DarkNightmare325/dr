@@ -1,4 +1,5 @@
 import { ExpenseRecord, InstallmentPlan, PaymentRecord, TariffItem, TreatmentRecord } from '../types';
+import { jalaliToGregorian, toEnglishDigits } from './jalali';
 
 type NewTreatment = Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>;
 type NewPayment = Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>;
@@ -30,6 +31,25 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   }
   if (!isValidFdiToothNumber(data.toothNumber)) {
     return 'شماره دندان برای ثبت درمان معتبر نیست.';
+  }
+  if (!data.serviceCode?.trim() || !data.serviceName?.trim() || !data.doctorId?.trim() || !data.doctorName?.trim()) {
+    return 'کد و عنوان خدمت و پزشک انجام‌دهنده الزامی هستند.';
+  }
+  const normalizedDate = toEnglishDigits(String(data.dateJalali || '')).trim();
+  const [year, month, day] = normalizedDate.split('/').map(Number);
+  try { jalaliToGregorian(year, month, day); }
+  catch { return 'تاریخ شمسی درمان معتبر نیست.'; }
+  const normalizedTime = toEnglishDigits(String(data.time || '')).trim();
+  if (!/^(?:[01]?\\d|2[0-3]):[0-5]\\d$/.test(normalizedTime)) {
+    return 'ساعت ثبت درمان معتبر نیست.';
+  }
+  if (data.surfaces !== undefined) {
+    const allowedSurfaces = new Set(['O', 'M', 'D', 'B', 'L']);
+    if (!Array.isArray(data.surfaces) ||
+        data.surfaces.some((surface) => !allowedSurfaces.has(surface)) ||
+        new Set(data.surfaces).size !== data.surfaces.length) {
+      return 'سطوح انتخاب‌شده دندان معتبر نیستند.';
+    }
   }
   return null;
 }
