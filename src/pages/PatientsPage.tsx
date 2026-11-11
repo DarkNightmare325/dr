@@ -855,10 +855,13 @@ export const PatientsPage: React.FC = () => {
                 <input
                   type="text"
                   maxLength={10}
-                  value={formData.nationalId}
+                  value={activePatient && !canViewFullNationalId
+                    ? toPersianDigits(maskIranianNationalId(formData.nationalId))
+                    : formData.nationalId}
                   onChange={(e) => setFormData({ ...formData, nationalId: e.target.value })}
+                  disabled={Boolean(activePatient) && !canViewFullNationalId}
                   placeholder="۱۰ رقم بدون خط تیره"
-                  className={`w-full h-10 bg-[#343644] border rounded-xl px-3 text-xs text-[#F4F3F8] ${
+                  className={`w-full h-10 bg-[#343644] border rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-60 disabled:cursor-not-allowed ${
                     formErrors.nationalId ? 'border-[#EF5B6B]' : 'border-[#3D4050]'
                   }`}
                   dir="ltr"

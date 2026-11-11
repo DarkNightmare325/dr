@@ -94,9 +94,15 @@ test('discounts require a dedicated permission for non-manager users', () => {
 });
 
 test('viewing the complete patient list does not grant access to full national IDs', () => {
-  const receptionist = { role: 'receptionist' as const, permissions: ['view_patients', 'view_all_patients'] as const };
+  const receptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['view_patients', 'view_all_patients'],
+  };
   assert.equal(hasPermission(receptionist, 'view_all_patients'), true);
   assert.equal(hasPermission(receptionist, 'view_national_id'), false);
-  const authorized = { role: 'receptionist' as const, permissions: ['view_patients', 'view_national_id'] as const };
+  const authorized: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['view_patients', 'view_national_id'],
+  };
   assert.equal(hasPermission(authorized, 'view_national_id'), true);
 });
