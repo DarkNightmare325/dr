@@ -1312,6 +1312,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (!receipt?.method?.trim() || !workDay.isOpen) return false;
     }
+    if (isDuplicateSubmission(JSON.stringify(['claim-review', claimId, acceptedAmount, rejectedAmount, decision, notes || '', receiptAmount, receipt?.dateJalali || '', receipt?.method || '', receipt?.trackingNumber || '']))) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری نتیجه بیمه', 'درخواست یکسان نتیجه رسیدگی در فاصله کوتاه دوباره ارسال شد.', claimId, 'failure');
+      return false;
+    }
     const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = decision === 'transfer_to_patient' ? rejectedAmount : 0;
@@ -1542,6 +1546,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('کارانه پزشکان', 'رد پرداخت بیش از مانده', 'مبلغ پرداختی از مانده کارانه دوره بیشتر است.', doctor.fullName, 'failure');
       return false;
     }
+    if (isDuplicateSubmission(JSON.stringify(['doctor-commission', doctorId, periodType, normalizedKey, amount, safeMethod, note || '']))) {
+      logAuditEvent('کارانه پزشکان', 'رد پرداخت تکراری کارانه', 'درخواست یکسان پرداخت کارانه در فاصله کوتاه دوباره ارسال شد.', doctor.fullName, 'failure');
+      return false;
+    }
     const paidAtJalali = getCurrentJalaliDate();
     const paidBy = currentUser?.fullName || 'مدیر مطب';
     const payment: DoctorCommissionPayment = {
@@ -1623,6 +1631,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
+    if (isDuplicateSubmission(JSON.stringify(['stock-movement', itemId, type, quantity, getCurrentJalaliDate(), description || '']))) {
+      logAuditEvent('انبار', 'رد گردش تکراری کالا', 'درخواست یکسان گردش کالا در فاصله کوتاه دوباره ارسال شد.', itemId, 'failure');
+      return false;
+    }
     const newQty = type === 'in' ? targetItem.quantity + quantity : targetItem.quantity - quantity;
     if (!Number.isSafeInteger(newQty) || newQty < 0) {
       logAuditEvent('انبار', 'خطای مقدار موجودی', `موجودی نهایی نامعتبر برای ${targetItem.name}`, itemId, 'failure');
