@@ -187,7 +187,7 @@ export const INITIAL_FEATURE_FLAGS: FeatureFlag[] = [
     name: 'ماژول ثبت درمان و چارت دندانی',
     module: 'درمان',
     isLocked: false,
-    description: 'نمودار ۳۲ دندانی گرافیکی FDI، سطوح دندان و ثبت درمان پزشک',
+    description: 'نمودار گرافیکی ۳۲ دندان دائمی و ۲۰ دندان شیری بر پایه FDI، سطوح دندان و ثبت درمان پزشک',
     lastModifiedJalali: '',
     modifiedBy: 'راه‌اندازی اولیه',
   },
