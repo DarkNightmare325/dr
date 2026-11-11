@@ -19,6 +19,7 @@ import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { TariffItem } from '../types';
+import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { hasPermission } from '../utils/authorization';
 
 export const TreatmentsPage: React.FC = () => {
@@ -114,9 +115,12 @@ export const TreatmentsPage: React.FC = () => {
     }
   };
 
-  // Filter tariffs by selected insurer
-  const availableTariffs = tariffs.filter((t) => t.isActive !== false && (!selectedInsurerId || t.insuranceId === selectedInsurerId));
-  const activeTariff = tariffs.find((t) => t.id === selectedTariffId && t.isActive !== false);
+  // Show only active tariffs belonging to the insurer explicitly selected for this treatment.
+  const activeInsurers = insurers.filter((insurer) => insurer.isActive);
+  const availableTariffs = selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
+    ? tariffs.filter((tariff) => tariff.isActive !== false && tariff.insuranceId === selectedInsurerId)
+    : [];
+  const activeTariff = availableTariffs.find((tariff) => tariff.id === selectedTariffId);
 
   // Computations
   const gross = activeTariff ? activeTariff.contractPrice : parseCurrencyNumber(serviceCustomPrice);
@@ -136,6 +140,14 @@ export const TreatmentsPage: React.FC = () => {
     }
     if (!selectedTooth) {
       alert('لطفاً شماره دندان تحت درمان را از چارت انتخاب کنید.');
+      return;
+    }
+    if (!activeTariff && !serviceCustomName.trim()) {
+      alert('لطفاً خدمت درمان را از تعرفه انتخاب کنید یا نام خدمت آزاد را وارد کنید.');
+      return;
+    }
+    if (!activeTariff && (!Number.isSafeInteger(gross) || gross <= 0)) {
+      alert('برای خدمت آزاد، مبلغ معتبر و بزرگ‌تر از صفر وارد کنید.');
       return;
     }
     const doctorObj = doctors.find((d) => d.id === performingDoctorId);
@@ -187,7 +199,7 @@ export const TreatmentsPage: React.FC = () => {
       doctorName,
       assistantId,
       assistantName,
-      serviceCode: activeTariff ? activeTariff.serviceCode : 'GEN-01',
+      serviceCode: activeTariff ? activeTariff.serviceCode : normalizeTariffServiceCode('', serviceCustomName),
       serviceName: activeTariff ? activeTariff.serviceName : serviceCustomName || 'خدمت دندانپزشکی',
       toothNumber: selectedTooth,
       surfaces: selectedSurfaces,
@@ -325,7 +337,7 @@ export const TreatmentsPage: React.FC = () => {
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
               <option value="">-- انتخاب بیمه طرف قرارداد --</option>
-              {insurers.map((ins) => (
+              {activeInsurers.map((ins) => (
                 <option key={ins.id} value={ins.id}>{ins.name}</option>
               ))}
             </select>
@@ -339,7 +351,7 @@ export const TreatmentsPage: React.FC = () => {
               onChange={(e) => setSelectedTariffId(e.target.value)}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
-              <option value="">-- انتخاب خدمت از لیست تعرفه --</option>
+              <option value="">{selectedInsurerId ? '-- انتخاب خدمت از تعرفه بیمه انتخاب‌شده --' : '-- ابتدا بیمه طرف قرارداد را انتخاب کنید --'}</option>
               {availableTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
                   {tar.serviceName} ({tar.serviceCode}){canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
