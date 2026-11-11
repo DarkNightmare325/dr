@@ -257,7 +257,7 @@ export const PatientsPage: React.FC = () => {
         primaryDoctorName: doctorName,
       });
       if (!created) {
-        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        setFormErrors({ nationalId: 'ثبت پرونده انجام نشد؛ مجوزها، اطلاعات واردشده و تکراری نبودن کد ملی را بررسی کنید.' });
         return;
       }
       alert(`پرونده بیمار با موفقیت ایجاد شد! شماره پرونده: ${created.fileNumber}`);
@@ -271,7 +271,7 @@ export const PatientsPage: React.FC = () => {
         primaryDoctorName: doctorName,
       });
       if (!updated) {
-        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        setFormErrors({ nationalId: 'ذخیره تغییرات انجام نشد؛ مجوز و اعتبار اطلاعات پرونده را بررسی کنید.' });
         return;
       }
       alert('اطلاعات پرونده بیمار با موفقیت ذخیره شد.');
@@ -1066,6 +1066,11 @@ export const PatientsPage: React.FC = () => {
                     <option key={insurer.id} value={insurer.name}>{insurer.name}</option>
                   ))}
                 </select>
+                {insurers.every((insurer) => !insurer.isActive) && (
+                  <p className="mt-1.5 text-[10px] leading-5 text-[#D6A85A]">
+                    هنوز شرکت بیمه فعالی ثبت نشده است. ابتدا از بخش «بیمه و تعرفه‌ها» شرکت بیمه و قرارداد فعال را اضافه کنید.
+                  </p>
+                )}
               </div>
 
               <div>
