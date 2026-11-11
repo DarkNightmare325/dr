@@ -22,8 +22,12 @@ export function getInsuranceCommissionBase(rows: InsuranceReceiptRecord[], docto
   return rows.filter((r) => r.doctorId === doctorId && isJalaliQuarter(r.dateJalali, quarter))
     .reduce((sum, r) => sum + r.amount, 0);
 }
-export function calculateCommissionAccrual(base: number): number {
-  return Number.isSafeInteger(base) && base >= 0 ? Math.round(base * 0.5) : 0;
+export const DEFAULT_DOCTOR_COMMISSION_RATE = 40;
+
+export function calculateCommissionAccrual(base: number, commissionRate = DEFAULT_DOCTOR_COMMISSION_RATE): number {
+  if (!Number.isSafeInteger(base) || base < 0 || !Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) return 0;
+  const accrued = Math.round(base * commissionRate / 100);
+  return Number.isSafeInteger(accrued) ? accrued : 0;
 }
 export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: InsuranceReceiptRecord[]): number {
   if (claim.submissionStatus !== 'submitted' || claim.status === 'paid') return 0;
