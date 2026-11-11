@@ -481,7 +481,7 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={installmentAmounts[inst.id] ?? ''}
-                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(e.target.value) })))}
+                onChange={(e) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(e.target.value) }))}
                 placeholder="مبلغ پرداختی (ریال)"
                 className="h-9 min-w-[150px] flex-1 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"
               />
