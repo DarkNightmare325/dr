@@ -8,6 +8,14 @@ type NewExpense = Omit<ExpenseRecord, 'id' | 'createdBy'>;
 const isSafeNonNegativeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0;
 
+/** Permanent adult FDI quadrants 1–4, tooth positions 1–8. */
+export function isValidFdiToothNumber(value: number): boolean {
+  if (!Number.isInteger(value)) return false;
+  const quadrant = Math.floor(value / 10);
+  const position = value % 10;
+  return quadrant >= 1 && quadrant <= 4 && position >= 1 && position <= 8;
+}
+
 export function validateTreatmentAmounts(data: NewTreatment): string | null {
   const amounts = [data.grossAmount, data.insuranceShare, data.patientShare, data.discount, data.netPayable];
   if (!amounts.every(isSafeNonNegativeInteger) || data.grossAmount <= 0) {
@@ -20,7 +28,7 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   if (data.discount > data.patientShare || data.netPayable !== data.patientShare - data.discount) {
     return 'تخفیف یا مبلغ نهایی قابل پرداخت با سهم بیمار سازگار نیست.';
   }
-  if (!Number.isSafeInteger(data.toothNumber) || data.toothNumber < 1 || data.toothNumber > 32) {
+  if (!isValidFdiToothNumber(data.toothNumber)) {
     return 'شماره دندان برای ثبت درمان معتبر نیست.';
   }
   return null;
