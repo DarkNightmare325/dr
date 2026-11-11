@@ -64,7 +64,7 @@ function assertPayloadSize(values) {
     if (typeof serialized !== 'string') throw new Error('ساختار داده ذخیره‌سازی معتبر نیست.');
     const bytes = Buffer.byteLength(serialized, 'utf8');
     totalBytes += bytes;
-    if (bytes > 100 * 1024 * 1024 || totalBytes > 250 * 1024 * 1024) {
+    if (bytes > 90 * 1024 * 1024 || totalBytes > 90 * 1024 * 1024) {
       throw new Error('حجم داده ذخیره‌سازی از سقف مجاز بیشتر است.');
     }
   }
