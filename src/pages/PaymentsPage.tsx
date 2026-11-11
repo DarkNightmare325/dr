@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan } from '../types';
 
@@ -68,6 +68,7 @@ export const PaymentsPage: React.FC = () => {
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
   const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
   const canManageInstallments = hasInstallmentManagement(currentUser);
+  const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const handleLookup = () => {
     setLookupError('');
@@ -130,6 +131,14 @@ export const PaymentsPage: React.FC = () => {
     }
 
     const isZeroReceipt = totalPaid === 0 && parsedDiscount > 0;
+    if (parsedDiscount > 0 && !canApplyDiscount) {
+      alert('مجوز اعطای تخفیف برای این حساب فعال نیست.');
+      return;
+    }
+    if (parsedDiscount > 0 && !discountReason.trim()) {
+      alert('برای ثبت تخفیف، وارد کردن دلیل الزامی است.');
+      return;
+    }
 
     if (totalPaid <= 0 && parsedDiscount <= 0) {
       alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
@@ -141,7 +150,7 @@ export const PaymentsPage: React.FC = () => {
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       grossAmount: totalPaid + parsedDiscount,
       discount: parsedDiscount,
-      discountReason: discountReason || (isZeroReceipt ? 'تخفیف کامل ۱۰۰٪ با تأیید مدیریت' : ''),
+      discountReason: parsedDiscount > 0 ? discountReason.trim() : '',
       isFullDiscountZeroReceipt: isZeroReceipt,
       netAmount: totalPaid,
       cashAmount: parsedCash,
@@ -397,10 +406,12 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={discountAmount}
+                disabled={!canApplyDiscount}
                 onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
                 placeholder="۰ ت"
-                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40 disabled:cursor-not-allowed"
               />
+              {!canApplyDiscount && <p className="mt-1 text-[10px] text-[#85869A]">اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.</p>}
             </div>
 
             <div>
@@ -422,9 +433,11 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={discountReason}
+                disabled={!canApplyDiscount}
+                maxLength={500}
                 onChange={(e) => setDiscountReason(e.target.value)}
-                placeholder="مثال: تخفیف کامل طبق دستور دکتر سعادت به مناسبت روز پزشک"
-                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                placeholder="دلیل اعطای تخفیف را وارد کنید"
+                className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40 disabled:cursor-not-allowed"
               />
             </div>
 
