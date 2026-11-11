@@ -375,7 +375,7 @@ export async function verifyPassword(password: string, storedHash?: string): Pro
   if (parts.length !== 4) return false;
   const [scheme, iterationText, saltText, expectedText] = parts;
   const iterations = Number(iterationText);
-  if (scheme !== 'pbkdf2' || !/^\\d+$/.test(iterationText) ||
+  if (scheme !== 'pbkdf2' || !/^\d+$/.test(iterationText) ||
       !Number.isSafeInteger(iterations) || iterations < MIN_PASSWORD_HASH_ITERATIONS ||
       iterations > MAX_PASSWORD_HASH_ITERATIONS) return false;
 
