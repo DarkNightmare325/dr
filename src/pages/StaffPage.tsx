@@ -165,7 +165,7 @@ export const StaffPage: React.FC = () => {
 
   const doctors = staffList.filter((s) => s.role === 'doctor');
   const configuredCommissionMethods = getOptionsFor('paymentMethod').map((option) => option.label);
-  const commissionPaymentMethods = configuredCommissionMethods.length ? configuredCommissionMethods : ['نقدی', 'کارتخوان', 'انتقال بانکی'];
+  const commissionPaymentMethods = configuredCommissionMethods;
   const assistants = staffList.filter((s) => s.role === 'assistant');
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
   const isManager = currentUser?.role === 'manager';
@@ -437,7 +437,8 @@ export const StaffPage: React.FC = () => {
     const amount = parseCurrencyNumber(commissionDrafts[draftKey] || '');
     const method = commissionMethodDrafts[draftKey] || commissionPaymentMethods[0];
     if (!amount || amount <= 0) { alert('مبلغ پرداختی معتبر وارد کنید.'); return; }
-    if (!method) { alert('روش پرداخت کارانه را انتخاب کنید.'); return; }
+    if (!commissionPaymentMethods.length) { alert('ابتدا روش‌های پرداخت فعال را از تنظیمات تعریف کنید.'); return; }
+    if (!method || !commissionPaymentMethods.includes(method)) { alert('روش پرداخت کارانه را انتخاب کنید.'); return; }
     const saved = addDoctorCommissionPayment(doctor.id, periodType, periodKey, amount, method);
     if (!saved) { alert('پرداخت انجام نشد؛ مانده کارانه، مبلغ واردشده و مجوز دسترسی را بررسی کنید.'); return; }
     setCommissionDrafts((previous) => ({ ...previous, [draftKey]: '' }));
@@ -941,7 +942,8 @@ export const StaffPage: React.FC = () => {
                       </div>
                       <div className="flex gap-2">
                         <input value={commissionDrafts[draftKey] || ''} onChange={(e) => setCommissionDrafts((previous) => ({ ...previous, [draftKey]: formatCurrencyWithCommas(e.target.value) }))} placeholder="مبلغ پرداختی (ریال)" className="h-9 min-w-0 flex-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
-                        <select value={commissionMethodDrafts[draftKey] || commissionPaymentMethods[0]} onChange={(e) => setCommissionMethodDrafts((previous) => ({ ...previous, [draftKey]: e.target.value }))} aria-label="روش پرداخت کارانه" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">
+                        <select value={commissionMethodDrafts[draftKey] || commissionPaymentMethods[0] || ''} disabled={!commissionPaymentMethods.length} onChange={(e) => setCommissionMethodDrafts((previous) => ({ ...previous, [draftKey]: e.target.value }))} aria-label="روش پرداخت کارانه" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50">
+                          {!commissionPaymentMethods.length && <option value="">روش پرداخت تعریف نشده است</option>}
                           {commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
                         </select>
                         <button type="button" disabled={remaining <= 0} onClick={() => handlePayCommission(doctor, period.type, period.key)} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button>

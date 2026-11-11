@@ -1611,8 +1611,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const validationError = validateExpenseAmounts(expData);
-    if (validationError) {
-      logAuditEvent('حسابداری', 'رد ثبت هزینه نامعتبر', validationError, undefined, 'failure');
+    const activeExpenseCategories = configurableOptions
+      .filter((option) => option.categoryKey === 'expenseCategory' && option.isActive)
+      .map((option) => option.label);
+    const activePaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .map((option) => option.label);
+    if (validationError || !activeExpenseCategories.includes(expData.category) || !activePaymentMethods.includes(expData.method)) {
+      logAuditEvent('حسابداری', 'رد ثبت هزینه نامعتبر', validationError || 'سرفصل هزینه یا روش پرداخت فعال و تعریف‌شده نیست.', undefined, 'failure');
       return null;
     }
     if (isDuplicateSubmission(JSON.stringify(['expense', expData.dateJalali, expData.category, expData.amount, expData.method, expData.description]))) {
@@ -1759,7 +1765,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (!Number.isSafeInteger(amount) || amount <= 0 || !['patient_month', 'insurance_quarter'].includes(periodType)) return false;
     const safeMethod = typeof method === 'string' ? method.trim().slice(0, 100) : '';
-    if (!safeMethod) return false;
+    const activePaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive)
+      .map((option) => option.label);
+    if (!safeMethod || !activePaymentMethods.includes(safeMethod)) {
+      logAuditEvent('کارانه پزشکان', 'رد روش پرداخت نامعتبر', 'روش پرداخت انتخاب‌شده فعال یا تعریف‌شده نیست.', doctorId, 'failure');
+      return false;
+    }
     const doctor = staffList.find((person) => person.id === doctorId && person.role === 'doctor');
     if (!doctor) return false;
     const normalizedKey = toEnglishDigits(periodKey).trim();
