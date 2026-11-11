@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import packageJson from '../../../package.json';
 import { useClinic } from '../../context/ClinicContext';
 
 interface BottomBarProps {
@@ -42,7 +43,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onOpenWorkDayModal }) => {
       <div className="flex items-center gap-2 text-[#85869A]">
         <span>تمامی حقوق مادی و معنوی محفوظ است</span>
         <span>|</span>
-        <span className="tabular-nums font-mono text-[11px]">نسخه 1.0.5</span>
+        <span className="tabular-nums font-mono text-[11px]">نسخه {packageJson.version}</span>
       </div>
     </footer>
   );
