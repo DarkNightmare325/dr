@@ -112,8 +112,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                 <div className="p-2.5 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-start gap-2.5">
                   <CheckCircle2 size={16} className="text-[#2EC4A6] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-xs font-semibold text-[#F4F3F8]">پشتیبان‌گیری خودکار دیتابیس</p>
-                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">وضعیت ذخیره‌سازی محلی رمزگذاری‌شده فعال است؛ برای اطمینان از سلامت داده‌ها، پشتیبان‌گیری دستی انجام دهید.</p>
+                    <p className="text-xs font-semibold text-[#F4F3F8]">ذخیره‌سازی رمزنگاری‌شده محلی</p>
+                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">داده‌ها محلی و رمزنگاری‌شده ذخیره می‌شوند؛ تهیه فایل پشتیبان قابل‌انتقال به‌صورت دستی انجام می‌شود.</p>
                   </div>
                 </div>
               </div>

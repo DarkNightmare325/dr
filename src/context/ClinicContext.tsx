@@ -181,7 +181,7 @@ declare global {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
-      replaceAll: (values: Record<string, string>) => Promise<void>;
+      replaceAll: (values: Record<string, unknown>) => Promise<void>;
     };
   }
 }

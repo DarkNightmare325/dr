@@ -97,11 +97,15 @@ export const AccountingPage: React.FC = () => {
       alert('لطفاً مبلغ هزینه را وارد کنید.');
       return;
     }
+    if (!expenseCategory || !expenseMethod) {
+      alert('انتخاب سرفصل و روش پرداخت هزینه الزامی است.');
+      return;
+    }
     const recordedExpense = addExpense({
       dateJalali: getCurrentJalaliDate(),
-      category: expenseCategory || 'سایر هزینه‌های پیش‌بینی نشده',
+      category: expenseCategory,
       amount,
-      method: expenseMethod || 'کارتخوان مطب',
+      method: expenseMethod,
       description: expenseDesc || expenseTitle,
     });
     if (!recordedExpense) {
