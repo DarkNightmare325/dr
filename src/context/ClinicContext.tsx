@@ -1308,7 +1308,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       serviceName: typeof updates.serviceName === 'string' ? updates.serviceName.trim() : target.serviceName,
       version: typeof updates.version === 'string' ? updates.version.trim() : target.version,
       validFromJalali: typeof updates.validFromJalali === 'string'
-        ? toEnglishDigits(updates.validFromJalali).trim()
+        ? updates.validFromJalali.trim()
         : target.validFromJalali,
       id,
     };
