@@ -52,7 +52,7 @@ export const StorageRecovery: React.FC = () => {
         <p className="text-sm leading-7 text-[#D0CFDA]">برای جلوگیری از بازنویسی یا از دست رفتن اطلاعات، ورود به نرم‌افزار موقتاً متوقف شده است. ابتدا فایل پشتیبان معتبر را انتخاب کنید.</p>
         {storageWarning && <p className="rounded-xl border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">بخش دارای خطا: {storageWarning}</p>}
         <label className="block text-xs text-[#B9B8C8]">رمز فایل پشتیبان رمزنگاری‌شده
-          <input type="password" autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="برای فایل قدیمی بدون رمز، خالی بگذارید" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" dir="ltr" />
+          <input type="password" autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="در بازیابی خرابی، فقط فایل رمزنگاری‌شده پذیرفته می‌شود" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" dir="ltr" />
         </label>
         <label className="block text-xs text-[#B9B8C8]">نام کاربری مدیر موجود در نسخه پشتیبان
           <input type="text" autoComplete="username" value={managerUsername} onChange={(event) => setManagerUsername(event.target.value)} placeholder="نام کاربری مدیر" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" dir="ltr" />

@@ -32,3 +32,7 @@ test('decrypts schema 3 AES-GCM portable backups with the documented KDF', async
   assert.equal(decryptBackup(file, 'portable-password').patients.length, 0);
   assert.throws(() => decryptBackup(file, 'incorrect-password'), /Unsupported state|authenticate|unable/i);
 });
+
+test('damaged-storage recovery refuses forgeable plaintext legacy backups', async () => {
+  await assert.rejects(() => createStorageSnapshot(envelope(data), undefined, { username: 'manager', password: 'correct' }, async () => true, true), /رمزنگاری‌شده/);
+});

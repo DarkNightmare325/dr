@@ -68,6 +68,11 @@ function decryptBackup(raw, password) {
   return validateData(parsed);
 }
 async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true) {
+  if (requireCredentials) {
+    let envelope;
+    try { envelope = JSON.parse(typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); } catch { throw new Error('فایل پشتیبان معتبر نیست.'); }
+    if (!isRecord(envelope) || envelope.schemaVersion !== 3) throw new Error('برای بازیابی در حالت خرابی، فایل پشتیبان رمزنگاری‌شده نسخه جدید لازم است.');
+  }
   const data = decryptBackup(raw, password);
   const users = data.users || [];
   const username = typeof credentials?.username === 'string' ? credentials.username.trim().toLowerCase() : '';
