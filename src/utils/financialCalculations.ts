@@ -35,7 +35,8 @@ export function getInsuranceCommissionBase(rows: InsuranceReceiptRecord[], docto
     .map((r) => r.amount);
   return sumSafeIntegerAmounts(values) ?? 0;
 }
-export const DEFAULT_DOCTOR_COMMISSION_RATE = 40;
+// Preserve the historic 50% behavior for existing doctors without an explicit rate.
+export const DEFAULT_DOCTOR_COMMISSION_RATE = 50;
 
 export function calculateCommissionAccrual(base: number, commissionRate = DEFAULT_DOCTOR_COMMISSION_RATE): number {
   if (!Number.isSafeInteger(base) || base < 0 || !Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) return 0;
