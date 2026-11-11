@@ -231,10 +231,10 @@ export const InsurancePage: React.FC = () => {
     if (!selectedInsurerIdForTariff || !serviceName.trim() || !tariffVersion.trim()) { alert('لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'); return; }
 
 
-    const free = parseCurrencyNumber(freePrice) || 0;
-    const contract = parseCurrencyNumber(contractPrice) || free;
-    const ishare = parseCurrencyNumber(insShare) || 0;
-    const pshare = parseCurrencyNumber(patientShare) || (contract - ishare);
+    const free = freePrice.trim() ? parseCurrencyNumber(freePrice) : 0;
+    const contract = contractPrice.trim() ? parseCurrencyNumber(contractPrice) : free;
+    const ishare = insShare.trim() ? parseCurrencyNumber(insShare) : 0;
+    const pshare = patientShare.trim() ? parseCurrencyNumber(patientShare) : contract - ishare;
 
     const tariffData = {
       insuranceId: selectedInsurerIdForTariff,
@@ -250,10 +250,14 @@ export const InsurancePage: React.FC = () => {
     };
     if (editingTariffId) {
       const saved = updateTariff(editingTariffId, tariffData);
-      if (!saved) { alert('ویرایش تعرفه انجام نشد. مجوز مدیریت تعرفه را بررسی کنید.'); return; }
+      if (!saved) { alert('ویرایش انجام نشد. اگر این نسخه در درمان قبلی استفاده شده، برای حفظ سوابق باید نسخه جدید بسازید؛ همچنین سهم‌ها و مجوز را بررسی کنید.'); return; }
       alert('نسخه تعرفه ویرایش شد؛ سوابق درمان قبلی تغییر نمی‌کنند.');
     } else {
-      addTariff(tariffData);
+      const saved = addTariff(tariffData);
+      if (!saved) {
+        alert('ثبت تعرفه انجام نشد. بیمه‌گر فعال، کد و نسخه یکتا و تطابق مجموع سهم بیمه و بیمار با مبلغ قرارداد را بررسی کنید.');
+        return;
+      }
       alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
     }
     setEditingTariffId(null);
