@@ -33,10 +33,13 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
+const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
 const DATABASE_KEY_FILE = () => path.join(app.getPath('userData'), 'clinic-db-key.enc');
 const LEGACY_STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-data.enc');
+const SQLITE_MIGRATION_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-migration.json');
+const SQLITE_DATA_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-data-present');
 let clinicStore = null;
 let storageStartupError = null;
 
@@ -182,33 +185,36 @@ async function readLegacyEncryptedStores() {
 async function initializeClinicStorage() {
   await restoreInterruptedStorageRecovery();
   await assertSafeStorageAvailable();
-  const key = await loadDatabaseEncryptionKey();
-  clinicStore = new ClinicSqliteStore({
-    Database,
+  const migrationAlreadyCompleted = readCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+  assertPersistedDatabasePresent({
+    hasPersistedData: hasPersistedDataMarker(SQLITE_DATA_MARKER()),
     databasePath: DATABASE_FILE(),
-    encryptionKey: key,
+    keyPath: DATABASE_KEY_FILE(),
   });
+  const key = await loadDatabaseEncryptionKey();
+  clinicStore = new ClinicSqliteStore({ Database, databasePath: DATABASE_FILE(), encryptionKey: key });
 
-  // Import the old encrypted JSON snapshot exactly once. Its source is retained as a rollback copy.
-  if (!clinicStore.hasStoredData()) {
-    const legacyStores = await readLegacyEncryptedStores();
-    if (legacyStores.length) {
-      let imported = false;
-      let importError = null;
-      for (const candidate of legacyStores) {
-        try {
-          clinicStore.setMany(candidate.store);
-          imported = true;
-          break;
-        } catch (error) {
-          importError = error;
-          console.error('Legacy clinic snapshot failed relational validation:', path.basename(candidate.file), error.message);
+  // Once the decision is recorded, a missing SQLite file must never trigger a legacy snapshot import.
+  if (!migrationAlreadyCompleted) {
+    if (!clinicStore.hasStoredData()) {
+      const legacyStores = await readLegacyEncryptedStores();
+      if (legacyStores.length) {
+        let imported = false;
+        let importError = null;
+        for (const candidate of legacyStores) {
+          try { clinicStore.setMany(candidate.store); imported = true; break; }
+          catch (error) {
+            importError = error;
+            console.error('Legacy clinic snapshot failed relational validation:', path.basename(candidate.file), error.message);
+          }
         }
-      }
-      if (!imported) {
-        throw new Error('مهاجرت نسخه قدیمی به SQLite به‌دلیل ناسازگاری داده‌ها متوقف شد؛ فایل اصلی و نسخه پشتیبان حفظ شدند. ' + (importError?.message || ''));
+        if (!imported) throw new Error('مهاجرت نسخه قدیمی به SQLite به‌دلیل ناسازگاری داده‌ها متوقف شد؛ فایل اصلی و نسخه پشتیبان حفظ شدند. ' + (importError?.message || ''));
       }
     }
+    if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+  } else if (clinicStore.hasStoredData()) {
+    writePersistedDataMarker(SQLITE_DATA_MARKER());
   }
 }
 
@@ -249,6 +255,8 @@ ipcMain.on('clinic-storage:get', (event, key) => {
 ipcMain.handle('clinic-storage:set-many', (event, values) => {
   const store = requireStorage(event);
   store.setMany(values);
+  if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+  writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
   return { ok: true };
 });
 
@@ -263,6 +271,8 @@ async function recoverClinicStorageFromSnapshot(values) {
   if (clinicStore) {
     clinicStore.replaceAll(values);
     storageStartupError = null;
+    if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
     return;
   }
 
@@ -298,6 +308,8 @@ async function recoverClinicStorageFromSnapshot(values) {
     writeRecoveryMarker({ version: 1, complete: true, files });
     clinicStore = replacementStore;
     storageStartupError = null;
+    if (replacementStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
     await fs.promises.unlink(RECOVERY_MARKER_FILE());
   } catch (error) {
     try { replacementStore?.close(); } catch {}
@@ -316,6 +328,8 @@ ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
     return { ok: true };
   }
   clinicStore.replaceAll(values);
+  if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+  writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
   return { ok: true };
 });
 
