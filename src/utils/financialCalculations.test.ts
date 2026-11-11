@@ -23,13 +23,14 @@ test('monthly commission uses net patient share plus gross value of free service
   const rows = [treatment(), treatment({id:'t2',dateJalali:'1405/08/11',isFullDiscount:true,grossAmount:500}),
     treatment({id:'t3',dateJalali:'1405/07/30'}), treatment({id:'t4',doctorId:'doc2'})];
   assert.equal(getPatientCommissionBase(rows,'doc1','1405/08'),1200);
-  assert.equal(calculateCommissionAccrual(1200),600);
+  assert.equal(calculateCommissionAccrual(1200,40),480);
+  assert.equal(calculateCommissionAccrual(1200,50),600);
 });
 test('quarterly commission uses actual insurer receipts in that quarter', () => {
   const rows = [receipt({amount:300}),receipt({id:'r2',claimId:'c2',amount:200,dateJalali:'1405/09/30'}),
     receipt({id:'r3',amount:900,dateJalali:'1405/10/01'}),receipt({id:'r4',amount:700,doctorId:'doc2'})];
   assert.equal(getInsuranceCommissionBase(rows,'doc1','1405-Q3'),500);
-  assert.equal(calculateCommissionAccrual(500),250);
+  assert.equal(calculateCommissionAccrual(500,40),200);
 });
 test('insurance outstanding subtracts receipts and excludes patient-transferred or discounted deductions', () => {
   assert.equal(getClaimInsuranceOutstanding(claim(),[receipt({amount:200})]),800);
@@ -42,4 +43,12 @@ test('fixed overtime payroll uses a separate hourly overtime rate', () => {
   assert.equal(calculateFixedOvertimePayroll(30000000,6,150000),30900000);
   assert.equal(calculateFixedOvertimePayroll(30000000,0,150000),30000000);
   assert.equal(calculateFixedOvertimePayroll(-1,3,100),0);
+});
+
+test('commission accrual honors zero and maximum valid doctor rates and rejects invalid rates', () => {
+  assert.equal(calculateCommissionAccrual(1000, 0), 0);
+  assert.equal(calculateCommissionAccrual(1000, 100), 1000);
+  assert.equal(calculateCommissionAccrual(1000, 101), 0);
+  assert.equal(calculateCommissionAccrual(1000, -1), 0);
+  assert.equal(calculateCommissionAccrual(Number.MAX_SAFE_INTEGER, 100), Number.MAX_SAFE_INTEGER);
 });
