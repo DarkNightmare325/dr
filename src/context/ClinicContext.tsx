@@ -119,7 +119,7 @@ interface ClinicContextType {
   updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => boolean;
   updateClaimAmounts: (claimId: string, acceptedAmount: number, rejectedAmount: number) => boolean;
   updateClaimReview: (claimId: string, acceptedAmount: number, rejectedAmount: number, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string, receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }) => boolean;
-  updateClaimPhotos: (claimId: string, updates: { postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
+  updateClaimPhotos: (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
   submitClaimBatch: (claimIds: string[], batchNo: string) => void;
 
   // Accounting & Expenses (Section 4.9)
@@ -1267,7 +1267,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setClaims((prev) =>
       prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
     );
-    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', `تصویر پایان کار یا CBCT ادعای ${claimId} ذخیره گردید`);
+    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', `وضعیت تصاویر قبل از درمان، پایان کار یا CBCT به‌روزرسانی شد.`, `سند ${claimId}`);
   };
 
   // Submit claim batch (Section 14.9)

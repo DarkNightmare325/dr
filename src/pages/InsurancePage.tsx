@@ -246,7 +246,7 @@ export const InsurancePage: React.FC = () => {
       patientShare: pshare,
       version: tariffVersion.trim(),
       validFromJalali: getCurrentJalaliDate(),
-      isActive: true,
+      isActive: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.isActive !== false : true,
     };
     if (editingTariffId) {
       const saved = updateTariff(editingTariffId, tariffData);
