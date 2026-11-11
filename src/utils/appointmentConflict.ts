@@ -1,5 +1,5 @@
 import { jalaliToGregorian, toEnglishDigits } from './jalali';
-import { Appointment } from '../types';
+import { Appointment, AppointmentStatus } from '../types';
 
 function toLatinDigits(value: string): string {
   return value
@@ -57,4 +57,17 @@ export function findAppointmentConflict(
     const existingEnd = existingStart + existingDuration;
     return candidateStart < existingEnd && existingStart < candidateEnd;
   });
+}
+
+const ALLOWED_APPOINTMENT_STATUS_TRANSITIONS: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
+  registered: ['waiting', 'visiting', 'done'],
+  waiting: ['visiting', 'done'],
+  visiting: ['done'],
+  done: [],
+  cancelled: [],
+};
+
+/** Completed and cancelled appointments are terminal; cancellation uses its reasoned workflow. */
+export function canTransitionAppointmentStatus(current: AppointmentStatus, next: AppointmentStatus): boolean {
+  return current === next || ALLOWED_APPOINTMENT_STATUS_TRANSITIONS[current].includes(next);
 }
