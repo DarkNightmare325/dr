@@ -32,7 +32,7 @@ import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCur
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 import {
@@ -113,7 +113,7 @@ interface ClinicContextType {
   insuranceReceipts: InsuranceReceiptRecord[];
   addInsuranceCompany: (insurer: Omit<InsuranceCompany, 'id'>) => void;
   updateInsuranceCompany: (id: string, updates: Partial<InsuranceCompany>) => void;
-  addTariff: (tariff: Omit<TariffItem, 'id'>) => void;
+  addTariff: (tariff: Omit<TariffItem, 'id'>) => boolean;
   updateTariff: (id: string, updates: Partial<TariffItem>) => boolean;
   deactivateTariff: (id: string) => boolean;
   updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => boolean;
@@ -1123,18 +1123,71 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('بیمه و تعرفه', 'ویرایش شرکت بیمه', `شناسه ${id}`);
   };
 
-  const addTariff = (tData: Omit<TariffItem, 'id'>) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return;
-    const newTariff: TariffItem = { ...tData, isActive: tData.isActive ?? true, id: `tar_${Date.now()}` };
+  const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    const normalized = {
+      ...tData,
+      serviceCode: typeof tData.serviceCode === 'string' ? tData.serviceCode.trim() : '',
+      serviceName: typeof tData.serviceName === 'string' ? tData.serviceName.trim() : '',
+      version: typeof tData.version === 'string' ? tData.version.trim() : '',
+    };
+    const validationError = validateTariffAmounts(normalized);
+    const insurerExists = insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
+    const duplicate = tariffs.some((item) =>
+      item.insuranceId === normalized.insuranceId &&
+      item.serviceCode.toLowerCase() === normalized.serviceCode.toLowerCase() &&
+      item.version.toLowerCase() === normalized.version.toLowerCase()
+    );
+    if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || validationError || duplicate) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.', normalized.serviceName || undefined, 'failure');
+      return false;
+    }
+    const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${Date.now()}` };
     setTariffs((prev) => [...prev, newTariff]);
-    logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${tData.serviceName} (${tData.version})`);
+    logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${normalized.serviceName} (${normalized.version})`);
+    return true;
   };
 
   const updateTariff = (id: string, updates: Partial<TariffItem>): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
-    setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, ...updates, id } : item));
+    const updated = {
+      ...target,
+      ...updates,
+      serviceCode: typeof updates.serviceCode === 'string' ? updates.serviceCode.trim() : target.serviceCode,
+      serviceName: typeof updates.serviceName === 'string' ? updates.serviceName.trim() : target.serviceName,
+      version: typeof updates.version === 'string' ? updates.version.trim() : target.version,
+      id,
+    };
+    const usedByTreatment = treatments.some((treatment) =>
+      treatment.serviceCode === target.serviceCode &&
+      treatment.tariffVersion === target.version &&
+      (treatment.insurerId === target.insuranceId ||
+        (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
+    );
+    const protectedFields: (keyof TariffItem)[] = [
+      'insuranceId', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
+      'insuranceShare', 'patientShare', 'version',
+    ];
+    const changesHistoricalData = protectedFields.some((field) => updated[field] !== target[field]);
+    const validationError = validateTariffAmounts(updated);
+    const insurerExists = insurers.some((item) => item.id === updated.insuranceId);
+    const duplicate = tariffs.some((item) =>
+      item.id !== id &&
+      item.insuranceId === updated.insuranceId &&
+      item.serviceCode.toLowerCase() === updated.serviceCode.toLowerCase() &&
+      item.version.toLowerCase() === updated.version.toLowerCase()
+    );
+    if ((usedByTreatment && changesHistoricalData) || !insurerExists || !updated.serviceCode || !updated.serviceName ||
+        !updated.version || validationError || duplicate) {
+      const reason = usedByTreatment && changesHistoricalData
+        ? 'این نسخه در درمان ثبت‌شده استفاده شده است؛ برای تغییر مبلغ یا مشخصات، نسخه جدید بسازید.'
+        : validationError || 'بیمه‌گر، مشخصات یا یکتایی نسخه تعرفه معتبر نیست.';
+      logAuditEvent('بیمه و تعرفه', 'رد ویرایش تعرفه نامعتبر', reason, id, 'failure');
+      return false;
+    }
+    setTariffs((prev) => prev.map((item) => item.id === id ? updated : item));
     logAuditEvent('بیمه و تعرفه', 'ویرایش نسخه تعرفه', `${target.serviceName} / ${target.version}`, id);
     return true;
   };
