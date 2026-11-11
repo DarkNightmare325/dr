@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
 
@@ -414,6 +414,13 @@ function createWindow() {
     event.preventDefault();
     openTrustedExternalUrl(targetUrl);
   });
+
+  // A redirect must never replace the trusted local application with remote content.
+  win.webContents.on('will-redirect', (event, targetUrl) => {
+    if (isTrustedRendererUrl(targetUrl, TRUSTED_RENDERER_PATH)) return;
+    event.preventDefault();
+    openTrustedExternalUrl(targetUrl);
+  });
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -428,6 +435,10 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    // The clinic application needs no browser permissions (camera, microphone,
+    // geolocation, notifications, etc.); deny requests at the session boundary.
+    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
     try { await initializeClinicStorage(); }
     catch (error) { storageStartupError = error.message; console.error('Clinic SQLite initialization failed:', error); }
     createWindow();
