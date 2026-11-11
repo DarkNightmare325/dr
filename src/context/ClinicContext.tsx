@@ -1499,29 +1499,45 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Update claim photo persistent checkboxes (Section 14.9)
   const updateClaimPhotos = (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
-    setClaims((prev) =>
-      prev.map((c) => (c.id === claimId ? { ...c, ...updates } : c))
-    );
-    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', `وضعیت تصاویر قبل از درمان، پایان کار یا CBCT به‌روزرسانی شد.`, `سند ${claimId}`);
+    const claim = claims.find((item) => item.id === claimId);
+    const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
+    const entries = Object.entries(updates);
+    if (!claim || entries.length === 0 ||
+        entries.some(([key, value]) => !allowedFields.includes(key as typeof allowedFields[number]) || typeof value !== 'boolean')) {
+      logAuditEvent('بیمه و تعرفه', 'رد به‌روزرسانی مدارک نامعتبر', 'پرونده بیمه یا وضعیت مدارک معتبر نیست.', claimId, 'failure');
+      return;
+    }
+    const safeUpdates = Object.fromEntries(entries) as Pick<InsuranceClaim, 'preOpPhotoReceived' | 'postOpPhotoReceived' | 'cbctPhotoReceived'>;
+    setClaims((prev) => prev.map((item) => item.id === claimId ? { ...item, ...safeUpdates } : item));
+    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', 'وضعیت تصاویر قبل از درمان، پایان کار یا CBCT به‌روزرسانی شد.', `سند ${claimId}`);
   };
 
   // Submit claim batch (Section 14.9)
   const submitClaimBatch = (claimIds: string[], batchNo: string) => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return;
+    const safeBatchNo = typeof batchNo === 'string' ? batchNo.trim().slice(0, 100) : '';
+    const uniqueClaimIds = Array.isArray(claimIds) ? [...new Set(claimIds.filter((id) => typeof id === 'string'))] : [];
+    const selectedClaims = uniqueClaimIds.map((id) => claims.find((claim) => claim.id === id));
+    if (!safeBatchNo || uniqueClaimIds.length === 0 || uniqueClaimIds.length !== claimIds.length ||
+        selectedClaims.some((claim) => !claim || claim.submissionStatus === 'submitted')) {
+      logAuditEvent('بیمه و تعرفه', 'رد ارسال دسته‌ای نامعتبر', 'شماره دسته خالی است، پرونده تکراری/ناموجود است یا پرونده قبلاً ارسال شده است.', undefined, 'failure');
+      return;
+    }
+    const submittedAt = getCurrentJalaliDate();
     setClaims((prev) =>
-      prev.map((c) =>
-        claimIds.includes(c.id)
+      prev.map((claim) =>
+        uniqueClaimIds.includes(claim.id)
           ? {
-              ...c,
+              ...claim,
               submissionStatus: 'submitted',
-              submissionDateJalali: getCurrentJalaliDate(),
+              submissionDateJalali: submittedAt,
               submittedBy: currentUser ? currentUser.fullName : 'کاربر بیمه',
-              submissionBatchNo: batchNo,
+              submissionBatchNo: safeBatchNo,
             }
-          : c
+          : claim
       )
     );
-    logAuditEvent('بیمه و تعرفه', 'ارسال پرونده‌ها به بیمه', `ارسال ${claimIds.length} پرونده با شناسه دسته ${batchNo}`);
+    logAuditEvent('بیمه و تعرفه', 'ارسال پرونده‌ها به بیمه', `ارسال ${uniqueClaimIds.length} پرونده با شناسه دسته ${safeBatchNo}`);
   };
 
   // Expenses
