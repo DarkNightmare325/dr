@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { WindowFrame } from './components/layout/WindowFrame';
 import { Header } from './components/layout/Header';
@@ -31,7 +31,12 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppContent: React.FC = () => {
-  const { currentUser, users, activeModule, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+  const { currentUser, users, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+
+  // Patient context is module-scoped: never carry a selected patient into another module.
+  useLayoutEffect(() => {
+    setActivePatient(null);
+  }, [activeModule, setActivePatient]);
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
   const storageAlert = storageWarning ? (
     <div role="alert" className="mx-5 mt-3 rounded-xl border border-[#EF5B6B]/60 bg-[#EF5B6B]/10 px-4 py-3 text-xs text-[#F4B3BA] flex items-center justify-between gap-3">
