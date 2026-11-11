@@ -191,8 +191,12 @@ async function initializeClinicStorage() {
     databasePath: DATABASE_FILE(),
     keyPath: DATABASE_KEY_FILE(),
   });
+  const dataWasPreviouslyPersisted = hasPersistedDataMarker(SQLITE_DATA_MARKER());
   const key = await loadDatabaseEncryptionKey();
   clinicStore = new ClinicSqliteStore({ Database, databasePath: DATABASE_FILE(), encryptionKey: key });
+  if (dataWasPreviouslyPersisted && !clinicStore.hasStoredData()) {
+    throw new Error('نشانگر وجود اطلاعات ثبت‌شده است اما دیتابیس خالی است؛ برای جلوگیری از ساخت اطلاعات ناسازگار، بازیابی نسخه پشتیبان لازم است.');
+  }
 
   // Once the decision is recorded, a missing SQLite file must never trigger a legacy snapshot import.
   if (!migrationAlreadyCompleted) {
@@ -342,6 +346,8 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const store = requireStorage(event);
     store.setItem(key, value);
+    if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
     event.returnValue = { ok: true };
   } catch (error) {
     event.returnValue = { ok: false, error: error.message };
