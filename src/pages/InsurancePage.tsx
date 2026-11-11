@@ -162,7 +162,7 @@ export const InsurancePage: React.FC = () => {
     setEditingInsurerId(null);
     setInsurerName('');
     setInsurerContractNo('');
-    setInsurerValidity('۱۴۰۴/۱۲/۲۹');
+    setInsurerValidity(getCurrentJalaliDate());
     setInsurerCapAmount('');
     setInsurerIsActive(true);
     setIsInsurerModalOpen(true);
@@ -189,26 +189,35 @@ export const InsurancePage: React.FC = () => {
 
     const capVal = insurerCapAmount.trim() ? parseCurrencyNumber(insurerCapAmount) : null;
 
-    if (editingInsurerId) {
-      updateInsuranceCompany(editingInsurerId, {
-        name: insurerName,
-        contractNumber: insurerContractNo,
-        validityJalali: insurerValidity,
-        capAmount: capVal,
-        isActive: insurerIsActive,
-      });
-      alert('مشخصات شرکت بیمه با موفقیت ویرایش شد.');
-    } else {
-      addInsuranceCompany({
-        name: insurerName,
-        contractNumber: insurerContractNo || 'CON-1404',
-        validityJalali: insurerValidity,
-        capAmount: capVal,
-        isActive: insurerIsActive,
-      });
-      alert('شرکت بیمه جدید با موفقیت اضافه شد.');
+    if (!insurerContractNo.trim()) {
+      alert('شماره قرارداد شرکت بیمه الزامی است.');
+      return;
+    }
+    if (insurerCapAmount.trim() && (!Number.isSafeInteger(capVal) || (capVal ?? -1) < 0)) {
+      alert('سقف تعهد باید عدد صحیح و غیرمنفی باشد.');
+      return;
     }
 
+    const saved = editingInsurerId
+      ? updateInsuranceCompany(editingInsurerId, {
+          name: insurerName,
+          contractNumber: insurerContractNo,
+          validityJalali: insurerValidity,
+          capAmount: capVal,
+          isActive: insurerIsActive,
+        })
+      : addInsuranceCompany({
+          name: insurerName,
+          contractNumber: insurerContractNo,
+          validityJalali: insurerValidity,
+          capAmount: capVal,
+          isActive: insurerIsActive,
+        });
+    if (!saved) {
+      alert('ذخیره بیمه‌گر انجام نشد؛ تاریخ اعتبار، نام تکراری، شماره قرارداد و سقف تعهد را بررسی کنید.');
+      return;
+    }
+    alert(editingInsurerId ? 'مشخصات شرکت بیمه با موفقیت ویرایش شد.' : 'شرکت بیمه جدید با موفقیت اضافه شد.');
     setIsInsurerModalOpen(false);
   };
 
