@@ -85,7 +85,7 @@ export const AppointmentsPage: React.FC = () => {
   // Calendar days
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    counts[key] = (counts[key] || 0) + 1;
+    if (appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
@@ -312,7 +312,7 @@ export const AppointmentsPage: React.FC = () => {
             <option value="waiting">در انتظار نوبت</option>
             <option value="visiting">در حال مراجعه</option>
             <option value="done">انجام شد</option>
-            <option value="cancelled" disabled={formData.status !== 'cancelled'}>لغو شده (از عملیات لغو با دلیل)</option>
+            <option value="cancelled">لغو شده</option>
           </select>
 
           <button
@@ -425,16 +425,18 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Edit2 size={14} />
                             </button>
-                            <button
-                              onClick={() => {
-                                const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                if (reason && !cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ ممکن است روز کاری بسته باشد.');
-                              }}
-                              className="text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                              title="لغو نوبت با دلیل"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                onClick={() => {
+                                  const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
+                                  if (reason !== null && !cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ دلیل لغو یا وضعیت روز کاری را بررسی کنید.');
+                                }}
+                                className="text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                                title="لغو نوبت با دلیل"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -479,7 +481,7 @@ export const AppointmentsPage: React.FC = () => {
                       if (day.isCurrentMonth) setSelectedDate(day.fullDateJalali);
                     }}
                     disabled={!day.isCurrentMonth}
-                    title={day.occasionText || (day.isHoliday ? 'تعطیل هفتگی' : day.fullDateJalali)}
+                    title={day.occasionText || (day.isFriday ? 'تعطیل هفتگی' : day.fullDateJalali)}
                     className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
                       !day.isCurrentMonth
                         ? 'opacity-20 cursor-default'

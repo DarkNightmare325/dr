@@ -921,10 +921,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (updates.status !== undefined && !canTransitionAppointmentStatus(existingAppointment.status, updates.status)) {
       return { success: false, conflictMessage: 'وضعیت نوبت قابل بازگشت یا تغییر از این مرحله نیست.' };
     }
-    if (!isCurrentWorkDayOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
-      logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
-      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
-    }
     const editableFields: (keyof Appointment)[] = [
       'fileNumber', 'patientName', 'patientPhone', 'doctorId', 'doctorName', 'dateJalali',
       'time', 'durationMinutes', 'reason', 'amount', 'status', 'followUp',
@@ -940,6 +936,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dateJalali: toEnglishDigits(updatedAppointment.dateJalali),
       time: toEnglishDigits(updatedAppointment.time),
     };
+    if (!isCurrentWorkDayOpen && normalizedAppointment.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
+      logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ انتقال یا ویرایش نوبت برای امروز مجاز نیست.', `شناسه ${id}`, 'failure');
+      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت یا انتقال نوبت به امروز ابتدا مدیر باید روز را بازگشایی کند.' };
+    }
     const validationError = validateAppointmentSlot(normalizedAppointment);
     const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
     const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber && item.isActive);
