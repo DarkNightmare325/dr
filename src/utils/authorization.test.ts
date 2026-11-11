@@ -67,10 +67,20 @@ test('document printing requires patient access and permission for the selected 
     role: 'receptionist',
     permissions: ['print_documents', 'view_patients', 'view_appointments'],
   };
+  const treatmentPrinterWithoutFinance: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['print_documents', 'view_patients', 'view_treatments'],
+  };
+  const treatmentPrinterWithFinance: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['print_documents', 'view_patients', 'view_treatments', 'view_financial_balance'],
+  };
   assert.equal(canAccessDocumentsModule(printerOnly), false);
   assert.equal(canPrintDocumentTemplate(printerOnly, 'insurance_list'), false);
   assert.equal(canAccessDocumentsModule(appointmentReceptionist), true);
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'appointment_card'), true);
+  assert.equal(canPrintDocumentTemplate(treatmentPrinterWithoutFinance, 'treatment_sheet'), false);
+  assert.equal(canPrintDocumentTemplate(treatmentPrinterWithFinance, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'treatment_sheet'), false);
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'insurance_list'), false);
   assert.equal(canPrintDocumentTemplate({ role: 'manager', permissions: [] }, 'insurance_list'), true);
