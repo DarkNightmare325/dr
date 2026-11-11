@@ -1,7 +1,7 @@
 name: Windows Installer
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-installer-${{ github.event.pull_request.number || github.ref }}
@@ -90,13 +90,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release metadata
+        uses: actions/checkout@v4
+      - name: Download installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Saadat-Clinic-Windows-Installer
+          path: release
       - name: Read application version
         id: app_version
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
