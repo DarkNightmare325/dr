@@ -1643,6 +1643,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try { jalaliToGregorian(year, month, day); } catch { return false; }
     const existing = shifts.find((shift) => shift.id === id);
     if (!existing || existing.dateJalali === normalized) return Boolean(existing);
+    const timeToMinutes = (value: string): number | null => {
+      const match = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.exec(toEnglishDigits(value || '').trim());
+      return match ? Number(match[0].slice(0, 2)) * 60 + Number(match[0].slice(3, 5)) : null;
+    };
+    const start = timeToMinutes(existing.startTime);
+    const end = timeToMinutes(existing.endTime);
+    const conflict = shifts.some((shift) => {
+      if (shift.id === id || shift.staffId !== existing.staffId || toEnglishDigits(shift.dateJalali) !== normalized) return false;
+      const otherStart = timeToMinutes(shift.startTime);
+      const otherEnd = timeToMinutes(shift.endTime);
+      return start !== null && end !== null && otherStart !== null && otherEnd !== null &&
+        start < otherEnd && otherStart < end;
+    });
+    if (conflict) {
+      logAuditEvent('مدیریت پرسنل', 'رد تغییر تاریخ شیفت متداخل', 'دستیار در تاریخ انتخاب‌شده شیفت دیگری در همین بازه دارد.', id, 'failure');
+      return false;
+    }
     setShifts((prev) => prev.map((shift) => shift.id === id ? { ...shift, dateJalali: normalized } : shift));
     logAuditEvent('مدیریت پرسنل', 'اصلاح تاریخ شیفت', `تاریخ از ${existing.dateJalali} به ${normalized} تغییر کرد.`, id);
     return true;
