@@ -1186,7 +1186,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
 
-    if (!plan || !installment || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
+    if (!plan || !installment || !['cash', 'card'].includes(method) || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return false;
     }
