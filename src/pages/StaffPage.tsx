@@ -224,16 +224,21 @@ export const StaffPage: React.FC = () => {
     setIsShiftModalOpen(false);
     setSelectedDoctorIds([]);
     setShiftNotes('');
-    setShiftDate(getCurrentJalaliDate());
+    setShiftDate('');
+    setStartTime('');
+    setEndTime('');
+    setOvertimeHours('');
+    setSelectedStaffId('');
   };
 
   const handleOpenAddStaff = () => {
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
-    setStaffRole('assistant'); setStaffPayModel('shift');
-    setStaffBaseRate('۴,۵۰۰,۰۰۰'); setStaffOvertimeRate(''); setStaffCommission('۵۰');
+    setStaffRole(''); setStaffPayModel('');
+    setStaffBaseRate(''); setStaffOvertimeRate(''); setStaffCommission('');
     setStaffBankInfo(''); setStaffNotesInput('');
-    setCreateLoginUser(true); setNewUsername('');
+    setCreateLoginUser(false); setNewUsername('');
+    setSelectedNewPermissions([]);
     setIsAddStaffModalOpen(true);
   };
 
