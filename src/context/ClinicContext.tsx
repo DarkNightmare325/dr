@@ -31,7 +31,7 @@ import {
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
-import { findAppointmentConflict } from '../utils/appointmentConflict';
+import { findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTreatmentAmounts } from '../utils/financialValidation';
 import { hasPermission, canManageInstallments, canRecordInstallmentPayment } from '../utils/authorization';
 import { calculateCommissionAccrual, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
@@ -640,8 +640,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
     if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
-    if (!patients.some((patient) => patient.id === patientId)) return false;
-    const normalizedUpdates = { ...updates };
+    const existingPatient = patients.find((patient) => patient.id === patientId);
+    if (!existingPatient || !existingPatient.isActive) return false;
+    const editableFields: (keyof Patient)[] = [
+      'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
+      'phone', 'mobile', 'address', 'job', 'education', 'maritalStatus', 'acquaintance',
+      'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceType', 'insuranceNumber',
+      'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
+      'imagingHandedToReception', 'notes',
+    ];
+    const normalizedUpdates = Object.fromEntries(
+      editableFields.filter((field) => Object.prototype.hasOwnProperty.call(updates, field))
+        .map((field) => [field, updates[field]])
+    ) as Partial<Patient>;
+    if (Object.keys(normalizedUpdates).length === 0) return false;
+    if (normalizedUpdates.firstName !== undefined && !normalizedUpdates.firstName.trim()) return false;
+    if (normalizedUpdates.lastName !== undefined && !normalizedUpdates.lastName.trim()) return false;
+    if (normalizedUpdates.mobile !== undefined && !normalizedUpdates.mobile.trim()) return false;
+    if (normalizedUpdates.gender !== undefined && !['', 'مرد', 'زن'].includes(normalizedUpdates.gender)) return false;
+    if (normalizedUpdates.imagingHandedToReception !== undefined && typeof normalizedUpdates.imagingHandedToReception !== 'boolean') return false;
+    if (normalizedUpdates.primaryDoctorId !== undefined) {
+      const doctor = staffList.find((member) => member.id === normalizedUpdates.primaryDoctorId && member.role === 'doctor' && member.status === 'active');
+      if (!doctor) return false;
+      normalizedUpdates.primaryDoctorName = doctor.fullName;
+    }
     if (updates.nationalId !== undefined) {
       const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).trim();
       if (!isValidIranianNationalId(normalizedNationalId)) {
@@ -687,25 +709,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Prevent overlapping appointments for the same doctor, including during edits.
   const addAppointment = (aptData: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => {
     if (!requirePermission('create_appointments', 'نوبت‌دهی', 'ثبت نوبت')) return { success: false, conflictMessage: 'مجوز ثبت نوبت برای این حساب فعال نیست.' };
-    if (!workDay.isOpen && aptData.dateJalali === getCurrentJalaliDate()) {
+    const candidate = {
+      ...aptData,
+      dateJalali: toEnglishDigits(String(aptData.dateJalali || '').trim()),
+      time: toEnglishDigits(String(aptData.time || '').trim()),
+    };
+    const validationError = validateAppointmentSlot(candidate);
+    const doctor = staffList.find((member) => member.id === candidate.doctorId && member.role === 'doctor' && member.status === 'active');
+    const patient = candidate.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === candidate.fileNumber && item.isActive);
+    if (validationError || !doctor || !candidate.patientName.trim() ||
+        (candidate.fileNumber !== undefined && (!Number.isSafeInteger(candidate.fileNumber) || !patient)) ||
+        (candidate.amount !== undefined && (!Number.isSafeInteger(candidate.amount) || candidate.amount < 0))) {
+      logAuditEvent('نوبت‌دهی', 'رد اطلاعات نوبت نامعتبر', validationError || 'بیمار، پزشک یا مبلغ نوبت معتبر نیست.', undefined, 'failure');
+      return { success: false, conflictMessage: validationError || 'پرونده بیمار، پزشک یا مبلغ نوبت معتبر نیست.' };
+    }
+    if (!workDay.isOpen && candidate.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
-    const conflict = findAppointmentConflict(appointments, aptData);
-    if (conflict) {
-      return {
-        success: false,
-        conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
-      };
-    }
+    const normalizedAppointment = { ...candidate, doctorName: doctor.fullName };
+    const conflict = findAppointmentConflict(appointments, normalizedAppointment);
+    if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
 
     const newApt: Appointment = {
-      ...aptData,
-      id: `apt_${Date.now()}`,
+      ...normalizedAppointment,
+      id: `apt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       createdBy: currentUser ? currentUser.fullName : 'منشی',
       createdAtJalali: getCurrentJalaliDate(),
     };
-
     setAppointments((prev) => [newApt, ...prev]);
     logAuditEvent('نوبت‌دهی', 'ثبت نوبت', 'نوبت جدید ثبت شد', `شناسه نوبت ${newApt.id}`);
     return { success: true, appointment: newApt };
@@ -715,25 +746,43 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('edit_appointments', 'نوبت‌دهی', 'ویرایش نوبت')) return { success: false, conflictMessage: 'مجوز ویرایش نوبت برای این حساب فعال نیست.' };
     const existingAppointment = appointments.find((appointment) => appointment.id === id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
-    if (!workDay.isOpen && existingAppointment.dateJalali === getCurrentJalaliDate()) {
+    if (updates.status === 'cancelled') return { success: false, conflictMessage: 'برای لغو نوبت، ثبت دلیل لغو الزامی است؛ از عملیات لغو استفاده کنید.' };
+    if (!workDay.isOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
-
-    const updatedAppointment = { ...existingAppointment, ...updates };
-    const scheduleChanged = 'doctorId' in updates || 'dateJalali' in updates || 'time' in updates || 'durationMinutes' in updates;
-    const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && updatedAppointment.status !== 'cancelled';
-    if (updatedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
-      const conflict = findAppointmentConflict(appointments, updatedAppointment, id);
-      if (conflict) {
-        return {
-          success: false,
-          conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.`,
-        };
-      }
+    const editableFields: (keyof Appointment)[] = [
+      'fileNumber', 'patientName', 'patientPhone', 'doctorId', 'doctorName', 'dateJalali',
+      'time', 'durationMinutes', 'reason', 'amount', 'status', 'followUp',
+    ];
+    const safeUpdates = Object.fromEntries(
+      editableFields.filter((field) => Object.prototype.hasOwnProperty.call(updates, field))
+        .map((field) => [field, updates[field]])
+    ) as Partial<Appointment>;
+    if (!Object.keys(safeUpdates).length) return { success: false, conflictMessage: 'هیچ فیلد قابل ویرایشی برای ذخیره وجود ندارد.' };
+    const updatedAppointment = { ...existingAppointment, ...safeUpdates };
+    const normalizedAppointment = {
+      ...updatedAppointment,
+      dateJalali: toEnglishDigits(updatedAppointment.dateJalali),
+      time: toEnglishDigits(updatedAppointment.time),
+    };
+    const validationError = validateAppointmentSlot(normalizedAppointment);
+    const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
+    const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber);
+    if (validationError || !doctor || !normalizedAppointment.patientName.trim() ||
+        (normalizedAppointment.fileNumber !== undefined && (!Number.isSafeInteger(normalizedAppointment.fileNumber) || !patient)) ||
+        (normalizedAppointment.amount !== undefined && (!Number.isSafeInteger(normalizedAppointment.amount) || normalizedAppointment.amount < 0)) ||
+        !['done', 'visiting', 'registered', 'waiting', 'cancelled'].includes(normalizedAppointment.status)) {
+      return { success: false, conflictMessage: validationError || 'پرونده بیمار، پزشک، وضعیت یا مبلغ نوبت معتبر نیست.' };
     }
-
-    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? updatedAppointment : appointment));
+    normalizedAppointment.doctorName = doctor.fullName;
+    const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
+    const reactivatingCancelledAppointment = existingAppointment.status === 'cancelled' && normalizedAppointment.status !== 'cancelled';
+    if (normalizedAppointment.status !== 'cancelled' && (scheduleChanged || reactivatingCancelledAppointment)) {
+      const conflict = findAppointmentConflict(appointments, normalizedAppointment, id);
+      if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
+    }
+    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? normalizedAppointment : appointment));
     logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', 'تغییر مشخصات نوبت', `شناسه ${id}`);
     return { success: true };
   };
@@ -741,18 +790,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const cancelAppointment = (id: string, reason: string): boolean => {
     if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
     const appointment = appointments.find((item) => item.id === id);
+    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+    if (!safeReason) {
+      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت بدون دلیل', 'ثبت دلیل لغو نوبت الزامی است.', id, 'failure');
+      return false;
+    }
     if (!appointment || appointment.status === 'cancelled') {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
       return false;
     }
-    if (!workDay.isOpen && appointment.dateJalali === getCurrentJalaliDate()) {
+    if (!workDay.isOpen && toEnglishDigits(appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
     setAppointments((prev) => prev.map((item) =>
-      item.id === id ? { ...item, status: 'cancelled', cancelReason: reason } : item
+      item.id === id ? { ...item, status: 'cancelled', cancelReason: safeReason } : item
     ));
-    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد؛ جزئیات بیمار و دلیل در گزارش ممیزی ثبت نمی‌شود', `شناسه ${id}`);
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', safeReason);
     return true;
   };
 
