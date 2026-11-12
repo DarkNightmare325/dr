@@ -65,25 +65,34 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
     }
     incomingIds.add(patient.id);
     const previous = existingById.get(patient.id);
+    const canUpdateBalance = session.role === 'manager' ||
+      session.permissions.includes('create_payments') ||
+      session.permissions.includes('create_treatments') ||
+      session.permissions.includes('manage_tariffs');
+    const canUpdateVisit = session.role === 'manager' || session.permissions.includes('create_treatments');
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
       const candidate = { ...patient };
-      // A create-only user must not be able to write a national identifier they
-      // are not authorized to read. Existing hidden values are preserved below.
+      // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
+      if (!canUpdateBalance) candidate.balance = 0;
+      if (!canUpdateVisit) candidate.lastVisitJalali = '';
       return candidate;
     }
     const candidate = { ...patient };
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
-    if (JSON.stringify(stable(candidate)) !== JSON.stringify(stable(previous)) &&
-        !session.permissions.includes('edit_patients') && session.role !== 'manager') {
-      const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
-        JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
-      ));
-      const financialOnly = Array.from(changed).every(key => key === 'balance' || key === 'lastVisitJalali');
-      const canUpdateBalance = !changed.has('balance') || session.permissions.includes('create_payments') || session.permissions.includes('create_treatments') || session.permissions.includes('manage_tariffs');
-      const canUpdateVisit = !changed.has('lastVisitJalali') || session.permissions.includes('create_treatments');
-      if (!financialOnly || !canUpdateBalance || !canUpdateVisit) throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
+    const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
+      JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
+    ));
+    if (changed.has('balance') && !canUpdateBalance) {
+      throw new Error('برای تغییر مانده مالی بیمار مجوز لازم را ندارید.');
+    }
+    if (changed.has('lastVisitJalali') && !canUpdateVisit) {
+      throw new Error('برای تغییر تاریخ آخرین مراجعه مجوز لازم را ندارید.');
+    }
+    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'lastVisitJalali');
+    if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
+      throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
     return candidate;
   });
