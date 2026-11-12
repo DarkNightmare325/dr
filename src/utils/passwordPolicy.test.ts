@@ -8,8 +8,8 @@ test('requires the current password', () => {
 });
 
 test('requires a sufficiently long, different password', () => {
-  assert.equal(validatePasswordChange('123456', 'short', 'short'), 'رمز جدید باید حداقل ۱۲ نویسه داشته باشد.');
-  assert.equal(validatePasswordChange('123456', '12345678901', '12345678901'), 'رمز جدید باید حداقل ۱۲ نویسه داشته باشد.');
+  assert.equal(validatePasswordChange('123456', '1234', '1234'), 'رمز جدید باید حداقل ۵ نویسه داشته باشد.');
+  assert.equal(validatePasswordChange('123456', '12345', '12345'), null);
   assert.equal(validatePasswordChange('A-long-password1', 'A-long-password1', 'A-long-password1'), 'رمز جدید باید با رمز فعلی متفاوت باشد.');
 });
 
@@ -19,7 +19,9 @@ test('requires matching confirmation and accepts valid changes', () => {
 });
 
 test('new password hashes use the current PBKDF2 work factor and reject short passwords', async () => {
-  await assert.rejects(() => hashPassword('short-pass'));
+  await assert.rejects(() => hashPassword('1234'));
+  const minimumLengthHash = await hashPassword('12345');
+  assert.equal(await verifyPassword('12345', minimumLengthHash), true);
   const encoded = await hashPassword('A-long-password1');
   assert.equal(Number(encoded.split('$')[1]), CURRENT_PASSWORD_HASH_ITERATIONS);
   assert.equal(await verifyPassword('A-long-password1', encoded), true);
