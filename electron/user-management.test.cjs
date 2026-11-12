@@ -30,7 +30,7 @@ test('renderer cannot promote a user to manager or alter identity and password s
   const users = fixture();
   assert.throws(() => updateUsers(users, incoming => { incoming[1].role = 'manager'; }), /تغییر هویت/);
   assert.throws(() => updateUsers(users, incoming => { incoming[1].username = 'attacker'; }), /تغییر هویت/);
-  assert.throws(() => updateUsers(users, incoming => { incoming[1].mustChangePassword = false; }), /تغییر هویت/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].mustChangePassword = true; }), /وضعیت امنیتی/);
   const merged = updateUsers(users, incoming => { incoming[1].passwordHash = 'attacker-hash'; });
   assert.equal(merged[1].passwordHash, 'accountant-hash');
 });
