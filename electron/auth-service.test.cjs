@@ -92,7 +92,7 @@ test('support account is replaced by the first manager only after password chang
   assert.equal(service.requireManager(10).userId, manager.id);
   await assert.rejects(() => service.setupFirstManager({
     username: 'second', fullName: 'Second Owner', password: 'AnotherStrongPass!2026',
-  }, 11), /ورود معتبر/);
+  }, 11), /راه‌اندازی مدیر فقط/);
 });
 
 test('manager setup cannot be invoked without a provisioned support account and authenticated session', async () => {
