@@ -6,7 +6,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { OfflineLicenseService, signLicenseRequest, LICENSE_PRODUCT } = require('./license-service.cjs');
+const { OfflineLicenseService, signLicenseRequest, LICENSE_PRODUCT, LICENSE_PUBLIC_KEY } = require('./license-service.cjs');
+const { SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-license-'));
@@ -16,6 +17,11 @@ function fixture() {
   const service = new OfflineLicenseService({ licensePath, getDeviceFingerprint: () => fingerprint, publicKey: pair.publicKey });
   return { service, pair, directory, licensePath, set fingerprint(value) { fingerprint = value; } };
 }
+
+test('vendor license key is separate from the support unlock key', () => {
+  assert.notEqual(LICENSE_PUBLIC_KEY, SUPPORT_PUBLIC_KEY);
+  assert.equal(crypto.createPublicKey(LICENSE_PUBLIC_KEY).asymmetricKeyType, 'ed25519');
+});
 
 test('unlicensed installation exposes a device-bound activation request', () => {
   const f = fixture();
