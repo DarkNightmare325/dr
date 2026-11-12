@@ -180,7 +180,7 @@ export const SettingsPage: React.FC = () => {
       setUserFormError('این نام کاربری قبلاً ثبت شده است.');
       return;
     }
-    if (newUserPassword.length < 12 || newUserPassword.length > 128) {
+    if (newUserPassword.length < 5 || newUserPassword.length > 128) {
       setUserFormError('رمز اولیه باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
       return;
     }
@@ -802,10 +802,10 @@ export const SettingsPage: React.FC = () => {
                   </select>
                 </label>
                 <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه)
-                  <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                  <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
                 </label>
                 <label className="text-xs text-[#B9B8C8]">تکرار رمز اولیه
-                  <input required type="password" minLength={10} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(event) => setNewUserPasswordConfirm(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
+                  <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(event) => setNewUserPasswordConfirm(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
                 </label>
               </div>
               {userFormError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{userFormError}</p>}
