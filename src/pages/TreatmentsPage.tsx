@@ -21,6 +21,7 @@ import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNu
 import { Patient, TariffItem } from '../types';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { hasPermission } from '../utils/authorization';
+import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
   const {
@@ -38,6 +39,7 @@ export const TreatmentsPage: React.FC = () => {
   } = useClinic();
 
   const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+  const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
@@ -147,7 +149,7 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workDay.isOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
+    if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
@@ -234,7 +236,7 @@ export const TreatmentsPage: React.FC = () => {
     });
 
     if (!createdTreatment) {
-      alert(workDay.isOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
+      alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
