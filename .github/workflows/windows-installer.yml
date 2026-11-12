@@ -112,5 +112,7 @@ jobs:
             Write-Host "Release $tag already exists; bump package.json before publishing another installer."
             exit 0
           }
-          gh release create $tag release/*.exe --title "Saadat Clinic Desktop $tag" --generate-notes
+          $installer = Get-ChildItem -Path release -Filter '*.exe' | Select-Object -ExpandProperty FullName
+          if (-not $installer) { throw "Windows installer executable was not generated." }
+          gh release create $tag $installer --title "Saadat Clinic Desktop $tag" --generate-notes
           if ($LASTEXITCODE -ne 0) { exit 1 }
