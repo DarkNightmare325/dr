@@ -83,7 +83,7 @@ test('device mismatch remains locked when a safe backup fails and reports the fa
   assert.equal(attempts, 1);
   assert.equal(status.locked, true);
   assert.equal(status.supportRequest.backupStatus.created, false);
-  assert.match(status.message, /نسخه پشتیبان خودکار موفق نبود/);
+  assert.match(status.message, /تهیه نسخه پشتیبان خودکار هنوز موفق نبوده است/);
 });
 
 test('signed support authorization unlocks only its matching device challenge', () => {
