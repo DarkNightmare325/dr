@@ -47,11 +47,10 @@ test('missing device state is rejected when clinic storage artifacts already exi
   assert.equal(assertDeviceStatePresentForExistingInstall(state, true), state);
 });
 
-test('more than three failed support-password attempts persist a device-wide lock across restart', () => {
+test('three failed support-password attempts persist a device-wide lock across restart', () => {
   const f = fixture();
   f.service.recordSupportFailure(); f.service.recordSupportFailure();
-  assert.equal(f.service.getStatus().attemptsRemaining, 2);
-  f.service.recordSupportFailure();
+  assert.equal(f.service.getStatus().attemptsRemaining, 1);
   f.service.recordSupportFailure();
   assert.equal(f.service.isLocked(), true);
   assert.equal(f.service.getStatus().lockReason, 'support_password_attempts');
@@ -61,10 +60,10 @@ test('more than three failed support-password attempts persist a device-wide loc
     now: () => new Date('2026-11-12T09:00:00.000Z'), publicKey: f.pair.publicKey });
   restarted.initialize(); assert.equal(restarted.isLocked(), true);
 });
-test('successful support authentication clears fewer-than-four failures', () => {
+test('successful support authentication clears fewer-than-three failures', () => {
   const f = fixture(); f.service.recordSupportFailure(); f.service.recordSupportFailure();
   f.service.recordSupportSuccess();
-  assert.equal(f.service.getStatus().attemptsRemaining, 4); assert.equal(f.service.isLocked(), false);
+  assert.equal(f.service.getStatus().attemptsRemaining, 3); assert.equal(f.service.isLocked(), false);
 });
 test('device change snapshots data before entering the locked state', () => {
   const f = fixture(); f.fingerprint = 'b'.repeat(64); f.now = new Date('2026-11-13T08:00:00.000Z');
@@ -243,11 +242,10 @@ test('device security state carries a monotonic revision across every persisted 
   f.service.recordSupportFailure();
   f.service.recordSupportFailure();
   f.service.recordSupportFailure();
-  f.service.recordSupportFailure();
-  assert.equal(f.stored.revision, initialRevision + 6);
+  assert.equal(f.stored.revision, initialRevision + 5);
 });
 
-test('four incorrect support-account passwords submitted through login lock the whole device', async () => {
+test('three incorrect support-account passwords submitted through login lock the whole device', async () => {
   const { ClinicAuthService, hashPassword } = require('./auth-service.cjs');
   const f = fixture();
   const values = new Map();
