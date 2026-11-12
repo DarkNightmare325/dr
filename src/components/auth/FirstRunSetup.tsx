@@ -67,7 +67,7 @@ export const FirstRunSetup: React.FC = () => {
             <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">تکرار رمز عبور
-            <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
+            <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
         </div>
         {error && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{error}</p>}
