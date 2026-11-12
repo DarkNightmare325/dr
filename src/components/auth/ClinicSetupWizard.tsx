@@ -65,6 +65,7 @@ export const ClinicSetupWizard: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [payModel, setPayModel] = useState<Staff['payModel']>('fixed');
   const [baseRate, setBaseRate] = useState('0');
+  const [overtimeRate, setOvertimeRate] = useState('0');
   const [permissions, setPermissions] = useState<Permission[]>(roleTemplates.receptionist);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -96,9 +97,14 @@ export const ClinicSetupWizard: React.FC = () => {
       setError('رمز باید ۱۲ تا ۱۲۸ نویسه باشد و تکرار آن دقیقاً مطابقت داشته باشد.');
       return;
     }
-    const rate = Number(baseRate.replace(/[,\u066C]/g, ''));
+    const rate = Number(toEnglishDigits(baseRate).replace(/[,\u066C]/g, ''));
+    const parsedOvertimeRate = Number(toEnglishDigits(overtimeRate).replace(/[,\u066C]/g, ''));
     if (!Number.isSafeInteger(rate) || rate < 0) {
       setError('مبلغ حقوق پایه باید عدد صحیح و غیرمنفی بر حسب ریال باشد.');
+      return;
+    }
+    if (payModel === 'fixed_overtime' && (!Number.isSafeInteger(parsedOvertimeRate) || parsedOvertimeRate <= 0)) {
+      setError('برای مدل حقوق ثابت به همراه اضافه‌کاری، نرخ اضافه‌کاری باید عدد صحیح و بیشتر از صفر باشد.');
       return;
     }
     const normalizedNationalId = toEnglishDigits(nationalId).trim();
@@ -119,16 +125,15 @@ export const ClinicSetupWizard: React.FC = () => {
       }
       const staff = addStaff({
         fullName: cleanName, nationalId: normalizedNationalId, phone: phoneNumber.trim(), role,
-        payModel, baseRate: rate, status: 'active', startDateJalali: getCurrentJalaliDate(),
+        payModel, baseRate: rate, overtimeRate: payModel === 'fixed_overtime' ? parsedOvertimeRate : undefined, status: 'active', startDateJalali: getCurrentJalaliDate(),
         doctorCommissionRate: role === 'doctor' ? 40 : undefined,
       });
       if (!staff) {
-        updateUser(created.id, { isActive: false });
-        setError('ثبت پرونده پرسنلی ناموفق بود؛ حساب ورود به‌صورت خودکار غیرفعال شد. اطلاعات را اصلاح و دوباره تلاش کنید.');
+        setError('حساب ورود ساخته شد اما پرونده پرسنلی ثبت نشد؛ از بخش کارکنان آن را تکمیل کنید.');
         return;
       }
       setEmployeeName(''); setUsername(''); setPhoneNumber(''); setNationalId('');
-      setPassword(''); setConfirmPassword(''); setBaseRate('0');
+      setPassword(''); setConfirmPassword(''); setBaseRate('0'); setOvertimeRate('0');
       setError('');
     } catch {
       setError('ثبت اطلاعات کارمند کامل نشد؛ وضعیت ذخیره‌سازی را بررسی کنید.');
@@ -225,6 +230,9 @@ export const ClinicSetupWizard: React.FC = () => {
                 <label className="text-xs text-[#B9B8C8]">مبلغ پایه (ریال)
                   <input inputMode="numeric" value={baseRate} onChange={e => setBaseRate(e.target.value)} className={fieldClass} />
                 </label>
+                {payModel === 'fixed_overtime' && <label className="text-xs text-[#B9B8C8]">نرخ اضافه‌کاری (ریال) *
+                  <input inputMode="numeric" value={overtimeRate} onChange={e => setOvertimeRate(e.target.value)} className={fieldClass} />
+                </label>}
                 <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه) *
                   <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} dir="ltr" className={fieldClass + ' text-left'} />
                 </label>
