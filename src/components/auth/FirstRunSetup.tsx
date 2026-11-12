@@ -5,7 +5,7 @@ import { useClinic } from '../../context/ClinicContext';
 export const FirstRunSetup: React.FC = () => {
   const { initializeFirstManager, storageWarning } = useClinic();
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -61,7 +61,7 @@ export const FirstRunSetup: React.FC = () => {
             <input required maxLength={80} value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" />
           </label>
           <label className="text-xs text-[#B9B8C8]">نام کاربری
-            <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
+            <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" placeholder="نام کاربری دلخواه" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">رمز عبور مدیر (حداقل ۱۲ نویسه)
             <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />

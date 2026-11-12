@@ -56,6 +56,50 @@ test('initial manager setup is one-time and creates a renderer-scoped manager se
   }, 11), /already configured/);
 });
 
+test('fresh installation starts with no prepared accounts and creates exactly one clinic manager', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+
+  assert.deepEqual(service.readUsers(), []);
+  assert.equal(service.getStatus().hasUsers, false);
+
+  const manager = await service.setupFirstManager({
+    username: 'clinic.owner',
+    fullName: 'Clinic Owner',
+    password: 'FreshInstallPass!2026',
+  }, 21);
+
+  const accounts = store.users();
+  assert.equal(accounts.length, 1);
+  assert.deepEqual(accounts.map(({ username, role, isActive }) => ({ username, role, isActive })), [
+    { username: 'clinic.owner', role: 'manager', isActive: true },
+  ]);
+  assert.equal(manager.id, accounts[0].id);
+});
+
+test('first-run setup never replaces or silently removes an account already present in migrated data', async () => {
+  const legacyAccount = {
+    id: 'legacy-user-1',
+    username: 'legacy.staff',
+    fullName: 'Legacy Staff',
+    role: 'assistant',
+    roleTitle: 'دستیار',
+    permissions: [],
+    isActive: false,
+    passwordHash: 'legacy-hash',
+  };
+  const store = fakeStore([legacyAccount]);
+  const service = new ClinicAuthService({ store });
+
+  await assert.rejects(() => service.setupFirstManager({
+    username: 'new.owner',
+    fullName: 'New Owner',
+    password: 'FreshInstallPass!2026',
+  }, 22), /already configured/);
+  assert.deepEqual(store.users(), [legacyAccount]);
+  assert.equal(service.getStatus().hasUsers, true);
+});
+
 test('login grants a session only after active-user password verification', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
