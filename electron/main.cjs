@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { sanitizePatientList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -420,7 +420,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
     if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
