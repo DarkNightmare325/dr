@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClinicIdentity,
   User,
@@ -651,7 +651,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 12 || userData.password.length > 128 ||
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
       logAuditEvent('مدیریت کاربران', 'رد تعریف کاربر', 'اطلاعات کاربر نامعتبر یا نام کاربری تکراری است.', undefined, 'failure');
       return null;
@@ -692,7 +692,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const resetUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
+    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 5 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
     try {
@@ -2365,14 +2365,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
-  const selectActivePatient = (candidate: Patient | null) => {
+  const selectActivePatient = useCallback((candidate: Patient | null) => {
     if (!canExposeClinicData || !candidate || !canAccessPatientRecords(currentUser)) {
       setActivePatient(null);
       return;
     }
     const storedPatient = patients.find((patient) => patient.id === candidate.id && patient.isActive);
     setActivePatient(storedPatient || null);
-  };
+  }, [canExposeClinicData, currentUser, patients]);
 
   return (
     <ClinicContext.Provider
