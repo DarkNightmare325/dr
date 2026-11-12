@@ -799,6 +799,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setPatients((prev) => [newPatient, ...prev]);
+    // Select the canonical record directly here. A UI round-trip through
+    // selectActivePatient can observe the pre-update patients snapshot and
+    // incorrectly clear a record created in this same event.
+    setActivePatient(newPatient);
     logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', 'پرونده بیمار جدید ثبت شد', `پرونده ${newFileNo}`);
     return projectPatient(newPatient);
   };

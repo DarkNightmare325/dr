@@ -261,7 +261,6 @@ export const PatientsPage: React.FC = () => {
         return;
       }
       alert(`پرونده بیمار با موفقیت ایجاد شد! شماره پرونده: ${created.fileNumber}`);
-      setActivePatient(created);
       setIsCreatingNew(false);
       setActiveTab('summary');
     } else if (activePatient) {
