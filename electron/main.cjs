@@ -1,6 +1,8 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
+const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup } = require('./device-security.cjs');
+const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
@@ -35,9 +37,8 @@ const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
-const { ClinicAuthService } = require('./auth-service.cjs');
+const { ClinicAuthService, verifyPassword, MANAGER_PERMISSIONS } = require('./auth-service.cjs');
 const { createStorageSnapshot } = require('./portable-backup.cjs');
-const { verifyPassword } = require('./auth-service.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -47,6 +48,7 @@ const SQLITE_MIGRATION_MARKER = () => path.join(app.getPath('userData'), 'clinic
 const SQLITE_DATA_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-data-present');
 const AUTOMATIC_BACKUP_DIRECTORY = () => path.join(app.getPath('userData'), 'automatic-backups');
 let automaticBackupTimer = null;
+let deviceSecurityTimer = null;
 
 function runDailyAutomaticBackup() {
   if (storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
@@ -66,6 +68,7 @@ function runDailyAutomaticBackup() {
 let clinicStore = null;
 let storageStartupError = null;
 let clinicAuth = null;
+let deviceSecurity = null;
 
 async function assertSafeStorageAvailable() {
   const available = typeof safeStorage.isAsyncEncryptionAvailable === 'function'
@@ -86,6 +89,96 @@ async function decryptWithSafeStorage(value) {
     return decrypted.result;
   }
   return safeStorage.decryptString(value);
+}
+
+const DEVICE_SECURITY_STATE_FILE = () => path.join(app.getPath('userData'), 'device-security.enc');
+const DEVICE_SECURITY_REGISTRY_KEY = 'HKCU\\Software\\SaadatClinic\\DeviceSecurity';
+
+function readRegistryDeviceState() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const output = require('node:child_process').execFileSync('reg.exe', [
+      'query', DEVICE_SECURITY_REGISTRY_KEY, '/v', 'StateBlob',
+    ], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    return output.match(/\bStateBlob\s+REG_SZ\s+([^\r\n]+)/i)?.[1]?.trim() || null;
+  } catch { return null; }
+}
+
+function writeRegistryDeviceState(blob) {
+  if (process.platform !== 'win32') return;
+  try {
+    require('node:child_process').execFileSync('reg.exe', [
+      'add', DEVICE_SECURITY_REGISTRY_KEY, '/v', 'StateBlob', '/t', 'REG_SZ', '/d', blob, '/f',
+    ], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: 'pipe' });
+  } catch {
+    // The encrypted userData file remains the primary store; a missing registry mirror is repaired on next launch.
+  }
+}
+
+function decodeProtectedDeviceState(blob) {
+  if (typeof blob !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(blob)) throw new Error('Device security state encoding is invalid.');
+  const decoded = JSON.parse(safeStorage.decryptString(Buffer.from(blob, 'base64')));
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('Device security state is invalid.');
+  return decoded;
+}
+
+function writeProtectedDeviceState(state) {
+  const file = DEVICE_SECURITY_STATE_FILE();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const blob = safeStorage.encryptString(JSON.stringify(state)).toString('base64');
+  const temporary = file + '.tmp-' + process.pid + '-' + crypto.randomUUID();
+  const fd = fs.openSync(temporary, 'wx', 0o600);
+  try { fs.writeFileSync(fd, blob, 'utf8'); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+  fs.renameSync(temporary, file);
+  writeRegistryDeviceState(blob);
+}
+
+function readProtectedDeviceState() {
+  const file = DEVICE_SECURITY_STATE_FILE();
+  let fileBlob = null;
+  if (fs.existsSync(file)) fileBlob = fs.readFileSync(file, 'utf8').trim();
+  const registryBlob = readRegistryDeviceState();
+  if (!fileBlob && !registryBlob) return null;
+  const fileState = fileBlob ? decodeProtectedDeviceState(fileBlob) : null;
+  const registryState = registryBlob ? decodeProtectedDeviceState(registryBlob) : null;
+  if (fileState && registryState && JSON.stringify(fileState) !== JSON.stringify(registryState)) {
+    throw new Error('Device security mirrors do not match.');
+  }
+  const state = fileState || registryState;
+  if (!fileState || !registryState) writeProtectedDeviceState(state);
+  return state;
+}
+
+function initializeDeviceSecurity() {
+  deviceSecurity = new DeviceSecurityService({
+    getDeviceFingerprint: () => app.isPackaged
+      ? getWindowsDeviceFingerprint()
+      : crypto.createHash('sha256').update('saadat-clinic-development:' + process.platform + ':' + app.getPath('home')).digest('hex'),
+    readState: readProtectedDeviceState,
+    writeState: writeProtectedDeviceState,
+    createBackup: ({ reason } = {}) => {
+      let dailyBackupDirectory = null;
+      if (clinicStore && !storageStartupError && clinicStore.hasStoredData()) {
+        try {
+          const backup = createAutomaticBackup({
+            store: clinicStore, databasePath: DATABASE_FILE(), keyPath: DATABASE_KEY_FILE(),
+            backupDirectory: AUTOMATIC_BACKUP_DIRECTORY(), retention: 7,
+          });
+          if (backup.directory && fs.existsSync(path.join(backup.directory, 'manifest.json'))) {
+            dailyBackupDirectory = backup.directory;
+          }
+        } catch { /* the fresh encrypted snapshot below remains the required pre-lock backup */ }
+      }
+      const snapshot = createDeviceLockBackup({
+        userDataDirectory: app.getPath('userData'),
+        backupDirectory: path.join(app.getPath('userData'), 'device-lock-backups'),
+        reason,
+      });
+      return { ...snapshot, dailyBackupDirectory };
+    },
+  });
+  return deviceSecurity.initialize();
 }
 
 const RECOVERY_MARKER_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-pending.json');
@@ -258,6 +351,7 @@ function isTrustedStorageSender(event) {
 
 function requireStorage(event, options = {}) {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
   if (storageStartupError || !clinicStore || !clinicAuth) throw new Error(storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.');
   const session = clinicAuth.requireSession(event.sender.id);
   if (options.manager) clinicAuth.requireManager(event.sender.id);
@@ -310,27 +404,6 @@ function safeWorkDay(store, session) {
   return JSON.stringify(value);
 }
 
-function mergeSafeUserUpdates(store, incoming) {
-  if (!Array.isArray(incoming)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
-  const existing = JSON.parse(store.getItem('users') || '[]');
-  const hashes = new Map(existing.map(user => [user.id, user.passwordHash]));
-  const existingIds = new Set(existing.map(user => user.id));
-  const seen = new Set();
-  if (incoming.length !== existing.length) throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
-  for (const user of incoming) {
-    if (!user || typeof user.id !== 'string' || !existingIds.has(user.id) || seen.has(user.id)) {
-      throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
-    }
-    seen.add(user.id);
-  }
-  const merged = incoming.map(user => {
-    const passwordHash = hashes.get(user.id);
-    if (typeof passwordHash !== 'string' || !passwordHash) throw new Error('هش رمز حساب موجود معتبر نیست.');
-    return { ...user, passwordHash };
-  });
-  return JSON.stringify(merged);
-}
-
 function mergeSafeAuditUpdates(store, incoming, session) {
   if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
   const existing = JSON.parse(store.getItem('audit') || '[]');
@@ -377,16 +450,35 @@ function safeUserList(store) {
 }
 
 ipcMain.handle('clinic-auth:status', (event) => {
-  if (!isTrustedStorageSender(event) || storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
-  return clinicAuth.getStatus();
+  if (!isTrustedStorageSender(event)) throw new Error('وضعیت احراز هویت از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) return { hasUsers: true, securityStatus: deviceSecurity.getStatus() };
+  if (storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
+  return { ...clinicAuth.getStatus(), securityStatus: deviceSecurity?.getStatus() || null };
+});
+ipcMain.on('clinic-security:status', (event) => {
+  if (!isTrustedStorageSender(event)) { event.returnValue = { locked: true, message: 'درخواست وضعیت امنیتی رد شد.' }; return; }
+  event.returnValue = deviceSecurity?.getStatus() || { locked: false, attemptsRemaining: 4, supportRequest: null };
+});
+ipcMain.handle('clinic-security:unlock', async (event, token) => {
+  if (!isTrustedStorageSender(event) || !deviceSecurity) throw new Error('درخواست بازگشایی از مبدأ نامعتبر رد شد.');
+  deviceSecurity.unlock(token);
+  if (!clinicStore && !storageStartupError) {
+    await initializeClinicStorage();
+    clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
+    clinicAuth.ensureBootstrapAccount();
+  }
+  if (storageStartupError) throw new Error('مجوز ثبت شد اما ذخیره‌سازی هنوز آماده نیست: ' + storageStartupError);
+  return { ok: true };
 });
 ipcMain.on('clinic-auth:session', (event) => {
-  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) { event.returnValue = null; return; }
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || storageStartupError || !clinicAuth) { event.returnValue = null; return; }
   try { event.returnValue = clinicAuth.getSessionUser(event.sender.id); }
   catch { event.returnValue = null; }
 });
 ipcMain.handle('clinic-auth:login', async (event, input) => {
-  if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('ورود به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست ورود از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) return null;
+  if (storageStartupError || !clinicAuth) throw new Error('ورود به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   return await clinicAuth.login(input, event.sender.id);
 });
 ipcMain.handle('clinic-auth:setup', async (event, input) => {
@@ -409,6 +501,7 @@ ipcMain.on('clinic-auth:logout', (event) => { if (isTrustedStorageSender(event))
 
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
+  if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }
   if (storageStartupError || !clinicStore || !clinicAuth) { event.returnValue = { ok: false, error: storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.' }; return; }
   try {
     if (!clinicAuth.sessions.has(event.sender.id)) {
@@ -442,7 +535,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   }
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
     const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
-    values = { ...values, users: mergeSafeUserUpdates(store, incoming) };
+    values = { ...values, users: mergeSafeUserUpdates(store.getItem('users'), incoming, session, MANAGER_PERMISSIONS) };
   }
   if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
     const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
@@ -529,12 +622,13 @@ async function recoverClinicStorageFromSnapshot(values) {
 
 ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ ابتدا مجوز بازگشایی پشتیبان را دریافت کنید.');
   const healthySession = Boolean(clinicAuth && clinicStore && !storageStartupError);
   if (healthySession) clinicAuth.requireManager(event.sender.id);
   const credentials = healthySession ? null : request?.manager;
   const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword, !healthySession);
   await recoverClinicStorageFromSnapshot(snapshot);
-  clinicAuth = new ClinicAuthService({ store: clinicStore });
+  clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
   clinicAuth.clearAllSessions();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
   return { ok: true };
@@ -570,7 +664,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
     if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
-    if (key === 'users') value = mergeSafeUserUpdates(store, JSON.parse(value));
+    if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store, JSON.parse(value), session);
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
     store.setItem(key, value);
@@ -671,14 +765,27 @@ if (!hasSingleInstanceLock) {
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
     try {
-      await initializeClinicStorage();
-      clinicAuth = new ClinicAuthService({ store: clinicStore });
-      clinicAuth.ensureBootstrapAccount();
+      await assertSafeStorageAvailable();
+      const securityStatus = initializeDeviceSecurity();
+      if (!securityStatus.locked) {
+        await initializeClinicStorage();
+        clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
+        clinicAuth.ensureBootstrapAccount();
+      }
     }
-    catch (error) { storageStartupError = error.message; console.error('Clinic SQLite initialization failed:', error); }
+    catch (error) { storageStartupError = error.message; console.error('Clinic startup security/storage initialization failed:', error); }
     createWindow();
     runDailyAutomaticBackup();
     automaticBackupTimer = setInterval(runDailyAutomaticBackup, 15 * 60 * 1000);
+    deviceSecurityTimer = setInterval(() => {
+      if (!deviceSecurity) return;
+      const wasLocked = deviceSecurity.isLocked();
+      const status = deviceSecurity.checkDaily();
+      if (!wasLocked && status.locked) {
+        clinicAuth?.clearAllSessions();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+      }
+    }, 15 * 60 * 1000);
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

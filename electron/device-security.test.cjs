@@ -1,0 +1,122 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DeviceSecurityService, createDeviceFingerprint, canonicalUnlockPayload, createDeviceLockBackup, MAX_SUPPORT_FAILURES } = require('./device-security.cjs');
+function fixture() {
+  let stored = null, fingerprint = 'a'.repeat(64), now = new Date('2026-11-12T08:00:00.000Z'), backups = 0;
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const service = new DeviceSecurityService({
+    getDeviceFingerprint: () => fingerprint, readState: () => stored,
+    writeState: value => { stored = structuredClone(value); },
+    createBackup: () => { backups += 1; return { created: true, files: 2 }; },
+    now: () => new Date(now), publicKey: pair.publicKey,
+  });
+  service.initialize();
+  return { service, pair, get stored() { return stored; }, set fingerprint(value) { fingerprint = value; },
+    set now(value) { now = value; }, get backups() { return backups; } };
+}
+function issueToken(pair, request, now) {
+  const payload = { version: 1, challengeId: request.challengeId, deviceFingerprint: request.deviceFingerprint,
+    reason: request.reason, issuedAt: now, expiresAt: now + 30 * 60 * 1000 };
+  return { payload, signature: crypto.sign(null, Buffer.from(canonicalUnlockPayload(payload)), pair.privateKey).toString('base64') };
+}
+test('fingerprint is stable, one-way, and changes with hardware identity', () => {
+  const a = createDeviceFingerprint('Machine-Guid-123', 'AABB-CCDD-0011');
+  const b = createDeviceFingerprint('machine-guid-123', 'aabb-ccdd-0011');
+  const c = createDeviceFingerprint('machine-guid-123', 'aabb-ccdd-0022');
+  assert.equal(a, b); assert.notEqual(a, c); assert.match(a, /^[a-f0-9]{64}$/);
+  assert.throws(() => createDeviceFingerprint('guid', '00000000-0000'), /شناسه پایدار/);
+});
+test('more than three failed support-password attempts persist a device-wide lock across restart', () => {
+  const f = fixture();
+  f.service.recordSupportFailure(); f.service.recordSupportFailure();
+  assert.equal(f.service.getStatus().attemptsRemaining, 1);
+  f.service.recordSupportFailure();
+  f.service.recordSupportFailure();
+  assert.equal(f.service.isLocked(), true);
+  assert.equal(f.service.getStatus().lockReason, 'support_password_attempts');
+  assert.equal(f.stored.failedSupportAttempts, MAX_SUPPORT_FAILURES);
+  const restarted = new DeviceSecurityService({ getDeviceFingerprint: () => 'a'.repeat(64),
+    readState: () => f.stored, writeState: () => {}, createBackup: () => ({ created: false }),
+    now: () => new Date('2026-11-12T09:00:00.000Z'), publicKey: f.pair.publicKey });
+  restarted.initialize(); assert.equal(restarted.isLocked(), true);
+});
+test('successful support authentication clears fewer-than-four failures', () => {
+  const f = fixture(); f.service.recordSupportFailure(); f.service.recordSupportFailure();
+  f.service.recordSupportSuccess();
+  assert.equal(f.service.getStatus().attemptsRemaining, 4); assert.equal(f.service.isLocked(), false);
+});
+test('device change snapshots data before entering the locked state', () => {
+  const f = fixture(); f.fingerprint = 'b'.repeat(64); f.now = new Date('2026-11-13T08:00:00.000Z');
+  const status = f.service.checkDaily();
+  assert.equal(f.backups, 1); assert.equal(status.locked, true); assert.equal(status.lockReason, 'device_mismatch');
+  assert.equal(status.supportRequest.deviceFingerprint, 'b'.repeat(64)); assert.equal(f.stored.backupStatus.created, true);
+});
+test('signed support authorization unlocks only its matching device challenge', () => {
+  const f = fixture(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure();
+  const request = f.service.getStatus().supportRequest;
+  const token = issueToken(f.pair, request, Date.parse('2026-11-12T08:00:00.000Z'));
+  assert.equal(f.service.unlock(token).locked, false); assert.equal(f.stored.failedSupportAttempts, 0);
+  assert.equal(f.stored.challengeId, null);
+});
+test('rejects replayed, wrong-device, expired, and forged support tokens', () => {
+  const f = fixture(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure();
+  const request = f.service.getStatus().supportRequest;
+  const token = issueToken(f.pair, request, Date.parse('2026-11-12T08:00:00.000Z'));
+  f.fingerprint = 'c'.repeat(64); assert.throws(() => f.service.unlock(token), /دستگاه فعلی/);
+  f.fingerprint = 'a'.repeat(64);
+  const expired = issueToken(f.pair, request, Date.parse('2026-11-12T06:00:00.000Z'));
+  assert.throws(() => f.service.unlock(expired), /دستگاه فعلی/);
+  const forged = { ...token, signature: Buffer.alloc(64).toString('base64') };
+  assert.throws(() => f.service.unlock(forged), /امضای مجوز/);
+});
+test('malformed persisted state fails closed', () => {
+  let writes = 0;
+  const service = new DeviceSecurityService({ getDeviceFingerprint: () => 'd'.repeat(64),
+    readState: () => ({ version: 999 }), writeState: () => { writes += 1; }, createBackup: () => ({ created: true }) });
+  const status = service.initialize();
+  assert.equal(status.locked, true); assert.equal(status.lockReason, 'state_integrity'); assert.equal(writes, 1);
+});
+test('daily checks only update the stored date when the device remains the same', () => {
+  const f = fixture(); f.service.checkDaily(); assert.equal(f.backups, 0);
+  f.now = new Date('2026-11-13T08:00:00.000Z'); f.service.checkDaily();
+  assert.equal(f.stored.lastDailyCheck, '2026-11-13'); assert.equal(f.backups, 0);
+});
+
+
+test('device mismatch backup copies only encrypted storage and verifies every copied file', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-device-lock-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const userDataDirectory = path.join(root, 'user-data');
+  const backupDirectory = path.join(root, 'locked-backups');
+  fs.mkdirSync(userDataDirectory);
+  fs.writeFileSync(path.join(userDataDirectory, 'clinic.sqlite'), crypto.randomBytes(128));
+  fs.writeFileSync(path.join(userDataDirectory, 'clinic-db-key.enc'), crypto.randomBytes(64));
+  fs.writeFileSync(path.join(userDataDirectory, 'unrelated.txt'), 'must not be copied');
+  const result = createDeviceLockBackup({ userDataDirectory, backupDirectory, now: new Date('2026-11-13T08:00:00.000Z') });
+  assert.equal(result.created, true);
+  assert.equal(result.fileCount, 2);
+  const copied = fs.readdirSync(result.directory).sort();
+  assert.deepEqual(copied, ['clinic-db-key.enc', 'clinic.sqlite', 'manifest.json']);
+  const manifest = JSON.parse(fs.readFileSync(path.join(result.directory, 'manifest.json'), 'utf8'));
+  for (const name of ['clinic.sqlite', 'clinic-db-key.enc']) {
+    const bytes = fs.readFileSync(path.join(result.directory, name));
+    assert.equal(manifest.files[name].size, bytes.length);
+    assert.equal(manifest.files[name].sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
+  }
+});
+
+test('device mismatch backup reports an empty installation without fabricating files', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-device-empty-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = createDeviceLockBackup({
+    userDataDirectory: root,
+    backupDirectory: path.join(root, 'backups'),
+    now: new Date('2026-11-13T08:00:00.000Z'),
+  });
+  assert.deepEqual(result, { created: false, reason: 'no-clinic-data' });
+});

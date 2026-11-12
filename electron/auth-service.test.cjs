@@ -266,3 +266,56 @@ test('concurrent first-run setup attempts cannot create multiple manager account
   assert.equal(store.users().length, 1);
   assert.equal(store.users()[0].role, 'manager');
 });
+
+
+test('more than three wrong bootstrap passwords lock every account on the device until support unlock', async () => {
+  const store = fakeStore();
+  let failures = 0;
+  let locked = false;
+  const security = {
+    isLocked: () => locked,
+    recordSupportFailure: () => { failures += 1; if (failures >= 3) locked = true; },
+    recordSupportSuccess: () => { failures = 0; },
+  };
+  const service = new ClinicAuthService({ store, security });
+  service.ensureBootstrapAccount();
+  const users = store.users();
+  users[0].passwordHash = await hashPassword(TEST_BOOTSTRAP_PASSWORD);
+  users.push({
+    id: 'usr_manager_existing', username: 'clinicadmin', fullName: 'Clinic Manager', role: 'manager',
+    roleTitle: 'مدیر', permissions: [], isActive: true,
+    passwordHash: await hashPassword('ClinicManagerPass!2026'), mustChangePassword: false,
+  });
+  store.setItem('users', JSON.stringify(users));
+  for (let index = 0; index < 4; index += 1) {
+    assert.equal(await service.login({ username: 'blackcaddy', password: 'incorrect-support-password' }, 60 + index), null);
+  }
+  assert.equal(failures, 3);
+  assert.equal(service.loginAttempts.size > 0, true);
+  assert.equal(await service.login({ username: 'clinicadmin', password: 'ClinicManagerPass!2026' }, 70), null);
+  assert.throws(() => service.requireSession(70), /قفل امنیتی/);
+});
+
+test('wrong passwords for ordinary users do not consume the support-device lock budget', async () => {
+  const store = fakeStore();
+  let failures = 0;
+  const security = {
+    isLocked: () => false,
+    recordSupportFailure: () => { failures += 1; },
+    recordSupportSuccess: () => { failures = 0; },
+  };
+  const service = new ClinicAuthService({ store, security });
+  service.ensureBootstrapAccount();
+  const users = store.users();
+  users[0].passwordHash = await hashPassword(TEST_BOOTSTRAP_PASSWORD);
+  users.push({
+    id: 'usr_manager_existing', username: 'clinicadmin', fullName: 'Clinic Manager', role: 'manager',
+    roleTitle: 'مدیر', permissions: [], isActive: true,
+    passwordHash: await hashPassword('ClinicManagerPass!2026'), mustChangePassword: false,
+  });
+  store.setItem('users', JSON.stringify(users));
+  assert.equal(await service.login({ username: 'clinicadmin', password: 'wrong-password' }, 80), null);
+  assert.equal(failures, 0);
+  assert.equal(await service.login({ username: 'blackcaddy', password: TEST_BOOTSTRAP_PASSWORD }, 81) !== null, true);
+  assert.equal(failures, 0);
+});

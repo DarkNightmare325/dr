@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('clinicWindow', {
 
 contextBridge.exposeInMainWorld('clinicAuth', {
   status: () => ipcRenderer.invoke('clinic-auth:status'),
+  securityStatus: () => ipcRenderer.sendSync('clinic-security:status'),
+  unlockDevice: (token) => ipcRenderer.invoke('clinic-security:unlock', token),
   getSession: () => ipcRenderer.sendSync('clinic-auth:session'),
   login: (input) => ipcRenderer.invoke('clinic-auth:login', input),
   setup: (input) => ipcRenderer.invoke('clinic-auth:setup', input),

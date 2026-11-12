@@ -1,0 +1,64 @@
+'use strict';
+
+function parseUsers(raw) {
+  let users;
+  try { users = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw; }
+  catch { throw new Error('فهرست حساب‌های کاربری ذخیره‌شده معتبر نیست.'); }
+  if (!Array.isArray(users) || !users.every(user => user && typeof user === 'object' &&
+      !Array.isArray(user) && typeof user.id === 'string' && typeof user.passwordHash === 'string')) {
+    throw new Error('فهرست حساب‌های کاربری ذخیره‌شده معتبر نیست.');
+  }
+  return users;
+}
+
+function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions) {
+  if (!session || session.role !== 'manager') throw new Error('ویرایش حساب‌ها فقط برای مدیر مطب مجاز است.');
+  if (!Array.isArray(incoming)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
+  if (!Array.isArray(allowedPermissions) || allowedPermissions.some(value => typeof value !== 'string')) {
+    throw new TypeError('A trusted permission allowlist is required.');
+  }
+  const existing = parseUsers(existingRaw);
+  const existingById = new Map(existing.map(user => [user.id, user]));
+  if (existingById.size !== existing.length) throw new Error('شناسه حساب‌های ذخیره‌شده تکراری است.');
+  if (incoming.length !== existing.length) throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
+  const seen = new Set();
+  const merged = incoming.map(candidate => {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate) ||
+        typeof candidate.id !== 'string' || !existingById.has(candidate.id) || seen.has(candidate.id)) {
+      throw new Error('ایجاد یا حذف حساب فقط از مسیر امن مدیریت حساب مجاز است.');
+    }
+    seen.add(candidate.id);
+    const current = existingById.get(candidate.id);
+    for (const field of ['username', 'fullName', 'role', 'roleTitle']) {
+      if (candidate[field] !== current[field]) throw new Error('تغییر هویت یا نقش حساب فقط از مسیر امن مجاز است.');
+    }
+    if (candidate.mustChangePassword !== (current.mustChangePassword ?? false)) {
+      throw new Error('تغییر وضعیت امنیتی حساب فقط از مسیر امن مجاز است.');
+    }
+    if (typeof candidate.isActive !== 'boolean') throw new Error('وضعیت حساب کاربری معتبر نیست.');
+    if (!Array.isArray(candidate.permissions) ||
+        new Set(candidate.permissions).size !== candidate.permissions.length ||
+        candidate.permissions.some(permission => !allowedPermissions.includes(permission))) {
+      throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
+    }
+    if (current.role === 'software_support') throw new Error('حساب پشتیبان از مسیر مدیریت کاربران قابل تغییر نیست.');
+    const currentPermissions = Array.isArray(current.permissions) ? current.permissions : [];
+    if (current.role === 'manager' && JSON.stringify(candidate.permissions) !== JSON.stringify(currentPermissions)) {
+      throw new Error('مجوزهای حساب مدیر از این مسیر قابل تغییر نیست.');
+    }
+    if (candidate.id === session.userId && candidate.isActive !== current.isActive) {
+      throw new Error('مدیر نمی‌تواند حساب فعال خودش را غیرفعال کند.');
+    }
+    return {
+      ...current,
+      isActive: candidate.isActive,
+      permissions: current.role === 'manager' ? currentPermissions : [...candidate.permissions],
+    };
+  });
+  if (merged.some(user => user.role === 'manager' && user.isActive === true) === false) {
+    throw new Error('حداقل یک حساب مدیر فعال باید باقی بماند.');
+  }
+  return JSON.stringify(merged);
+}
+
+module.exports = { mergeSafeUserUpdates };

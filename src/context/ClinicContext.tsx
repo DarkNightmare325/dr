@@ -59,7 +59,22 @@ import {
   INITIAL_AUDIT_LOGS,
 } from '../data/initialData';
 
+interface DeviceSecurityStatus {
+  locked: boolean;
+  attemptsRemaining: number;
+  lockReason?: string | null;
+  message?: string | null;
+  supportRequest?: {
+    version: number;
+    challengeId: string;
+    deviceFingerprint: string;
+    reason: string;
+    createdAt: string;
+  } | null;
+}
+
 interface ClinicContextType {
+  securityStatus: DeviceSecurityStatus | null;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -193,6 +208,10 @@ let lastInstallmentPlanNumber = 200;
 
 declare global {
   interface Window {
+    clinicAuth?: {
+      securityStatus: () => DeviceSecurityStatus;
+      unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
+    };
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
@@ -328,6 +347,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Section 13.3: First run always starts on Login Screen!
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
+  });
+  const [securityStatus, setSecurityStatus] = useState<DeviceSecurityStatus | null>(() => {
+    try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
   });
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
@@ -538,6 +560,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (isPackagedDesktopRuntime()) {
       try {
         const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
+        try { setSecurityStatus(window.clinicAuth?.securityStatus?.() || null); } catch { /* retain last known state */ }
         if (!authenticatedUser) return false;
         // The authenticated reload hydrates the records only after the main process has granted this renderer a session.
         window.location.reload();
@@ -2345,13 +2368,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <ClinicContext.Provider
       value={{
         currentUser: clientCurrentUser,
+        securityStatus,
         storageWarning,
         dismissStorageWarning,
         login,
         changeOwnPassword,
         logout,
         users: clientUsers,
-        hasExistingUsers: users.length > 0,
+        hasExistingUsers: users.length > 0 || Boolean(securityStatus?.locked),
         initializeFirstManager,
         addUser,
         updateUser,

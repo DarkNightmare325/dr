@@ -96,11 +96,12 @@ function parseUsers(raw) {
 }
 
 class ClinicAuthService {
-  constructor({ store }) {
+  constructor({ store, security = null }) {
     if (!store || typeof store.getItem !== 'function' || typeof store.setItem !== 'function') {
       throw new TypeError('A clinic storage adapter is required.');
     }
     this.store = store;
+    this.security = security;
     this.sessions = new Map();
     this.loginAttempts = new Map();
     this.setupInProgress = false;
@@ -133,6 +134,7 @@ class ClinicAuthService {
   }
 
   async setupFirstManager(input, webContentsId) {
+    if (this.security?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
     if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) throw new TypeError('Invalid renderer session identifier.');
     if (this.setupInProgress) throw new Error('Initial manager setup is already in progress.');
     this.setupInProgress = true;
@@ -174,6 +176,7 @@ class ClinicAuthService {
   }
 
   async login(input, webContentsId) {
+    if (this.security?.isLocked()) return null;
     if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) throw new TypeError('Invalid renderer session identifier.');
     // A failed re-authentication must never leave an earlier session alive in this window.
     this.sessions.delete(webContentsId);
@@ -186,10 +189,13 @@ class ClinicAuthService {
     }
     const username = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
     const password = input?.password;
+    const users = this.readUsers();
     const user = /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
-      ? this.readUsers().find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive)
+      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive)
       : null;
+    const isBootstrapPasswordAttempt = username === BOOTSTRAP_USERNAME && user?.role === 'software_support';
     if (!user || !await verifyPassword(password, user.passwordHash)) {
+      if (isBootstrapPasswordAttempt) this.security?.recordSupportFailure();
       attempt.failures += 1;
       if (attempt.failures >= 5) {
         attempt.failures = 0;
@@ -199,6 +205,7 @@ class ClinicAuthService {
       return null;
     }
     this.loginAttempts.delete(webContentsId);
+    if (user.role === 'software_support') this.security?.recordSupportSuccess();
     this.sessions.set(webContentsId, {
       userId: user.id,
       role: user.role,
@@ -208,6 +215,7 @@ class ClinicAuthService {
   }
 
   getSessionUser(webContentsId) {
+    if (this.security?.isLocked()) { this.sessions.delete(webContentsId); return null; }
     const session = this.sessions.get(webContentsId);
     if (!session) return null;
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
@@ -221,6 +229,7 @@ class ClinicAuthService {
   }
 
   requireSession(webContentsId, options = {}) {
+    if (this.security?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
     const session = this.sessions.get(webContentsId);
     if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
