@@ -76,6 +76,15 @@ export const LoginScreen: React.FC = () => {
                   className="w-full min-h-[130px] rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-[10px] text-[#D2D0DD] font-mono"
                   dir="ltr" />
                 <p className="text-[10px] text-[#85869A]">این کد را برای پشتیبان نرم‌افزار ارسال کنید تا مجوز مخصوص همین دستگاه صادر شود.</p>
+                {securityStatus.supportRequest.backupStatus && (
+                  <p className={securityStatus.supportRequest.backupStatus.created ? 'text-[11px] text-[#2EC4A6]' : 'text-[11px] text-[#EF8B96]'}>
+                    وضعیت پشتیبان: {securityStatus.supportRequest.backupStatus.created
+                      ? `نسخه رمزنگاری‌شده ایجاد شد (تعداد فایل: ${securityStatus.supportRequest.backupStatus.fileCount ?? 'نامشخص'})`
+                      : securityStatus.supportRequest.backupStatus.reason === 'no-clinic-data'
+                        ? 'اطلاعاتی برای پشتیبان‌گیری وجود نداشت.'
+                        : 'تهیه نسخه پشتیبان موفق نبود؛ اطلاعات اصلی حذف نشده‌اند.'}
+                  </p>
+                )}
               </div>
             )}
             <div className="space-y-2">

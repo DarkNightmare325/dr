@@ -195,15 +195,26 @@ class DeviceSecurityService {
   getStatus() {
     if (!this.state) return Object.freeze({ locked: false, attemptsRemaining: MAX_SUPPORT_FAILURES, supportRequest: null });
     const locked = Boolean(this.state.locked);
+    const rawBackup = this.state.backupStatus;
+    const backupStatus = rawBackup && typeof rawBackup === 'object' ? Object.freeze({
+      created: rawBackup.created === true,
+      reason: typeof rawBackup.reason === 'string' ? rawBackup.reason : null,
+      fileCount: Number.isSafeInteger(rawBackup.fileCount) ? rawBackup.fileCount : null,
+    }) : null;
     const supportRequest = locked ? Object.freeze({
       version: DEVICE_SECURITY_VERSION, challengeId: this.state.challengeId,
       deviceFingerprint: this.currentFingerprint || this.state.observedFingerprint || this.state.boundFingerprint,
-      reason: this.state.lockReason, createdAt: this.state.lockedAt,
+      reason: this.state.lockReason, createdAt: this.state.lockedAt, backupStatus,
     }) : null;
+    const backupFailed = locked && this.state.lockReason === 'device_mismatch' &&
+      backupStatus?.created !== true && backupStatus?.reason !== 'no-clinic-data';
     return Object.freeze({
       locked, lockReason: locked ? this.state.lockReason : null,
       attemptsRemaining: Math.max(0, MAX_SUPPORT_FAILURES - this.state.failedSupportAttempts),
-      supportRequest, message: locked ? 'نرم‌افزار روی این دستگاه قفل شده است. برای دریافت مجوز بازگشایی با پشتیبان نرم‌افزار تماس بگیرید.' : null,
+      supportRequest,
+      message: !locked ? null : backupFailed
+        ? 'دستگاه شناسایی‌شده با دستگاه ثبت‌شده متفاوت است و نرم‌افزار قفل شد؛ تهیه نسخه پشتیبان خودکار موفق نبود. اطلاعات اصلی حذف نشده‌اند؛ برای بررسی و فعال‌سازی با پشتیبان تماس بگیرید.'
+        : 'نرم‌افزار روی این دستگاه قفل شده است. برای دریافت مجوز بازگشایی با پشتیبان نرم‌افزار تماس بگیرید.',
     });
   }
   unlock(token) {

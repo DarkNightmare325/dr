@@ -56,6 +56,28 @@ test('device change snapshots data before entering the locked state', () => {
   assert.equal(f.backups, 1); assert.equal(status.locked, true); assert.equal(status.lockReason, 'device_mismatch');
   assert.equal(status.supportRequest.deviceFingerprint, 'b'.repeat(64)); assert.equal(f.stored.backupStatus.created, true);
 });
+test('device mismatch remains locked when a safe backup fails and reports the failure to support', () => {
+  let attempts = 0;
+  let state = {
+    version: 1, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
+    locked: false, lockReason: null, challengeId: null, lockedAt: null,
+    lastDailyCheck: '2026-11-12', backupStatus: null,
+  };
+  const service = new DeviceSecurityService({
+    getDeviceFingerprint: () => 'b'.repeat(64),
+    readState: () => state,
+    writeState: value => { state = structuredClone(value); },
+    createBackup: () => { attempts += 1; throw new Error('disk unavailable'); },
+    now: () => new Date('2026-11-13T08:00:00.000Z'),
+    publicKey: crypto.generateKeyPairSync('ed25519').publicKey,
+  });
+  const status = service.initialize();
+  assert.equal(attempts, 1);
+  assert.equal(status.locked, true);
+  assert.equal(status.supportRequest.backupStatus.created, false);
+  assert.match(status.message, /نسخه پشتیبان خودکار موفق نبود/);
+});
+
 test('signed support authorization unlocks only its matching device challenge', () => {
   const f = fixture(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure(); f.service.recordSupportFailure();
   const request = f.service.getStatus().supportRequest;

@@ -70,6 +70,7 @@ interface DeviceSecurityStatus {
     deviceFingerprint: string;
     reason: string;
     createdAt: string;
+    backupStatus?: { created: boolean; reason: string | null; fileCount: number | null } | null;
   } | null;
 }
 

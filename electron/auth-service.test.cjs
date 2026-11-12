@@ -274,7 +274,7 @@ test('more than three wrong bootstrap passwords lock every account on the device
   let locked = false;
   const security = {
     isLocked: () => locked,
-    recordSupportFailure: () => { failures += 1; if (failures >= 3) locked = true; },
+    recordSupportFailure: () => { failures += 1; if (failures >= 4) locked = true; },
     recordSupportSuccess: () => { failures = 0; },
   };
   const service = new ClinicAuthService({ store, security });
@@ -290,7 +290,7 @@ test('more than three wrong bootstrap passwords lock every account on the device
   for (let index = 0; index < 4; index += 1) {
     assert.equal(await service.login({ username: 'blackcaddy', password: 'incorrect-support-password' }, 60 + index), null);
   }
-  assert.equal(failures, 3);
+  assert.equal(failures, 4);
   assert.equal(service.loginAttempts.size > 0, true);
   assert.equal(await service.login({ username: 'clinicadmin', password: 'ClinicManagerPass!2026' }, 70), null);
   assert.throws(() => service.requireSession(70), /قفل امنیتی/);

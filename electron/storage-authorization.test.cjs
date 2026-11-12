@@ -10,6 +10,21 @@ test('patient reads do not expose national identifiers without explicit permissi
   assert.equal(permitted[0].nationalId, '1234567890');
 });
 
+test('accounting lookup can read national ID only after the manager grants that permission', () => {
+  const record = patient({ balance: 500000, mobile: '09120000000', address: 'Private address' });
+  const [withoutGrant] = JSON.parse(sanitizePatientList([record], {
+    role: 'accountant', permissions: ['view_accounting', 'view_payments'],
+  }));
+  assert.equal(withoutGrant.nationalId, '');
+  assert.equal(withoutGrant.balance, 0);
+  const [withGrant] = JSON.parse(sanitizePatientList([record], {
+    role: 'accountant', permissions: ['view_accounting', 'view_payments', 'view_national_id'],
+  }));
+  assert.equal(withGrant.nationalId, '1234567890');
+  assert.equal(withGrant.balance, 0);
+  assert.equal(withGrant.address, undefined);
+});
+
 test('patient list IPC redacts financial, insurance, and clinical fields without their permissions', () => {
   const record = patient({
     balance: 725000,

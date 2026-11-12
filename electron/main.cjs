@@ -164,24 +164,19 @@ function initializeDeviceSecurity() {
     readState: readProtectedDeviceState,
     writeState: writeProtectedDeviceState,
     createBackup: ({ reason } = {}) => {
-      let dailyBackupDirectory = null;
+      // If SQLite is open, checkpoint WAL before copying its encrypted files.
+      // A busy checkpoint must never be followed by an inconsistent raw snapshot.
       if (clinicStore && !storageStartupError && clinicStore.hasStoredData()) {
-        try {
-          const backup = createAutomaticBackup({
-            store: clinicStore, databasePath: DATABASE_FILE(), keyPath: DATABASE_KEY_FILE(),
-            backupDirectory: AUTOMATIC_BACKUP_DIRECTORY(), retention: 7,
-          });
-          if (backup.directory && fs.existsSync(path.join(backup.directory, 'manifest.json'))) {
-            dailyBackupDirectory = backup.directory;
-          }
-        } catch { /* the fresh encrypted snapshot below remains the required pre-lock backup */ }
+        const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+        if (checkpoint && checkpoint.busy) {
+          throw new Error('دیتابیس هنوز در حال استفاده است؛ تهیه نسخه پشتیبان امن تا آزاد شدن دیتابیس به تعویق افتاد.');
+        }
       }
-      const snapshot = createDeviceLockBackup({
+      return createDeviceLockBackup({
         userDataDirectory: app.getPath('userData'),
         backupDirectory: path.join(app.getPath('userData'), 'device-lock-backups'),
         reason,
       });
-      return { ...snapshot, dailyBackupDirectory };
     },
   });
   return deviceSecurity.initialize();
@@ -365,7 +360,7 @@ function requireStorage(event, options = {}) {
 }
 
 const KEY_PERMISSIONS = Object.freeze({
-  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
+  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'view_payments', 'view_accounting', 'view_national_id', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
   treatments: { read: ['view_treatments', 'create_treatments', 'edit_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments'] },
   payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts'] },
