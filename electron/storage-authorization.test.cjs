@@ -171,6 +171,45 @@ test('financial permissions may update only the patient ledger summary fields', 
   }))[0].balance, 200);
 });
 
+test('edit-patient permission cannot bypass separate ledger and last-visit permissions', () => {
+  const original = [patient()];
+  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ firstName: 'Edited' })], {
+    role: 'assistant', permissions: ['edit_patients'],
+  }))[0].firstName, 'Edited');
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
+    role: 'assistant', permissions: ['edit_patients'],
+  }), /مانده مالی/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
+    role: 'assistant', permissions: ['edit_patients'],
+  }), /آخرین مراجعه/);
+  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000, firstName: 'Changed' })], {
+    role: 'accountant', permissions: ['edit_patients', 'create_payments'],
+  }))[0].balance, 900000);
+});
+
+test('patient creation cannot inject financial balances or visit history without matching permissions', () => {
+  const [restricted] = JSON.parse(mergePatientUpdates([], [patient({
+    balance: -500000,
+    lastVisitJalali: '1405/08/20',
+  })], {
+    role: 'assistant',
+    permissions: ['create_patients'],
+  }));
+  assert.equal(restricted.balance, 0);
+  assert.equal(restricted.lastVisitJalali, '');
+
+  const [financial] = JSON.parse(mergePatientUpdates([], [patient({
+    balance: -500000,
+    lastVisitJalali: '1405/08/20',
+  })], {
+    role: 'accountant',
+    permissions: ['create_patients', 'create_payments'],
+  }));
+  assert.equal(financial.balance, -500000);
+  assert.equal(financial.lastVisitJalali, '');
+});
+
+
 test('new installations accept an unset patient collection as empty', () => {
   assert.equal(JSON.parse(mergePatientUpdates(null, [patient()], { role: 'assistant', permissions: ['create_patients'] })).length, 1);
   assert.deepEqual(JSON.parse(mergeAppointments(null, [], { role: 'assistant', permissions: ['create_appointments'] })), []);
