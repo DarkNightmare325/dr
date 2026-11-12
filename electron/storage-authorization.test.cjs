@@ -129,6 +129,26 @@ test('create, edit, and delete permissions are checked independently', () => {
   assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['edit_patients'] }))[0].lastName, 'Edited');
   assert.equal(JSON.parse(mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] })).length, 0);
 });
+test('patient deactivation requires delete permission independently from demographic edit', () => {
+  const original = [patient({ isActive: true })];
+  const [deactivated] = JSON.parse(mergePatientUpdates(original, [patient({ isActive: false })], {
+    role: 'assistant', permissions: ['delete_patients'],
+  }));
+  assert.equal(deactivated.isActive, false);
+
+  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], {
+    role: 'assistant', permissions: ['edit_patients'],
+  }), /غیرفعال‌سازی پرونده/);
+
+  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], {
+    role: 'assistant', permissions: ['delete_patients'],
+  }), /ویرایش پرونده/);
+
+  assert.throws(() => mergePatientUpdates([patient({ isActive: false })], [patient({ isActive: true })], {
+    role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
+  }), /فعال‌سازی مجدد/);
+});
+
 test('duplicate and malformed patient identifiers are rejected', () => {
   assert.throws(() => mergePatientUpdates([], [patient(), patient()], { role: 'manager', permissions: [] }), /یکتا/);
   assert.throws(() => mergePatientUpdates('not-json', [], { role: 'manager', permissions: [] }), /ذخیره‌شده/);

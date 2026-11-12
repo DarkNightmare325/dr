@@ -90,7 +90,15 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
     if (changed.has('lastVisitJalali') && !canUpdateVisit) {
       throw new Error('برای تغییر تاریخ آخرین مراجعه مجوز لازم را ندارید.');
     }
-    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'lastVisitJalali');
+    const isDeactivationOnly = changed.size === 1 && changed.has('isActive') &&
+      previous.isActive !== false && candidate.isActive === false;
+    if (changed.has('isActive') && !isDeactivationOnly && session.role !== 'manager') {
+      throw new Error('فعال‌سازی مجدد پرونده از این مسیر مجاز نیست.');
+    }
+    if (isDeactivationOnly && !session.permissions.includes('delete_patients') && session.role !== 'manager') {
+      throw new Error('برای غیرفعال‌سازی پرونده بیمار مجوز لازم را ندارید.');
+    }
+    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'lastVisitJalali' && key !== 'isActive');
     if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
