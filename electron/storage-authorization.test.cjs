@@ -309,6 +309,7 @@ test('staff payroll visibility requires staff management or doctor settlement pe
   const member = {
     id: 's-2',
     fullName: 'Doctor',
+    nationalId: '1234567890',
     payModel: 'shift',
     baseRate: 300000,
     doctorCommissionRate: 45,
@@ -318,7 +319,7 @@ test('staff payroll visibility requires staff management or doctor settlement pe
     role: 'accountant',
     permissions: ['settle_doctors'],
   }));
-  assert.deepEqual(settlement, member);
+  assert.deepEqual(settlement, { ...member, nationalId: '' });
   const [management] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
     permissions: [],
