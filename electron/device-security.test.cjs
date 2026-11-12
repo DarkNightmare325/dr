@@ -120,3 +120,18 @@ test('device mismatch backup reports an empty installation without fabricating f
   });
   assert.deepEqual(result, { created: false, reason: 'no-clinic-data' });
 });
+
+
+test('device security state carries a monotonic revision across every persisted transition', () => {
+  const f = fixture();
+  const initialRevision = f.stored.revision;
+  f.service.recordSupportFailure();
+  assert.equal(f.stored.revision, initialRevision + 1);
+  f.service.recordSupportSuccess();
+  assert.equal(f.stored.revision, initialRevision + 2);
+  f.service.recordSupportFailure();
+  f.service.recordSupportFailure();
+  f.service.recordSupportFailure();
+  f.service.recordSupportFailure();
+  assert.equal(f.stored.revision, initialRevision + 6);
+});

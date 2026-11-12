@@ -72,7 +72,7 @@ function localDate(now) {
 function isFingerprint(value) { return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value); }
 function isValidState(state) {
   return Boolean(state && typeof state === 'object' && !Array.isArray(state) &&
-    state.version === DEVICE_SECURITY_VERSION && isFingerprint(state.boundFingerprint) &&
+    state.version === DEVICE_SECURITY_VERSION && Number.isSafeInteger(state.revision) && state.revision >= 1 && isFingerprint(state.boundFingerprint) &&
     Number.isInteger(state.failedSupportAttempts) && state.failedSupportAttempts >= 0 &&
     state.failedSupportAttempts <= MAX_SUPPORT_FAILURES && typeof state.locked === 'boolean' &&
     typeof state.lastDailyCheck === 'string' &&
@@ -105,7 +105,10 @@ class DeviceSecurityService {
     return { version: DEVICE_SECURITY_VERSION, boundFingerprint: fingerprint, failedSupportAttempts: 0,
       locked: false, lockReason: null, challengeId: null, lockedAt: null, lastDailyCheck: localDate(this.now()), backupStatus: null };
   }
-  persist() { this.writeState(this.state); }
+  persist() {
+    this.state.revision = (Number.isSafeInteger(this.state.revision) ? this.state.revision : 0) + 1;
+    this.writeState(this.state);
+  }
   lock(reason, extra = {}) {
     if (this.state?.locked) return this.getStatus();
     this.state = { ...(this.state || this.makeInitialState(this.currentFingerprint)), locked: true,

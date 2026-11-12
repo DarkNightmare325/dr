@@ -142,10 +142,16 @@ function readProtectedDeviceState() {
   if (!fileBlob && !registryBlob) return null;
   const fileState = fileBlob ? decodeProtectedDeviceState(fileBlob) : null;
   const registryState = registryBlob ? decodeProtectedDeviceState(registryBlob) : null;
+  let state = fileState || registryState;
   if (fileState && registryState && JSON.stringify(fileState) !== JSON.stringify(registryState)) {
-    throw new Error('Device security mirrors do not match.');
+    const fileRevision = Number.isSafeInteger(fileState.revision) ? fileState.revision : 0;
+    const registryRevision = Number.isSafeInteger(registryState.revision) ? registryState.revision : 0;
+    if (fileRevision === registryRevision) throw new Error('Device security mirrors do not match.');
+    state = fileRevision > registryRevision ? fileState : registryState;
+    // Recover an interrupted two-location write by repairing the older mirror from the newest authenticated state.
+    writeProtectedDeviceState(state);
+    return state;
   }
-  const state = fileState || registryState;
   if (!fileState || !registryState) writeProtectedDeviceState(state);
   return state;
 }
