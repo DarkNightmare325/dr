@@ -887,6 +887,16 @@ export const SettingsPage: React.FC = () => {
             پشتیبان‌گیری محلی و بازیابی دیتابیس (Offline-First Backup & Restore)
           </h3>
 
+          <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-2">
+            <h4 className="font-bold text-[#2EC4A6]">پشتیبان‌گیری خودکار محلی</h4>
+            <p className="text-[#B9B8C8] leading-6">
+              اگر دیتابیس آماده و دارای اطلاعات باشد، برنامه در هر روز شمسی یک نسخه محلی رمزنگاری‌شده تهیه می‌کند؛ در صورت مشغول بودن دیتابیس، هر ۱۵ دقیقه دوباره تلاش می‌شود. فقط ۷ نسخه روزانه اخیر نگهداری می‌شود.
+            </p>
+            <p className="text-[#F5B544] leading-6">
+              این نسخه خودکار به همان حساب ویندوز وابسته است و برای انتقال به رایانه دیگر مناسب نیست. برای نگهداری خارج از دستگاه یا انتقال اطلاعات، از فایل پشتیبان دستی رمزنگاری‌شده در پایین استفاده کنید.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Export Card */}
             <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">

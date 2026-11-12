@@ -279,6 +279,10 @@ export const PatientsPage: React.FC = () => {
   const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber) : [];
   const patientPayments = activePatient ? payments.filter((p) => p.fileNumber === activePatient.fileNumber) : [];
 
+  const allergyValue = activePatient?.drugAllergies?.trim() || '';
+  const diseaseValue = activePatient?.chronicDiseases?.trim() || '';
+  const medicationValue = activePatient?.currentMedications?.trim() || '';
+
   return (
     <div className="space-y-4">
       {/* ===================== TOP LOOKUP BAR (Section 12.2) ===================== */}
@@ -697,10 +701,10 @@ export const PatientsPage: React.FC = () => {
                   <span>هشدارها و تاریخچه پزشکی بیمار</span>
                 </div>
                 <div className="space-y-2 text-[#B9B8C8]">
-                  <p>حساسیت‌های دارویی: <span className="font-semibold text-[#EF5B6B]">{activePatient.drugAllergies || 'بدون حساسیت ثبت شده'}</span></p>
-                  <p>بیماری‌های زمینه‌ای: <span className="font-semibold text-[#F4F3F8]">{activePatient.chronicDiseases || 'بدون بیماری زمینه‌ای'}</span></p>
-                  <p>داروهای مصرفی: <span className="font-semibold text-[#F4F3F8]">{activePatient.currentMedications || 'ثبت نشده'}</span></p>
-                  <p>تحویل عکس رادیولوژی به منشی: <span className="font-semibold text-[#2EC4A6]">{activePatient.imagingHandedToReception ? 'بله، تحویل شده' : 'خیر'}</span></p>
+                  <p>حساسیت‌های دارویی: <span className={`font-semibold ${allergyValue ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{allergyValue || 'بدون حساسیت ثبت شده'}</span></p>
+                  <p>بیماری‌های زمینه‌ای: <span className={`font-semibold ${diseaseValue ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{diseaseValue || 'بدون بیماری زمینه‌ای'}</span></p>
+                  <p>داروهای مصرفی: <span className={`font-semibold ${medicationValue ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{medicationValue || 'ثبت نشده'}</span></p>
+                  <p>تحویل عکس رادیولوژی به منشی: <span className={`font-semibold ${activePatient.imagingHandedToReception ? 'text-[#2EC4A6]' : 'text-[#EF5B6B]'}`}>{activePatient.imagingHandedToReception ? 'بله، تحویل شده' : 'خیر، تحویل نشده'}</span></p>
                 </div>
               </div>
               )}
