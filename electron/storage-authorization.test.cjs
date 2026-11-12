@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, mergePatientUpdates } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, mergePatientUpdates } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -202,4 +202,87 @@ test('users without national-id permission cannot inject identifiers when creati
     role: 'assistant', permissions: ['create_patients', 'view_national_id'],
   }));
   assert.equal(permittedCreated[0].nationalId, '1234567890');
+});
+
+
+test('treatment list hides financial amounts unless the user has financial visibility', () => {
+  const treatment = {
+    id: 't-1',
+    grossAmount: 1200000,
+    insuranceShare: 400000,
+    patientShare: 800000,
+    discount: 100000,
+    discountReason: 'approved',
+    netPayable: 700000,
+    isFullySettled: true,
+    serviceName: 'Treatment',
+  };
+  const [restricted] = JSON.parse(sanitizeTreatmentList([treatment], {
+    role: 'doctor',
+    permissions: ['view_treatments'],
+  }));
+  assert.equal(restricted.grossAmount, 0);
+  assert.equal(restricted.insuranceShare, 0);
+  assert.equal(restricted.patientShare, 0);
+  assert.equal(restricted.discount, 0);
+  assert.equal(restricted.discountReason, undefined);
+  assert.equal(restricted.netPayable, 0);
+  assert.equal(restricted.isFullySettled, undefined);
+  assert.equal(restricted.serviceName, 'Treatment');
+
+  const [financial] = JSON.parse(sanitizeTreatmentList([treatment], {
+    role: 'accountant',
+    permissions: ['view_accounting'],
+  }));
+  assert.deepEqual(financial, treatment);
+});
+
+test('staff directory does not expose payroll, commission, or bank details by default', () => {
+  const member = {
+    id: 's-1',
+    fullName: 'Staff Member',
+    role: 'assistant',
+    payModel: 'hourly',
+    baseRate: 250000,
+    overtimeRate: 400000,
+    doctorCommissionRate: 35,
+    bankInfo: 'private-bank-account',
+  };
+  const [restricted] = JSON.parse(sanitizeStaffList([member], {
+    role: 'receptionist',
+    permissions: ['view_staff'],
+  }));
+  assert.equal(restricted.fullName, 'Staff Member');
+  assert.equal(restricted.payModel, 'fixed');
+  assert.equal(restricted.baseRate, 0);
+  assert.equal(restricted.overtimeRate, undefined);
+  assert.equal(restricted.doctorCommissionRate, undefined);
+  assert.equal(restricted.bankInfo, undefined);
+
+  const [managerAccess] = JSON.parse(sanitizeStaffList([member], {
+    role: 'manager',
+    permissions: [],
+  }));
+  assert.deepEqual(managerAccess, member);
+});
+
+test('staff payroll visibility requires staff management or doctor settlement permission', () => {
+  const member = {
+    id: 's-2',
+    fullName: 'Doctor',
+    payModel: 'shift',
+    baseRate: 300000,
+    doctorCommissionRate: 45,
+    bankInfo: 'bank-details',
+  };
+  const [settlement] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant',
+    permissions: ['settle_doctors'],
+  }));
+  assert.deepEqual(settlement, member);
+  const [management] = JSON.parse(sanitizeStaffList([member], {
+    role: 'manager',
+    permissions: [],
+  }));
+  assert.deepEqual(management, member);
 });
