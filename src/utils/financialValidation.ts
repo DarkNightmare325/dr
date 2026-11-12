@@ -21,7 +21,7 @@ export function parseInventoryCountInput(
     const fallback = options.emptyValue;
     return fallback !== undefined && Number.isSafeInteger(fallback) && fallback >= minimum ? fallback : null;
   }
-  if (!/^\\d+$/.test(normalized)) return null;
+  if (!/^\d+$/.test(normalized)) return null;
   const value = Number(normalized);
   return Number.isSafeInteger(value) && value >= minimum ? value : null;
 }
