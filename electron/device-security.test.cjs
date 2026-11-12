@@ -50,8 +50,7 @@ test('missing device state is rejected when clinic storage artifacts already exi
 test('three failed support-password attempts persist a device-wide lock across restart', () => {
   const f = fixture();
   f.service.recordSupportFailure(); f.service.recordSupportFailure();
-  assert.equal(f.service.getStatus().attemptsRemaining, 2);
-  f.service.recordSupportFailure();
+  assert.equal(f.service.getStatus().attemptsRemaining, 1);
   f.service.recordSupportFailure();
   assert.equal(f.service.isLocked(), true);
   assert.equal(f.service.getStatus().lockReason, 'support_password_attempts');
