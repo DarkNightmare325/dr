@@ -264,7 +264,7 @@ test('application restart discards renderer sessions but preserves the manager a
     username: 'replacement.owner',
     fullName: 'Replacement Owner',
     password: 'AnotherRestartPass!2026',
-  }), /already configured/);
+  }, 43), /already configured/);
   assert.deepEqual(restartedProcess.readUsers().map(user => user.id), [manager.id]);
 
   const signedIn = await restartedProcess.login({
