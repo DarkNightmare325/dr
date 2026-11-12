@@ -401,3 +401,27 @@ test('insurance claims redact patient identifiers and contact details independen
   const [manager] = JSON.parse(sanitizeClaimList([claim], { role: 'manager', permissions: [] }));
   assert.deepEqual(manager, claim);
 });
+
+
+test('insurance claims may be updated but cannot be physically deleted', () => {
+  const original = [{ id: 'claim-1', status: 'submitted', claimedAmount: 1000 }];
+  const updated = [{ id: 'claim-1', status: 'accepted', claimedAmount: 1000, acceptedAmount: 900 }];
+  assert.equal(JSON.parse(mergeClaims(original, updated))[0].status, 'accepted');
+  assert.throws(() => mergeClaims(original, []), /حذف فیزیکی سند بیمه/);
+});
+
+test('insurance receipts are immutable and append-only', () => {
+  const original = [{ id: 'receipt-1', amount: 1000, trackingNumber: 'TR-1' }];
+  const added = [...original, { id: 'receipt-2', amount: 500 }];
+  assert.equal(JSON.parse(mergeInsuranceReceipts(original, added)).length, 2);
+  assert.throws(() => mergeInsuranceReceipts(original, []), /حذف رسید بیمه/);
+  assert.throws(() => mergeInsuranceReceipts(original, [{ ...original[0], amount: 2000 }]), /ویرایش رسید بیمه/);
+});
+
+test('doctor commission settlements are immutable and append-only', () => {
+  const original = [{ id: 'settle-1', doctorId: 'd-1', amount: 5000 }];
+  const added = [...original, { id: 'settle-2', doctorId: 'd-2', amount: 7000 }];
+  assert.equal(JSON.parse(mergeDoctorCommissionPayments(original, added)).length, 2);
+  assert.throws(() => mergeDoctorCommissionPayments(original, []), /حذف سند تسویه پزشک/);
+  assert.throws(() => mergeDoctorCommissionPayments(original, [{ ...original[0], amount: 1 }]), /ویرایش سند تسویه پزشک/);
+});
