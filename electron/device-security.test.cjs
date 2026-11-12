@@ -59,7 +59,7 @@ test('device change snapshots data before entering the locked state', () => {
 test('device mismatch remains locked when a safe backup fails and reports the failure to support', () => {
   let attempts = 0;
   let state = {
-    version: 1, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
+    version: 1, revision: 1, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
     locked: false, lockReason: null, challengeId: null, lockedAt: null,
     lastDailyCheck: '2026-11-12', backupStatus: null,
   };
