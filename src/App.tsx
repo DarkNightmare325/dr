@@ -11,6 +11,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { BottomBar } from './components/layout/BottomBar';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
+import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
@@ -218,8 +219,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <ClinicProvider>
-      <AppContent />
-    </ClinicProvider>
+    <LicenseActivation>
+      <ClinicProvider>
+        <AppContent />
+      </ClinicProvider>
+    </LicenseActivation>
   );
 }
