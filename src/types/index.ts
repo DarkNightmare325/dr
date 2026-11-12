@@ -419,4 +419,6 @@ export interface ClinicIdentity {
   backupTime: string;
   lastBackupJalali: string;
   workingYear: string;
+  /** False only for a fresh installation until the owner completes first-run setup. */
+  setupCompleted?: boolean;
 }

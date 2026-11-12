@@ -35,6 +35,7 @@ export const INITIAL_CLINIC_IDENTITY: ClinicIdentity = {
   backupTime: '۲۳:۳۰',
   lastBackupJalali: '',
   workingYear: '۱۴۰۵',
+  setupCompleted: false,
 };
 
 export const INITIAL_PATIENTS: Patient[] = [
