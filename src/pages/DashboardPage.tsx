@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import packageJson from '../../package.json';
 import {
   Calendar as CalendarIcon,
   CreditCard,
@@ -557,7 +558,7 @@ export const DashboardPage: React.FC = () => {
                   <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
-                <span className="font-mono text-[11px] text-[#F4F3F8]">1.0.10</span>
+                <span className="font-mono text-[11px] text-[#F4F3F8]">{packageJson.version}</span>
               </div>
             </div>
           </div>
