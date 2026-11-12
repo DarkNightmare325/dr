@@ -9,6 +9,111 @@ test('patient reads do not expose national identifiers without explicit permissi
   const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] }));
   assert.equal(permitted[0].nationalId, '1234567890');
 });
+
+test('patient list IPC redacts financial, insurance, and clinical fields without their permissions', () => {
+  const record = patient({
+    balance: 725000,
+    fatherName: 'Father',
+    birthDateJalali: '1370/01/01',
+    gender: 'female',
+    phone: '02100000000',
+    mobile: '09120000000',
+    address: 'Private address',
+    job: 'Private job',
+    education: 'Private education',
+    maritalStatus: 'married',
+    acquaintance: 'Private source',
+    referrer: 'Private referrer',
+    insuranceType: 'Private insurer',
+    insuranceNumber: 'INS-123',
+    insuranceExpiry: '1406/01/01',
+    drugAllergies: 'Private allergy',
+    chronicDiseases: 'Private condition',
+    currentMedications: 'Private medication',
+    imagingHandedToReception: true,
+    notes: 'Private clinical note',
+  });
+  const [result] = JSON.parse(sanitizePatientList([record], {
+    role: 'assistant',
+    permissions: ['view_patients'],
+  }));
+
+  assert.equal(result.firstName, 'A');
+  assert.equal(result.nationalId, '');
+  assert.equal(result.balance, 0);
+  assert.equal(result.insuranceType, undefined);
+  assert.equal(result.insuranceNumber, undefined);
+  assert.equal(result.drugAllergies, undefined);
+  assert.equal(result.chronicDiseases, undefined);
+  assert.equal(result.currentMedications, undefined);
+  assert.equal(result.notes, undefined);
+  assert.equal(result.address, 'Private address');
+});
+
+test('financial permission exposes only the patient balance, not unrelated private fields', () => {
+  const [result] = JSON.parse(sanitizePatientList([patient({
+    balance: 420000,
+    nationalId: '1234567890',
+    insuranceNumber: 'INS-456',
+    drugAllergies: 'Allergy',
+  })], {
+    role: 'accountant',
+    permissions: ['view_financial_balance'],
+  }));
+
+  assert.equal(result.balance, 420000);
+  assert.equal(result.nationalId, '');
+  assert.equal(result.insuranceNumber, undefined);
+  assert.equal(result.drugAllergies, undefined);
+});
+
+test('insurance and treatment permissions reveal only their respective patient fields', () => {
+  const [result] = JSON.parse(sanitizePatientList([patient({
+    insuranceType: 'Insurer',
+    insuranceNumber: 'INS-789',
+    drugAllergies: 'Allergy',
+    notes: 'Clinical note',
+    balance: 900,
+  })], {
+    role: 'doctor',
+    permissions: ['view_insurance', 'view_treatments'],
+  }));
+
+  assert.equal(result.insuranceType, 'Insurer');
+  assert.equal(result.insuranceNumber, 'INS-789');
+  assert.equal(result.drugAllergies, 'Allergy');
+  assert.equal(result.notes, 'Clinical note');
+  assert.equal(result.balance, 0);
+});
+
+test('appointment permission reveals contact details but not the full patient profile', () => {
+  const [result] = JSON.parse(sanitizePatientList([patient({
+    phone: '02100000000',
+    mobile: '09120000000',
+    address: 'Private address',
+    job: 'Private job',
+    balance: 500,
+  })], {
+    role: 'receptionist',
+    permissions: ['view_appointments'],
+  }));
+
+  assert.equal(result.phone, '02100000000');
+  assert.equal(result.mobile, '09120000000');
+  assert.equal(result.address, undefined);
+  assert.equal(result.job, undefined);
+  assert.equal(result.balance, 0);
+});
+
+test('manager retains full patient record visibility', () => {
+  const source = patient({
+    balance: 123,
+    insuranceNumber: 'INS-999',
+    drugAllergies: 'Allergy',
+  });
+  const [result] = JSON.parse(sanitizePatientList([source], { role: 'manager', permissions: [] }));
+  assert.deepEqual(result, source);
+});
 test('patient writes preserve hidden national identifiers on unrelated edits', () => {
   const result = JSON.parse(mergePatientUpdates([patient()], [patient({ firstName: 'Updated', nationalId: '' })], { role: 'doctor', permissions: ['edit_patients'] }));
   assert.equal(result[0].nationalId, '1234567890');
