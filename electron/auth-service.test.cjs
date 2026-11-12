@@ -125,9 +125,10 @@ test('support account is replaced by the first manager only after password chang
   }, 11), /راه‌اندازی مدیر فقط/);
 });
 
-test('manager setup cannot be invoked without a provisioned support account and authenticated session', async () => {
+test('manager setup cannot replace a provisioned support account without its authenticated session', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
+  assert.equal(service.ensureBootstrapAccount(), true);
   await assert.rejects(() => service.setupFirstManager({
     username: 'owner', fullName: 'Clinic Owner', password: 'StrongClinicPass!2026',
   }, 10), /راه‌اندازی مدیر فقط/);
@@ -141,7 +142,7 @@ test('bootstrap account is never added to a database containing existing clinic 
   assert.deepEqual(store.users(), []);
   await assert.rejects(() => service.setupFirstManager({
     username: 'owner', fullName: 'Clinic Owner', password: 'StrongClinicPass!2026',
-  }, 10), /راه‌اندازی مدیر فقط/);
+  }, 10), /شامل اطلاعات قبلی/);
 });
 
 test('login grants a session only after active-user password verification', async () => {
