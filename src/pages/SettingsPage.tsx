@@ -24,6 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
+import { hasPermission } from '../utils/authorization';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -161,7 +162,7 @@ export const SettingsPage: React.FC = () => {
     manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
     receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
     software_support: [],
@@ -334,7 +335,7 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const canManageFeatures = currentUser?.role === 'tech_admin' || currentUser?.role === 'manager';
+  const canManageFeatures = hasPermission(currentUser, 'manage_features');
 
   return (
     <div className="space-y-4">
@@ -818,7 +819,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {users.map((user) => {
               const isEditing = selectedUserToEdit === user.id;
-              const canEditPermissions = user.id !== currentUser?.id && user.role !== 'manager';
+              const canEditPermissions = currentUser?.role === 'manager' && user.id !== currentUser.id && user.role !== 'manager';
               return (
                 <div key={user.id} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">

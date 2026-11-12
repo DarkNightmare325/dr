@@ -43,7 +43,7 @@ type EmployeeRole = Exclude<UserRole, 'software_support' | 'manager'>;
 const roleTemplates: Record<EmployeeRole, Permission[]> = {
   receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
   doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-  accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
+  accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
   assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
   tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
 };

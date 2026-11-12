@@ -136,9 +136,9 @@ const AppContent: React.FC = () => {
   };
   const hasModulePermission =
     activeModule === 'dashboard'
-      ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
+      ? elevated || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
-        ? manager
+        ? elevated || currentUser.permissions?.includes('manage_settings')
         : activeModule === 'documents'
           ? elevated || canAccessDocumentsModule(currentUser)
           : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));

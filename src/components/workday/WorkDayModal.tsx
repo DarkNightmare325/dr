@@ -35,7 +35,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const handleCloseDay = () => {
     const success = closeWorkDay();
     if (!success) {
-      alert('بستن روز کاری فقط با حساب مدیر مطب مجاز است.');
+      alert('مجوز بستن روز کاری برای این حساب فعال نیست.');
       return;
     }
     alert('گزارش روز کاری ثبت و روز بسته شد.');
@@ -49,7 +49,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
     }
     const success = reopenWorkDay(reopenReasonInput);
     if (!success) {
-      alert('بازگشایی روز کاری فقط با حساب مدیر و ثبت دلیل مجاز است.');
+      alert('مجوز بستن روز کاری و ثبت دلیل برای بازگشایی لازم است.');
       return;
     }
     alert('روز کاری مجدداً بازگشایی شد.');

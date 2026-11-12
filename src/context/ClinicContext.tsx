@@ -2095,8 +2095,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = (): boolean => {
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !isCurrentWorkDayOpen) {
-      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'فقط مدیر مطب می‌تواند روز کاری باز را ببندد.', undefined, 'failure');
+    if (!requirePermission('close_workday', 'بستن روز کاری', 'بستن روز کاری') || !isCurrentWorkDayOpen) {
+      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'مجوز بستن روز کاری لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
@@ -2143,8 +2143,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const reopenWorkDay = (reason: string): boolean => {
     const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !safeReason) {
-      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'بازگشایی فقط با حساب مدیر و ثبت دلیل مجاز است.', undefined, 'failure');
+    if (!requirePermission('close_workday', 'بستن روز کاری', 'بازگشایی روز کاری') || !safeReason) {
+      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'مجوز بستن روز کاری و ثبت دلیل لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
