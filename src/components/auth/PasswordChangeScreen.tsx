@@ -43,7 +43,7 @@ export const PasswordChangeScreen: React.FC = () => {
             <input autoComplete="new-password" type="password" minLength={5} maxLength={128} required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
           <label className="block text-xs font-semibold text-[#B9B8C8]">تکرار رمز جدید
-            <input autoComplete="new-password" type="password" minLength={12} maxLength={128} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+            <input autoComplete="new-password" type="password" minLength={5} maxLength={128} required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
           </label>
           <div className="rounded-xl bg-[#1E202A] p-3 text-xs leading-6 text-[#A7A8B8]">
             رمز جدید فقط به صورت هش‌شده ذخیره می‌شود. رمز خود را با دیگران به اشتراک نگذارید.
