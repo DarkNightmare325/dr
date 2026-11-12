@@ -22,22 +22,23 @@ test('requires and validates national ID when creating a patient', () => {
   assert.equal(validatePatientNationalId(validId, options), null);
 });
 
-test('allows an unchanged national ID on edit and rejects another patient duplicate', () => {
-  const options = {
-    existingPatientId: patient.id,
-    existingNationalId: validId,
-    canViewNationalId: true,
-    patients: [patient, { id: 'patient-2', nationalId: '1111111111' }],
-  };
-  assert.equal(validatePatientNationalId(validId, options), null);
-  assert.equal(validatePatientNationalId('1111111111', options), 'کد ملی واردشده معتبر نیست');
-});
-
-test('does not treat the current patient as a duplicate', () => {
+test('allows an unchanged national ID on edit without flagging its own record', () => {
   assert.equal(validatePatientNationalId(validId, {
     existingPatientId: patient.id,
     existingNationalId: validId,
     canViewNationalId: true,
     patients: [patient],
   }), null);
+});
+
+test('rejects a valid national ID already assigned to another patient', () => {
+  assert.equal(validatePatientNationalId(validId, {
+    existingPatientId: 'patient-1',
+    existingNationalId: '9876543210',
+    canViewNationalId: true,
+    patients: [
+      { id: 'patient-1', nationalId: '9876543210' },
+      { id: 'patient-2', nationalId: validId },
+    ],
+  }), 'این کد ملی قبلاً برای بیمار دیگری ثبت شده است');
 });
