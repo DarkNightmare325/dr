@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('el
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
+const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
@@ -69,6 +70,7 @@ let clinicStore = null;
 let storageStartupError = null;
 let clinicAuth = null;
 let deviceSecurity = null;
+let offlineLicenseService = null;
 
 async function assertSafeStorageAvailable() {
   const available = typeof safeStorage.isAsyncEncryptionAvailable === 'function'
@@ -184,6 +186,16 @@ function readProtectedDeviceState() {
     writeProtectedDeviceState(state);
   }
   return state;
+}
+
+function initializeOfflineLicense() {
+  offlineLicenseService = new OfflineLicenseService({
+    licensePath: path.join(app.getPath('userData'), 'owner-license.json'),
+    getDeviceFingerprint: () => app.isPackaged
+      ? getWindowsDeviceFingerprint()
+      : crypto.createHash('sha256').update('saadat-clinic-development:' + process.platform + ':' + app.getPath('home')).digest('hex'),
+  });
+  return offlineLicenseService.getStatus();
 }
 
 function initializeDeviceSecurity() {
@@ -484,6 +496,31 @@ function safeUserList(store) {
   return users.map(user => { const safe = { ...user }; delete safe.passwordHash; return safe; });
 }
 
+ipcMain.handle('clinic-license:status', (event) => {
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست وضعیت مجوز از مبدأ نامعتبر رد شد.');
+  if (!offlineLicenseService) throw new Error('سرویس مجوز هنوز آماده نیست.');
+  const status = offlineLicenseService.getStatus();
+  return { ...status, securityLocked: Boolean(deviceSecurity?.isLocked()) };
+});
+ipcMain.handle('clinic-license:activate', async (event, token) => {
+  if (!isTrustedStorageSender(event) || !offlineLicenseService) throw new Error('درخواست فعال‌سازی از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) throw new Error('ابتدا باید قفل امنیتی دستگاه توسط پشتیبانی باز شود.');
+  const result = offlineLicenseService.activate(token);
+  storageStartupError = null;
+  if (!clinicStore) {
+    try {
+      await initializeClinicStorage();
+      clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
+      clinicAuth.ensureBootstrapAccount();
+    } catch (error) {
+      storageStartupError = error.message;
+      throw new Error('مجوز ثبت شد، اما آماده‌سازی اطلاعات مطب با خطا روبه‌رو شد: ' + error.message);
+    }
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+  return result;
+});
+
 ipcMain.handle('clinic-auth:status', (event) => {
   if (!isTrustedStorageSender(event)) throw new Error('وضعیت احراز هویت از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) return { hasUsers: true, securityStatus: deviceSecurity.getStatus() };
@@ -497,6 +534,10 @@ ipcMain.on('clinic-security:status', (event) => {
 ipcMain.handle('clinic-security:unlock', async (event, token) => {
   if (!isTrustedStorageSender(event) || !deviceSecurity) throw new Error('درخواست بازگشایی از مبدأ نامعتبر رد شد.');
   deviceSecurity.unlock(token);
+  if (!offlineLicenseService?.getStatus().licensed) {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+    return { ok: true, licenseRequired: true };
+  }
   if (!clinicStore && !storageStartupError) {
     await initializeClinicStorage();
     clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
@@ -667,6 +708,7 @@ async function recoverClinicStorageFromSnapshot(values) {
 ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ ابتدا مجوز بازگشایی پشتیبان را دریافت کنید.');
+  if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای بازیابی اطلاعات، ابتدا مجوز معتبر نرم‌افزار را فعال کنید.');
   const healthySession = Boolean(clinicAuth && clinicStore && !storageStartupError);
   if (healthySession) clinicAuth.requireManager(event.sender.id);
   const credentials = healthySession ? null : request?.manager;
@@ -811,7 +853,8 @@ if (!hasSingleInstanceLock) {
     try {
       await assertSafeStorageAvailable();
       const securityStatus = initializeDeviceSecurity();
-      if (!securityStatus.locked) {
+      const licenseStatus = initializeOfflineLicense();
+      if (!securityStatus.locked && licenseStatus.licensed) {
         await initializeClinicStorage();
         clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
         clinicAuth.ensureBootstrapAccount();
