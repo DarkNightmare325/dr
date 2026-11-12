@@ -2095,8 +2095,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = (): boolean => {
-    if (!requirePermission('close_workday', 'بستن روز کاری', 'بستن روز کاری') || !isCurrentWorkDayOpen) {
-      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'مجوز بستن روز کاری لازم است.', undefined, 'failure');
+    if (!requirePermission('close_workday', 'بستن روز کاری', 'بستن روز کاری') ||
+        !hasPermission(currentUser, 'view_accounting') || !isCurrentWorkDayOpen) {
+      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'برای محاسبه و ثبت گزارش مالی روز، مجوز مشاهده حسابداری نیز لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
