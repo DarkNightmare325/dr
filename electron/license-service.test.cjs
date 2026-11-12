@@ -55,7 +55,7 @@ test('rejects forged, altered, wrong-product, and malformed licenses', () => {
   const good = signLicenseRequest(f.service.createRequest(), f.pair.privateKey);
   assert.throws(() => f.service.activate({ ...good, signature: Buffer.alloc(64).toString('base64') }), /امضای مالک/);
   assert.throws(() => f.service.activate({ ...good, payload: { ...good.payload, product: 'other-app' } }), /اطلاعات فایل مجوز/);
-  assert.throws(() => f.service.activate({ payload: {}, signature: 'bad' }), /ساختار فایل مجوز/);
+  assert.throws(() => f.service.activate({ payload: {}, signature: 'bad' }), /اطلاعات فایل مجوز/);
   assert.equal(f.service.getStatus().licensed, false);
 });
 
