@@ -79,6 +79,36 @@ test('fresh install provisions exactly one restricted support account and requir
   assert.throws(() => service.requireManager(21), /فقط برای مدیر مطب/);
 });
 
+test('licensed fresh installation can create its first manager without a bootstrap account', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  const manager = await service.setupFirstManager({
+    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
+  }, 17);
+  assert.equal(manager.role, 'manager');
+  assert.equal(store.users().length, 1);
+  assert.equal(store.users()[0].username, 'owner');
+  assert.equal(service.requireManager(17).userId, manager.id);
+});
+
+test('licensed first-run migration removes only the unchanged built-in support identity', () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  service.ensureBootstrapAccount();
+  assert.equal(service.prepareLicensedFirstRun(), true);
+  assert.deepEqual(store.users(), []);
+  assert.equal(service.prepareLicensedFirstRun(), false);
+});
+
+test('licensed first-manager setup refuses to run when clinic data already exists', async () => {
+  const store = fakeStore();
+  store.setItem('patients', '[]');
+  const service = new ClinicAuthService({ store });
+  await assert.rejects(() => service.setupFirstManager({
+    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
+  }, 18), /اطلاعات قبلی/);
+});
+
 test('support account is replaced by the first manager only after password change', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });

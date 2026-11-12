@@ -129,6 +129,21 @@ class ClinicAuthService {
     return true;
   }
 
+  prepareLicensedFirstRun() {
+    const users = this.readUsers();
+    if (users.length !== 1) return false;
+    const bootstrap = users[0];
+    if (bootstrap.id !== 'usr_software_support_bootstrap' ||
+        bootstrap.username !== BOOTSTRAP_USERNAME ||
+        bootstrap.role !== 'software_support' ||
+        bootstrap.passwordHash !== BOOTSTRAP_PASSWORD_HASH ||
+        bootstrap.mustChangePassword !== true) return false;
+    // Remove only the untouched, built-in bootstrap identity. No clinic record is deleted.
+    this.store.setItem('users', JSON.stringify([]));
+    this.sessions.clear();
+    return true;
+  }
+
   getStatus() {
     return Object.freeze({ hasUsers: this.readUsers().length > 0 });
   }
@@ -142,8 +157,12 @@ class ClinicAuthService {
       const initialUsers = this.readUsers();
       const bootstrap = initialUsers.length === 1 && initialUsers[0].role === 'software_support' ? initialUsers[0] : null;
       const session = this.sessions.get(webContentsId);
-      if (!bootstrap || !session || session.userId !== bootstrap.id || !bootstrap.isActive || bootstrap.mustChangePassword) {
-        throw new Error('راه‌اندازی مدیر فقط با حساب پشتیبانِ فعال و پس از تغییر رمز اولیه مجاز است.');
+      const freshLicensedInstall = initialUsers.length === 0;
+      const authenticatedSupportSetup = Boolean(
+        bootstrap && session && session.userId === bootstrap.id && bootstrap.isActive && !bootstrap.mustChangePassword
+      );
+      if (!freshLicensedInstall && !authenticatedSupportSetup) {
+        throw new Error('راه‌اندازی مدیر فقط پس از فعال‌سازی معتبر و روی نصب تازه یا با حساب پشتیبان مجاز است.');
       }
       const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
       const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
@@ -152,7 +171,12 @@ class ClinicAuthService {
       }
       const passwordHash = await hashPassword(input.password);
       const currentUsers = this.readUsers();
-      if (currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id ||
+      if (freshLicensedInstall) {
+        if (currentUsers.length !== 0 ||
+            BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) {
+          throw new Error('این نصب شامل اطلاعات قبلی است و راه‌اندازی مدیر اولیه روی آن مجاز نیست.');
+        }
+      } else if (currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id ||
           currentUsers[0].role !== 'software_support' || currentUsers[0].mustChangePassword) {
         throw new Error('وضعیت راه‌اندازی تغییر کرده است؛ دوباره وارد شوید.');
       }
