@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Building2, Users, ShieldCheck, Plus, CheckCircle2, ChevronLeft, Stethoscope } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { Permission, Staff, UserRole } from '../../types';
-import { getCurrentJalaliDate } from '../../utils/jalali';
+import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId } from '../../utils/jalali';
 
 const roleLabels: Record<Exclude<UserRole, 'software_support'>, string> = {
   manager: 'مدیر مطب', receptionist: 'پذیرش', doctor: 'دندان‌پزشک',
@@ -49,7 +49,7 @@ const roleTemplates: Record<EmployeeRole, Permission[]> = {
 };
 
 export const ClinicSetupWizard: React.FC = () => {
-  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, addStaff } = useClinic();
+  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, addStaff, updateUser } = useClinic();
   const [step, setStep] = useState<1 | 2>(1);
   const [clinicName, setClinicName] = useState(clinicIdentity.name || '');
   const [subtitle, setSubtitle] = useState(clinicIdentity.subtitle || '');
@@ -101,6 +101,12 @@ export const ClinicSetupWizard: React.FC = () => {
       setError('مبلغ حقوق پایه باید عدد صحیح و غیرمنفی بر حسب ریال باشد.');
       return;
     }
+    const normalizedNationalId = toEnglishDigits(nationalId).trim();
+    if (normalizedNationalId && (!isValidIranianNationalId(normalizedNationalId) ||
+        staffList.some(person => toEnglishDigits(person.nationalId || '').trim() === normalizedNationalId))) {
+      setError('کد ملی واردشده معتبر نیست یا قبلاً برای کارمند دیگری ثبت شده است.');
+      return;
+    }
     setBusy(true);
     try {
       const created = await addUser({
@@ -112,12 +118,13 @@ export const ClinicSetupWizard: React.FC = () => {
         return;
       }
       const staff = addStaff({
-        fullName: cleanName, nationalId: nationalId.trim(), phone: phoneNumber.trim(), role,
+        fullName: cleanName, nationalId: normalizedNationalId, phone: phoneNumber.trim(), role,
         payModel, baseRate: rate, status: 'active', startDateJalali: getCurrentJalaliDate(),
         doctorCommissionRate: role === 'doctor' ? 40 : undefined,
       });
       if (!staff) {
-        setError('حساب ورود ساخته شد اما پرونده پرسنلی ثبت نشد. از بخش کارکنان آن را تکمیل کنید.');
+        updateUser(created.id, { isActive: false });
+        setError('ثبت پرونده پرسنلی ناموفق بود؛ حساب ورود به‌صورت خودکار غیرفعال شد. اطلاعات را اصلاح و دوباره تلاش کنید.');
         return;
       }
       setEmployeeName(''); setUsername(''); setPhoneNumber(''); setNationalId('');
