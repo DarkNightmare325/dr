@@ -13,15 +13,25 @@ import {
   History,
   CheckCircle2,
   X,
+  Search,
+  Edit2,
+  Trash2,
+  Download,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { parseInventoryCountInput } from '../utils/financialValidation';
 import { InventoryItem } from '../types';
+import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, InventoryCategoryFilter, InventoryTransactionSort, InventoryTransactionTypeFilter } from '../utils/inventoryManagement';
 
 export const InventoryPage: React.FC = () => {
-  const { inventory, inventoryTransactions, addInventoryItem, recordStockMovement } = useClinic();
+  const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement } = useClinic();
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
+  const [transactionSearch, setTransactionSearch] = useState('');
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState<InventoryTransactionTypeFilter>('all');
+  const [transactionSort, setTransactionSort] = useState<InventoryTransactionSort>('newest');
 
   // Movement Modal
   const [selectedItemForTx, setSelectedItemForTx] = useState<InventoryItem | null>(null);
@@ -31,21 +41,19 @@ export const InventoryPage: React.FC = () => {
 
   // New Item Modal
   const [isNewItemModalOpen, setIsNewItemModalOpen] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState<'consumables' | 'tools'>('consumables');
   const [newItemQty, setNewItemQty] = useState('');
   const [newItemThreshold, setNewItemThreshold] = useState('3');
   const [newItemUnit, setNewItemUnit] = useState('عدد');
 
-  const lowStockItems = inventory.filter((i) => i.status === 'low');
-  const depletedItems = inventory.filter((i) => i.status === 'depleted');
-
-  const displayedItems =
-    activeTab === 'low'
-      ? lowStockItems
-      : activeTab === 'depleted'
-      ? depletedItems
-      : inventory;
+  const activeInventory = inventory.filter((item) => item.isActive !== false);
+  const lowStockItems = activeInventory.filter((item) => item.status === 'low');
+  const depletedItems = activeInventory.filter((item) => item.status === 'depleted');
+  const baseDisplayedItems = activeTab === 'low' ? lowStockItems : activeTab === 'depleted' ? depletedItems : activeInventory;
+  const displayedItems = filterInventoryItems(baseDisplayedItems, itemSearch, itemCategoryFilter);
+  const displayedTransactions = filterInventoryTransactions(inventoryTransactions, transactionSearch, transactionTypeFilter, transactionSort);
 
   const handleStockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,34 +82,62 @@ export const InventoryPage: React.FC = () => {
     setTxDesc('');
   };
 
+  const resetItemForm = () => {
+    setEditingItemId(null); setNewItemName(''); setNewItemCategory('consumables');
+    setNewItemQty(''); setNewItemThreshold('3'); setNewItemUnit('عدد');
+  };
+
+  const openEditItem = (item: InventoryItem) => {
+    setEditingItemId(item.id); setNewItemName(item.name); setNewItemCategory(item.category);
+    setNewItemQty(String(item.quantity)); setNewItemThreshold(String(item.alertThreshold));
+    setNewItemUnit(item.unit); setIsNewItemModalOpen(true);
+  };
+
+  const handleDeactivateItem = (item: InventoryItem) => {
+    if (!window.confirm(`کالای «${item.name}» از فهرست فعال انبار خارج شود؟ سوابق گردش آن حفظ خواهد شد.`)) return;
+    if (!deactivateInventoryItem(item.id)) {
+      alert('غیرفعال‌سازی کالا انجام نشد؛ مجوز یا وضعیت کالا را بررسی کنید.');
+      return;
+    }
+    alert('کالا غیرفعال شد و سوابق کاردکس آن حفظ شد.');
+  };
+
+  const downloadCurrentCsv = () => {
+    const rows = activeTab === 'transactions'
+      ? [['تاریخ', 'نام کالا', 'نوع گردش', 'تعداد', 'شرح', 'ثبت‌کننده'], ...displayedTransactions.map(tx => [
+          tx.dateJalali, tx.itemName, tx.type === 'in' ? 'ورود' : 'خروج', tx.quantity, tx.description, tx.createdBy,
+        ])]
+      : [['نام کالا', 'دسته‌بندی', 'موجودی', 'حد هشدار', 'واحد', 'وضعیت'], ...displayedItems.map(item => [
+          item.name, item.categoryLabel, item.quantity, item.alertThreshold, item.unit, item.status,
+        ])];
+    const blob = new Blob([createInventoryCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = activeTab === 'transactions' ? 'inventory-transactions.csv' : 'inventory-items.csv';
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const handleCreateItemSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newItemName.trim()) {
-      alert('نام کالا الزامی است.');
-      return;
-    }
-    const initialQuantity = parseInventoryCountInput(newItemQty, { allowZero: true, emptyValue: 0 });
+    if (!newItemName.trim()) { alert('نام کالا الزامی است.'); return; }
     const alertThreshold = parseInventoryCountInput(newItemThreshold, { allowZero: true, emptyValue: 3 });
-    if (initialQuantity === null || alertThreshold === null) {
-      alert('موجودی اولیه و حد هشدار باید عدد صحیحِ غیرمنفی و در محدوده مجاز باشند.');
-      return;
+    if (alertThreshold === null) { alert('حد هشدار باید عدد صحیحِ غیرمنفی و معتبر باشد.'); return; }
+    const categoryLabel = newItemCategory === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات';
+    const unit = newItemUnit.trim() || 'عدد';
+    if (editingItemId) {
+      const updated = updateInventoryItem(editingItemId, { name: newItemName, category: newItemCategory, categoryLabel, alertThreshold, unit });
+      if (!updated) { alert('ویرایش کالا انجام نشد؛ نام تکراری، مجوز یا اطلاعات ورودی را بررسی کنید.'); return; }
+      alert('اطلاعات کالا با موفقیت ویرایش شد. موجودی فقط از مسیر گردش انبار تغییر می‌کند.');
+    } else {
+      const initialQuantity = parseInventoryCountInput(newItemQty, { allowZero: true, emptyValue: 0 });
+      if (initialQuantity === null) { alert('موجودی اولیه باید عدد صحیحِ غیرمنفی و معتبر باشد.'); return; }
+      const added = addInventoryItem({ name: newItemName, category: newItemCategory, categoryLabel, quantity: initialQuantity, alertThreshold, unit });
+      if (!added) { alert('ثبت کالا انجام نشد؛ نام تکراری، مجوز یا اطلاعات ورودی را بررسی کنید.'); return; }
+      alert('کالای جدید با موفقیت به انبار اضافه شد.');
     }
-    const added = addInventoryItem({
-      name: newItemName,
-      category: newItemCategory,
-      categoryLabel: newItemCategory === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات',
-      quantity: initialQuantity,
-      alertThreshold,
-      unit: newItemUnit || 'عدد',
-    });
-    if (!added) {
-      alert('ثبت کالا انجام نشد؛ مجوز مدیریت انبار یا اطلاعات ورودی را بررسی کنید.');
-      return;
-    }
-    alert('کالای جدید با موفقیت به انبار اضافه شد.');
-    setIsNewItemModalOpen(false);
-    setNewItemName('');
-    setNewItemQty('');
+    setIsNewItemModalOpen(false); resetItemForm();
   };
 
   return (
@@ -115,13 +151,16 @@ export const InventoryPage: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>
         <button
-          onClick={() => setIsNewItemModalOpen(true)}
+          onClick={() => { resetItemForm(); setIsNewItemModalOpen(true); }}
           className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
         >
           <Plus size={16} />
           <span>افزودن کالای جدید</span>
         </button>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -211,6 +250,10 @@ export const InventoryPage: React.FC = () => {
       {/* Items Table */}
       {activeTab !== 'transactions' ? (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+          <div className="mb-4 flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1"><input type="search" value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="جستجوی نام کالا، دسته‌بندی یا واحد..." className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 pr-9 text-xs text-[#F4F3F8]" /><Search size={14} className="absolute right-3 top-3 text-[#85869A]" /></div>
+            <select value={itemCategoryFilter} onChange={(event) => setItemCategoryFilter(event.target.value as InventoryCategoryFilter)} className="h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"><option value="all">همه دسته‌بندی‌ها</option><option value="consumables">مواد مصرفی</option><option value="tools">ابزار و تجهیزات</option></select>
+          </div>
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
@@ -221,6 +264,7 @@ export const InventoryPage: React.FC = () => {
                   <th className="py-2.5">حداقل آستانه هشدار</th>
                   <th className="py-2.5">وضعیت انبار</th>
                   <th className="py-2.5 text-center">ثبت ورود / خروج</th>
+                  <th className="py-2.5 text-center">مدیریت</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -271,8 +315,13 @@ export const InventoryPage: React.FC = () => {
                         </button>
                       </div>
                     </td>
+                    <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
+                      <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
+                      <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>
+                    </div></td>
                   </tr>
                 ))}
+                {displayedItems.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -280,6 +329,11 @@ export const InventoryPage: React.FC = () => {
       ) : (
         /* Transactions Log */
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+          <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="search" value={transactionSearch} onChange={(event) => setTransactionSearch(event.target.value)} placeholder="جستجوی کالا، شرح یا ثبت‌کننده..." className="h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]" />
+            <select value={transactionTypeFilter} onChange={(event) => setTransactionTypeFilter(event.target.value as InventoryTransactionTypeFilter)} className="h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"><option value="all">همه گردش‌ها</option><option value="in">ورود به انبار</option><option value="out">خروج از انبار</option></select>
+            <select value={transactionSort} onChange={(event) => setTransactionSort(event.target.value as InventoryTransactionSort)} className="h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 text-xs text-[#F4F3F8]"><option value="newest">جدیدترین ابتدا</option><option value="oldest">قدیمی‌ترین ابتدا</option></select>
+          </div>
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
@@ -293,7 +347,7 @@ export const InventoryPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {inventoryTransactions.map((tx) => (
+                {displayedTransactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 tabular-nums">{toPersianDigits(tx.dateJalali)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{tx.itemName}</td>
@@ -309,6 +363,7 @@ export const InventoryPage: React.FC = () => {
                     <td className="py-3 text-[#85869A]">{tx.createdBy}</td>
                   </tr>
                 ))}
+                {displayedTransactions.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-[#85869A]">گردشی مطابق فیلترها پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -407,7 +462,7 @@ export const InventoryPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">تعریف کالای جدید در انبار</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">{editingItemId ? 'ویرایش اطلاعات کالا' : 'تعریف کالای جدید در انبار'}</h3>
               <button onClick={() => setIsNewItemModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8]">✕</button>
             </div>
 
@@ -438,14 +493,8 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">موجودی اولیه</label>
-                  <input
-                    type="number"
-                    value={newItemQty}
-                    onChange={(e) => setNewItemQty(e.target.value)}
-                    placeholder="۰"
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  />
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">{editingItemId ? 'موجودی فعلی (فقط از گردش انبار تغییر می‌کند)' : 'موجودی اولیه'}</label>
+                  {editingItemId ? <div className="h-10 flex items-center px-3 rounded-xl bg-[#171821] border border-[#30323E] text-[#B9B8C8]">{toPersianDigits(newItemQty)}</div> : <input type="number" min="0" step="1" value={newItemQty} onChange={(e) => setNewItemQty(e.target.value)} placeholder="۰" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />}
                 </div>
                 <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">واحد سنجش</label>
@@ -482,7 +531,7 @@ export const InventoryPage: React.FC = () => {
                   type="submit"
                   className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
                 >
-                  ذخیره در انبار
+                  {editingItemId ? 'ذخیره تغییرات کالا' : 'ذخیره در انبار'}
                 </button>
               </div>
             </form>

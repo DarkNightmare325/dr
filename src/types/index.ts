@@ -328,6 +328,8 @@ export interface InventoryItem {
   unit: string;
   status: 'normal' | 'low' | 'depleted';
   lastRestockedJalali?: string;
+  /** Soft-delete flag; absent legacy values are treated as active. */
+  isActive?: boolean;
 }
 
 export interface InventoryTransaction {

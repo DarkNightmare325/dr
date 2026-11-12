@@ -36,6 +36,7 @@ import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
+import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
@@ -145,6 +146,8 @@ interface ClinicContextType {
   inventory: InventoryItem[];
   inventoryTransactions: InventoryTransaction[];
   addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => boolean;
+  updateInventoryItem: (id: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>) => boolean;
+  deactivateInventoryItem: (id: string) => boolean;
   recordStockMovement: (itemId: string, type: 'in' | 'out', quantity: number, description: string) => boolean;
 
   // Configurable Options (Section 13.1, 13.2)
@@ -1925,6 +1928,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const cleanName = itemData.name?.trim();
     if (
       !cleanName ||
+      hasDuplicateInventoryName(inventory, cleanName) ||
       !Number.isSafeInteger(itemData.quantity) ||
       itemData.quantity < 0 ||
       !Number.isSafeInteger(itemData.alertThreshold) ||
@@ -1937,6 +1941,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newItem: InventoryItem = {
       ...itemData,
       name: cleanName,
+      isActive: true,
       id: createRecordId('inv'),
       status,
       lastRestockedJalali: getCurrentJalaliDate(),
@@ -1946,13 +1951,42 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const updateInventoryItem = (itemId: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'ویرایش کالا')) return false;
+    const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
+    const cleanName = typeof updates.name === 'string' ? updates.name.trim() : '';
+    const cleanUnit = typeof updates.unit === 'string' ? updates.unit.trim().slice(0, 30) : '';
+    if (!existing || !cleanName || !cleanUnit || !['consumables', 'tools'].includes(updates.category) ||
+        !Number.isSafeInteger(updates.alertThreshold) || updates.alertThreshold < 0 ||
+        hasDuplicateInventoryName(inventory, cleanName, itemId)) {
+      logAuditEvent('انبار', 'رد ویرایش کالای نامعتبر', 'نام تکراری یا اطلاعات کالا معتبر نیست.', itemId, 'failure');
+      return false;
+    }
+    const categoryLabel = updates.category === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات';
+    const status = existing.quantity === 0 ? 'depleted' : existing.quantity <= updates.alertThreshold ? 'low' : 'normal';
+    setInventory((previous) => previous.map((item) => item.id === itemId ? {
+      ...item, name: cleanName, category: updates.category, categoryLabel, alertThreshold: updates.alertThreshold, unit: cleanUnit, status,
+    } : item));
+    logAuditEvent('انبار', 'ویرایش کالای انبار', 'مشخصات کالا و حد هشدار تغییر کرد؛ موجودی از مسیر گردش مستقل است.', itemId);
+    return true;
+  };
+
+  const deactivateInventoryItem = (itemId: string): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'غیرفعال‌سازی کالا')) return false;
+    const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
+    if (!existing) return false;
+    setInventory((previous) => previous.map((item) => item.id === itemId ? { ...item, isActive: false } : item));
+    logAuditEvent('انبار', 'غیرفعال‌سازی کالای انبار', 'کالا از فهرست فعال کنار گذاشته شد؛ تاریخچه گردش‌ها حفظ شد.', itemId);
+    return true;
+  };
+
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
     if (!requirePermission('manage_inventory', 'انبار', 'ثبت گردش کالا')) return false;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
     }
-    const targetItem = inventory.find((i) => i.id === itemId);
+    const targetItem = inventory.find((i) => i.id === itemId && i.isActive !== false);
     if (!targetItem) {
       logAuditEvent('انبار', 'خطای ثبت گردش کالا', 'قلم انتخاب‌شده در انبار وجود ندارد', itemId, 'failure');
       return false;
@@ -2368,6 +2402,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
         inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventoryTransactions),
         addInventoryItem,
+        updateInventoryItem,
+        deactivateInventoryItem,
         recordStockMovement,
         configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions),
         getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],
