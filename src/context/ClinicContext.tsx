@@ -2365,14 +2365,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
+  const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
+  patientSelectionState.current = { canExposeClinicData, currentUser, patients };
   const selectActivePatient = useCallback((candidate: Patient | null) => {
-    if (!canExposeClinicData || !candidate || !canAccessPatientRecords(currentUser)) {
+    const state = patientSelectionState.current;
+    if (!state.canExposeClinicData || !candidate || !canAccessPatientRecords(state.currentUser)) {
       setActivePatient(null);
       return;
     }
-    const storedPatient = patients.find((patient) => patient.id === candidate.id && patient.isActive);
+    const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
     setActivePatient(storedPatient || null);
-  }, [canExposeClinicData, currentUser, patients]);
+  }, []);
 
   return (
     <ClinicContext.Provider
