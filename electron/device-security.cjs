@@ -153,7 +153,17 @@ class DeviceSecurityService {
       return this.lock('state_integrity', { backupStatus: this.tryBackup('state_integrity') });
     }
     this.state = stored;
-    if (this.state.locked) return this.getStatus();
+    if (this.state.locked) {
+      // A device-mismatch lock must never be lifted just because backup creation failed.
+      // Retry the encrypted snapshot on later launches until it succeeds or confirms an empty install.
+      if (this.state.lockReason === 'device_mismatch' &&
+          this.state.backupStatus?.created !== true &&
+          this.state.backupStatus?.reason !== 'no-clinic-data') {
+        this.state.backupStatus = this.tryBackup('device_mismatch');
+        this.persist();
+      }
+      return this.getStatus();
+    }
     if (stored.boundFingerprint !== fingerprint) return this.lockForDeviceMismatch(fingerprint);
     const today = localDate(this.now());
     if (stored.lastDailyCheck !== today) { this.state.lastDailyCheck = today; this.persist(); }
