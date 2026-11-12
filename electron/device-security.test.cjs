@@ -34,7 +34,7 @@ test('fingerprint is stable, one-way, and changes with hardware identity', () =>
 test('more than three failed support-password attempts persist a device-wide lock across restart', () => {
   const f = fixture();
   f.service.recordSupportFailure(); f.service.recordSupportFailure();
-  assert.equal(f.service.getStatus().attemptsRemaining, 1);
+  assert.equal(f.service.getStatus().attemptsRemaining, 2);
   f.service.recordSupportFailure();
   f.service.recordSupportFailure();
   assert.equal(f.service.isLocked(), true);
