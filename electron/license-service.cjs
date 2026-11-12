@@ -104,7 +104,10 @@ class OfflineLicenseService {
     }
     const signature = Buffer.from(token.signature, 'base64');
     if (signature.length !== 64) throw new Error('امضای مجوز معتبر نیست.');
-    const publicKey = crypto.createPublicKey(this.publicKey);
+    const publicKey = this.publicKey && typeof this.publicKey === 'object' &&
+      this.publicKey.type === 'public' && typeof this.publicKey.asymmetricKeyType === 'string'
+      ? this.publicKey
+      : crypto.createPublicKey(this.publicKey);
     if (publicKey.asymmetricKeyType !== 'ed25519' ||
         !crypto.verify(null, Buffer.from(canonicalLicensePayload(payload)), publicKey, signature)) {
       throw new Error('امضای مالک نرم‌افزار معتبر نیست.');
