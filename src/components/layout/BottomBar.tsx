@@ -44,7 +44,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onOpenWorkDayModal }) => {
 
       {/* Left side in RTL: Copyright & Version */}
       <div className="flex items-center gap-2 text-[#85869A]">
-        <span>تمامی حقوق مادی و معنوی محفوظ است</span>
+        <span>طراحی و توسعه توسط علی نقی پور، تماس: 09175707092</span>
         <span>|</span>
         <span className="tabular-nums font-mono text-[11px]">نسخه {packageJson.version}</span>
       </div>
