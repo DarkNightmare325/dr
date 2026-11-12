@@ -392,7 +392,7 @@ export const SettingsPage: React.FC = () => {
         </button>
 
         {currentUser?.role === 'manager' && <button
-          onClick={() => setActiveTab('users')
+          onClick={() => setActiveTab('users')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
@@ -402,7 +402,7 @@ export const SettingsPage: React.FC = () => {
         </button>}
 
         {currentUser?.role === 'manager' && <button
-          onClick={() => setActiveTab('backup')
+          onClick={() => setActiveTab('backup')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'backup' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
@@ -412,7 +412,7 @@ export const SettingsPage: React.FC = () => {
         </button>}
 
         {hasPermission(currentUser, 'view_audit') && <button
-          onClick={() => setActiveTab('audit')
+          onClick={() => setActiveTab('audit')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
