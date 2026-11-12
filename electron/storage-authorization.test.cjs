@@ -165,7 +165,7 @@ test('financial permissions may update only the patient ledger summary fields', 
   }), /ویرایش پرونده/);
   assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
     role: 'accountant', permissions: ['create_payments'],
-  }), /ویرایش پرونده/);
+  }), /آخرین مراجعه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 200, lastVisitJalali: '1405/08/20' })], {
     role: 'doctor', permissions: ['create_treatments'],
   }))[0].balance, 200);
