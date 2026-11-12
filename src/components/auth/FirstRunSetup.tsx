@@ -20,7 +20,7 @@ export const FirstRunSetup: React.FC = () => {
       return;
     }
     if (password.length < 5 || password.length > 128) {
-      setError('برای امنیت حساب مدیر، رمز باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+      setError('برای امنیت حساب مدیر، رمز باید بین ۵ تا ۱۲۸ نویسه باشد.');
       return;
     }
     if (password !== confirmPassword) {
@@ -63,7 +63,7 @@ export const FirstRunSetup: React.FC = () => {
           <label className="text-xs text-[#B9B8C8]">نام کاربری
             <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" placeholder="نام کاربری دلخواه" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
-          <label className="text-xs text-[#B9B8C8]">رمز عبور مدیر (حداقل ۱۲ نویسه)
+          <label className="text-xs text-[#B9B8C8]">رمز عبور مدیر (حداقل ۵ نویسه)
             <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">تکرار رمز عبور
