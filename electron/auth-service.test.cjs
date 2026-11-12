@@ -100,6 +100,20 @@ test('licensed first-run migration removes only the unchanged built-in support i
   assert.equal(service.prepareLicensedFirstRun(), false);
 });
 
+test('untouched legacy bootstrap account migrates directly to first manager setup', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  assert.equal(service.ensureBootstrapAccount(), true);
+  assert.equal(service.prepareLicensedFirstRun(), true);
+  assert.deepEqual(store.users(), []);
+  const manager = await service.setupFirstManager({
+    username: 'clinic.owner', fullName: 'Clinic Owner', password: 'SecureOwnerPassword!2026',
+  }, 19);
+  assert.equal(manager.role, 'manager');
+  assert.equal(manager.username, 'clinic.owner');
+  assert.equal(service.requireManager(19).userId, manager.id);
+});
+
 test('licensed first-manager setup refuses to run when clinic data already exists', async () => {
   const store = fakeStore();
   store.setItem('patients', '[]');

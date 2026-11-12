@@ -618,7 +618,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (isPackagedDesktopRuntime()) {
         const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
         if (!manager) return false;
-        window.location.reload();
+        // The main process has already created the account and authenticated this renderer.
+        // Keep that session alive instead of reloading and discarding it.
+        // Re-read the complete persisted user record, including its password hash,
+        // so the renderer never writes a redacted public user over the secure database.
+        setUsers(loadFromStorage<User[]>('users', []));
+        setCurrentUser(manager as User);
         return true;
       }
       if (users.length !== 0) return false;

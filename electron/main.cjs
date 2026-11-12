@@ -511,7 +511,7 @@ ipcMain.handle('clinic-license:activate', async (event, token) => {
     try {
       await initializeClinicStorage();
       clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
-      clinicAuth.ensureBootstrapAccount();
+      clinicAuth.prepareLicensedFirstRun();
     } catch (error) {
       storageStartupError = error.message;
       throw new Error('مجوز ثبت شد، اما آماده‌سازی اطلاعات مطب با خطا روبه‌رو شد: ' + error.message);
@@ -541,7 +541,7 @@ ipcMain.handle('clinic-security:unlock', async (event, token) => {
   if (!clinicStore && !storageStartupError) {
     await initializeClinicStorage();
     clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
-    clinicAuth.ensureBootstrapAccount();
+    clinicAuth.prepareLicensedFirstRun();
   }
   if (storageStartupError) throw new Error('مجوز ثبت شد اما ذخیره‌سازی هنوز آماده نیست: ' + storageStartupError);
   return { ok: true };
@@ -857,7 +857,7 @@ if (!hasSingleInstanceLock) {
       if (!securityStatus.locked && licenseStatus.licensed) {
         await initializeClinicStorage();
         clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
-        clinicAuth.ensureBootstrapAccount();
+        clinicAuth.prepareLicensedFirstRun();
       }
     }
     catch (error) { storageStartupError = error.message; console.error('Clinic startup security/storage initialization failed:', error); }

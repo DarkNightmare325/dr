@@ -131,7 +131,7 @@ class ClinicAuthService {
 
   prepareLicensedFirstRun() {
     const users = this.readUsers();
-    if (users.length !== 1) return false;
+    if (users.length !== 1 || BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) return false;
     const bootstrap = users[0];
     if (bootstrap.id !== 'usr_software_support_bootstrap' ||
         bootstrap.username !== BOOTSTRAP_USERNAME ||

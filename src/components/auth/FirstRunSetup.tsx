@@ -42,18 +42,18 @@ export const FirstRunSetup: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center p-5 bg-[#171821]">
-      <form onSubmit={handleSubmit} className="w-full max-w-xl rounded-3xl border border-[#3D4050] bg-[#242631] p-7 sm:p-9 shadow-2xl space-y-6">
+    <div className="min-h-full flex items-center justify-center p-5 bg-[#10131D]">
+      <form onSubmit={handleSubmit} className="w-full max-w-2xl rounded-[28px] border border-white/10 bg-[#202431] p-7 sm:p-10 shadow-[0_28px_90px_rgba(0,0,0,.42)] space-y-6">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
           <div>
-            <p className="text-xs text-[#A78BFA] font-bold">پشتیبان نرم‌افزار مدیریت مطب</p>
-            <h1 className="text-xl font-black text-[#F4F3F8]">ساخت حساب مدیر اصلی مطب</h1>
+            <p className="text-xs text-[#A78BFA] font-bold">راه‌اندازی اولیه نرم‌افزار مطب</p>
+            <h1 className="text-2xl font-black tracking-tight text-[#F4F3F8]">ساخت حساب مدیر اصلی مطب</h1>
           </div>
         </div>
-        <div className="rounded-2xl border border-[#2EC4A6]/20 bg-[#2EC4A6]/5 p-4 flex gap-3">
+        <div className="rounded-2xl border border-emerald-300/15 bg-emerald-300/[0.06] p-4 flex gap-3">
           <ShieldCheck className="text-[#2EC4A6] shrink-0" size={20} />
-          <p className="text-xs leading-6 text-[#C7C6D2]">رمز حساب پشتیبان را تغییر داده‌اید. اکنون حساب مدیر اصلی مطب را بسازید؛ پس از ساخت مدیر، حساب پشتیبان اولیه به‌طور کامل حذف و دسترسی آن بسته می‌شود. رمز مدیر فقط به‌صورت هش‌شده ذخیره خواهد شد.</p>
+          <p className="text-xs leading-6 text-[#C7C6D2]">این نخستین راه‌اندازی نرم‌افزار روی این دستگاه است. حساب مدیر اصلی را با نام کاربری و رمز دلخواه خود بسازید. این حساب همه دسترسی‌های مدیریتی مطب را خواهد داشت و رمز آن فقط به‌صورت هش‌شده ذخیره می‌شود.</p>
         </div>
         {storageWarning && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">ذخیره‌سازی امن در دسترس نیست؛ تا رفع خطا امکان راه‌اندازی وجود ندارد.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
