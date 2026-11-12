@@ -20,15 +20,16 @@ function fixture() {
   return { root, databasePath, keyPath, backupDirectory, store, calls };
 }
 
-test('uses local calendar date for the daily backup slot', () => {
-  const date = new Date(2026, 10, 12, 2, 15);
-  assert.equal(localBackupDate(date), '2026-11-12');
+test('uses Tehran calendar date for the daily backup slot regardless of Windows timezone', () => {
+  assert.equal(localBackupDate(new Date('2026-11-11T20:45:00.000Z')), '2026-11-12');
+  assert.equal(localBackupDate(new Date('2026-11-12T19:00:00.000Z')), '2026-11-12');
+  assert.equal(localBackupDate(new Date('2026-11-12T20:31:00.000Z')), '2026-11-13');
 });
 
 test('creates an atomic database and protected-key snapshot with integrity manifest', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
-  const now = new Date(2026, 10, 12, 2, 15);
+  const now = new Date('2026-11-11T20:45:00.000Z');
   const result = createAutomaticBackup({ ...f, now });
   assert.equal(result.created, true);
   assert.deepEqual(f.calls, ['wal_checkpoint(TRUNCATE)']);
@@ -45,7 +46,7 @@ test('creates an atomic database and protected-key snapshot with integrity manif
 test('does not overwrite an existing daily snapshot', (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
-  const options = { ...f, now: new Date(2026, 10, 12, 2, 15) };
+  const options = { ...f, now: new Date('2026-11-11T20:45:00.000Z') };
   assert.equal(createAutomaticBackup(options).created, true);
   assert.equal(createAutomaticBackup(options).created, false);
   assert.equal(f.calls.length, 1);
@@ -55,7 +56,7 @@ test('refuses to copy a live database when WAL checkpoint reports busy', (t) => 
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
   f.store.db.pragma = () => [{ busy: 1 }];
-  assert.throws(() => createAutomaticBackup({ ...f, now: new Date(2026, 10, 12) }), /به تعویق افتاد/);
+  assert.throws(() => createAutomaticBackup({ ...f, now: new Date('2026-11-11T20:45:00.000Z') }), /به تعویق افتاد/);
   assert.equal(fs.existsSync(f.backupDirectory), true);
   assert.deepEqual(fs.readdirSync(f.backupDirectory), []);
 });
@@ -68,7 +69,7 @@ test('retains only the newest seven dated backups', (t) => {
     const name = `2026-11-${String(day).padStart(2, '0')}`;
     fs.mkdirSync(path.join(f.backupDirectory, name));
   }
-  const result = createAutomaticBackup({ ...f, now: new Date(2026, 10, 10) });
+  const result = createAutomaticBackup({ ...f, now: new Date('2026-11-09T20:45:00.000Z') });
   assert.equal(result.created, true);
   const retained = fs.readdirSync(f.backupDirectory).filter(name => /^\d{4}-\d{2}-\d{2}$/.test(name)).sort();
   assert.deepEqual(retained, ['2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10']);
