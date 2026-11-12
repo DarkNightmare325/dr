@@ -361,8 +361,8 @@ function decodePasswordHashBytes(value: string): Uint8Array {
 
 /** New credentials use PBKDF2-HMAC-SHA256 with the current OWASP work factor. */
 export async function hashPassword(password: string): Promise<string> {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
-    throw new Error('Password must contain between 12 and 128 characters.');
+  if (typeof password !== 'string' || password.length < 5 || password.length > 128) {
+    throw new Error('Password must contain between 5 and 128 characters.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
