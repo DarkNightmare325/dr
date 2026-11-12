@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
+// Dedicated vendor license key. Intentionally independent from the support-unlock key.
+const LICENSE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA/ZwGIAVWt0ZlycKNBMqOU67oOB53T05yurAkTUeUoZE=\n-----END PUBLIC KEY-----';
 
 const LICENSE_VERSION = 1;
 const LICENSE_PRODUCT = 'saadat-clinic-desktop';
@@ -61,7 +62,7 @@ function signLicenseRequest(request, privateKeyInput, customerName = '', issuedA
 }
 
 class OfflineLicenseService {
-  constructor({ licensePath, getDeviceFingerprint, publicKey = SUPPORT_PUBLIC_KEY }) {
+  constructor({ licensePath, getDeviceFingerprint, publicKey = LICENSE_PUBLIC_KEY }) {
     if (typeof licensePath !== 'string' || !licensePath || typeof getDeviceFingerprint !== 'function') {
       throw new TypeError('مسیر فایل مجوز و تابع شناسه دستگاه الزامی است.');
     }
@@ -160,4 +161,5 @@ module.exports = {
   validateLicenseRequest,
   LICENSE_VERSION,
   LICENSE_PRODUCT,
+  LICENSE_PUBLIC_KEY,
 };
