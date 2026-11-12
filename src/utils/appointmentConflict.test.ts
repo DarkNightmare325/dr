@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Appointment } from '../types';
-import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from './appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, matchesAppointmentStatusFilter, validateAppointmentSlot } from './appointmentConflict';
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
@@ -46,4 +46,27 @@ test('appointment status transitions move forward and keep terminal states close
   assert.equal(canTransitionAppointmentStatus('done', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('cancelled', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
+});
+
+
+test('prevents overlapping appointments for the same patient across different doctors', () => {
+  const existing = appointment({ doctorId: 'doctor-1', fileNumber: 1001, durationMinutes: 45 });
+  const samePatient = findAppointmentConflict([existing], {
+    doctorId: 'doctor-2', fileNumber: 1001, dateJalali: '1405/08/18', time: '09:30', durationMinutes: 30,
+  });
+  assert.equal(samePatient?.id, existing.id);
+  assert.equal(findAppointmentConflict([existing], {
+    doctorId: 'doctor-2', fileNumber: 1002, dateJalali: '1405/08/18', time: '09:00', durationMinutes: 30,
+  }), undefined);
+  assert.equal(findAppointmentConflict([existing], {
+    doctorId: 'doctor-1', fileNumber: 1002, dateJalali: '1405/08/18', time: '09:00', durationMinutes: 30,
+  })?.id, existing.id);
+});
+
+test('hides cancelled appointments from the active list but keeps them explicitly filterable', () => {
+  assert.equal(matchesAppointmentStatusFilter('registered', ''), true);
+  assert.equal(matchesAppointmentStatusFilter('cancelled', ''), false);
+  assert.equal(matchesAppointmentStatusFilter('cancelled', 'all'), true);
+  assert.equal(matchesAppointmentStatusFilter('cancelled', 'cancelled'), true);
+  assert.equal(matchesAppointmentStatusFilter('registered', 'cancelled'), false);
 });

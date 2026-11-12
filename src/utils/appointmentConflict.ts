@@ -34,7 +34,7 @@ export function validateAppointmentSlot(candidate: Pick<Appointment, 'dateJalali
 /** Returns an active appointment that overlaps the requested doctor's time slot. */
 export function findAppointmentConflict(
   appointments: readonly Appointment[],
-  candidate: Pick<Appointment, 'doctorId' | 'dateJalali' | 'time' | 'durationMinutes'> & { status?: Appointment['status'] },
+  candidate: Pick<Appointment, 'doctorId' | 'dateJalali' | 'time' | 'durationMinutes'> & Partial<Pick<Appointment, 'fileNumber' | 'status'>> ,
   excludeAppointmentId?: string,
 ): Appointment | undefined {
   if (candidate.status === 'cancelled') return undefined;
@@ -48,7 +48,10 @@ export function findAppointmentConflict(
 
   return appointments.find((appointment) => {
     if (appointment.id === excludeAppointmentId || appointment.status === 'cancelled') return false;
-    if (appointment.doctorId !== candidate.doctorId || toLatinDigits(appointment.dateJalali) !== candidateDate) return false;
+    if (toLatinDigits(appointment.dateJalali) !== candidateDate) return false;
+    const sameDoctor = appointment.doctorId === candidate.doctorId;
+    const samePatient = candidate.fileNumber !== undefined && appointment.fileNumber === candidate.fileNumber;
+    if (!sameDoctor && !samePatient) return false;
     const existingStart = timeToMinutes(appointment.time);
     if (existingStart === null) return false;
     const existingDuration = Number.isFinite(appointment.durationMinutes) && appointment.durationMinutes > 0
@@ -70,4 +73,12 @@ const ALLOWED_APPOINTMENT_STATUS_TRANSITIONS: Record<AppointmentStatus, readonly
 /** Completed and cancelled appointments are terminal; cancellation uses its reasoned workflow. */
 export function canTransitionAppointmentStatus(current: AppointmentStatus, next: AppointmentStatus): boolean {
   return current === next || ALLOWED_APPOINTMENT_STATUS_TRANSITIONS[current].includes(next);
+}
+
+
+/** Default appointment lists show active items; cancelled history is available through explicit filters. */
+export function matchesAppointmentStatusFilter(status: AppointmentStatus, filter: string): boolean {
+  if (!filter) return status !== 'cancelled';
+  if (filter === 'all') return true;
+  return status === filter;
 }

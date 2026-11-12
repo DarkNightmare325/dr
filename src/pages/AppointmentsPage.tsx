@@ -33,6 +33,7 @@ import {
   getDaysInJalaliMonth,
   getOfficialHoliday,
 } from '../utils/jalali';
+import { matchesAppointmentStatusFilter } from '../utils/appointmentConflict';
 
 export const AppointmentsPage: React.FC = () => {
   const {
@@ -105,7 +106,7 @@ export const AppointmentsPage: React.FC = () => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     const matchesDate = normalizedAppointmentDate === selectedDate;
     const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
-    const matchesStatus = !statusFilter || a.status === statusFilter;
+    const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
     return matchesDate && matchesDoctor && matchesStatus;
   });
 
@@ -307,7 +308,8 @@ export const AppointmentsPage: React.FC = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
           >
-            <option value="">همه وضعیت‌ها</option>
+            <option value="">نوبت‌های فعال</option>
+            <option value="all">همه وضعیت‌ها</option>
             <option value="registered">ثبت شده</option>
             <option value="waiting">در انتظار نوبت</option>
             <option value="visiting">در حال مراجعه</option>
@@ -427,14 +429,23 @@ export const AppointmentsPage: React.FC = () => {
                             </button>
                             {apt.status !== 'done' && apt.status !== 'cancelled' && (
                               <button
+                                type="button"
+                                aria-label={`لغو نوبت ${apt.patientName}`}
                                 onClick={() => {
-                                  const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                  if (reason !== null && !cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ دلیل لغو یا وضعیت روز کاری را بررسی کنید.');
+                                  if (!window.confirm(`نوبت بیمار ${apt.patientName} لغو شود؟ سابقه نوبت حفظ خواهد شد.`)) return;
+                                  const reason = window.prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
+                                  if (reason === null) return;
+                                  if (!reason.trim()) {
+                                    alert('برای لغو نوبت، وارد کردن دلیل الزامی است.');
+                                    return;
+                                  }
+                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز لغو یا وضعیت روز کاری را بررسی کنید.');
                                 }}
-                                className="text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                                title="لغو نوبت با دلیل"
+                                className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                                title="لغو نوبت با دلیل؛ سابقه حفظ می‌شود"
                               >
                                 <Trash2 size={14} />
+                                <span className="text-[10px]">لغو</span>
                               </button>
                             )}
                           </div>
