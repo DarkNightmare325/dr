@@ -127,7 +127,7 @@ export const SettingsPage: React.FC = () => {
 
   const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
     { title: 'پرونده بیماران', items: [
-      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
+      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
       { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
       { key: 'delete_patients', label: 'غیرفعال‌سازی پرونده' }, { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
     ]},
@@ -138,7 +138,7 @@ export const SettingsPage: React.FC = () => {
       { key: 'edit_treatments', label: 'ویرایش درمان' },
     ]},
     { title: 'مالی و بیمه', items: [
-      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
+      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' }, { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
       { key: 'manage_installments', label: 'مدیریت اقساط' }, { key: 'manage_installments_restricted', label: 'مدیریت محدود اقساط' },
       { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
       { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
@@ -838,7 +838,7 @@ export const SettingsPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#85869A]">مجوزهای دسترسی</span>
+                    <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
                     {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#A78BFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
