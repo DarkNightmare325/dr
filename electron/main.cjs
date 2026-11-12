@@ -484,7 +484,16 @@ ipcMain.handle('clinic-auth:login', async (event, input) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ورود از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) return null;
   if (storageStartupError || !clinicAuth) throw new Error('ورود به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
-  return await clinicAuth.login(input, event.sender.id);
+  const user = await clinicAuth.login(input, event.sender.id);
+  // A fourth failed support-password attempt locks the device. Immediately
+  // discard every live session and reload the renderer so no cached clinic
+  // screen remains visible until the periodic integrity timer runs.
+  if (deviceSecurity?.isLocked()) {
+    clinicAuth.clearAllSessions();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+    return null;
+  }
+  return user;
 });
 ipcMain.handle('clinic-auth:setup', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
