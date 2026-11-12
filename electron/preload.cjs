@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld('clinicWindow', {
   close: () => ipcRenderer.send('clinic-window:close'),
 });
 
+contextBridge.exposeInMainWorld('clinicLicense', {
+  status: () => ipcRenderer.invoke('clinic-license:status'),
+  activate: (token) => ipcRenderer.invoke('clinic-license:activate', token),
+});
+
 contextBridge.exposeInMainWorld('clinicAuth', {
   status: () => ipcRenderer.invoke('clinic-auth:status'),
   securityStatus: () => ipcRenderer.sendSync('clinic-security:status'),
