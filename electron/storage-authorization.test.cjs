@@ -144,6 +144,12 @@ test('patient deactivation requires delete permission independently from demogra
     role: 'assistant', permissions: ['delete_patients'],
   }), /ویرایش پرونده/);
 
+  const editedAndDeactivated = JSON.parse(mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], {
+    role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
+  }))[0];
+  assert.equal(editedAndDeactivated.isActive, false);
+  assert.equal(editedAndDeactivated.firstName, 'Changed');
+
   assert.throws(() => mergePatientUpdates([patient({ isActive: false })], [patient({ isActive: true })], {
     role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
   }), /فعال‌سازی مجدد/);
