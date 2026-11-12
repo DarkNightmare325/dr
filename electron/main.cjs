@@ -792,8 +792,11 @@ function createWindow() {
   });
 
   mainWindow = win;
+  // Capture the renderer ID while the window is alive; webContents is destroyed
+  // before the BrowserWindow 'closed' event is emitted.
+  const windowWebContentsId = win.webContents.id;
   win.on('closed', () => {
-    clinicAuth?.logout(win.webContents.id);
+    clinicAuth?.logout(windowWebContentsId);
     if (mainWindow === win) mainWindow = null;
   });
 
