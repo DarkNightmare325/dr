@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   ClinicIdentity,
   User,
@@ -30,9 +30,13 @@ import {
 } from '../types';
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
+import { getNextPatientFileNumber } from '../utils/financialValidation';
+import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
+import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
-import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
+import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import {
@@ -55,7 +59,23 @@ import {
   INITIAL_AUDIT_LOGS,
 } from '../data/initialData';
 
+interface DeviceSecurityStatus {
+  locked: boolean;
+  attemptsRemaining: number;
+  lockReason?: string | null;
+  message?: string | null;
+  supportRequest?: {
+    version: number;
+    challengeId: string;
+    deviceFingerprint: string;
+    reason: string;
+    createdAt: string;
+    backupStatus?: { created: boolean; reason: string | null; fileCount: number | null } | null;
+  } | null;
+}
+
 interface ClinicContextType {
+  securityStatus: DeviceSecurityStatus | null;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -65,8 +85,8 @@ interface ClinicContextType {
   logout: () => void;
   users: User[];
   hasExistingUsers: boolean;
-  initializeFirstManager: (data: { username: string; fullName: string; passwordHash: string }) => Promise<boolean>;
-  addUser: (userData: Omit<User, 'id'>) => Omit<User, 'passwordHash'> | null;
+  initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<boolean>;
+  addUser: (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }) => Promise<Omit<User, 'passwordHash'> | null>;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
   resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
@@ -142,6 +162,8 @@ interface ClinicContextType {
   inventory: InventoryItem[];
   inventoryTransactions: InventoryTransaction[];
   addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => boolean;
+  updateInventoryItem: (id: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>) => boolean;
+  deactivateInventoryItem: (id: string) => boolean;
   recordStockMovement: (itemId: string, type: 'in' | 'out', quantity: number, description: string) => boolean;
 
   // Configurable Options (Section 13.1, 13.2)
@@ -166,12 +188,18 @@ interface ClinicContextType {
 
   // Backup & Restore (Section 8)
   exportBackup: (password: string) => Promise<string>;
-  restoreBackup: (backupJson: string, password?: string) => Promise<boolean>;
+  restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
 
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
+const LEGACY_STORAGE_KEYS = [
+  'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
+  'installment_plans', 'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
+  'shifts', 'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday',
+];
+
 let hasStorageReadFailure = false;
 let hasStorageWriteFailure = false;
 let firstManagerInitializationInProgress = false;
@@ -181,11 +209,16 @@ let lastInstallmentPlanNumber = 200;
 
 declare global {
   interface Window {
+    clinicAuth?: {
+      securityStatus: () => DeviceSecurityStatus;
+      unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
+    };
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
       replaceAll: (values: Record<string, unknown>) => Promise<void>;
+      restoreBackup: (request: { backupJson: string; password?: string; manager?: { username: string; password: string } | null }) => Promise<void>;
     };
   }
 }
@@ -247,14 +280,29 @@ function parseStoredValue<T>(serialized: string, fallback: T): T {
   return parsed as T;
 }
 
+function isPackagedDesktopRuntime(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'file:';
+}
+
 function loadFromStorage<T>(key: string, fallback: T): T {
+  if (isPackagedDesktopRuntime() && !window.clinicStorage) {
+    hasStorageReadFailure = true;
+    initialStorageReadError = initialStorageReadError || key;
+    return fallback;
+  }
   try {
     if (window.clinicStorage) {
       const encryptedValue = window.clinicStorage.getItem(key);
-      if (encryptedValue !== null) return parseStoredValue(encryptedValue, fallback);
+      if (encryptedValue !== null) {
+        // A previous migration may have committed to SQLite and crashed before removing its plaintext localStorage source.
+        if (isPackagedDesktopRuntime()) localStorage.removeItem(`saadat_${key}`);
+        return parseStoredValue(encryptedValue, fallback);
+      }
 
       // One-time migration: copy legacy browser data into encrypted app storage,
       // then remove the plaintext browser copy only after encryption succeeds.
+      // Legacy migration is handled in the main process; never inspect or import renderer storage in the packaged app.
+      if (isPackagedDesktopRuntime()) return fallback;
       const legacyValue = localStorage.getItem(`saadat_${key}`);
       if (legacyValue !== null) {
         const migratedValue = parseStoredValue<T>(legacyValue, fallback);
@@ -282,8 +330,12 @@ function saveManyToStorage(data: Record<string, unknown>): void {
     hasStorageWriteFailure = true;
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
   };
+  if (isPackagedDesktopRuntime() && !window.clinicStorage) {
+    reportFailure(new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.'));
+    return;
+  }
   if (window.clinicStorage) {
-    // Structured data crosses IPC directly; JSON serialization and encrypted disk I/O happen in Electron's main process.
+    // Structured data crosses IPC directly; SQLite transactions and encrypted disk I/O happen in Electron's main process.
     void window.clinicStorage.setMany(data).catch(reportFailure);
     return;
   }
@@ -294,11 +346,16 @@ function saveManyToStorage(data: Record<string, unknown>): void {
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Section 13.3: First run always starts on Login Screen!
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    try { return isPackagedDesktopRuntime() ? ((window as any).clinicAuth?.getSession?.() || null) : null; } catch { return null; }
+  });
+  const [securityStatus, setSecurityStatus] = useState<DeviceSecurityStatus | null>(() => {
+    try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
+  });
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
-  const canExposeClinicData = Boolean(currentUser && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
+  const canExposeClinicData = Boolean(currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
@@ -321,9 +378,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const hasLegacyTechAdminPermissions = user.role === 'tech_admin' &&
       user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
       LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
-    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : user.permissions;
+    const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
+    // Preserve the accountant's historical effective defaults as explicit grants;
+    // from this version onward the role itself no longer bypasses permission checks.
+    const legacyAccountantPermissions = user.role === 'accountant'
+      ? [...new Set([...storedPermissions, 'view_dashboard' as Permission, 'manage_installments' as Permission])]
+      : storedPermissions;
+    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : legacyAccountantPermissions;
 
-    const passwordHash = user.passwordHash || LEGACY_INITIAL_PASSWORD_HASH;
+    const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
       ...user,
       permissions: normalizedPermissions || [],
@@ -349,7 +412,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
 
   // Insurance & Tariffs
-  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
+  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => {
+    const stored = loadFromStorage<InsuranceCompany[]>('insurers', INITIAL_INSURERS);
+    // Migrate older fresh installs that persisted an empty insurer list before defaults were seeded.
+    return stored.length > 0 ? stored : INITIAL_INSURERS;
+  });
   const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
   const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
   const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
@@ -377,12 +444,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
+  const currentDate = getCurrentJalaliDate();
+  const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
 
-  // Persist the complete clinic snapshot only after an authorized session is ready.
-  // Login, password recovery and storage-recovery screens must never write partially loaded records.
+  // A closed workday must never block operations on a later Jalali date.
+  // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
   useEffect(() => {
     if (!canExposeClinicData) return;
-    saveManyToStorage({
+    const reconcileWorkDay = () => {
+      const today = getCurrentJalaliDate();
+      setWorkDay((previous) => getWorkDayForCurrentDate(previous, today, getCurrentTehranTime()));
+    };
+    reconcileWorkDay();
+    const intervalId = window.setInterval(reconcileWorkDay, 60_000);
+    window.addEventListener('focus', reconcileWorkDay);
+    document.addEventListener('visibilitychange', reconcileWorkDay);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', reconcileWorkDay);
+      document.removeEventListener('visibilitychange', reconcileWorkDay);
+    };
+  }, [canExposeClinicData]);
+
+  // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
+  // Login, password recovery and storage-recovery screens must never write partially loaded records.
+  const lastPersistedSnapshot = useRef<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    const snapshot: Record<string, unknown> = {
       users,
       identity: clinicIdentity,
       patients,
@@ -404,9 +492,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       features: featureFlags,
       audit: auditLogs,
       workday: workDay,
-    });
+    };
+    const previous = lastPersistedSnapshot.current;
+    lastPersistedSnapshot.current = snapshot;
+    // Hydration is read-only. Persist only deliberate state changes after the first complete render.
+    if (!previous || !canExposeClinicData) return;
+    const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    if (Object.keys(changed).length === 0) return;
+    saveManyToStorage(changed);
   }, [
-    users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
+    canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
@@ -443,7 +538,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     reason?: string
   ) => {
     const newLog: AuditLog = {
-      id: `log_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: createRecordId('log'),
       timestampJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
       actorId: currentUser ? currentUser.id : 'system',
       actorName: currentUser ? currentUser.fullName : 'سیستم',
@@ -466,119 +561,115 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
-    // Do not allow clinic operations when persistence cannot be trusted.
-    if (hasStorageReadFailure || hasStorageWriteFailure) return false;
-    const normalizedUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
-    if (!normalizedUsername || normalizedUsername.length > 32 || typeof password !== 'string' || password.length > 128) return false;
-    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
-    if (user && await verifyPassword(password, user.passwordHash)) {
-      let authenticatedUser = user;
-      if (!user.mustChangePassword && needsPasswordRehash(user.passwordHash)) {
-        try {
-          authenticatedUser = { ...user, passwordHash: await hashPassword(password) };
-          setUsers((previous) => previous.map((item) => item.id === user.id ? authenticatedUser : item));
-          logAuditEvent('امنیت حساب', 'ارتقای خودکار هش رمز', 'هش رمز پس از ورود موفق به هزینه محاسباتی جدید ارتقا یافت.', user.id);
-        } catch (error) {
-          // Never lock out a valid user because a transparent hash migration failed.
-          console.error('Password hash upgrade failed; legacy hash remains usable:', error);
-        }
-      }
-      setCurrentUser(authenticatedUser);
-      logAuditEvent('احراز هویت', 'ورود کاربر', `کاربر ${authenticatedUser.fullName} (${authenticatedUser.roleTitle}) وارد سیستم شد`);
-      return true;
+    if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
+    if (isPackagedDesktopRuntime()) {
+      try {
+        const authenticatedUser = await (window as any).clinicAuth.login({ username, password });
+        try { setSecurityStatus(window.clinicAuth?.securityStatus?.() || null); } catch { /* retain last known state */ }
+        if (!authenticatedUser) return false;
+        // The authenticated reload hydrates the records only after the main process has granted this renderer a session.
+        window.location.reload();
+        return true;
+      } catch (error) { console.error('Secure sign-in failed:', error); return false; }
     }
-    // Never copy the submitted username into the persistent audit log.
-    logAuditEvent('احراز هویت', 'ورود ناموفق', 'تلاش ناموفق برای ورود؛ نام کاربری یا رمز عبور نامعتبر بود.', undefined, 'failure');
+    if (hasStorageReadFailure || hasStorageWriteFailure) return false;
+    const normalizedUsername = username.trim().toLowerCase();
+    const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
+    if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
     return false;
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
     if (!currentUser) return { success: false, message: 'نشست کاربری معتبر نیست؛ دوباره وارد شوید.' };
-
     const policyError = validatePasswordChange(currentPassword, newPassword, confirmPassword);
     if (policyError) return { success: false, message: policyError };
-    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) {
-      return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    if (isPackagedDesktopRuntime()) {
+      try {
+        await (window as any).clinicAuth.changePassword({ currentPassword, newPassword, confirmPassword });
+        // Recreate the renderer state only after the main process has lifted the mandatory-password gate.
+        window.location.reload();
+        return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
+      } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'تغییر رمز عبور ناموفق بود.' }; }
     }
-
-    const updatedUser: User = {
-      ...currentUser,
-      passwordHash: await hashPassword(newPassword),
-      mustChangePassword: false,
-    };
-    setUsers((prev) => prev.map((user) => user.id === updatedUser.id ? updatedUser : user));
+    if (!await verifyPassword(currentPassword, currentUser.passwordHash)) return { success: false, message: 'رمز عبور فعلی صحیح نیست.' };
+    const updatedUser: User = { ...currentUser, passwordHash: await hashPassword(newPassword), mustChangePassword: false };
+    setUsers(previous => previous.map(user => user.id === updatedUser.id ? updatedUser : user));
     setCurrentUser(updatedUser);
-    logAuditEvent('امنیت حساب', 'تغییر رمز عبور', `رمز عبور حساب ${updatedUser.username} تغییر یافت`);
     return { success: true, message: 'رمز عبور با موفقیت تغییر کرد.' };
   };
 
   // Logout handler (Clears session & patient context - Section 13.3)
   const logout = () => {
-    if (currentUser) {
-      logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
+    if (isPackagedDesktopRuntime()) {
+      (window as any).clinicAuth?.logout?.();
+      window.location.reload();
+      return;
     }
+    if (currentUser) logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
     setCurrentUser(null);
     setActivePatient(null);
     setActiveModule('dashboard');
   };
 
-  const initializeFirstManager = async (data: { username: string; fullName: string; passwordHash: string }): Promise<boolean> => {
-    if (users.length !== 0 || hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) return false;
-    const username = data.username.trim().toLowerCase();
-    const fullName = data.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !data.passwordHash) return false;
-    const permissions: Permission[] = [
-      'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
-      'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
-      'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
-      'edit_treatments', 'view_payments', 'create_payments', 'manage_installments',
-      'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
-      'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
-      'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
-      'manage_settings', 'manage_features', 'view_audit', 'close_workday',
-    ];
-    const firstManager: User = {
-      id: `usr_manager_${Date.now()}`, username, fullName, role: 'manager', roleTitle: 'مدیر مطب',
-      permissions, isActive: true, passwordHash: data.passwordHash, mustChangePassword: false,
-    };
+  const initializeFirstManager = async (data: { username: string; fullName: string; password: string }): Promise<boolean> => {
+    if (hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) return false;
     firstManagerInitializationInProgress = true;
     try {
-      if (window.clinicStorage) await window.clinicStorage.setMany({ users: [firstManager] });
-      else localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
-      setUsers([firstManager]);
-      setCurrentUser(firstManager);
-      logAuditEvent('راه‌اندازی اولیه', 'ایجاد مدیر اصلی', 'اولین حساب مدیر با رمز اختصاصی ایجاد شد.');
+      if (isPackagedDesktopRuntime()) {
+        const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
+        if (!manager) return false;
+        window.location.reload();
+        return true;
+      }
+      if (users.length !== 0) return false;
+      const permissions: Permission[] = [
+        'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
+        'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
+        'cancel_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'view_payments', 'create_payments',
+        'manage_installments', 'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
+        'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff', 'view_inventory', 'manage_inventory',
+        'view_reports', 'print_documents', 'manage_settings', 'manage_features', 'view_audit', 'close_workday',
+      ];
+      const passwordHash = await hashPassword(data.password);
+      const firstManager: User = {
+        id: createRecordId('usr_manager'), username: data.username.trim().toLowerCase(), fullName: data.fullName.trim(),
+        role: 'manager', roleTitle: 'مدیر مطب', permissions, isActive: true, passwordHash, mustChangePassword: false,
+      };
+      localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
+      setUsers([firstManager]); setCurrentUser(firstManager);
       return true;
-    } catch (error) {
-      console.error('Initial manager could not be persisted:', error);
-      hasStorageWriteFailure = true;
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'users' }));
-      return false;
-    } finally {
-      firstManagerInitializationInProgress = false;
-    }
+    } catch (error) { console.error('Initial manager setup failed:', error); return false; }
+    finally { firstManagerInitializationInProgress = false; }
   };
 
-  const addUser = (userData: Omit<User, 'id'>): User | null => {
+  const addUser = async (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }): Promise<Omit<User, 'passwordHash'> | null> => {
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || !userData.passwordHash ||
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 12 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
       logAuditEvent('مدیریت کاربران', 'رد تعریف کاربر', 'اطلاعات کاربر نامعتبر یا نام کاربری تکراری است.', undefined, 'failure');
       return null;
     }
-    const newUser: User = {
-      ...userData,
-      username,
-      fullName,
-      passwordHash: userData.passwordHash,
-      mustChangePassword: true,
-      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    };
-    setUsers((prev) => [...prev, newUser]);
-    logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
-    return sanitizeUserForClient(newUser);
+    try {
+      if (isPackagedDesktopRuntime()) {
+        const created = await (window as any).clinicAuth.createUser({
+          username, fullName, role: userData.role, roleTitle: userData.roleTitle,
+          permissions: userData.permissions, password: userData.password,
+        });
+        setUsers(previous => [...previous, created]);
+        logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${created.roleTitle} ایجاد شد.`);
+        return created;
+      }
+      const { password, ...details } = userData;
+      const newUser: User = { ...details, username, fullName, passwordHash: await hashPassword(password), mustChangePassword: true, id: createRecordId('usr') };
+      setUsers(previous => [...previous, newUser]);
+      logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
+      return sanitizeUserForClient(newUser);
+    } catch (error) {
+      console.error('User creation failed:', error);
+      return null;
+    }
   };
 
   const updateUser = (userId: string, updates: Pick<User, 'isActive'>): boolean => {
@@ -599,10 +690,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id || newPassword.length < 12 || newPassword.length > 128) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
-    const passwordHash = await hashPassword(newPassword);
-    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, passwordHash, mustChangePassword: true } : user));
-    logAuditEvent('امنیت حساب', 'بازنشانی رمز عبور کاربر', `مدیر رمز عبور حساب ${target.username} را بازنشانی کرد؛ تغییر رمز در ورود بعدی الزامی است.`, userId);
-    return true;
+    try {
+      if (isPackagedDesktopRuntime()) {
+        await (window as any).clinicAuth.resetUserPassword({ userId, newPassword });
+        setUsers(previous => previous.map(user => user.id === userId ? { ...user, mustChangePassword: true } : user));
+      } else {
+        const passwordHash = await hashPassword(newPassword);
+        setUsers(previous => previous.map(user => user.id === userId ? { ...user, passwordHash, mustChangePassword: true } : user));
+      }
+      logAuditEvent('امنیت حساب', 'بازنشانی رمز عبور کاربر', `مدیر رمز عبور حساب ${target.username} را بازنشانی کرد؛ تغییر رمز در ورود بعدی الزامی است.`, userId);
+      return true;
+    } catch (error) { console.error('User password reset failed:', error); return false; }
   };
 
   const updateUserPermissions = (userId: string, permissions: User['permissions']): boolean => {
@@ -715,11 +813,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
 
-    // Generate next unique file number (starts at 1001, never recycled).
-    const maxFileNo = patients.reduce((max, p) => (p.fileNumber > max ? p.fileNumber : max), 1000);
-    const newFileNo = maxFileNo + 1;
-    if (!Number.isSafeInteger(maxFileNo) || !Number.isSafeInteger(newFileNo) || maxFileNo < 1000) {
-      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده از محدوده عددی مجاز خارج شده است.', undefined, 'failure');
+    // Start new clinics at file number 1; existing installations keep their highest issued number.
+    let newFileNo: number;
+    try {
+      newFileNo = getNextPatientFileNumber(patients.map((patient) => patient.fileNumber));
+    } catch {
+      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده‌های موجود معتبر نیستند یا ظرفیت شماره‌گذاری تمام شده است.', undefined, 'failure');
       return null;
     }
 
@@ -728,7 +827,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...permittedPatientData,
       nationalId: normalizedNationalId,
       primaryDoctorName: primaryDoctor.fullName,
-      id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('p'),
       fileNumber: newFileNo,
       registrationDateJalali: getCurrentJalaliDate(),
       lastVisitJalali: getCurrentJalaliDate(),
@@ -737,6 +836,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setPatients((prev) => [newPatient, ...prev]);
+    // Select the canonical record directly here. A UI round-trip through
+    // selectActivePatient can observe the pre-update patients snapshot and
+    // incorrectly clear a record created in this same event.
+    setActivePatient(newPatient);
     logAuditEvent('پرونده بیماران', 'ثبت پرونده جدید', 'پرونده بیمار جدید ثبت شد', `پرونده ${newFileNo}`);
     return projectPatient(newPatient);
   };
@@ -828,7 +931,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد اطلاعات نوبت نامعتبر', validationError || 'بیمار، پزشک یا مبلغ نوبت معتبر نیست.', undefined, 'failure');
       return { success: false, conflictMessage: validationError || 'پرونده بیمار، پزشک یا مبلغ نوبت معتبر نیست.' };
     }
-    if (!workDay.isOpen && candidate.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && candidate.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت نوبت امروز', 'روز کاری بسته است؛ ثبت نوبت برای امروز مجاز نیست.', undefined, 'failure');
       return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
     }
@@ -846,7 +949,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newApt: Appointment = {
       ...normalizedAppointment,
-      id: `apt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('apt'),
       createdBy: currentUser ? currentUser.fullName : 'منشی',
       createdAtJalali: getCurrentJalaliDate(),
     };
@@ -865,10 +968,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (updates.status !== undefined && !canTransitionAppointmentStatus(existingAppointment.status, updates.status)) {
       return { success: false, conflictMessage: 'وضعیت نوبت قابل بازگشت یا تغییر از این مرحله نیست.' };
     }
-    if (!workDay.isOpen && toEnglishDigits(existingAppointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
-      logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ ویرایش نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
-      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ویرایش نوبت امروز ابتدا مدیر باید روز را بازگشایی کند.' };
-    }
     const editableFields: (keyof Appointment)[] = [
       'fileNumber', 'patientName', 'patientPhone', 'doctorId', 'doctorName', 'dateJalali',
       'time', 'durationMinutes', 'reason', 'amount', 'status', 'followUp',
@@ -884,6 +983,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dateJalali: toEnglishDigits(updatedAppointment.dateJalali),
       time: toEnglishDigits(updatedAppointment.time),
     };
+    if (!isCurrentWorkDayOpen && normalizedAppointment.dateJalali === toEnglishDigits(getCurrentJalaliDate())) {
+      logAuditEvent('نوبت‌دهی', 'رد ویرایش نوبت امروز', 'روز کاری بسته است؛ انتقال یا ویرایش نوبت برای امروز مجاز نیست.', `شناسه ${id}`, 'failure');
+      return { success: false, conflictMessage: 'روز کاری بسته شده است؛ برای ثبت یا انتقال نوبت به امروز ابتدا مدیر باید روز را بازگشایی کند.' };
+    }
     const validationError = validateAppointmentSlot(normalizedAppointment);
     const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
     const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber && item.isActive);
@@ -910,31 +1013,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const cancelAppointment = (id: string, reason: string): boolean => {
     if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
-    const appointment = appointments.find((item) => item.id === id);
-    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!safeReason) {
-      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت بدون دلیل', 'ثبت دلیل لغو نوبت الزامی است.', id, 'failure');
+    const cancellation = prepareAppointmentCancellation(appointments, id, reason);
+    if (!cancellation.success) {
+      const message = cancellation.code === 'invalid-reason'
+        ? 'ثبت دلیل لغو نوبت الزامی است.'
+        : 'نوبت پیدا نشد یا قبلاً لغو/تکمیل شده است.';
+      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', message, `شناسه ${id}`, 'failure');
       return false;
     }
-    if (!appointment || appointment.status === 'cancelled' || appointment.status === 'done') {
-      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
-      return false;
-    }
-    if (!workDay.isOpen && toEnglishDigits(appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && toEnglishDigits(cancellation.appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((prev) => prev.map((item) =>
-      item.id === id ? { ...item, status: 'cancelled', cancelReason: safeReason } : item
-    ));
-    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', safeReason);
+    setAppointments((prev) => prev.map((item) => item.id === id ? cancellation.appointment : item));
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', cancellation.reason);
     return true;
   };
 
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
     if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -982,7 +1081,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
-      id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
       createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
@@ -1004,7 +1103,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // If insurance covered, add claim
     if (tData.insuranceShare > 0 && selectedInsurer) {
       const newClaim: InsuranceClaim = {
-        id: `clm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: createRecordId('clm'),
         fileNumber: patient.fileNumber,
         patientName: newTreatment.patientName,
         insurerId: selectedInsurer.id,
@@ -1028,7 +1127,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
     if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1075,7 +1174,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
       discountReason: pData.discount > 0 ? discountReason : undefined,
-      id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('pay'),
       receiptNumber: newReceipt,
       createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
     };
@@ -1103,7 +1202,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Installment Plans
   const addInstallmentPlan = (planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>): InstallmentPlan | null => {
     if (!canExposeClinicData || !canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مدیریت کامل اقساط وجود ندارد.', undefined, 'failure'); return null; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1125,7 +1224,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...planData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
-      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('plan'),
       planNumber: newPlanNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
@@ -1142,7 +1241,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
   ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
     if (!canExposeClinicData || !canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1177,7 +1276,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...downpaymentPayment,
         fileNumber: patient.fileNumber,
         patientName: `${patient.firstName} ${patient.lastName}`,
-        id: `pay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id: createRecordId('pay'),
         receiptNumber: receiptNo,
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
@@ -1189,7 +1288,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...planData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
-      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('plan'),
       planNumber: planNo,
       status: 'active',
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
@@ -1207,7 +1306,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
     if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;
     }
@@ -1300,7 +1399,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newIns: InsuranceCompany = {
       ...insData, name, contractNumber, validityJalali: validity, capAmount,
-      id: `ins_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('ins'),
     };
     setInsurers((prev) => [...prev, newIns]);
     logAuditEvent('بیمه و تعرفه', 'افزودن شرکت بیمه', newIns.name);
@@ -1360,7 +1459,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.'), normalized.serviceName || undefined, 'failure');
       return false;
     }
-    const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${Date.now()}` };
+    const duplicateSubmissionKey = JSON.stringify([
+      'tariff', normalized.insuranceId, normalized.serviceCode.toLowerCase(),
+      normalized.version.toLowerCase(), normalized.serviceName,
+      normalized.freePrice, normalized.contractPrice, normalized.insuranceShare, normalized.patientShare,
+    ]);
+    if (isDuplicateSubmission(duplicateSubmissionKey)) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری تعرفه', 'درخواست یکسان برای ثبت تعرفه در فاصله کوتاه دوباره ارسال شد.', normalized.serviceName, 'failure');
+      return false;
+    }
+    const randomId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0')
+    ).join('');
+    const newTariff: TariffItem = { ...normalized, isActive: normalized.isActive ?? true, id: `tar_${randomId}` };
     setTariffs((prev) => [...prev, newTariff]);
     logAuditEvent('بیمه و تعرفه', 'ثبت تعرفه جدید', `${normalized.serviceName} (${normalized.version})`);
     return true;
@@ -1522,7 +1633,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logAuditEvent('بیمه و تعرفه', 'رد تاریخ وصول بیمه', 'تاریخ وصول شمسی معتبر نیست.', claimId, 'failure');
         return false;
       }
-      if (!receipt?.method?.trim() || !workDay.isOpen) return false;
+      if (!receipt?.method?.trim() || !isCurrentWorkDayOpen) return false;
     }
     if (isDuplicateSubmission(JSON.stringify(['claim-review', claimId, acceptedAmount, rejectedAmount, decision, notes || '', receiptAmount, receipt?.dateJalali || '', receipt?.method || '', receipt?.trackingNumber || '']))) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری نتیجه بیمه', 'درخواست یکسان نتیجه رسیدگی در فاصله کوتاه دوباره ارسال شد.', claimId, 'failure');
@@ -1540,7 +1651,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (receiptAmount > 0 && receipt) {
       const treatment = treatments.find((item) => item.id === claim.treatmentId);
       newReceipt = {
-        id: `insrec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        id: createRecordId('insrec'),
         claimId, treatmentId: claim.treatmentId, doctorId: treatment?.doctorId || '',
         doctorName: treatment?.doctorName || '', fileNumber: claim.fileNumber, patientName: claim.patientName,
         insurerId: claim.insurerId, insurerName: claim.insurerName, amount: receiptAmount,
@@ -1619,7 +1730,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Expenses
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
     if (!requirePermission('manage_expenses', 'حسابداری', 'ثبت هزینه')) return null;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
@@ -1640,7 +1751,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newExp: ExpenseRecord = {
       ...expData,
-      id: `exp_${Date.now()}`,
+      id: createRecordId('exp'),
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
     };
     setExpenses((prev) => [newExp, ...prev]);
@@ -1658,7 +1769,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newStaff: Staff = {
       ...normalizedStaff,
-      id: `staff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('staff'),
     };
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
@@ -1718,7 +1829,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newShift: StaffShift = {
       ...sData, dateJalali: normalizedDate, staffName: assistant.fullName, startTime, endTime,
       doctorIds, doctorNames: doctors.map((doctor) => doctor!.fullName),
-      id: `sh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('sh'),
       createdBy: currentUser ? currentUser.fullName : 'مسئول پرسنل',
     };
     setShifts((prev) => [newShift, ...prev]);
@@ -1772,7 +1883,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     note?: string
   ): boolean => {
     if (!requirePermission('settle_doctors', 'کارانه پزشکان', 'ثبت پرداخت کارانه')) return false;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('کارانه پزشکان', 'رد پرداخت در روز بسته', 'برای ثبت پرداخت کارانه، روز کاری باید باز باشد.', doctorId, 'failure');
       return false;
     }
@@ -1819,7 +1930,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const paidAtJalali = getCurrentJalaliDate();
     const paidBy = currentUser?.fullName || 'مدیر مطب';
     const payment: DoctorCommissionPayment = {
-      id: `dcpay_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: createRecordId('dcpay'),
       doctorId,
       doctorName: doctor.fullName,
       periodType,
@@ -1851,6 +1962,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const cleanName = itemData.name?.trim();
     if (
       !cleanName ||
+      hasDuplicateInventoryName(inventory, cleanName) ||
       !Number.isSafeInteger(itemData.quantity) ||
       itemData.quantity < 0 ||
       !Number.isSafeInteger(itemData.alertThreshold) ||
@@ -1863,7 +1975,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newItem: InventoryItem = {
       ...itemData,
       name: cleanName,
-      id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      isActive: true,
+      id: createRecordId('inv'),
       status,
       lastRestockedJalali: getCurrentJalaliDate(),
     };
@@ -1872,13 +1985,42 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const updateInventoryItem = (itemId: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'ویرایش کالا')) return false;
+    const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
+    const cleanName = typeof updates.name === 'string' ? updates.name.trim() : '';
+    const cleanUnit = typeof updates.unit === 'string' ? updates.unit.trim().slice(0, 30) : '';
+    if (!existing || !cleanName || !cleanUnit || !['consumables', 'tools'].includes(updates.category) ||
+        !Number.isSafeInteger(updates.alertThreshold) || updates.alertThreshold < 0 ||
+        hasDuplicateInventoryName(inventory, cleanName, itemId)) {
+      logAuditEvent('انبار', 'رد ویرایش کالای نامعتبر', 'نام تکراری یا اطلاعات کالا معتبر نیست.', itemId, 'failure');
+      return false;
+    }
+    const categoryLabel = updates.category === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات';
+    const status = existing.quantity === 0 ? 'depleted' : existing.quantity <= updates.alertThreshold ? 'low' : 'normal';
+    setInventory((previous) => previous.map((item) => item.id === itemId ? {
+      ...item, name: cleanName, category: updates.category, categoryLabel, alertThreshold: updates.alertThreshold, unit: cleanUnit, status,
+    } : item));
+    logAuditEvent('انبار', 'ویرایش کالای انبار', 'مشخصات کالا و حد هشدار تغییر کرد؛ موجودی از مسیر گردش مستقل است.', itemId);
+    return true;
+  };
+
+  const deactivateInventoryItem = (itemId: string): boolean => {
+    if (!requirePermission('manage_inventory', 'انبار', 'غیرفعال‌سازی کالا')) return false;
+    const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
+    if (!existing) return false;
+    setInventory((previous) => previous.map((item) => item.id === itemId ? { ...item, isActive: false } : item));
+    logAuditEvent('انبار', 'غیرفعال‌سازی کالای انبار', 'کالا از فهرست فعال کنار گذاشته شد؛ تاریخچه گردش‌ها حفظ شد.', itemId);
+    return true;
+  };
+
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
     if (!requirePermission('manage_inventory', 'انبار', 'ثبت گردش کالا')) return false;
-    if (!workDay.isOpen) {
+    if (!isCurrentWorkDayOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
     }
-    const targetItem = inventory.find((i) => i.id === itemId);
+    const targetItem = inventory.find((i) => i.id === itemId && i.isActive !== false);
     if (!targetItem) {
       logAuditEvent('انبار', 'خطای ثبت گردش کالا', 'قلم انتخاب‌شده در انبار وجود ندارد', itemId, 'failure');
       return false;
@@ -1913,7 +2055,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 
     const newTx: InventoryTransaction = {
-      id: `tx_${Date.now()}`,
+      id: createRecordId('tx'),
       itemId,
       itemName: targetItem.name,
       type,
@@ -1937,7 +2079,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_settings', 'تنظیمات', 'افزودن گزینه فهرست')) return;
     const sameCat = configurableOptions.filter((o) => o.categoryKey === categoryKey);
     const newOpt: ConfigurableOption = {
-      id: `opt_${Date.now()}`,
+      id: createRecordId('opt'),
       categoryKey,
       label,
       sortOrder: sameCat.length + 1,
@@ -1987,8 +2129,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Work Day Management (Section 4.16)
   const closeWorkDay = (): boolean => {
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !workDay.isOpen) {
-      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'فقط مدیر مطب می‌تواند روز کاری باز را ببندد.', undefined, 'failure');
+    if (!requirePermission('close_workday', 'بستن روز کاری', 'بستن روز کاری') ||
+        !hasPermission(currentUser, 'view_accounting') || !isCurrentWorkDayOpen) {
+      logAuditEvent('بستن روز کاری', 'رد بستن روز کاری', 'برای محاسبه و ثبت گزارش مالی روز، مجوز مشاهده حسابداری نیز لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
@@ -2035,8 +2178,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const reopenWorkDay = (reason: string): boolean => {
     const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || !safeReason) {
-      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'بازگشایی فقط با حساب مدیر و ثبت دلیل مجاز است.', undefined, 'failure');
+    if (!requirePermission('close_workday', 'بستن روز کاری', 'بازگشایی روز کاری') || !safeReason) {
+      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'مجوز بستن روز کاری و ثبت دلیل لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
@@ -2076,8 +2219,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return encryptedBackup;
   };
 
-  const restoreBackup = async (backupJson: string, password?: string): Promise<boolean> => {
-    if (!canExposeClinicData || !canManageClinicBackup(currentUser)) {
+  const restoreBackup = async (backupJson: string, password?: string, manager?: { username: string; password: string }): Promise<boolean> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.restoreBackup) {
+      const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+      const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
+      if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
+          (currentUser !== null && !managerAuthorized) ||
+          (currentUser === null && !recoveryMode)) return false;
+      try {
+        await window.clinicStorage.restoreBackup({ backupJson, password, manager: manager || null });
+        return true;
+      } catch (error) {
+        console.error('Main-process backup recovery failed:', error);
+        return false;
+      }
+    }
+    const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+    const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
+    if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
+        (currentUser !== null && !managerAuthorized) ||
+        (currentUser === null && !recoveryMode)) {
       logAuditEvent('پشتیبان‌گیری', 'رد بازیابی نسخه پشتیبان', 'بازیابی نسخه پشتیبان فقط برای مدیر مطب مجاز است.', undefined, 'failure');
       return false;
     }
@@ -2130,6 +2291,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       if (window.clinicStorage) {
         await window.clinicStorage.replaceAll(restoredSnapshot);
+        if (isPackagedDesktopRuntime()) {
+          for (const key of LEGACY_STORAGE_KEYS) localStorage.removeItem(`saadat_${key}`);
+        }
+      } else if (isPackagedDesktopRuntime()) {
+        throw new Error('پل بازیابی امن دسکتاپ در دسترس نیست.');
       } else {
         for (const [key, value] of Object.entries(restoredSnapshot)) localStorage.setItem(`saadat_${key}`, JSON.stringify(value));
       }
@@ -2207,13 +2373,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <ClinicContext.Provider
       value={{
         currentUser: clientCurrentUser,
+        securityStatus,
         storageWarning,
         dismissStorageWarning,
         login,
         changeOwnPassword,
         logout,
         users: clientUsers,
-        hasExistingUsers: users.length > 0,
+        hasExistingUsers: users.length > 0 || Boolean(securityStatus?.locked),
         initializeFirstManager,
         addUser,
         updateUser,
@@ -2271,6 +2438,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
         inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventoryTransactions),
         addInventoryItem,
+        updateInventoryItem,
+        deactivateInventoryItem,
         recordStockMovement,
         configurableOptions: exposeRecordsToClient(canExposeClinicData, configurableOptions),
         getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],

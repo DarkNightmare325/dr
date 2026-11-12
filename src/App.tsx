@@ -29,9 +29,10 @@ import { InventoryPage } from './pages/InventoryPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
-  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked } = useClinic();
+  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
   // Patient context is module-scoped: never carry a selected patient into another module.
   useLayoutEffect(() => {
@@ -49,7 +50,7 @@ const AppContent: React.FC = () => {
   // Never allow financial or clinical edits while persisted data may be inconsistent.
   if (storageWarning) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto">
           <StorageRecovery />
@@ -61,7 +62,7 @@ const AppContent: React.FC = () => {
   // Section 13.3: Every start begins with Login Screen!
   if (!currentUser) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
@@ -75,12 +76,32 @@ const AppContent: React.FC = () => {
 
   if (currentUser.mustChangePassword) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
           <PasswordChangeScreen />
         </div>
+      </div>
+    );
+  }
+
+  if (currentUser.role === 'software_support') {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
+      </div>
+    );
+  }
+
+  // Fresh installations must finish clinic identity and staff setup before normal use.
+  // Existing installations without this explicit false marker are not interrupted.
+  if (currentUser.role === 'manager' && clinicIdentity.setupCompleted === false) {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><ClinicSetupWizard /></div>
       </div>
     );
   }
@@ -115,9 +136,9 @@ const AppContent: React.FC = () => {
   };
   const hasModulePermission =
     activeModule === 'dashboard'
-      ? elevated || currentUser.role === 'accountant' || currentUser.permissions?.includes('view_dashboard')
+      ? elevated || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
-        ? manager
+        ? elevated || currentUser.permissions?.includes('manage_settings')
         : activeModule === 'documents'
           ? elevated || canAccessDocumentsModule(currentUser)
           : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
@@ -163,7 +184,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn',system-ui,sans-serif]" dir="rtl">
+    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
       {/* Windows 11 Chrome Title Bar */}
       <WindowFrame />
 

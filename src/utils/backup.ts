@@ -33,6 +33,8 @@ export interface ClinicBackupData {
   };
 }
 
+const MAX_BACKUP_TEXT_LENGTH = 90 * 1024 * 1024;
+
 const REQUIRED_ARRAYS = [
   'patients', 'appointments', 'treatments', 'payments', 'installmentPlans',
   'insurers', 'tariffs', 'claims', 'expenses', 'staffList', 'shifts',
@@ -45,10 +47,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseClinicBackup(raw: string): ClinicBackupData | null {
-  if (!raw || raw.length > 100 * 1024 * 1024) return null;
+  const normalizedRaw = typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  if (!normalizedRaw || new TextEncoder().encode(normalizedRaw).byteLength > MAX_BACKUP_TEXT_LENGTH) return null;
 
   try {
-    const root: unknown = JSON.parse(raw);
+    const root: unknown = JSON.parse(normalizedRaw);
     if (!isRecord(root)) return null;
 
     let data: unknown = root;
@@ -84,7 +87,6 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
 
 
 const BACKUP_ENCRYPTION_ITERATIONS = 600_000;
-const MAX_BACKUP_TEXT_LENGTH = 100 * 1024 * 1024;
 
 function encodeBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -95,6 +97,9 @@ function encodeBase64(bytes: Uint8Array): string {
 }
 
 function decodeBase64(value: string): Uint8Array {
+  if (!value || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error('Invalid base64');
+  }
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
@@ -129,8 +134,11 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!password || password.length < 12 || password.length > 128) {
     throw new Error('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
   }
-  if (!backupJson || backupJson.length > MAX_BACKUP_TEXT_LENGTH) {
+  if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
+  }
+  if (!parseClinicBackup(backupJson)) {
+    throw new Error('ساختار فایل پشتیبان معتبر نیست و قابل بازیابی نخواهد بود.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -154,13 +162,14 @@ export async function encryptClinicBackup(backupJson: string, password: string):
 
 /** Decrypts portable backups; accepts validated v2 plaintext files for legacy recovery. */
 export async function decryptClinicBackup(raw: string, password?: string): Promise<string | null> {
-  if (!raw || raw.length > 140 * 1024 * 1024) return null;
+  const normalizedRaw = typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  if (!normalizedRaw || new TextEncoder().encode(normalizedRaw).byteLength > 140 * 1024 * 1024) return null;
   try {
-    const root: unknown = JSON.parse(raw);
+    const root: unknown = JSON.parse(normalizedRaw);
     if (!isRecord(root)) return null;
 
     if (root.schemaVersion !== 3) {
-      return parseClinicBackup(raw) ? raw : null;
+      return parseClinicBackup(normalizedRaw) ? normalizedRaw : null;
     }
     if (
       root.application !== 'saadat-clinic-desktop' ||
@@ -170,9 +179,10 @@ export async function decryptClinicBackup(raw: string, password?: string): Promi
       typeof root.salt !== 'string' ||
       typeof root.iv !== 'string' ||
       typeof root.ciphertext !== 'string' ||
-      !password
+      typeof password !== 'string' || password.length < 12 || password.length > 128
     ) return null;
 
+    if (root.salt.length > 24 || root.iv.length > 16 || root.ciphertext.length > Math.ceil((MAX_BACKUP_TEXT_LENGTH + 32) / 3) * 4) return null;
     const salt = decodeBase64(root.salt);
     const iv = decodeBase64(root.iv);
     const ciphertext = decodeBase64(root.ciphertext);

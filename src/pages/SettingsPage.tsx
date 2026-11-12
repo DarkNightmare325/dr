@@ -24,7 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
-import { hashPassword } from '../utils/jalali';
+import { hasPermission } from '../utils/authorization';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -124,11 +124,12 @@ export const SettingsPage: React.FC = () => {
     accountant: 'حسابدار',
     assistant: 'دستیار',
     tech_admin: 'مسئول فنی',
+    software_support: 'پشتیبان نرم‌افزار (فقط راه‌اندازی اولیه)',
   };
 
   const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
     { title: 'پرونده بیماران', items: [
-      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
+      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
       { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
       { key: 'delete_patients', label: 'غیرفعال‌سازی پرونده' }, { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
     ]},
@@ -139,7 +140,7 @@ export const SettingsPage: React.FC = () => {
       { key: 'edit_treatments', label: 'ویرایش درمان' },
     ]},
     { title: 'مالی و بیمه', items: [
-      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
+      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' }, { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
       { key: 'manage_installments', label: 'مدیریت اقساط' }, { key: 'manage_installments_restricted', label: 'مدیریت محدود اقساط' },
       { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
       { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
@@ -161,9 +162,10 @@ export const SettingsPage: React.FC = () => {
     manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
     receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
+    software_support: [],
   };
 
   const handleCreateUser = async (event: React.FormEvent) => {
@@ -189,15 +191,14 @@ export const SettingsPage: React.FC = () => {
 
     setCreatingUser(true);
     try {
-      const passwordHash = await hashPassword(newUserPassword);
-      const created = addUser({
+      const created = await addUser({
         username,
         fullName: newUserName.trim(),
         role: newUserRole,
         roleTitle: roleLabels[newUserRole],
         permissions: defaultPermissions[newUserRole],
         isActive: true,
-        passwordHash,
+        password: newUserPassword,
         mustChangePassword: true,
       });
       if (!created) {
@@ -241,7 +242,14 @@ export const SettingsPage: React.FC = () => {
 
     const reader = new FileReader();
     reader.onload = async (event) => {
-      const content = event.target?.result as string;
+      const content = typeof event.target?.result === 'string'
+        ? (event.target.result.charCodeAt(0) === 0xfeff ? event.target.result.slice(1) : event.target.result)
+        : '';
+      if (!content.trim()) {
+        alert('محتوای فایل پشتیبان خالی یا قابل خواندن نیست.');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
       let encrypted = false;
       try {
         const envelope = JSON.parse(content) as { schemaVersion?: number };
@@ -327,7 +335,7 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const canManageFeatures = currentUser?.role === 'tech_admin' || currentUser?.role === 'manager';
+  const canManageFeatures = hasPermission(currentUser, 'manage_features');
 
   return (
     <div className="space-y-4">
@@ -383,7 +391,7 @@ export const SettingsPage: React.FC = () => {
           <span>متادیتای تقویم رسمی کشور</span>
         </button>
 
-        <button
+        {currentUser?.role === 'manager' && <button
           onClick={() => setActiveTab('users')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
@@ -391,9 +399,9 @@ export const SettingsPage: React.FC = () => {
         >
           <Users size={14} />
           <span>کاربران و سطوح دسترسی</span>
-        </button>
+        </button>}
 
-        <button
+        {currentUser?.role === 'manager' && <button
           onClick={() => setActiveTab('backup')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'backup' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
@@ -401,16 +409,16 @@ export const SettingsPage: React.FC = () => {
         >
           <Database size={14} />
           <span>پشتیبان‌گیری و بازیابی</span>
-        </button>
+        </button>}
 
-        <button
+        {hasPermission(currentUser, 'view_audit') && <button
           onClick={() => setActiveTab('audit')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
-        </button>
+        </button>}
       </div>
 
       {/* ===================== TAB 1: FEATURE FLAGS (Section 13.4) ===================== */}
@@ -790,7 +798,7 @@ export const SettingsPage: React.FC = () => {
                 </label>
                 <label className="text-xs text-[#B9B8C8]">نقش
                   <select value={newUserRole} onChange={(event) => setNewUserRole(event.target.value as UserRole)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white">
-                    {(Object.keys(roleLabels) as UserRole[]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
+                    {(Object.keys(roleLabels) as UserRole[]).filter((role) => role !== 'software_support').map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
                 </label>
                 <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه)
@@ -811,7 +819,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {users.map((user) => {
               const isEditing = selectedUserToEdit === user.id;
-              const canEditPermissions = user.id !== currentUser?.id && user.role !== 'manager';
+              const canEditPermissions = currentUser?.role === 'manager' && user.id !== currentUser.id && user.role !== 'manager';
               return (
                 <div key={user.id} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
@@ -833,7 +841,7 @@ export const SettingsPage: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#85869A]">مجوزهای دسترسی</span>
+                    <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
                     {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#A78BFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (

@@ -864,6 +864,16 @@ export const InsurancePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-[#B9B8C8] mb-1 font-medium">نسخه تعرفه *</label><input type="text" value={tariffVersion} onChange={(e) => setTariffVersion(e.target.value)} placeholder="مثلاً ۱۴۰۵-V1" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" required dir="ltr" /></div>
                 <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">تعرفه آزاد (ریال)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={freePrice}
+                    onChange={(e) => setFreePrice(formatCurrencyWithCommas(e.target.value))}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+                  />
+                </div>
+                <div>
                   <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ قرارداد (ریال)</label>
                   <input
                     type="text"

@@ -9,6 +9,23 @@ type NewExpense = Omit<ExpenseRecord, 'id' | 'createdBy'>;
 const isSafeNonNegativeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0;
 
+/** Parse inventory counts without silently truncating fractions or replacing zero with a default. */
+export function parseInventoryCountInput(
+  raw: string,
+  options: { allowZero?: boolean; emptyValue?: number } = {},
+): number | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = toEnglishDigits(raw).trim();
+  const minimum = options.allowZero === false ? 1 : 0;
+  if (!normalized) {
+    const fallback = options.emptyValue;
+    return fallback !== undefined && Number.isSafeInteger(fallback) && fallback >= minimum ? fallback : null;
+  }
+  if (!/^\d+$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return Number.isSafeInteger(value) && value >= minimum ? value : null;
+}
+
 export function isValidJalaliDate(value: string): boolean {
   if (typeof value !== 'string') return false;
   const normalized = toEnglishDigits(value).trim();
@@ -233,4 +250,20 @@ export function matchesConfiguredPaymentMethod(paymentMethod: string, configured
     if (!label || /نقد|cash/i.test(label)) return false;
     return candidate === label || candidate.startsWith(`${label} - `);
   });
+}
+
+/** Return the next positive patient file number without recycling previously issued numbers. */
+export function getNextPatientFileNumber(fileNumbers: readonly number[]): number {
+  let highestIssued = 0;
+  for (const fileNumber of fileNumbers) {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber < 1) {
+      throw new RangeError('شماره پرونده موجود معتبر نیست.');
+    }
+    if (fileNumber > highestIssued) highestIssued = fileNumber;
+  }
+  const nextNumber = highestIssued + 1;
+  if (!Number.isSafeInteger(nextNumber)) {
+    throw new RangeError('ظرفیت شماره‌گذاری پرونده‌ها تمام شده است.');
+  }
+  return nextNumber;
 }

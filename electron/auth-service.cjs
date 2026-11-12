@@ -1,0 +1,335 @@
+'use strict';
+
+const crypto = require('node:crypto');
+const { promisify } = require('node:util');
+const pbkdf2 = promisify(crypto.pbkdf2);
+
+const HASH_SCHEME = 'pbkdf2';
+const HASH_ITERATIONS = 600000;
+const HASH_BYTES = 32;
+const HASH_SALT_BYTES = 16;
+const MIN_HASH_ITERATIONS = 100000;
+const MAX_HASH_ITERATIONS = 1000000;
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_PASSWORD_LENGTH = 128;
+const BOOTSTRAP_USERNAME = 'blackcaddy';
+const BOOTSTRAP_PASSWORD_HASH = 'pbkdf2$600000$Th64F3445XcJa9fsjBuPEg==$I+PvXSX8Kd2QJZ2OnlcwlJG83kOWmhPJ4WbfIF9y+M0=';
+const BOOTSTRAP_EMPTY_KEYS = Object.freeze([
+  'identity', 'workday', 'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
+  'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff', 'shifts',
+  'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit',
+]);
+
+const MANAGER_PERMISSIONS = Object.freeze([
+  'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
+  'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
+  'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
+  'edit_treatments', 'view_payments', 'create_payments', 'manage_discounts', 'manage_installments',
+  'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
+  'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
+  'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
+  'manage_settings', 'manage_features', 'view_audit', 'close_workday',
+]);
+
+function decodeBase64(value) {
+  if (typeof value !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    throw new Error('Stored password hash is malformed.');
+  }
+  return Buffer.from(value, 'base64');
+}
+
+async function hashPassword(password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    throw new RangeError('Password must contain between 12 and 128 characters.');
+  }
+  const salt = crypto.randomBytes(HASH_SALT_BYTES);
+  const derived = await pbkdf2(password, salt, HASH_ITERATIONS, HASH_BYTES, 'sha256');
+  return HASH_SCHEME + '$' + HASH_ITERATIONS + '$' + salt.toString('base64') + '$' + derived.toString('base64');
+}
+
+async function verifyPassword(password, storedHash) {
+  if (typeof password !== 'string' || password.length > MAX_PASSWORD_LENGTH ||
+      typeof storedHash !== 'string' || storedHash.length > 512) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 4) return false;
+  const scheme = parts[0];
+  const iterationText = parts[1];
+  const saltText = parts[2];
+  const expectedText = parts[3];
+  if (scheme !== HASH_SCHEME || !/^\d+$/.test(iterationText)) return false;
+  const iterations = Number(iterationText);
+  if (!Number.isSafeInteger(iterations) || iterations < MIN_HASH_ITERATIONS || iterations > MAX_HASH_ITERATIONS) return false;
+
+  try {
+    const salt = decodeBase64(saltText);
+    const expected = decodeBase64(expectedText);
+    if (salt.length < HASH_SALT_BYTES || salt.length > 64 || expected.length !== HASH_BYTES) return false;
+    const actual = await pbkdf2(password, salt, iterations, HASH_BYTES, 'sha256');
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+function publicUser(user) {
+  const safeUser = { ...user };
+  delete safeUser.passwordHash;
+  return safeUser;
+}
+
+function parseUsers(raw) {
+  if (raw === null || raw === undefined) return [];
+  let users;
+  try {
+    users = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch {
+    throw new Error('Stored user collection is invalid JSON.');
+  }
+  if (!Array.isArray(users) || !users.every(user =>
+    user && typeof user === 'object' && !Array.isArray(user) &&
+    typeof user.id === 'string' && typeof user.username === 'string' &&
+    typeof user.passwordHash === 'string' && typeof user.isActive === 'boolean'
+  )) {
+    throw new Error('Stored user collection has an invalid structure.');
+  }
+  return users;
+}
+
+class ClinicAuthService {
+  constructor({ store, security = null }) {
+    if (!store || typeof store.getItem !== 'function' || typeof store.setItem !== 'function') {
+      throw new TypeError('A clinic storage adapter is required.');
+    }
+    this.store = store;
+    this.security = security;
+    this.sessions = new Map();
+    this.loginAttempts = new Map();
+    this.setupInProgress = false;
+  }
+
+  readUsers() {
+    return parseUsers(this.store.getItem('users'));
+  }
+
+  ensureBootstrapAccount() {
+    if (this.store.getItem('users') !== null) return false;
+    if (BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) return false;
+    const support = {
+      id: 'usr_software_support_bootstrap',
+      username: BOOTSTRAP_USERNAME,
+      fullName: 'پشتیبان نرم‌افزار',
+      role: 'software_support',
+      roleTitle: 'پشتیبان نرم‌افزار',
+      permissions: [],
+      isActive: true,
+      passwordHash: BOOTSTRAP_PASSWORD_HASH,
+      mustChangePassword: true,
+    };
+    this.store.setItem('users', JSON.stringify([support]));
+    return true;
+  }
+
+  getStatus() {
+    return Object.freeze({ hasUsers: this.readUsers().length > 0 });
+  }
+
+  async setupFirstManager(input, webContentsId) {
+    if (this.security?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
+    if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) throw new TypeError('Invalid renderer session identifier.');
+    if (this.setupInProgress) throw new Error('Initial manager setup is already in progress.');
+    this.setupInProgress = true;
+    try {
+      const initialUsers = this.readUsers();
+      const bootstrap = initialUsers.length === 1 && initialUsers[0].role === 'software_support' ? initialUsers[0] : null;
+      const session = this.sessions.get(webContentsId);
+      if (!bootstrap || !session || session.userId !== bootstrap.id || !bootstrap.isActive || bootstrap.mustChangePassword) {
+        throw new Error('راه‌اندازی مدیر فقط با حساب پشتیبانِ فعال و پس از تغییر رمز اولیه مجاز است.');
+      }
+      const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+      const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+      if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80) {
+        throw new Error('Manager name or username is invalid.');
+      }
+      const passwordHash = await hashPassword(input.password);
+      const currentUsers = this.readUsers();
+      if (currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id ||
+          currentUsers[0].role !== 'software_support' || currentUsers[0].mustChangePassword) {
+        throw new Error('وضعیت راه‌اندازی تغییر کرده است؛ دوباره وارد شوید.');
+      }
+      const manager = {
+        id: 'usr_manager_' + crypto.randomUUID(),
+        username,
+        fullName,
+        role: 'manager',
+        roleTitle: 'مدیر مطب',
+        permissions: Array.from(MANAGER_PERMISSIONS),
+        isActive: true,
+        passwordHash,
+        mustChangePassword: false,
+      };
+      this.store.setItem('users', JSON.stringify([manager]));
+      this.sessions.set(webContentsId, { userId: manager.id, role: 'manager', permissions: Array.from(MANAGER_PERMISSIONS) });
+      return publicUser(manager);
+    } finally {
+      this.setupInProgress = false;
+    }
+  }
+
+  async login(input, webContentsId) {
+    if (this.security?.isLocked()) return null;
+    if (!Number.isSafeInteger(webContentsId) || webContentsId <= 0) throw new TypeError('Invalid renderer session identifier.');
+    // A failed re-authentication must never leave an earlier session alive in this window.
+    this.sessions.delete(webContentsId);
+    const now = Date.now();
+    const attempt = this.loginAttempts.get(webContentsId) || { failures: 0, blockedUntil: 0 };
+    if (attempt.blockedUntil > now) return null;
+    if (attempt.blockedUntil && attempt.blockedUntil <= now) {
+      attempt.failures = 0;
+      attempt.blockedUntil = 0;
+    }
+    const username = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const password = input?.password;
+    const users = this.readUsers();
+    const user = /^[a-zA-Z0-9._-]{3,32}$/.test(username) && typeof password === 'string' && password.length <= MAX_PASSWORD_LENGTH
+      ? users.find(candidate => candidate.username.trim().toLowerCase() === username && candidate.isActive)
+      : null;
+    const isBootstrapPasswordAttempt = username === BOOTSTRAP_USERNAME && user?.role === 'software_support';
+    if (!user || !await verifyPassword(password, user.passwordHash)) {
+      if (isBootstrapPasswordAttempt) this.security?.recordSupportFailure();
+      attempt.failures += 1;
+      if (attempt.failures >= 5) {
+        attempt.failures = 0;
+        attempt.blockedUntil = now + 30_000;
+      }
+      this.loginAttempts.set(webContentsId, attempt);
+      return null;
+    }
+    this.loginAttempts.delete(webContentsId);
+    if (user.role === 'software_support') this.security?.recordSupportSuccess();
+    this.sessions.set(webContentsId, {
+      userId: user.id,
+      role: user.role,
+      permissions: Array.isArray(user.permissions) ? Array.from(user.permissions) : [],
+    });
+    return publicUser(user);
+  }
+
+  getSessionUser(webContentsId) {
+    if (this.security?.isLocked()) { this.sessions.delete(webContentsId); return null; }
+    const session = this.sessions.get(webContentsId);
+    if (!session) return null;
+    const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
+    if (!user) {
+      this.sessions.delete(webContentsId);
+      return null;
+    }
+    session.role = user.role;
+    session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
+    return publicUser(user);
+  }
+
+  requireSession(webContentsId, options = {}) {
+    if (this.security?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
+    const session = this.sessions.get(webContentsId);
+    if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
+    const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
+    if (!user) {
+      this.sessions.delete(webContentsId);
+      throw new Error('حساب کاربری غیرفعال شده یا دیگر معتبر نیست؛ دوباره وارد شوید.');
+    }
+    if (user.mustChangePassword && options.allowPasswordChange !== true) {
+      throw new Error('برای دسترسی به اطلاعات مطب، ابتدا رمز عبور اختصاصی خود را تعیین کنید.');
+    }
+    session.role = user.role;
+    session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
+    return Object.freeze({ userId: session.userId, role: session.role, permissions: Array.from(session.permissions) });
+  }
+
+  requireManager(webContentsId) {
+    const session = this.requireSession(webContentsId);
+    if (session.role !== 'manager') throw new Error('این عملیات فقط برای مدیر مطب مجاز است.');
+    return session;
+  }
+
+  async createUser(webContentsId, input) {
+    this.requireManager(webContentsId);
+    const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+    const allowedRoles = new Set(['receptionist', 'doctor', 'accountant', 'assistant', 'tech_admin']);
+    const permissions = Array.isArray(input.permissions) ? [...new Set(input.permissions)] : [];
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
+        !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
+        input.roleTitle.length > 60 || permissions.some(permission => !MANAGER_PERMISSIONS.includes(permission))) {
+      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+    }
+    const users = this.readUsers();
+    if (users.some(user => user.username.trim().toLowerCase() === username)) throw new Error('این نام کاربری قبلاً ثبت شده است.');
+    const user = {
+      id: 'usr_' + crypto.randomUUID(),
+      username, fullName, role: input.role, roleTitle: input.roleTitle.trim(),
+      permissions, isActive: true, mustChangePassword: true,
+      passwordHash: await hashPassword(input.password),
+    };
+    users.push(user);
+    this.store.setItem('users', JSON.stringify(users));
+    return publicUser(user);
+  }
+
+  async resetUserPassword(webContentsId, userId, newPassword) {
+    this.requireManager(webContentsId);
+    if (typeof userId !== 'string' || typeof newPassword !== 'string' ||
+        newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new Error('اطلاعات بازنشانی رمز عبور معتبر نیست.');
+    }
+    const users = this.readUsers();
+    const index = users.findIndex(user => user.id === userId && user.role !== 'manager');
+    if (index < 0) throw new Error('حساب موردنظر برای بازنشانی پیدا نشد.');
+    users[index] = { ...users[index], passwordHash: await hashPassword(newPassword), mustChangePassword: true };
+    this.store.setItem('users', JSON.stringify(users));
+    for (const [rendererId, session] of this.sessions) if (session.userId === userId) this.sessions.delete(rendererId);
+    return publicUser(users[index]);
+  }
+
+  async changeOwnPassword(webContentsId, input) {
+    const session = this.requireSession(webContentsId, { allowPasswordChange: true });
+    const currentPassword = input.currentPassword;
+    const newPassword = input.newPassword;
+    const confirmPassword = input.confirmPassword;
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
+        typeof confirmPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH ||
+        newPassword.length > MAX_PASSWORD_LENGTH || newPassword !== confirmPassword ||
+        newPassword === currentPassword) {
+      throw new Error('اطلاعات تغییر رمز عبور معتبر نیست.');
+    }
+    const users = this.readUsers();
+    const index = users.findIndex(user => user.id === session.userId && user.isActive);
+    if (index < 0 || !await verifyPassword(currentPassword, users[index].passwordHash)) {
+      throw new Error('رمز عبور فعلی صحیح نیست.');
+    }
+    users[index] = {
+      ...users[index],
+      passwordHash: await hashPassword(newPassword),
+      mustChangePassword: false,
+    };
+    this.store.setItem('users', JSON.stringify(users));
+    return publicUser(users[index]);
+  }
+
+  logout(webContentsId) {
+    this.sessions.delete(webContentsId);
+  }
+
+  clearAllSessions() {
+    this.sessions.clear();
+  }
+}
+
+module.exports = {
+  ClinicAuthService,
+  hashPassword,
+  verifyPassword,
+  publicUser,
+  MANAGER_PERMISSIONS,
+  MIN_PASSWORD_LENGTH,
+  MAX_PASSWORD_LENGTH,
+};

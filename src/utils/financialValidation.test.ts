@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getNextPatientFileNumber,
   isDuplicateSubmission,
   matchesConfiguredPaymentMethod,
   isValidJalaliDate,
   isValidTwentyFourHourTime,
   isValidFdiToothNumber,
   normalizeTariffServiceCode,
+  parseInventoryCountInput,
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
@@ -238,4 +240,33 @@ test('installment and standard card receipts must use an active configured payme
   assert.equal(matchesConfiguredPaymentMethod('وجه نقد (صندوق مطب) - پرداخت قسط', ['وجه نقد (صندوق مطب)']), false);
   assert.equal(matchesConfiguredPaymentMethod('کارتخوان بانک سامان', []), false);
   assert.equal(matchesConfiguredPaymentMethod('   ', channels), false);
+});
+
+test('assigns patient file numbers from 1 and never reuses an issued number', () => {
+  assert.equal(getNextPatientFileNumber([]), 1);
+  assert.equal(getNextPatientFileNumber([1, 2, 3]), 4);
+  assert.equal(getNextPatientFileNumber([1, 3]), 4);
+  // Existing clinics with historical numbering keep their established sequence.
+  assert.equal(getNextPatientFileNumber([1001, 1002]), 1003);
+});
+
+test('rejects invalid or exhausted patient file-number sequences', () => {
+  assert.throws(() => getNextPatientFileNumber([0]), RangeError);
+  assert.throws(() => getNextPatientFileNumber([1.5]), RangeError);
+  assert.throws(() => getNextPatientFileNumber([Number.MAX_SAFE_INTEGER]), RangeError);
+});
+
+
+test('inventory quantity inputs preserve zero and reject fractional or unsafe values', () => {
+  assert.equal(parseInventoryCountInput('۱۴'), 14);
+  assert.equal(parseInventoryCountInput('0'), 0);
+  assert.equal(parseInventoryCountInput('', { allowZero: true, emptyValue: 0 }), 0);
+  assert.equal(parseInventoryCountInput('', { allowZero: true, emptyValue: 3 }), 3);
+  assert.equal(parseInventoryCountInput('2.5'), null);
+  assert.equal(parseInventoryCountInput('1,5'), null);
+  assert.equal(parseInventoryCountInput('-1'), null);
+  assert.equal(parseInventoryCountInput('1e2'), null);
+  assert.equal(parseInventoryCountInput('9007199254740992'), null);
+  assert.equal(parseInventoryCountInput('0', { allowZero: false }), null);
+  assert.equal(parseInventoryCountInput('1', { allowZero: false }), 1);
 });

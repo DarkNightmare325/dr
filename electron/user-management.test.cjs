@@ -1,0 +1,75 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mergeSafeUserUpdates } = require('./user-management.cjs');
+
+const permissions = ['view_patients', 'view_national_id', 'view_accounting', 'manage_settings'];
+function fixture() {
+  return [
+    { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
+      isActive: true, permissions: ['view_patients', 'manage_settings'], mustChangePassword: false, passwordHash: 'manager-hash' },
+    { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
+      isActive: true, permissions: ['view_accounting'], mustChangePassword: false, passwordHash: 'accountant-hash' },
+  ];
+}
+function updateUsers(users, change, session = { userId: 'manager-1', role: 'manager' }) {
+  const incoming = structuredClone(users);
+  change(incoming);
+  return JSON.parse(mergeSafeUserUpdates(JSON.stringify(users), incoming, session, permissions));
+}
+
+test('manager can independently grant any supported permission regardless of job title', () => {
+  const users = fixture();
+  const merged = updateUsers(users, incoming => { incoming[1].permissions = ['view_accounting', 'view_national_id']; });
+  assert.deepEqual(merged[1].permissions, ['view_accounting', 'view_national_id']);
+  assert.equal(merged[1].passwordHash, 'accountant-hash');
+  assert.equal(merged[1].role, 'accountant');
+});
+
+test('renderer cannot promote a user to manager or alter identity and password state', () => {
+  const users = fixture();
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].role = 'manager'; }), /تغییر هویت/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].username = 'attacker'; }), /تغییر هویت/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].mustChangePassword = true; }), /وضعیت امنیتی/);
+  const merged = updateUsers(users, incoming => { incoming[1].passwordHash = 'attacker-hash'; });
+  assert.equal(merged[1].passwordHash, 'accountant-hash');
+});
+
+test('permission updates reject unknown and duplicate permission identifiers', () => {
+  const users = fixture();
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['unknown_permission']; }), /فهرست مجوزها/);
+  assert.throws(() => updateUsers(users, incoming => { incoming[1].permissions = ['view_patients', 'view_patients']; }), /فهرست مجوزها/);
+});
+
+test('manager permissions are immutable through the generic renderer persistence path', () => {
+  const users = fixture();
+  assert.throws(() => updateUsers(users, incoming => { incoming[0].permissions = []; }), /مجوزهای حساب مدیر/);
+});
+
+test('manager cannot deactivate their own account or the last active manager', () => {
+  const users = fixture();
+  assert.throws(() => updateUsers(users, incoming => { incoming[0].isActive = false; }), /حساب فعال خودش/);
+  const onlyManager = [users[0], { ...users[1] }];
+  assert.throws(() => {
+    const incoming = structuredClone(onlyManager);
+    incoming[0].isActive = false;
+    mergeSafeUserUpdates(JSON.stringify(onlyManager), incoming, { userId: 'another-manager', role: 'manager' }, permissions);
+  }, /حداقل یک حساب مدیر فعال/);
+});
+
+test('non-manager sessions cannot modify users and account creation or deletion is rejected', () => {
+  const users = fixture();
+  const incoming = structuredClone(users);
+  assert.throws(() => mergeSafeUserUpdates(JSON.stringify(users), incoming,
+    { userId: 'user-1', role: 'accountant' }, permissions), /فقط برای مدیر/);
+  assert.throws(() => mergeSafeUserUpdates(JSON.stringify(users), [incoming[0]],
+    { userId: 'manager-1', role: 'manager' }, permissions), /ایجاد یا حذف حساب/);
+});
+
+test('manager cannot alter the protected software-support account', () => {
+  const users = [...fixture(), {
+    id: 'support', username: 'blackcaddy', fullName: 'پشتیبان نرم‌افزار', role: 'software_support',
+    roleTitle: 'پشتیبان نرم‌افزار', isActive: true, permissions: [], mustChangePassword: true, passwordHash: 'support-hash',
+  }];
+  assert.throws(() => updateUsers(users, incoming => { incoming[2].isActive = false; }), /حساب پشتیبان/);
+});

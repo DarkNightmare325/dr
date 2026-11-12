@@ -21,7 +21,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { Appointment, AppointmentStatus } from '../types';
+import { Appointment, AppointmentStatus, Patient } from '../types';
 import {
   generateJalaliMonthDays,
   toEnglishDigits,
@@ -33,6 +33,7 @@ import {
   getDaysInJalaliMonth,
   getOfficialHoliday,
 } from '../utils/jalali';
+import { matchesAppointmentStatusFilter } from '../utils/appointmentConflict';
 
 export const AppointmentsPage: React.FC = () => {
   const {
@@ -41,7 +42,7 @@ export const AppointmentsPage: React.FC = () => {
     updateAppointment,
     cancelAppointment,
     staffList,
-    patients,
+    searchPatients,
     getOptionsFor,
     currentUser,
   } = useClinic();
@@ -78,6 +79,9 @@ export const AppointmentsPage: React.FC = () => {
   });
 
   const [formError, setFormError] = useState('');
+  const [patientLookup, setPatientLookup] = useState('');
+  const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
+  const [patientLookupError, setPatientLookupError] = useState('');
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const followUpOptions = getOptionsFor('followUp');
@@ -85,7 +89,7 @@ export const AppointmentsPage: React.FC = () => {
   // Calendar days
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    counts[key] = (counts[key] || 0) + 1;
+    if (appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
@@ -105,24 +109,45 @@ export const AppointmentsPage: React.FC = () => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     const matchesDate = normalizedAppointmentDate === selectedDate;
     const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
-    const matchesStatus = !statusFilter || a.status === statusFilter;
+    const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
     return matchesDate && matchesDoctor && matchesStatus;
   });
 
-  // Patient lookup by file number inside modal
-  const handleFileNumberLookup = (val: string) => {
-    setFormData((prev) => ({ ...prev, fileNumber: val, patientName: '', patientPhone: '', doctorId: '', doctorName: '' }));
-    const num = parseInt(toEnglishDigits(val), 10);
-    if (!isNaN(num)) {
-      const match = patients.find((p) => p.fileNumber === num);
-      if (match) {
-        setFormData((prev) => ({
-          ...prev,
-          patientName: `${match.firstName} ${match.lastName}`,
-          patientPhone: match.mobile,
-        }));
-      }
+  const selectAppointmentPatient = (patient: Patient) => {
+    setFormData((previous) => ({
+      ...previous,
+      fileNumber: String(patient.fileNumber),
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientPhone: patient.mobile || '',
+    }));
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
+    setFormError('');
+  };
+
+  // Search through the permission-filtered Main/Context API, not the renderer's
+  // potentially restricted patient list. Ambiguous searches require explicit selection.
+  const handlePatientLookup = () => {
+    const query = patientLookup.trim();
+    if (!query) {
+      setPatientLookupResults([]);
+      setPatientLookupError('شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
+      return;
     }
+    const result = searchPatients(query);
+    const activeResults = result.patients.filter((patient) => patient.isActive);
+    if (!result.found || activeResults.length === 0) {
+      setPatientLookupResults([]);
+      setPatientLookupError(result.error || 'پرونده فعال و قابل انتخابی پیدا نشد.');
+      return;
+    }
+    if (activeResults.length === 1) {
+      selectAppointmentPatient(activeResults[0]);
+      return;
+    }
+    setPatientLookupResults(activeResults);
+    setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
   };
 
   const handleOpenAddModal = () => {
@@ -133,7 +158,7 @@ export const AppointmentsPage: React.FC = () => {
       patientPhone: '',
       doctorId: '',
       doctorName: '',
-      dateJalali: '',
+      dateJalali: selectedDate,
       time: '',
       durationMinutes: 30,
       reason: '',
@@ -142,6 +167,9 @@ export const AppointmentsPage: React.FC = () => {
       followUp: '',
     });
     setFormError('');
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
     setIsModalOpen(true);
   };
 
@@ -162,6 +190,9 @@ export const AppointmentsPage: React.FC = () => {
       followUp: apt.followUp || '',
     });
     setFormError('');
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
     setIsModalOpen(true);
   };
 
@@ -307,12 +338,13 @@ export const AppointmentsPage: React.FC = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
           >
-            <option value="">همه وضعیت‌ها</option>
+            <option value="">نوبت‌های فعال</option>
+            <option value="all">همه وضعیت‌ها</option>
             <option value="registered">ثبت شده</option>
             <option value="waiting">در انتظار نوبت</option>
             <option value="visiting">در حال مراجعه</option>
             <option value="done">انجام شد</option>
-            <option value="cancelled" disabled={formData.status !== 'cancelled'}>لغو شده (از عملیات لغو با دلیل)</option>
+            <option value="cancelled">لغو شده</option>
           </select>
 
           <button
@@ -425,16 +457,27 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Edit2 size={14} />
                             </button>
-                            <button
-                              onClick={() => {
-                                const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                if (reason && !cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ ممکن است روز کاری بسته باشد.');
-                              }}
-                              className="text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                              title="لغو نوبت با دلیل"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                type="button"
+                                aria-label={`لغو نوبت ${apt.patientName}`}
+                                onClick={() => {
+                                  if (!window.confirm(`نوبت بیمار ${apt.patientName} لغو شود؟ سابقه نوبت حفظ خواهد شد.`)) return;
+                                  const reason = window.prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
+                                  if (reason === null) return;
+                                  if (!reason.trim()) {
+                                    alert('برای لغو نوبت، وارد کردن دلیل الزامی است.');
+                                    return;
+                                  }
+                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز لغو یا وضعیت روز کاری را بررسی کنید.');
+                                }}
+                                className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                                title="لغو نوبت با دلیل؛ سابقه حفظ می‌شود"
+                              >
+                                <Trash2 size={14} />
+                                <span className="text-[10px]">لغو</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -479,10 +522,10 @@ export const AppointmentsPage: React.FC = () => {
                       if (day.isCurrentMonth) setSelectedDate(day.fullDateJalali);
                     }}
                     disabled={!day.isCurrentMonth}
-                    title={day.occasionText || (day.isHoliday ? 'تعطیل هفتگی' : day.fullDateJalali)}
+                    title={day.occasionText || day.fullDateJalali}
                     className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
                       !day.isCurrentMonth
-                        ? 'opacity-20 cursor-default'
+                        ? (isFri ? 'opacity-50 text-[#EF5B6B] cursor-default' : 'opacity-50 text-[#85869A] cursor-default')
                         : isSelected
                         ? 'bg-[#8B5CF6] text-white font-bold shadow-lg shadow-[#8B5CF6]/40'
                         : isFri
@@ -491,7 +534,7 @@ export const AppointmentsPage: React.FC = () => {
                     }`}
                   >
                     <span>{toPersianDigits(day.dayNumber)}</span>
-                    {day.appointmentsCount > 0 && day.isCurrentMonth && (
+                    {day.appointmentsCount > 0 && (
                       <span className={`text-[9px] px-1 rounded-full tabular-nums ${
                         isSelected ? 'bg-white/20 text-white' : 'bg-[#352746] text-[#9B70FA]'
                       }`}>
@@ -551,15 +594,53 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پرونده (اختیاری جهت بارگذاری خودکار)</label>
-                  <input
-                    type="text"
-                    value={formData.fileNumber}
-                    onChange={(e) => handleFileNumberLookup(e.target.value)}
-                    placeholder="مثلاً: ۱۰۰۱"
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  />
+                <div className="md:col-span-2 space-y-2">
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">جستجوی بیمار با شماره پرونده، کد ملی یا نام</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={patientLookup}
+                      onChange={(event) => {
+                        setPatientLookup(event.target.value);
+                        setPatientLookupResults([]);
+                        setPatientLookupError('');
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          handlePatientLookup();
+                        }
+                      }}
+                      placeholder="شماره پرونده، کد ملی یا نام و نام خانوادگی"
+                      className="min-w-0 flex-1 h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handlePatientLookup}
+                      className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] border border-[#3D4050] text-[#F4F3F8] font-semibold"
+                    >
+                      جستجو
+                    </button>
+                  </div>
+                  {formData.fileNumber && (
+                    <p className="text-[11px] text-[#2EC4A6]">پرونده انتخاب‌شده: #{toPersianDigits(formData.fileNumber)} — {formData.patientName}</p>
+                  )}
+                  {patientLookupError && <p role="status" className="text-[11px] text-[#F5B544]">{patientLookupError}</p>}
+                  {patientLookupResults.length > 0 && (
+                    <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-2 space-y-1">
+                      {patientLookupResults.map((patient) => (
+                        <button
+                          key={patient.id}
+                          type="button"
+                          onClick={() => selectAppointmentPatient(patient)}
+                          className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]"
+                        >
+                          <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
+                          <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>

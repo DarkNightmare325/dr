@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Stethoscope } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { hashPassword } from '../../utils/jalali';
 
 export const FirstRunSetup: React.FC = () => {
   const { initializeFirstManager, storageWarning } = useClinic();
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -30,8 +29,7 @@ export const FirstRunSetup: React.FC = () => {
     }
     setBusy(true);
     try {
-      const passwordHash = await hashPassword(password);
-      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), passwordHash })) {
+      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), password })) {
         setError('ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره اجرا کنید.');
       }
     } catch {
@@ -49,13 +47,13 @@ export const FirstRunSetup: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
           <div>
-            <p className="text-xs text-[#A78BFA] font-bold">مطب دکتر سعادت</p>
-            <h1 className="text-xl font-black text-[#F4F3F8]">راه‌اندازی اولیه نرم‌افزار</h1>
+            <p className="text-xs text-[#A78BFA] font-bold">پشتیبان نرم‌افزار مدیریت مطب</p>
+            <h1 className="text-xl font-black text-[#F4F3F8]">ساخت حساب مدیر اصلی مطب</h1>
           </div>
         </div>
         <div className="rounded-2xl border border-[#2EC4A6]/20 bg-[#2EC4A6]/5 p-4 flex gap-3">
           <ShieldCheck className="text-[#2EC4A6] shrink-0" size={20} />
-          <p className="text-xs leading-6 text-[#C7C6D2]">برای شروع، حساب مدیر اصلی مطب را بسازید. هیچ حساب عمومی یا رمز مشترکی از قبل فعال نیست. رمز انتخابی فقط به‌صورت هش‌شده ذخیره می‌شود.</p>
+          <p className="text-xs leading-6 text-[#C7C6D2]">رمز حساب پشتیبان را تغییر داده‌اید. اکنون حساب مدیر اصلی مطب را بسازید؛ پس از ساخت مدیر، حساب پشتیبان اولیه به‌طور کامل حذف و دسترسی آن بسته می‌شود. رمز مدیر فقط به‌صورت هش‌شده ذخیره خواهد شد.</p>
         </div>
         {storageWarning && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">ذخیره‌سازی امن در دسترس نیست؛ تا رفع خطا امکان راه‌اندازی وجود ندارد.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -63,7 +61,7 @@ export const FirstRunSetup: React.FC = () => {
             <input required maxLength={80} value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" />
           </label>
           <label className="text-xs text-[#B9B8C8]">نام کاربری
-            <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
+            <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" placeholder="نام کاربری دلخواه" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">رمز عبور مدیر (حداقل ۱۲ نویسه)
             <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />

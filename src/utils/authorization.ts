@@ -22,8 +22,7 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
-  return user?.role === 'manager' || user?.role === 'accountant' ||
-    hasPermission(user, 'manage_installments');
+  return hasPermission(user, 'manage_installments');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {

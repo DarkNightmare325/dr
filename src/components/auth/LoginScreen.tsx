@@ -8,7 +8,8 @@ import { Eye, EyeOff, Lock, User as UserIcon, ShieldAlert, ArrowLeft } from 'luc
 import { useClinic } from '../../context/ClinicContext';
 
 export const LoginScreen: React.FC = () => {
-  const { login, clinicIdentity } = useClinic();
+  const { login, clinicIdentity, securityStatus } = useClinic();
+  const [unlockToken, setUnlockToken] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,6 +17,7 @@ export const LoginScreen: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (securityStatus?.locked) return;
     if (!username.trim()) {
       setErrorMessage('لطفاً نام کاربری را وارد کنید.');
       return;
@@ -26,7 +28,17 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
-
+  const handleSupportUnlock = async () => {
+    setErrorMessage('');
+    try {
+      const token = JSON.parse(unlockToken);
+      const result = await window.clinicAuth?.unlockDevice(token);
+      if (!result?.ok) throw new Error('مجوز بازگشایی ثبت نشد.');
+      window.location.reload();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'مجوز بازگشایی معتبر نیست.');
+    }
+  };
 
   return (
     <div className="w-full h-full min-h-[600px] flex items-center justify-center bg-[#171821] p-6 select-none relative overflow-hidden">
@@ -50,6 +62,45 @@ export const LoginScreen: React.FC = () => {
           </div>
         </div>
 
+        {securityStatus?.locked && (
+          <div className="space-y-4">
+            <div role="alert" className="rounded-xl border border-[#EF5B6B]/50 bg-[#EF5B6B]/10 p-4 text-sm text-[#F4B3BA] space-y-2">
+              <p className="font-bold">نرم‌افزار قفل امنیتی شده است</p>
+              <p>{securityStatus.message || 'برای فعال‌سازی مجدد با پشتیبان نرم‌افزار تماس بگیرید.'}</p>
+              <p className="text-xs">در این وضعیت هیچ حساب کاربری یا رمز عبوری امکان ورود ندارد.</p>
+            </div>
+            {securityStatus.supportRequest && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-[#B9B8C8]">کد درخواست پشتیبانی</label>
+                <textarea readOnly value={JSON.stringify(securityStatus.supportRequest, null, 2)}
+                  className="w-full min-h-[130px] rounded-xl border border-[#3D4050] bg-[#171821] p-3 text-[10px] text-[#D2D0DD] font-mono"
+                  dir="ltr" />
+                <p className="text-[10px] text-[#85869A]">این کد را برای پشتیبان نرم‌افزار ارسال کنید تا مجوز مخصوص همین دستگاه صادر شود.</p>
+                {securityStatus.supportRequest.backupStatus && (
+                  <p className={securityStatus.supportRequest.backupStatus.created ? 'text-[11px] text-[#2EC4A6]' : 'text-[11px] text-[#EF8B96]'}>
+                    وضعیت پشتیبان: {securityStatus.supportRequest.backupStatus.created
+                      ? `نسخه رمزنگاری‌شده ایجاد شد (تعداد فایل: ${securityStatus.supportRequest.backupStatus.fileCount ?? 'نامشخص'})`
+                      : securityStatus.supportRequest.backupStatus.reason === 'no-clinic-data'
+                        ? 'اطلاعاتی برای پشتیبان‌گیری وجود نداشت.'
+                        : 'تهیه نسخه پشتیبان موفق نبود؛ اطلاعات اصلی حذف نشده‌اند.'}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[#B9B8C8]">مجوز امضاشده پشتیبان</label>
+              <textarea value={unlockToken} onChange={event => setUnlockToken(event.target.value)}
+                placeholder="محتوای فایل مجوز دریافتی از پشتیبان را اینجا وارد کنید"
+                className="w-full min-h-[90px] rounded-xl border border-[#3D4050] bg-[#343644] p-3 text-xs text-[#F4F3F8] font-mono"
+                dir="ltr" />
+              <button type="button" onClick={handleSupportUnlock} disabled={!unlockToken.trim()}
+                className="w-full h-11 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 text-white font-semibold text-sm">
+                ثبت مجوز و بررسی دستگاه
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Error message */}
         {errorMessage && (
           <div className="mb-5 p-3 rounded-xl bg-[#EF5B6B]/15 border border-[#EF5B6B]/40 text-[#EF5B6B] text-xs flex items-center gap-2">
@@ -59,7 +110,7 @@ export const LoginScreen: React.FC = () => {
         )}
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {!securityStatus?.locked && <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#B9B8C8] mb-1.5 text-right">
               نام کاربری
@@ -117,7 +168,7 @@ export const LoginScreen: React.FC = () => {
             <span>ورود به سیستم مطب</span>
             <ArrowLeft size={16} />
           </button>
-        </form>
+        </form>}
 
 
       </div>

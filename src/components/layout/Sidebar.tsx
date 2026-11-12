@@ -129,9 +129,9 @@ export const Sidebar: React.FC = () => {
     // Hide modules disabled by the technical supervisor.
     if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
 
-    // Settings contains clinic-wide controls and is restricted to the manager.
+    // Clinic settings are available to users explicitly granted the settings permission.
     if (item.id === 'settings') {
-      return currentUser?.role === 'manager';
+      return currentUser?.role === 'manager' || currentUser?.permissions?.includes('manage_settings');
     }
 
     // A print permission alone must not expose patient, treatment, appointment or insurance data.
@@ -139,9 +139,9 @@ export const Sidebar: React.FC = () => {
       return canAccessDocumentsModule(currentUser);
     }
 
-    // Dashboard requires explicit view_dashboard permission, accountant role, or manager.
+    // Dashboard visibility follows the explicit permission; the manager remains unrestricted.
     if (item.id === 'dashboard') {
-      if (currentUser?.role === 'manager' || currentUser?.role === 'accountant') return true;
+      if (currentUser?.role === 'manager') return true;
       return currentUser?.permissions?.includes('view_dashboard');
     }
 

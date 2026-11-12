@@ -18,15 +18,16 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
-import { TariffItem } from '../types';
+import { Patient, TariffItem } from '../types';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { hasPermission } from '../utils/authorization';
+import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
+    searchPatients,
     treatments,
     addTreatment,
     staffList,
@@ -38,9 +39,11 @@ export const TreatmentsPage: React.FC = () => {
   } = useClinic();
 
   const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+  const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
+  const [lookupResults, setLookupResults] = useState<Patient[]>([]);
 
   // Selected tooth & surfaces
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
@@ -61,32 +64,45 @@ export const TreatmentsPage: React.FC = () => {
   const [serviceCustomName, setServiceCustomName] = useState('');
   const [serviceCustomPrice, setServiceCustomPrice] = useState('');
 
-  // Search patient handler
+  const selectLookupPatient = (patient: Patient) => {
+    setSelectedTooth(null);
+    setSelectedSurfaces([]);
+    setDiscountAmount('');
+    setDiscountReason('');
+    setNotes('');
+    setServiceCustomName('');
+    setServiceCustomPrice('');
+    setSelectedTariffId('');
+    setSelectedInsurerId('');
+    setAssistantId('');
+    setPerformingDoctorId('');
+    setActivePatient(patient);
+    setLookupQuery('');
+    setLookupResults([]);
+    setLookupError('');
+  };
+
+  // Multi-criteria lookup; ambiguous matches are displayed for explicit selection.
   const handleLookup = () => {
     setLookupError('');
     if (!lookupQuery.trim()) {
       setActivePatient(null);
+      setLookupResults([]);
       setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const res = searchPatient(lookupQuery);
-    if (res.found && res.patient) {
-      setSelectedTooth(null);
-      setSelectedSurfaces([]);
-      setDiscountAmount('');
-      setDiscountReason('');
-      setNotes('');
-      setServiceCustomName('');
-      setServiceCustomPrice('');
-      setSelectedTariffId('');
-      setSelectedInsurerId('');
-      setAssistantId('');
-      setActivePatient(res.patient);
-      // Selectable providers and insurers remain blank until the operator chooses them.
-      setPerformingDoctorId('');
+    const result = searchPatients(lookupQuery);
+    const activeMatches = result.patients.filter((patient) => patient.isActive);
+    if (activeMatches.length === 1) {
+      selectLookupPatient(activeMatches[0]);
+    } else if (activeMatches.length > 1) {
+      setActivePatient(null);
+      setLookupResults(activeMatches);
+      setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
     } else {
       setActivePatient(null);
-      setLookupError(res.error || 'پرونده بیمار یافت نشد.');
+      setLookupResults([]);
+      setLookupError(result.error || 'پرونده فعال بیمار پیدا نشد.');
     }
   };
 
@@ -94,6 +110,7 @@ export const TreatmentsPage: React.FC = () => {
     setActivePatient(null);
     setLookupQuery('');
     setLookupError('');
+    setLookupResults([]);
     setSelectedTooth(null);
     setSelectedSurfaces([]);
     setDiscountAmount('');
@@ -132,7 +149,7 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!workDay.isOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
+    if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
@@ -219,7 +236,7 @@ export const TreatmentsPage: React.FC = () => {
     });
 
     if (!createdTreatment) {
-      alert(workDay.isOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
+      alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
@@ -252,7 +269,7 @@ export const TreatmentsPage: React.FC = () => {
             <input
               type="text"
               value={lookupQuery}
-              onChange={(e) => { setLookupQuery(e.target.value); setActivePatient(null); setLookupError(''); }}
+              onChange={(e) => { setLookupQuery(e.target.value); setActivePatient(null); setLookupError(''); setLookupResults([]); }}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
               placeholder="شماره پرونده، کد ملی یا نام بیمار..."
               className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -270,6 +287,16 @@ export const TreatmentsPage: React.FC = () => {
           <div className="mt-3 text-xs text-[#EF5B6B] flex items-center gap-1.5">
             <AlertTriangle size={14} />
             <span>{lookupError}</span>
+          </div>
+        )}
+        {lookupResults.length > 0 && (
+          <div className="mt-3 rounded-xl border border-[#3D4050] bg-[#171821] p-2 space-y-1">
+            {lookupResults.map((patient) => (
+              <button key={patient.id} type="button" onClick={() => selectLookupPatient(patient)} className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]">
+                <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
+                <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -356,7 +383,7 @@ export const TreatmentsPage: React.FC = () => {
               <option value="">{selectedInsurerId ? '-- انتخاب خدمت از تعرفه بیمه انتخاب‌شده --' : '-- ابتدا بیمه طرف قرارداد را انتخاب کنید --'}</option>
               {availableTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}){canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
+                  {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
                 </option>
               ))}
             </select>

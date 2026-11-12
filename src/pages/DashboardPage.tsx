@@ -76,8 +76,9 @@ export const DashboardPage: React.FC = () => {
   const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
   const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
-  const lowStockItems = inventory.filter((item) => item.status === 'low' || item.status === 'depleted');
-  const activeInventoryItems = inventory.filter((item) => item.status !== 'depleted').length;
+  const activeInventory = inventory.filter((item) => item.isActive !== false);
+  const lowStockItems = activeInventory.filter((item) => item.status === 'low' || item.status === 'depleted');
+  const activeInventoryItems = activeInventory.filter((item) => item.status !== 'depleted').length;
   const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
   const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));

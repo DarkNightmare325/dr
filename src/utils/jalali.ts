@@ -117,15 +117,15 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
     throw new RangeError('تاریخ شمسی معتبر نیست.');
   }
 
-  // Resolve the exact Persian-calendar date through the runtime's ICU calendar data.
-  // The ±35-day window covers the Gregorian/Jalali month boundary without approximating weekdays.
-  const gregorianYear = jy + 621 + (jm >= 11 ? 1 : 0);
-  const gregorianMonth = (jm + 1) % 12;
+  // Persian month 1 begins in March; the middle of Jalali month N is near
+  // Gregorian month N+2 (zero-based). Scan around that anchor using ICU data.
+  const gregorianYear = jy + 621 + (jm >= 10 ? 1 : 0);
+  const gregorianMonth = (jm + 2) % 12;
   const anchor = new Date(Date.UTC(gregorianYear, gregorianMonth, 15));
   const formatter = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
     timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric',
   });
-  for (let offset = -35; offset <= 35; offset += 1) {
+  for (let offset = -45; offset <= 45; offset += 1) {
     const candidate = new Date(anchor.getTime() + offset * 86400000);
     const parts = Object.fromEntries(formatter.formatToParts(candidate)
       .filter((part) => part.type !== 'literal')
@@ -175,6 +175,8 @@ export function generateJalaliMonthDays(
 
   const days: JalaliCalendarDay[] = [];
 
+  const todayStr = toEnglishDigits(getCurrentJalaliDate());
+
   // Previous month trailing days
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
@@ -183,20 +185,22 @@ export function generateJalaliMonthDays(
   for (let i = firstDayOfWeek - 1; i >= 0; i--) {
     const dayNum = daysInPrevMonth - i;
     const dateStr = `${prevYear}/${String(prevMonth).padStart(2, '0')}/${String(dayNum).padStart(2, '0')}`;
-    const weekday = (firstDayOfWeek - 1 - i) % 7;
+    const weekday = getJalaliDayOfWeek(prevYear, prevMonth, dayNum);
+    const officialHoliday = getOfficialHoliday(prevYear, prevMonth, dayNum);
+    const isFriday = weekday === 6;
     days.push({
       dayNumber: dayNum,
       isCurrentMonth: false,
-      isToday: false,
-      isHoliday: weekday === 6,
-      hasOccasion: false,
+      isToday: dateStr === todayStr,
+      isHoliday: isFriday || Boolean(officialHoliday),
+      hasOccasion: Boolean(officialHoliday),
+      occasionText: officialHoliday || (isFriday ? 'تعطیلی هفتگی جمعه' : ''),
       appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }
 
   // Current month days
-  const todayStr = getCurrentJalaliDate().replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = `${year}/${String(month).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
     const weekday = (firstDayOfWeek + d - 1) % 7;
@@ -227,13 +231,17 @@ export function generateJalaliMonthDays(
 
   for (let d = 1; d <= nextDaysNeeded; d++) {
     const dateStr = `${nextYear}/${String(nextMonth).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+    const weekday = getJalaliDayOfWeek(nextYear, nextMonth, d);
+    const officialHoliday = getOfficialHoliday(nextYear, nextMonth, d);
+    const isFriday = weekday === 6;
     days.push({
       dayNumber: d,
       isCurrentMonth: false,
-      isToday: false,
-      isHoliday: false,
-      hasOccasion: false,
-      appointmentsCount: 0,
+      isToday: dateStr === todayStr,
+      isHoliday: isFriday || Boolean(officialHoliday),
+      hasOccasion: Boolean(officialHoliday),
+      occasionText: officialHoliday || (isFriday ? 'تعطیلی هفتگی جمعه' : ''),
+      appointmentsCount: appointmentsMap[dateStr] || 0,
       fullDateJalali: dateStr,
     });
   }

@@ -23,7 +23,8 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, isValidIranianNationalId, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
+import { validatePatientNationalId } from '../utils/patientValidation';
 
 const normalizePatientSearchText = (value: string) =>
   toEnglishDigits(value)
@@ -229,18 +230,13 @@ export const PatientsPage: React.FC = () => {
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
     const normalizedNationalId = toEnglishDigits(formData.nationalId.trim());
-    if (!normalizedNationalId.trim()) {
-      errors.nationalId = 'کد ملی ۱۰ رقمی الزامی است';
-    } else if (normalizedNationalId.length !== 10) {
-      errors.nationalId = 'کد ملی باید دقیقاً ۱۰ رقم باشد';
-    } else if (
-      normalizedNationalId !== (activePatient ? toEnglishDigits(activePatient.nationalId.trim()) : '') &&
-      !isValidIranianNationalId(normalizedNationalId)
-    ) {
-      errors.nationalId = 'کد ملی واردشده معتبر نیست';
-    } else if (canViewFullNationalId && patients.some((patient) => toEnglishDigits(patient.nationalId.trim()) === normalizedNationalId && patient.id !== activePatient?.id)) {
-      errors.nationalId = 'این کد ملی قبلاً برای بیمار دیگری ثبت شده است';
-    }
+    const nationalIdError = validatePatientNationalId(normalizedNationalId, {
+      existingPatientId: activePatient?.id,
+      existingNationalId: activePatient?.nationalId,
+      canViewNationalId: canViewFullNationalId,
+      patients,
+    });
+    if (nationalIdError) errors.nationalId = nationalIdError;
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -257,11 +253,10 @@ export const PatientsPage: React.FC = () => {
         primaryDoctorName: doctorName,
       });
       if (!created) {
-        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        setFormErrors({ nationalId: 'ثبت پرونده انجام نشد؛ مجوزها، اطلاعات واردشده و تکراری نبودن کد ملی را بررسی کنید.' });
         return;
       }
       alert(`پرونده بیمار با موفقیت ایجاد شد! شماره پرونده: ${created.fileNumber}`);
-      setActivePatient(created);
       setIsCreatingNew(false);
       setActiveTab('summary');
     } else if (activePatient) {
@@ -271,7 +266,7 @@ export const PatientsPage: React.FC = () => {
         primaryDoctorName: doctorName,
       });
       if (!updated) {
-        setFormErrors({ nationalId: 'این کد ملی قبلاً برای پرونده دیگری ثبت شده است.' });
+        setFormErrors({ nationalId: 'ذخیره تغییرات انجام نشد؛ مجوز و اعتبار اطلاعات پرونده را بررسی کنید.' });
         return;
       }
       alert('اطلاعات پرونده بیمار با موفقیت ذخیره شد.');
@@ -1062,10 +1057,18 @@ export const PatientsPage: React.FC = () => {
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 >
                   <option value="">-- انتخاب بیمه (آزاد / تکمیلی) --</option>
+                  {formData.insuranceType && !insurers.some((insurer) => insurer.isActive && insurer.name === formData.insuranceType) && (
+                    <option value={formData.insuranceType}>{formData.insuranceType} (قرارداد غیرفعال / سابق)</option>
+                  )}
                   {insurers.filter((insurer) => insurer.isActive).map((insurer) => (
                     <option key={insurer.id} value={insurer.name}>{insurer.name}</option>
                   ))}
                 </select>
+                {insurers.every((insurer) => !insurer.isActive) && (
+                  <p className="mt-1.5 text-[10px] leading-5 text-[#D6A85A]">
+                    هنوز شرکت بیمه فعالی ثبت نشده است. ابتدا از بخش «بیمه و تعرفه‌ها» شرکت بیمه و قرارداد فعال را اضافه کنید.
+                  </p>
+                )}
               </div>
 
               <div>
