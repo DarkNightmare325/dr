@@ -218,4 +218,38 @@ function mergePayments(existingRaw, incomingRaw, session) {
   return JSON.stringify(incoming);
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };
+function mergeClaims(existingRaw, incomingRaw) {
+  const existing = parseRecordArray(existingRaw, 'اسناد بیمه ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'اسناد بیمه ارسالی');
+  const before = recordMap(existing, 'سند بیمه');
+  const after = recordMap(incoming, 'سند بیمه');
+  for (const id of before.keys()) {
+    if (!after.has(id)) throw new Error('حذف فیزیکی سند بیمه مجاز نیست؛ وضعیت آن باید با سابقه قابل پیگیری اصلاح شود.');
+  }
+  return JSON.stringify(incoming);
+}
+
+function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
+  const existing = parseRecordArray(existingRaw, label + ' ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, label + ' ارسالی');
+  const before = recordMap(existing, label);
+  const after = recordMap(incoming, label);
+  for (const [id, previous] of before) {
+    const next = after.get(id);
+    if (!next) throw new Error('حذف ' + errorMessage + ' مجاز نیست؛ اصلاح باید با سند معکوس ثبت شود.');
+    if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next))) {
+      throw new Error('ویرایش ' + errorMessage + ' ثبت‌شده مجاز نیست؛ اصلاح باید با سند معکوس ثبت شود.');
+    }
+  }
+  return JSON.stringify(incoming);
+}
+
+function mergeInsuranceReceipts(existingRaw, incomingRaw) {
+  return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه');
+}
+
+function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
+  return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
+}
+
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
