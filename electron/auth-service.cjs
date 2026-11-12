@@ -139,12 +139,9 @@ class ClinicAuthService {
     try {
       const initialUsers = this.readUsers();
       const bootstrap = initialUsers.length === 1 && initialUsers[0].role === 'software_support' ? initialUsers[0] : null;
-      if (initialUsers.length !== 0 && !bootstrap) throw new Error('Initial manager is already configured.');
-      if (bootstrap) {
-        const session = this.sessions.get(webContentsId);
-        if (!session || session.userId !== bootstrap.id || !bootstrap.isActive || bootstrap.mustChangePassword) {
-          throw new Error('ابتدا باید با حساب پشتیبان وارد شوید و رمز اولیه را تغییر دهید.');
-        }
+      const session = this.sessions.get(webContentsId);
+      if (!bootstrap || !session || session.userId !== bootstrap.id || !bootstrap.isActive || bootstrap.mustChangePassword) {
+        throw new Error('راه‌اندازی مدیر فقط با حساب پشتیبانِ فعال و پس از تغییر رمز اولیه مجاز است.');
       }
       const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
       const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
@@ -153,9 +150,10 @@ class ClinicAuthService {
       }
       const passwordHash = await hashPassword(input.password);
       const currentUsers = this.readUsers();
-      if (bootstrap
-        ? currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id || currentUsers[0].mustChangePassword
-        : currentUsers.length !== 0) throw new Error('Initial manager is already configured.');
+      if (currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id ||
+          currentUsers[0].role !== 'software_support' || currentUsers[0].mustChangePassword) {
+        throw new Error('وضعیت راه‌اندازی تغییر کرده است؛ دوباره وارد شوید.');
+      }
       const manager = {
         id: 'usr_manager_' + crypto.randomUUID(),
         username,

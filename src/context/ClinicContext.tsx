@@ -332,7 +332,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
-  const canExposeClinicData = Boolean(currentUser && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
+  const canExposeClinicData = Boolean(currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
