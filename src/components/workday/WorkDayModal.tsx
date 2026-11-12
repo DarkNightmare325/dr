@@ -94,7 +94,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
               }`}
             />
             <span className="text-sm font-semibold text-[#F4F3F8]">
-              {currentWorkDayOpen ? 'روز کاری {reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
+              {currentWorkDayOpen ? 'روز کاری ${reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
             </span>
           </div>
           <span className="text-xs text-[#85869A]">
@@ -119,13 +119,13 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">درآمد ناخالص امروز</span>
             <div className="text-lg font-bold text-[#2EC4A6] mt-1 tabular-nums">
-              {formatToman(grossRevenue)} ت
+              {formatToman(grossRevenue)} ریال
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">مجموع هزینه‌ها</span>
             <div className="text-lg font-bold text-[#EF5B6B] mt-1 tabular-nums">
-              {formatToman(totalExpenses)} ت
+              {formatToman(totalExpenses)} ریال
             </div>
           </div>
         </div>
