@@ -52,7 +52,10 @@ function createLicensePayload(request, customerName = '', issuedAt = Date.now())
   };
 }
 function signLicenseRequest(request, privateKeyInput, customerName = '', issuedAt = Date.now()) {
-  const privateKey = crypto.createPrivateKey(privateKeyInput);
+  const privateKey = privateKeyInput && typeof privateKeyInput === 'object' &&
+    privateKeyInput.type === 'private' && typeof privateKeyInput.asymmetricKeyType === 'string'
+    ? privateKeyInput
+    : crypto.createPrivateKey(privateKeyInput);
   if (privateKey.asymmetricKeyType !== 'ed25519') {
     throw new Error('کلید خصوصی مالک باید از نوع Ed25519 باشد.');
   }
