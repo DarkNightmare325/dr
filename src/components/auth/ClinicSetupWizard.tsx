@@ -3,6 +3,7 @@ import { Building2, Users, ShieldCheck, Plus, CheckCircle2, ChevronLeft, Stethos
 import { useClinic } from '../../context/ClinicContext';
 import { Permission, Staff, UserRole } from '../../types';
 import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId } from '../../utils/jalali';
+import { isValidJalaliDate } from '../../utils/financialValidation';
 
 const roleLabels: Record<Exclude<UserRole, 'software_support'>, string> = {
   manager: 'مدیر مطب', receptionist: 'پذیرش', doctor: 'دندان‌پزشک',
@@ -49,8 +50,8 @@ const roleTemplates: Record<EmployeeRole, Permission[]> = {
 };
 
 export const ClinicSetupWizard: React.FC = () => {
-  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, addStaff, updateUser } = useClinic();
-  const [step, setStep] = useState<1 | 2>(1);
+  const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, addStaff, addInsuranceCompany, insurers, addConfigurableOption, configurableOptions } = useClinic();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [clinicName, setClinicName] = useState(clinicIdentity.name || '');
   const [subtitle, setSubtitle] = useState(clinicIdentity.subtitle || '');
   const [phone, setPhone] = useState(clinicIdentity.phone || '');
@@ -67,9 +68,50 @@ export const ClinicSetupWizard: React.FC = () => {
   const [baseRate, setBaseRate] = useState('0');
   const [overtimeRate, setOvertimeRate] = useState('0');
   const [permissions, setPermissions] = useState<Permission[]>(roleTemplates.receptionist);
+  const [insurerName, setInsurerName] = useState('');
+  const [insurerContract, setInsurerContract] = useState('');
+  const [insurerValidity, setInsurerValidity] = useState(getCurrentJalaliDate());
+  const [insurerCap, setInsurerCap] = useState('');
+  const [optionCategory, setOptionCategory] = useState<import('../../types').ConfigurableOption['categoryKey']>('education');
+  const [optionLabel, setOptionLabel] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const permissionCount = useMemo(() => permissionGroups.reduce((count, group) => count + group.items.length, 0), []);
+  const optionCategories: { key: import('../../types').ConfigurableOption['categoryKey']; label: string }[] = [
+    { key: 'education', label: 'تحصیلات' }, { key: 'maritalStatus', label: 'وضعیت تأهل' },
+    { key: 'job', label: 'شغل' }, { key: 'acquaintance', label: 'نحوه آشنایی' },
+    { key: 'referrer', label: 'معرف' }, { key: 'insuranceType', label: 'نوع بیمه' },
+    { key: 'appointmentStatus', label: 'وضعیت نوبت' }, { key: 'expenseCategory', label: 'دسته هزینه' },
+    { key: 'itemCategory', label: 'دسته کالا' }, { key: 'paymentMethod', label: 'روش پرداخت' },
+    { key: 'followUp', label: 'پیگیری' }, { key: 'toothSurface', label: 'سطح دندان' },
+  ];
+  const addInsurer = () => {
+    setError('');
+    const name = insurerName.trim();
+    const contractNumber = insurerContract.trim();
+    const capText = toEnglishDigits(insurerCap).replace(/[،,٬]/g, '').trim();
+    const capAmount = capText ? Number(capText) : null;
+    if (!name || !contractNumber || !isValidJalaliDate(toEnglishDigits(insurerValidity).trim()) ||
+        (capText && (!Number.isSafeInteger(capAmount) || (capAmount as number) < 0)) ||
+        insurers.some(item => item.name.trim().toLocaleLowerCase('fa-IR') === name.toLocaleLowerCase('fa-IR'))) {
+      setError('نام بیمه، شماره قرارداد، تاریخ اعتبار شمسی معتبر و سقف مجاز را بررسی کنید.');
+      return;
+    }
+    if (!addInsuranceCompany({ name, contractNumber, validityJalali: toEnglishDigits(insurerValidity).trim(), capAmount, isActive: true })) {
+      setError('ثبت شرکت بیمه انجام نشد؛ اطلاعات را بررسی کنید.');
+      return;
+    }
+    setInsurerName(''); setInsurerContract(''); setInsurerValidity(getCurrentJalaliDate()); setInsurerCap('');
+  };
+  const addOption = () => {
+    const label = optionLabel.trim();
+    if (!label || label.length > 80 || configurableOptions.some(item => item.categoryKey === optionCategory && item.label.trim().toLocaleLowerCase('fa-IR') === label.toLocaleLowerCase('fa-IR'))) {
+      setError('عنوان گزینه خالی، طولانی یا تکراری است.');
+      return;
+    }
+    addConfigurableOption(optionCategory, label);
+    setOptionLabel(''); setError('');
+  };
 
   const saveIdentity = () => updateClinicIdentity({
     name: clinicName.trim(), subtitle: subtitle.trim(), phone: phone.trim(),
@@ -162,7 +204,7 @@ export const ClinicSetupWizard: React.FC = () => {
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
           <div><p className="text-xs text-[#A78BFA] font-bold">راه‌اندازی مطب</p><h1 className="text-xl font-black">تنظیمات اولیه و ساخت حساب کارکنان</h1></div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className={'rounded-xl p-3 border ' + (step === 1 ? 'border-[#8B5CF6] bg-[#8B5CF6]/10' : 'border-[#3D4050]')}>
             <div className="flex items-center gap-2 text-sm font-bold"><Building2 size={17} /> ۱. اطلاعات مطب</div>
             <p className="text-[11px] text-[#A8A8B8] mt-1">نام، تماس، نشانی و مجوز</p>
@@ -170,6 +212,10 @@ export const ClinicSetupWizard: React.FC = () => {
           <div className={'rounded-xl p-3 border ' + (step === 2 ? 'border-[#8B5CF6] bg-[#8B5CF6]/10' : 'border-[#3D4050]')}>
             <div className="flex items-center gap-2 text-sm font-bold"><Users size={17} /> ۲. کارکنان و دسترسی‌ها</div>
             <p className="text-[11px] text-[#A8A8B8] mt-1">حساب مستقل، نقش اولیه و مجوزهای قابل ویرایش</p>
+          </div>
+          <div className={'rounded-xl p-3 border ' + (step === 3 ? 'border-[#8B5CF6] bg-[#8B5CF6]/10' : 'border-[#3D4050]')}>
+            <div className="flex items-center gap-2 text-sm font-bold"><ShieldCheck size={17} /> ۳. داده‌های پایه</div>
+            <p className="text-[11px] text-[#A8A8B8] mt-1">بیمه‌ها و گزینه‌های قابل تنظیم</p>
           </div>
         </div>
         {step === 1 ? (
@@ -197,7 +243,7 @@ export const ClinicSetupWizard: React.FC = () => {
             </div>
             <div className="flex justify-end"><button type="button" disabled={!clinicName.trim()} onClick={() => { saveIdentity(); setStep(2); setError(''); }} className="inline-flex items-center gap-2 rounded-xl bg-[#8B5CF6] px-5 py-3 text-sm font-bold disabled:opacity-40">ادامه <ChevronLeft size={17} /></button></div>
           </section>
-        ) : (
+        ) : step === 2 ? (
           <section className="space-y-5">
             <div className="rounded-xl border border-[#3D4050] bg-[#1E202A] p-4">
               <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-sm">کارکنان ثبت‌شده</h2><span className="text-xs text-[#A8A8B8]">{staffList.length} نفر</span></div>
@@ -257,12 +303,51 @@ export const ClinicSetupWizard: React.FC = () => {
               <div className="flex justify-end"><button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl border border-[#8B5CF6]/50 bg-[#8B5CF6]/15 px-4 py-2.5 text-xs font-bold text-[#C4B5FD] disabled:opacity-50">{busy ? 'در حال ثبت…' : 'ثبت کارمند و حساب کاربری'} <Plus size={15} /></button></div>
             </form>
           </section>
+        ) : (
+          <section className="space-y-5">
+            <div className="rounded-xl border border-[#3D4050] bg-[#1E202A] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-sm">بیمه‌های طرف قرارداد</h2><span className="text-xs text-[#A8A8B8]">{insurers.length} شرکت</span></div>
+              {insurers.length ? <ul className="grid sm:grid-cols-2 gap-2">{insurers.map(item => <li key={item.id} className="rounded-lg bg-[#343644] px-3 py-2 text-xs">{item.name} <span className="text-[#A8A8B8]">— قرارداد {item.contractNumber}</span></li>)}</ul> : <p className="text-xs text-[#A8A8B8]">هنوز بیمه‌ای ثبت نشده است؛ این بخش را می‌توانید بعداً تکمیل کنید.</p>}
+              <div className="grid sm:grid-cols-4 gap-3">
+                <label className="text-xs text-[#B9B8C8]">نام شرکت بیمه
+                  <input maxLength={100} value={insurerName} onChange={e => setInsurerName(e.target.value)} className={fieldClass} />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">شماره قرارداد
+                  <input maxLength={80} value={insurerContract} onChange={e => setInsurerContract(e.target.value)} className={fieldClass} />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">اعتبار تا (شمسی)
+                  <input maxLength={10} placeholder="۱۴۰۵/۱۲/۲۹" value={insurerValidity} onChange={e => setInsurerValidity(e.target.value)} className={fieldClass} />
+                </label>
+                <label className="text-xs text-[#B9B8C8]">سقف تعهد (ریال، اختیاری)
+                  <input inputMode="numeric" value={insurerCap} onChange={e => setInsurerCap(e.target.value)} className={fieldClass} />
+                </label>
+              </div>
+              <div className="flex justify-end"><button type="button" onClick={addInsurer} className="rounded-lg border border-[#8B5CF6]/50 bg-[#8B5CF6]/15 px-4 py-2 text-xs font-bold text-[#C4B5FD]">افزودن بیمه</button></div>
+            </div>
+            <div className="rounded-xl border border-[#3D4050] bg-[#1E202A] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-sm">فهرست‌های پایه قابل تنظیم</h2><span className="text-xs text-[#A8A8B8]">{configurableOptions.length} گزینه</span></div>
+              <p className="text-[11px] text-[#A8A8B8]">فهرست‌های پیش‌فرض در نصب تازه خالی هستند. گزینه‌های موردنیاز مطب را اینجا وارد کنید؛ بعداً از تنظیمات نیز قابل ویرایش‌اند.</p>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <label className="text-xs text-[#B9B8C8]">دسته فهرست
+                  <select value={optionCategory} onChange={e => setOptionCategory(e.target.value as import('../../types').ConfigurableOption['categoryKey'])} className={fieldClass}>
+                    {optionCategories.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs text-[#B9B8C8] sm:col-span-2">عنوان گزینه
+                  <input maxLength={80} value={optionLabel} onChange={e => setOptionLabel(e.target.value)} className={fieldClass} />
+                </label>
+              </div>
+              <div className="flex justify-end"><button type="button" onClick={addOption} disabled={!optionLabel.trim()} className="rounded-lg border border-[#8B5CF6]/50 bg-[#8B5CF6]/15 px-4 py-2 text-xs font-bold text-[#C4B5FD] disabled:opacity-40">افزودن گزینه به فهرست</button></div>
+              {configurableOptions.length > 0 && <div className="flex flex-wrap gap-2">{configurableOptions.map(item => <span key={item.id} className="rounded-full bg-[#343644] px-3 py-1 text-[10px] text-[#D2D1DC]">{optionCategories.find(category => category.key === item.categoryKey)?.label}: {item.label}</span>)}</div>}
+            </div>
+          </section>
         )}
         {error && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3D4050] pt-4">
-          <button type="button" onClick={() => { setStep(1); setError(''); }} className="text-xs text-[#B9B8C8] hover:text-white">بازگشت به اطلاعات مطب</button>
-          {step === 2 && <div className="flex gap-2">
-            <button type="button" onClick={finish} className="rounded-xl border border-[#3D4050] px-4 py-2.5 text-xs text-[#B9B8C8]">فعلاً بدون افزودن کارمند ادامه بده</button>
+          <button type="button" onClick={() => { setStep(step === 3 ? 2 : 1); setError(''); }} className="text-xs text-[#B9B8C8] hover:text-white">{step === 3 ? 'بازگشت به کارکنان' : 'بازگشت به اطلاعات مطب'}</button>
+          {step === 2 && <button type="button" onClick={() => { setStep(3); setError(''); }} className="rounded-xl bg-[#8B5CF6] px-5 py-2.5 text-xs font-bold text-white">ادامه به داده‌های پایه</button>}
+          {step === 3 && <div className="flex gap-2">
+            <button type="button" onClick={finish} className="rounded-xl border border-[#3D4050] px-4 py-2.5 text-xs text-[#B9B8C8]">فعلاً رد کردن داده‌های پایه</button>
             <button type="button" onClick={finish} className="inline-flex items-center gap-2 rounded-xl bg-[#2EC4A6] px-5 py-2.5 text-xs font-bold text-[#10211F]"><CheckCircle2 size={16} /> پایان راه‌اندازی</button>
           </div>}
         </div>
