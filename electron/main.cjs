@@ -140,19 +140,41 @@ function readProtectedDeviceState() {
   if (fs.existsSync(file)) fileBlob = fs.readFileSync(file, 'utf8').trim();
   const registryBlob = readRegistryDeviceState();
   if (!fileBlob && !registryBlob) return null;
-  const fileState = fileBlob ? decodeProtectedDeviceState(fileBlob) : null;
-  const registryState = registryBlob ? decodeProtectedDeviceState(registryBlob) : null;
+
+  // Each mirror is independently authenticated by Windows DPAPI. A damaged or stale
+  // mirror must not invalidate the other mirror when the other one decrypts correctly.
+  let fileState = null;
+  let registryState = null;
+  let fileError = null;
+  let registryError = null;
+  if (fileBlob) {
+    try { fileState = decodeProtectedDeviceState(fileBlob); }
+    catch (error) { fileError = error; }
+  }
+  if (registryBlob) {
+    try { registryState = decodeProtectedDeviceState(registryBlob); }
+    catch (error) { registryError = error; }
+  }
+
+  if (!fileState && !registryState) {
+    throw new Error('Both protected device-security mirrors failed authentication.', {
+      cause: fileError || registryError || undefined,
+    });
+  }
+
   let state = fileState || registryState;
   if (fileState && registryState && JSON.stringify(fileState) !== JSON.stringify(registryState)) {
     const fileRevision = Number.isSafeInteger(fileState.revision) ? fileState.revision : 0;
     const registryRevision = Number.isSafeInteger(registryState.revision) ? registryState.revision : 0;
-    if (fileRevision === registryRevision) throw new Error('Device security mirrors do not match.');
+    if (fileRevision === registryRevision) throw new Error('Authenticated device security mirrors conflict at the same revision.');
     state = fileRevision > registryRevision ? fileState : registryState;
-    // Recover an interrupted two-location write by repairing the older mirror from the newest authenticated state.
-    writeProtectedDeviceState(state);
-    return state;
   }
-  if (!fileState || !registryState) writeProtectedDeviceState(state);
+
+  // Repair missing, corrupt, or older mirrors from the newest authenticated copy.
+  if (!fileState || !registryState ||
+      (fileState && registryState && JSON.stringify(fileState) !== JSON.stringify(registryState))) {
+    writeProtectedDeviceState(state);
+  }
   return state;
 }
 
