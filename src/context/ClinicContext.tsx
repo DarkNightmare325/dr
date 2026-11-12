@@ -412,7 +412,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
 
   // Insurance & Tariffs
-  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => loadFromStorage<InsuranceCompany[]>('insurers', []));
+  const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => {
+    const stored = loadFromStorage<InsuranceCompany[]>('insurers', INITIAL_INSURERS);
+    // Migrate older fresh installs that persisted an empty insurer list before defaults were seeded.
+    return stored.length > 0 ? stored : INITIAL_INSURERS;
+  });
   const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
   const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
   const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));

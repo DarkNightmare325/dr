@@ -79,8 +79,18 @@ export const INITIAL_INVENTORY_TRANSACTIONS: InventoryTransaction[] = [
 
 ];
 
+// Insurance companies are reference data, not fictional patient or transaction records.
+// Contract numbers and validity dates intentionally remain blank until the clinic manager configures them.
 export const INITIAL_INSURERS: InsuranceCompany[] = [
-
+  { id: 'ins_iran', name: 'ایران', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_alborz', name: 'البرز', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_razi', name: 'رازی', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_tejarat_no', name: 'تجارت نو', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_bank_tejarat', name: 'بانک تجارت', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_bank_saderat', name: 'بانک صادرات', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_bank_melli', name: 'بانک ملی', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_bank_sepah', name: 'بانک سپه', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
+  { id: 'ins_bank_keshavarzi', name: 'بانک کشاورزی', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
 ];
 
 export const INITIAL_TARIFFS: TariffItem[] = [
