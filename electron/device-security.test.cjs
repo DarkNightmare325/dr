@@ -5,7 +5,15 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DeviceSecurityService, createDeviceFingerprint, canonicalUnlockPayload, createDeviceLockBackup, MAX_SUPPORT_FAILURES } = require('./device-security.cjs');
+const { DeviceSecurityService, createDeviceFingerprint, canonicalUnlockPayload, createDeviceLockBackup, MAX_SUPPORT_FAILURES, SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
+test('bundled owner public key matches the offline recovery private key', () => {
+  const message = Buffer.from('saadat-clinic-owner-recovery-key-check-v1');
+  const signature = Buffer.from('RWjHnRrWysdzfqM6tFwbS7BN+4ElJf6RPWDkEvRBa9MMnXV3oEvKmzg072nnGhE94/A7VR58nBLhfDtl5cYlDg==', 'base64');
+  const publicKey = crypto.createPublicKey(SUPPORT_PUBLIC_KEY);
+  assert.equal(publicKey.asymmetricKeyType, 'ed25519');
+  assert.equal(crypto.verify(null, message, publicKey, signature), true);
+});
+
 function fixture() {
   let stored = null, fingerprint = 'a'.repeat(64), now = new Date('2026-11-12T08:00:00.000Z'), backups = 0;
   const pair = crypto.generateKeyPairSync('ed25519');

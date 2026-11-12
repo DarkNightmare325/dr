@@ -43,7 +43,7 @@ function createDeviceLockBackup({ userDataDirectory, backupDirectory, now = new 
 
 const DEVICE_SECURITY_VERSION = 1;
 const MAX_SUPPORT_FAILURES = 4;
-const SUPPORT_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAINdJqaiBfxMmtHEowvUESmgLycqABEf4L++TQTnYAkQ=\n-----END PUBLIC KEY-----';
+const SUPPORT_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAhRrQnUfnDSbrZn+vz7bNuh/RQ3QtbovQ+i2bfxI+fTk=\n-----END PUBLIC KEY-----';
 function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 function createDeviceFingerprint(machineGuid, hardwareUuid) {
   const machine = String(machineGuid || '').trim().toLowerCase();
