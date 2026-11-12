@@ -10,7 +10,7 @@ const HASH_BYTES = 32;
 const HASH_SALT_BYTES = 16;
 const MIN_HASH_ITERATIONS = 100000;
 const MAX_HASH_ITERATIONS = 1000000;
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 5;
 const MAX_PASSWORD_LENGTH = 128;
 const BOOTSTRAP_USERNAME = 'blackcaddy';
 const BOOTSTRAP_PASSWORD_HASH = 'pbkdf2$600000$Th64F3445XcJa9fsjBuPEg==$I+PvXSX8Kd2QJZ2OnlcwlJG83kOWmhPJ4WbfIF9y+M0=';
@@ -40,7 +40,7 @@ function decodeBase64(value) {
 
 async function hashPassword(password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-    throw new RangeError('Password must contain between 12 and 128 characters.');
+    throw new RangeError('Password must contain between 5 and 128 characters.');
   }
   const salt = crypto.randomBytes(HASH_SALT_BYTES);
   const derived = await pbkdf2(password, salt, HASH_ITERATIONS, HASH_BYTES, 'sha256');
