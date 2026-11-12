@@ -123,6 +123,7 @@ export const SettingsPage: React.FC = () => {
     accountant: 'حسابدار',
     assistant: 'دستیار',
     tech_admin: 'مسئول فنی',
+    software_support: 'پشتیبان نرم‌افزار (فقط راه‌اندازی اولیه)',
   };
 
   const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
@@ -163,6 +164,7 @@ export const SettingsPage: React.FC = () => {
     accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
+    software_support: [],
   };
 
   const handleCreateUser = async (event: React.FormEvent) => {
@@ -795,7 +797,7 @@ export const SettingsPage: React.FC = () => {
                 </label>
                 <label className="text-xs text-[#B9B8C8]">نقش
                   <select value={newUserRole} onChange={(event) => setNewUserRole(event.target.value as UserRole)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white">
-                    {(Object.keys(roleLabels) as UserRole[]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
+                    {(Object.keys(roleLabels) as UserRole[]).filter((role) => role !== 'software_support').map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
                 </label>
                 <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه)

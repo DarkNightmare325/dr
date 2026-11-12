@@ -378,6 +378,7 @@ export const StaffPage: React.FC = () => {
         accountant: 'حسابدار',
         assistant: 'دستیار دندان‌پزشک',
         tech_admin: 'مسئول فنی',
+        software_support: 'پشتیبان نرم‌افزار',
       };
       const createdUser = await addUser({
         username: loginUsername,
