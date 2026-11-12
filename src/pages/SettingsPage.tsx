@@ -181,7 +181,7 @@ export const SettingsPage: React.FC = () => {
       return;
     }
     if (newUserPassword.length < 5 || newUserPassword.length > 128) {
-      setUserFormError('رمز اولیه باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+      setUserFormError('رمز اولیه باید بین ۵ تا ۱۲۸ نویسه باشد.');
       return;
     }
     if (newUserPassword !== newUserPasswordConfirm) {
@@ -801,7 +801,7 @@ export const SettingsPage: React.FC = () => {
                     {(Object.keys(roleLabels) as UserRole[]).filter((role) => role !== 'software_support').map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                   </select>
                 </label>
-                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۱۲ نویسه)
+                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۵ نویسه)
                   <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
                 </label>
                 <label className="text-xs text-[#B9B8C8]">تکرار رمز اولیه
