@@ -22,10 +22,12 @@ import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { parseInventoryCountInput } from '../utils/financialValidation';
 import { InventoryItem } from '../types';
+import { hasPermission } from '../utils/authorization';
 import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, InventoryCategoryFilter, InventoryTransactionSort, InventoryTransactionTypeFilter } from '../utils/inventoryManagement';
 
 export const InventoryPage: React.FC = () => {
-  const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement } = useClinic();
+  const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
+  const canManageInventory = hasPermission(currentUser, 'manage_inventory');
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
@@ -153,13 +155,13 @@ export const InventoryPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>
-        <button
+        {canManageInventory && <button
           onClick={() => { resetItemForm(); setIsNewItemModalOpen(true); }}
           className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
         >
           <Plus size={16} />
           <span>افزودن کالای جدید</span>
-        </button>
+        </button>}
         </div>
       </div>
 
@@ -172,7 +174,7 @@ export const InventoryPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#85869A]">کل اقلام ثبت شده انبار</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-1 tabular-nums">
-              {toPersianDigits(inventory.length)} قلم کالا
+              {toPersianDigits(activeInventory.length)} قلم کالا
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] flex items-center justify-center">
@@ -219,7 +221,7 @@ export const InventoryPage: React.FC = () => {
             activeTab === 'all' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          همه کالاها ({toPersianDigits(inventory.length)})
+          همه کالاها ({toPersianDigits(activeInventory.length)})
         </button>
         <button
           onClick={() => setActiveTab('low')}
@@ -263,8 +265,8 @@ export const InventoryPage: React.FC = () => {
                   <th className="py-2.5">موجودی فعلی</th>
                   <th className="py-2.5">حداقل آستانه هشدار</th>
                   <th className="py-2.5">وضعیت انبار</th>
-                  <th className="py-2.5 text-center">ثبت ورود / خروج</th>
-                  <th className="py-2.5 text-center">مدیریت</th>
+                  {canManageInventory && <th className="py-2.5 text-center">ثبت ورود / خروج</th>}
+                  {canManageInventory && <th className="py-2.5 text-center">مدیریت</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -291,37 +293,19 @@ export const InventoryPage: React.FC = () => {
                         <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] text-[11px] font-semibold">ناموجود</span>
                       )}
                     </td>
-                    <td className="py-3 text-center">
+                    {canManageInventory && <td className="py-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() => {
-                            setSelectedItemForTx(item);
-                            setTxType('in');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/20 hover:bg-[#2EC4A6]/30 text-[#2EC4A6] font-semibold flex items-center gap-1"
-                        >
-                          <ArrowDownRight size={13} />
-                          <span>ورود</span>
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedItemForTx(item);
-                            setTxType('out');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] font-semibold flex items-center gap-1"
-                        >
-                          <ArrowUpLeft size={13} />
-                          <span>خروج</span>
-                        </button>
+                        <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('in'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/20 hover:bg-[#2EC4A6]/30 text-[#2EC4A6] font-semibold flex items-center gap-1"><ArrowDownRight size={13} /><span>ورود</span></button>
+                        <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('out'); }} className="px-2.5 py-1 rounded-lg bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] font-semibold flex items-center gap-1"><ArrowUpLeft size={13} /><span>خروج</span></button>
                       </div>
-                    </td>
-                    <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
+                    </td>}
+                    {canManageInventory && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
                       <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
                       <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>
-                    </div></td>
+                    </div></td>}
                   </tr>
                 ))}
-                {displayedItems.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
+                {displayedItems.length === 0 && <tr><td colSpan={canManageInventory ? 7 : 5} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>
