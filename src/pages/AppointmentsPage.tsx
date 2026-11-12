@@ -158,7 +158,7 @@ export const AppointmentsPage: React.FC = () => {
       patientPhone: '',
       doctorId: '',
       doctorName: '',
-      dateJalali: '',
+      dateJalali: selectedDate,
       time: '',
       durationMinutes: 30,
       reason: '',
@@ -525,7 +525,7 @@ export const AppointmentsPage: React.FC = () => {
                     title={day.occasionText || day.fullDateJalali}
                     className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
                       !day.isCurrentMonth
-                        ? 'opacity-20 cursor-default'
+                        ? (isFri ? 'opacity-50 text-[#EF5B6B] cursor-default' : 'opacity-50 text-[#85869A] cursor-default')
                         : isSelected
                         ? 'bg-[#8B5CF6] text-white font-bold shadow-lg shadow-[#8B5CF6]/40'
                         : isFri
@@ -534,7 +534,7 @@ export const AppointmentsPage: React.FC = () => {
                     }`}
                   >
                     <span>{toPersianDigits(day.dayNumber)}</span>
-                    {day.appointmentsCount > 0 && day.isCurrentMonth && (
+                    {day.appointmentsCount > 0 && (
                       <span className={`text-[9px] px-1 rounded-full tabular-nums ${
                         isSelected ? 'bg-white/20 text-white' : 'bg-[#352746] text-[#9B70FA]'
                       }`}>
