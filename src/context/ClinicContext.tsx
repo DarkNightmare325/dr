@@ -2236,7 +2236,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return true;
       } catch (error) {
         console.error('Main-process backup recovery failed:', error);
-        return false;
+        throw new Error(error instanceof Error ? error.message : 'بازیابی نسخه پشتیبان ناموفق بود.');
       }
     }
     const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);

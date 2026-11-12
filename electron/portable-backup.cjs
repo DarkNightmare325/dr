@@ -49,9 +49,13 @@ function decryptBackup(raw, password) {
       throw new Error('اندازه داده رمزنگاری‌شده معتبر نیست.');
     }
     const key = crypto.pbkdf2Sync(Buffer.from(password, 'utf8'), salt, ITERATIONS, 32, 'sha256');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
-    plaintext = Buffer.concat([decipher.update(ciphertext.subarray(0, -16)), decipher.final()]).toString('utf8');
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
+      plaintext = Buffer.concat([decipher.update(ciphertext.subarray(0, -16)), decipher.final()]).toString('utf8');
+    } catch {
+      throw new Error('رمز فایل پشتیبان صحیح نیست یا داده رمزنگاری‌شده آسیب دیده است.');
+    }
   } else {
     plaintext = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   }

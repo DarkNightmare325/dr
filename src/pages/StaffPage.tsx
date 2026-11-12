@@ -28,6 +28,12 @@ import { Staff, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateCommissionAccrual, calculateFixedOvertimePayroll, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 
+function parseStaffRate(value: string): number {
+  const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
+  const amount = Number(digits);
+  return Number.isSafeInteger(amount) ? amount : 0;
+}
+
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
   {
@@ -312,11 +318,11 @@ export const StaffPage: React.FC = () => {
     }
 
     if (editingStaffId) {
-      const overtimeRate = parseCurrencyNumber(staffOvertimeRate);
+      const overtimeRate = parseStaffRate(staffOvertimeRate);
       if (selectedPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
       const saved = updateStaff(editingStaffId, {
         fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
-        role: selectedRole, payModel: selectedPayModel, baseRate: parseCurrencyNumber(staffBaseRate),
+        role: selectedRole, payModel: selectedPayModel, baseRate: parseStaffRate(staffBaseRate),
         overtimeRate: selectedPayModel === 'fixed_overtime' ? overtimeRate : undefined,
         doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
@@ -347,8 +353,8 @@ export const StaffPage: React.FC = () => {
       temporaryPassword = Array.from(randomBytes, (byte) => alphabet[byte % alphabet.length]).join('');
     }
 
-    const parsedRate = parseCurrencyNumber(staffBaseRate);
-    const parsedOvertimeRate = parseCurrencyNumber(staffOvertimeRate);
+    const parsedRate = parseStaffRate(staffBaseRate);
+    const parsedOvertimeRate = parseStaffRate(staffOvertimeRate);
     if (selectedPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
 
     const newStaff = addStaff({
@@ -695,7 +701,7 @@ export const StaffPage: React.FC = () => {
                       <div className="flex justify-between">
                         <span>نرخ پایه:</span>
                         <span className="text-[#2EC4A6] font-bold tabular-nums">
-                          {st.baseRate > 0 ? `${formatToman(st.baseRate)} ریال` : 'کارانه درصدی'}
+                          {st.baseRate > 0 ? `${formatCurrencyWithCommas(st.baseRate)} ریال` : 'کارانه درصدی'}
                         </span>
                       </div>
                       {st.doctorCommissionRate !== undefined && (
@@ -850,7 +856,7 @@ export const StaffPage: React.FC = () => {
                       : ast.payModel === 'hourly'
                         ? (workedHours + overtimeHoursTotal) * rate
                         : totalUnits * rate;
-                  const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatToman(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
+                  const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatCurrencyWithCommas(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
 
                   return (
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
@@ -858,8 +864,8 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{ast.payModel === 'hourly' || ast.payModel === 'fixed_overtime' ? `${toPersianDigits(workedHours.toFixed(1))} ساعت` : ast.payModel === 'fixed' ? 'ماهانه' : `${toPersianDigits(totalUnits)} واحد`}</td>
-                      <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatToman(rate)}</td>
-                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(Math.round(totalPay))} ریال</td>
+                      <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatCurrencyWithCommas(rate)}</td>
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(totalPay))} ریال</td>
                     </tr>
                   );
                 })}

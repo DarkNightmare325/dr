@@ -328,8 +328,8 @@ export const SettingsPage: React.FC = () => {
       setBackupPassword('');
       setBackupPasswordConfirm('');
       setPendingBackupContent(null);
-    } catch {
-      setBackupPasswordError('عملیات پشتیبان‌گیری انجام نشد. فضای ذخیره‌سازی و فایل را بررسی کنید.');
+    } catch (error) {
+      setBackupPasswordError(error instanceof Error ? error.message : 'عملیات پشتیبان‌گیری انجام نشد. فضای ذخیره‌سازی و فایل را بررسی کنید.');
     } finally {
       setBackupBusy(false);
     }

@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const { webcrypto } = crypto;
 const { decryptBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const data = {
   users: [{ id: 'm1', username: 'manager', role: 'manager', isActive: true, passwordHash: 'hash' }],
@@ -38,4 +39,31 @@ test('decrypts schema 3 AES-GCM portable backups with the documented KDF', async
 
 test('damaged-storage recovery refuses forgeable plaintext legacy backups', async () => {
   await assert.rejects(() => createStorageSnapshot(envelope(data), undefined, { username: 'manager', password: 'correct' }, async () => true, true), /رمزنگاری‌شده/);
+});
+
+test('decrypts backups encrypted by the renderer Web Crypto API', async () => {
+  const password = 'renderer-backup-password';
+  const raw = envelope(data);
+  const salt = webcrypto.getRandomValues(new Uint8Array(16));
+  const iv = webcrypto.getRandomValues(new Uint8Array(12));
+  const material = await webcrypto.subtle.importKey('raw', Buffer.from(password, 'utf8'), 'PBKDF2', false, ['deriveKey']);
+  const key = await webcrypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const encrypted = await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, Buffer.from(raw, 'utf8'));
+  const file = JSON.stringify({
+    schemaVersion: 3,
+    application: 'saadat-clinic-desktop',
+    encryption: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA-256',
+    iterations: 600000,
+    salt: Buffer.from(salt).toString('base64'),
+    iv: Buffer.from(iv).toString('base64'),
+    ciphertext: Buffer.from(encrypted).toString('base64'),
+  });
+  assert.equal(decryptBackup(file, password).patients.length, 0);
 });
