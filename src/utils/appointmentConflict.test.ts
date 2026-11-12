@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Appointment } from '../types';
-import { canTransitionAppointmentStatus, findAppointmentConflict, matchesAppointmentStatusFilter, validateAppointmentSlot } from './appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, matchesAppointmentStatusFilter, prepareAppointmentCancellation, validateAppointmentSlot } from './appointmentConflict';
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
@@ -69,4 +69,37 @@ test('hides cancelled appointments from the active list but keeps them explicitl
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'all'), true);
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'cancelled'), true);
   assert.equal(matchesAppointmentStatusFilter('registered', 'cancelled'), false);
+});
+
+
+test('cancellation requires a non-empty reason and preserves a bounded audit reason', () => {
+  const existing = appointment();
+  assert.deepEqual(prepareAppointmentCancellation([existing], existing.id, '   '), {
+    success: false, code: 'invalid-reason',
+  });
+  const result = prepareAppointmentCancellation([existing], existing.id, '  درخواست بیمار  ');
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.reason, 'درخواست بیمار');
+    assert.equal(result.appointment.status, 'cancelled');
+    assert.equal(result.appointment.cancelReason, 'درخواست بیمار');
+    assert.equal(existing.status, 'registered', 'cancellation must not mutate the original record');
+    assert.equal('cancelReason' in existing, false);
+  }
+  const longReason = prepareAppointmentCancellation([existing], existing.id, 'x'.repeat(700));
+  assert.equal(longReason.success, true);
+  if (longReason.success) assert.equal(longReason.reason.length, 500);
+});
+
+test('completed, already cancelled, and unknown appointments cannot be cancelled', () => {
+  const existing = appointment();
+  assert.deepEqual(prepareAppointmentCancellation([], existing.id, 'درخواست بیمار'), {
+    success: false, code: 'not-cancellable',
+  });
+  assert.deepEqual(prepareAppointmentCancellation([{ ...existing, status: 'done' }], existing.id, 'درخواست بیمار'), {
+    success: false, code: 'not-cancellable',
+  });
+  assert.deepEqual(prepareAppointmentCancellation([{ ...existing, status: 'cancelled' }], existing.id, 'درخواست بیمار'), {
+    success: false, code: 'not-cancellable',
+  });
 });

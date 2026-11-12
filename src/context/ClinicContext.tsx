@@ -34,7 +34,7 @@ import { getNextPatientFileNumber } from '../utils/financialValidation';
 import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay';
 import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
-import { canTransitionAppointmentStatus, findAppointmentConflict, validateAppointmentSlot } from '../utils/appointmentConflict';
+import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
@@ -976,24 +976,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const cancelAppointment = (id: string, reason: string): boolean => {
     if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
-    const appointment = appointments.find((item) => item.id === id);
-    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!safeReason) {
-      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت بدون دلیل', 'ثبت دلیل لغو نوبت الزامی است.', id, 'failure');
+    const cancellation = prepareAppointmentCancellation(appointments, id, reason);
+    if (!cancellation.success) {
+      const message = cancellation.code === 'invalid-reason'
+        ? 'ثبت دلیل لغو نوبت الزامی است.'
+        : 'نوبت پیدا نشد یا قبلاً لغو/تکمیل شده است.';
+      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', message, `شناسه ${id}`, 'failure');
       return false;
     }
-    if (!appointment || appointment.status === 'cancelled' || appointment.status === 'done') {
-      logAuditEvent('نوبت‌دهی', 'رد لغو نوبت', 'نوبت پیدا نشد یا قبلاً لغو شده است', `شناسه ${id}`, 'failure');
-      return false;
-    }
-    if (!isCurrentWorkDayOpen && toEnglishDigits(appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
+    if (!isCurrentWorkDayOpen && toEnglishDigits(cancellation.appointment.dateJalali) === toEnglishDigits(getCurrentJalaliDate())) {
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((prev) => prev.map((item) =>
-      item.id === id ? { ...item, status: 'cancelled', cancelReason: safeReason } : item
-    ));
-    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', safeReason);
+    setAppointments((prev) => prev.map((item) => item.id === id ? cancellation.appointment : item));
+    logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', cancellation.reason);
     return true;
   };
 

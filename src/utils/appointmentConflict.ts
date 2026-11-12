@@ -82,3 +82,27 @@ export function matchesAppointmentStatusFilter(status: AppointmentStatus, filter
   if (filter === 'all') return true;
   return status === filter;
 }
+
+
+export type AppointmentCancellationResult =
+  | { success: true; appointment: Appointment; reason: string }
+  | { success: false; code: 'invalid-reason' | 'not-cancellable' };
+
+/** Prepare a reasoned soft-cancellation while preserving the appointment record and its history. */
+export function prepareAppointmentCancellation(
+  appointments: readonly Appointment[],
+  appointmentId: string,
+  reason: string,
+): AppointmentCancellationResult {
+  const normalizedReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
+  if (!normalizedReason) return { success: false, code: 'invalid-reason' };
+  const appointment = appointments.find((item) => item.id === appointmentId);
+  if (!appointment || appointment.status === 'cancelled' || appointment.status === 'done') {
+    return { success: false, code: 'not-cancellable' };
+  }
+  return {
+    success: true,
+    reason: normalizedReason,
+    appointment: { ...appointment, status: 'cancelled', cancelReason: normalizedReason },
+  };
+}
