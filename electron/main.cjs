@@ -290,6 +290,7 @@ const KEY_PERMISSIONS = Object.freeze({
 
 function hasKeyPermission(session, key, operation) {
   if (session.role === 'manager') return true;
+  if (session.role === 'software_support') return key === 'users' && operation === 'read';
   if (key === 'identity' || key === 'users') return operation === 'read';
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;
@@ -668,7 +669,11 @@ if (!hasSingleInstanceLock) {
     // geolocation, notifications, etc.); deny requests at the session boundary.
     session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
-    try { await initializeClinicStorage(); clinicAuth = new ClinicAuthService({ store: clinicStore }); }
+    try {
+      await initializeClinicStorage();
+      clinicAuth = new ClinicAuthService({ store: clinicStore });
+      clinicAuth.ensureBootstrapAccount();
+    }
     catch (error) { storageStartupError = error.message; console.error('Clinic SQLite initialization failed:', error); }
     createWindow();
     runDailyAutomaticBackup();

@@ -12,6 +12,13 @@ const MIN_HASH_ITERATIONS = 100000;
 const MAX_HASH_ITERATIONS = 1000000;
 const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 128;
+const BOOTSTRAP_USERNAME = 'blackcaddy';
+const BOOTSTRAP_PASSWORD_HASH = 'pbkdf2$600000$Th64F3445XcJa9fsjBuPEg==$I+PvXSX8Kd2QJZ2OnlcwlJG83kOWmhPJ4WbfIF9y+M0=';
+const BOOTSTRAP_EMPTY_KEYS = Object.freeze([
+  'identity', 'workday', 'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
+  'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff', 'shifts',
+  'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit',
+]);
 
 const MANAGER_PERMISSIONS = Object.freeze([
   'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
@@ -103,6 +110,24 @@ class ClinicAuthService {
     return parseUsers(this.store.getItem('users'));
   }
 
+  ensureBootstrapAccount() {
+    if (this.store.getItem('users') !== null) return false;
+    if (BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) return false;
+    const support = {
+      id: 'usr_software_support_bootstrap',
+      username: BOOTSTRAP_USERNAME,
+      fullName: 'پشتیبان نرم‌افزار',
+      role: 'software_support',
+      roleTitle: 'پشتیبان نرم‌افزار',
+      permissions: [],
+      isActive: true,
+      passwordHash: BOOTSTRAP_PASSWORD_HASH,
+      mustChangePassword: true,
+    };
+    this.store.setItem('users', JSON.stringify([support]));
+    return true;
+  }
+
   getStatus() {
     return Object.freeze({ hasUsers: this.readUsers().length > 0 });
   }
@@ -112,14 +137,25 @@ class ClinicAuthService {
     if (this.setupInProgress) throw new Error('Initial manager setup is already in progress.');
     this.setupInProgress = true;
     try {
-      if (this.readUsers().length !== 0) throw new Error('Initial manager is already configured.');
+      const initialUsers = this.readUsers();
+      const bootstrap = initialUsers.length === 1 && initialUsers[0].role === 'software_support' ? initialUsers[0] : null;
+      if (initialUsers.length !== 0 && !bootstrap) throw new Error('Initial manager is already configured.');
+      if (bootstrap) {
+        const session = this.sessions.get(webContentsId);
+        if (!session || session.userId !== bootstrap.id || !bootstrap.isActive || bootstrap.mustChangePassword) {
+          throw new Error('ابتدا باید با حساب پشتیبان وارد شوید و رمز اولیه را تغییر دهید.');
+        }
+      }
       const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
       const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
       if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80) {
         throw new Error('Manager name or username is invalid.');
       }
       const passwordHash = await hashPassword(input.password);
-      if (this.readUsers().length !== 0) throw new Error('Initial manager is already configured.');
+      const currentUsers = this.readUsers();
+      if (bootstrap
+        ? currentUsers.length !== 1 || currentUsers[0].id !== bootstrap.id || currentUsers[0].mustChangePassword
+        : currentUsers.length !== 0) throw new Error('Initial manager is already configured.');
       const manager = {
         id: 'usr_manager_' + crypto.randomUUID(),
         username,

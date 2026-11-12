@@ -85,6 +85,15 @@ const AppContent: React.FC = () => {
     );
   }
 
+  if (currentUser.role === 'software_support') {
+    return (
+      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
+      </div>
+    );
+  }
+
   // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
   const manager = currentUser.role === 'manager';
   // Technical administration is not blanket access to patient or financial records.

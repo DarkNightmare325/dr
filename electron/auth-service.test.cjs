@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ClinicAuthService, hashPassword, verifyPassword } = require('./auth-service.cjs');
+const { ClinicAuthService, hashPassword, verifyPassword, publicUser } = require('./auth-service.cjs');
 
 function fakeStore(initialUsers = []) {
   const values = new Map([['users', JSON.stringify(initialUsers)]]);
@@ -33,6 +33,52 @@ test('rejects malformed password hashes and hostile work factors', async () => {
     assert.equal(await verifyPassword('anything', value), false);
   }
   await assert.rejects(() => hashPassword('short'), RangeError);
+});
+
+test('fresh installation provisions only a restricted bootstrap account and requires password rotation before manager setup', async () => {
+  const values = new Map();
+  const store = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, value); },
+    users() { return JSON.parse(values.get('users')); },
+  };
+  const service = new ClinicAuthService({ store });
+  assert.equal(service.ensureBootstrapAccount(), true);
+  const bootstrap = store.users();
+  assert.equal(bootstrap.length, 1);
+  assert.equal(bootstrap[0].username, 'blackcaddy');
+  assert.equal(bootstrap[0].role, 'software_support');
+  assert.deepEqual(bootstrap[0].permissions, []);
+  assert.equal(bootstrap[0].mustChangePassword, true);
+  assert.equal(Object.hasOwn(publicUser(bootstrap[0]), 'passwordHash'), false);
+
+  // Use a test-only replacement hash so the real bootstrap credential never enters the repository.
+  bootstrap[0].passwordHash = await hashPassword('SupportTestPassword!2026');
+  store.setItem('users', JSON.stringify(bootstrap));
+  const signedIn = await service.login({ username: 'blackcaddy', password: 'SupportTestPassword!2026' }, 31);
+  assert.equal(signedIn.role, 'software_support');
+  assert.throws(() => service.requireSession(31), /ابتدا رمز عبور اختصاصی/);
+  await service.changeOwnPassword(31, {
+    currentPassword: 'SupportTestPassword!2026',
+    newPassword: 'RotatedSupportPassword!2026',
+    confirmPassword: 'RotatedSupportPassword!2026',
+  });
+  assert.equal(service.getSessionUser(31).mustChangePassword, false);
+  const manager = await service.setupFirstManager({
+    username: 'clinic.owner', fullName: 'Clinic Owner', password: 'FreshManagerPassword!2026',
+  }, 31);
+  assert.equal(manager.role, 'manager');
+  assert.deepEqual(store.users().map(user => user.role), ['manager']);
+  assert.equal(store.users()[0].username, 'clinic.owner');
+  assert.equal(service.requireManager(31).userId, manager.id);
+});
+
+test('bootstrap account is never added when an existing clinic dataset is present', () => {
+  const values = new Map([['patients', '[]']]);
+  const store = { getItem(key) { return values.has(key) ? values.get(key) : null; }, setItem(key, value) { values.set(key, value); } };
+  const service = new ClinicAuthService({ store });
+  assert.equal(service.ensureBootstrapAccount(), false);
+  assert.equal(store.getItem('users'), null);
 });
 
 test('initial manager setup is one-time and creates a renderer-scoped manager session', async () => {

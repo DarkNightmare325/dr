@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type UserRole = 'manager' | 'receptionist' | 'doctor' | 'accountant' | 'assistant' | 'tech_admin';
+export type UserRole = 'manager' | 'receptionist' | 'doctor' | 'accountant' | 'assistant' | 'tech_admin' | 'software_support';
 
 export type Permission =
   | 'view_dashboard'

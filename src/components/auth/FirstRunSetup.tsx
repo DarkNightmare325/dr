@@ -53,7 +53,7 @@ export const FirstRunSetup: React.FC = () => {
         </div>
         <div className="rounded-2xl border border-[#2EC4A6]/20 bg-[#2EC4A6]/5 p-4 flex gap-3">
           <ShieldCheck className="text-[#2EC4A6] shrink-0" size={20} />
-          <p className="text-xs leading-6 text-[#C7C6D2]">برای شروع، حساب مدیر اصلی مطب را بسازید. هیچ حساب عمومی یا رمز مشترکی از قبل فعال نیست. رمز انتخابی فقط به‌صورت هش‌شده ذخیره می‌شود.</p>
+          <p className="text-xs leading-6 text-[#C7C6D2]">رمز حساب پشتیبان را تغییر داده‌اید. اکنون حساب مدیر اصلی مطب را بسازید؛ پس از ساخت مدیر، حساب پشتیبان اولیه به‌طور کامل حذف و دسترسی آن بسته می‌شود. رمز مدیر فقط به‌صورت هش‌شده ذخیره خواهد شد.</p>
         </div>
         {storageWarning && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">ذخیره‌سازی امن در دسترس نیست؛ تا رفع خطا امکان راه‌اندازی وجود ندارد.</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
