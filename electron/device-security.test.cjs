@@ -246,3 +246,35 @@ test('device security state carries a monotonic revision across every persisted 
   f.service.recordSupportFailure();
   assert.equal(f.stored.revision, initialRevision + 6);
 });
+
+test('four incorrect support-account passwords submitted through login lock the whole device', async () => {
+  const { ClinicAuthService, hashPassword } = require('./auth-service.cjs');
+  const f = fixture();
+  const values = new Map();
+  const store = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, value); },
+  };
+  const auth = new ClinicAuthService({ store, security: f.service });
+  assert.equal(auth.ensureBootstrapAccount(), true);
+  const users = JSON.parse(store.getItem('users'));
+  users[0].passwordHash = await hashPassword('SupportPassword!2026');
+  store.setItem('users', JSON.stringify(users));
+
+  for (let attempt = 0; attempt < MAX_SUPPORT_FAILURES; attempt += 1) {
+    assert.equal(await auth.login({ username: 'blackcaddy', password: 'WrongSupportPassword!2026' }, 91), null);
+  }
+  assert.equal(f.service.isLocked(), true);
+  assert.equal(f.service.getStatus().attemptsRemaining, 0);
+  assert.equal(f.service.getStatus().lockReason, 'support_password_attempts');
+
+  const restarted = new DeviceSecurityService({
+    getDeviceFingerprint: () => 'a'.repeat(64),
+    readState: () => f.stored,
+    writeState: () => {},
+    createBackup: () => ({ created: false }),
+    now: () => new Date('2026-11-12T09:00:00.000Z'),
+    publicKey: f.pair.publicKey,
+  });
+  assert.equal(restarted.initialize().locked, true);
+});
