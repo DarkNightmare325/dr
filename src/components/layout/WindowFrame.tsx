@@ -25,7 +25,7 @@ export const WindowFrame: React.FC = () => {
         <div className="w-4 h-4 rounded bg-[#8B5CF6]/20 flex items-center justify-center text-[#8B5CF6]">
           <Activity size={12} />
         </div>
-        <span className="font-medium text-[#B9B8C8]">{clinicName} — نرم‌افزار مدیریت مطب دندان‌پزشکی (Windows 11 x64)</span>
+        <span className="font-medium text-[#B9B8C8]">{clinicName} — نرم‌افزار مدیریت مطب دندان‌پزشکی</span>
       </div>
 
       {/* Left side in RTL: Window Controls */}
