@@ -94,7 +94,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
               }`}
             />
             <span className="text-sm font-semibold text-[#F4F3F8]">
-              {currentWorkDayOpen ? 'روز کاری ${reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
+              {currentWorkDayOpen ? `روز کاری ${reportDate}: در حال ثبت و فعالیت` : 'روز کاری بسته شده است'}
             </span>
           </div>
           <span className="text-xs text-[#85869A]">
