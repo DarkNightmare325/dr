@@ -8,6 +8,7 @@ import {
   isValidTwentyFourHourTime,
   isValidFdiToothNumber,
   normalizeTariffServiceCode,
+  parseInventoryCountInput,
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
@@ -253,4 +254,19 @@ test('rejects invalid or exhausted patient file-number sequences', () => {
   assert.throws(() => getNextPatientFileNumber([0]), RangeError);
   assert.throws(() => getNextPatientFileNumber([1.5]), RangeError);
   assert.throws(() => getNextPatientFileNumber([Number.MAX_SAFE_INTEGER]), RangeError);
+});
+
+
+test('inventory quantity inputs preserve zero and reject fractional or unsafe values', () => {
+  assert.equal(parseInventoryCountInput('۱۴'), 14);
+  assert.equal(parseInventoryCountInput('0'), 0);
+  assert.equal(parseInventoryCountInput('', { allowZero: true, emptyValue: 0 }), 0);
+  assert.equal(parseInventoryCountInput('', { allowZero: true, emptyValue: 3 }), 3);
+  assert.equal(parseInventoryCountInput('2.5'), null);
+  assert.equal(parseInventoryCountInput('1,5'), null);
+  assert.equal(parseInventoryCountInput('-1'), null);
+  assert.equal(parseInventoryCountInput('1e2'), null);
+  assert.equal(parseInventoryCountInput('9007199254740992'), null);
+  assert.equal(parseInventoryCountInput('0', { allowZero: false }), null);
+  assert.equal(parseInventoryCountInput('1', { allowZero: false }), 1);
 });

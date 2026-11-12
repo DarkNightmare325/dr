@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
+import { parseInventoryCountInput } from '../utils/financialValidation';
 import { InventoryItem } from '../types';
 
 export const InventoryPage: React.FC = () => {
@@ -49,8 +50,8 @@ export const InventoryPage: React.FC = () => {
   const handleStockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedItemForTx) return;
-    const qty = parseInt(txQty, 10);
-    if (!qty || qty <= 0) {
+    const qty = parseInventoryCountInput(txQty, { allowZero: false });
+    if (qty === null) {
       alert('لطفاً تعداد معتبر را وارد کنید.');
       return;
     }
@@ -79,12 +80,18 @@ export const InventoryPage: React.FC = () => {
       alert('نام کالا الزامی است.');
       return;
     }
+    const initialQuantity = parseInventoryCountInput(newItemQty, { allowZero: true, emptyValue: 0 });
+    const alertThreshold = parseInventoryCountInput(newItemThreshold, { allowZero: true, emptyValue: 3 });
+    if (initialQuantity === null || alertThreshold === null) {
+      alert('موجودی اولیه و حد هشدار باید عدد صحیحِ غیرمنفی و در محدوده مجاز باشند.');
+      return;
+    }
     const added = addInventoryItem({
       name: newItemName,
       category: newItemCategory,
       categoryLabel: newItemCategory === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات',
-      quantity: parseInt(newItemQty, 10) || 0,
-      alertThreshold: parseInt(newItemThreshold, 10) || 3,
+      quantity: initialQuantity,
+      alertThreshold,
       unit: newItemUnit || 'عدد',
     });
     if (!added) {

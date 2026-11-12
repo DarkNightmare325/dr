@@ -9,6 +9,23 @@ type NewExpense = Omit<ExpenseRecord, 'id' | 'createdBy'>;
 const isSafeNonNegativeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0;
 
+/** Parse inventory counts without silently truncating fractions or replacing zero with a default. */
+export function parseInventoryCountInput(
+  raw: string,
+  options: { allowZero?: boolean; emptyValue?: number } = {},
+): number | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = toEnglishDigits(raw).trim();
+  const minimum = options.allowZero === false ? 1 : 0;
+  if (!normalized) {
+    const fallback = options.emptyValue;
+    return fallback !== undefined && Number.isSafeInteger(fallback) && fallback >= minimum ? fallback : null;
+  }
+  if (!/^\\d+$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return Number.isSafeInteger(value) && value >= minimum ? value : null;
+}
+
 export function isValidJalaliDate(value: string): boolean {
   if (typeof value !== 'string') return false;
   const normalized = toEnglishDigits(value).trim();
