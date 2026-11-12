@@ -132,6 +132,41 @@ test('locked device retries a previously failed encrypted backup on the next lau
   assert.equal(stored.revision, 4);
 });
 
+
+test('integrity lock retries a failed encrypted snapshot on the next launch', () => {
+  let stored = {
+    version: 1, revision: 2, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
+    locked: true, lockReason: 'state_integrity', challengeId: 'integrity-challenge',
+    lockedAt: '2026-11-13T08:00:00.000Z', observedFingerprint: 'b'.repeat(64),
+    lastDailyCheck: '2026-11-12', backupStatus: { created: false, reason: 'backup-failed' },
+  };
+  let attempts = 0;
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const service = new DeviceSecurityService({
+    getDeviceFingerprint: () => 'b'.repeat(64),
+    readState: () => stored,
+    writeState: value => { stored = structuredClone(value); },
+    createBackup: () => { attempts += 1; return { created: true, fileCount: 2 }; },
+    now: () => new Date('2026-11-14T08:00:00.000Z'),
+    publicKey: pair.publicKey,
+  });
+  const status = service.initialize();
+  assert.equal(attempts, 1);
+  assert.equal(status.locked, true);
+  assert.equal(status.lockReason, 'state_integrity');
+  assert.equal(status.supportRequest.backupStatus.created, true);
+});
+
+test('valid support unlock token is rejected until required device-mismatch backup succeeds', () => {
+  const f = fixture();
+  f.service.lock('device_mismatch', { backupStatus: { created: false, reason: 'backup-failed' } });
+  const request = f.service.getStatus().supportRequest;
+  const token = issueToken(f.pair, request, Date.parse('2026-11-12T08:00:00.000Z'));
+  assert.throws(() => f.service.unlock(token), /تهیه نسخه پشتیبان رمزنگاری‌شده/);
+  f.service.state.backupStatus = { created: true, reason: null, fileCount: 2 };
+  assert.equal(f.service.unlock(token).locked, false);
+});
+
 test('daily checks only update the stored date when the device remains the same', () => {
   const f = fixture(); f.service.checkDaily(); assert.equal(f.backups, 0);
   f.now = new Date('2026-11-13T08:00:00.000Z'); f.service.checkDaily();

@@ -154,12 +154,12 @@ class DeviceSecurityService {
     }
     this.state = stored;
     if (this.state.locked) {
-      // A device-mismatch lock must never be lifted just because backup creation failed.
-      // Retry the encrypted snapshot on later launches until it succeeds or confirms an empty install.
-      if (this.state.lockReason === 'device_mismatch' &&
+      // A moved installation can also fail DPAPI decryption on the new Windows device.
+      // Keep the lock and retry the encrypted snapshot on each launch until it succeeds or confirms no clinic data.
+      if (['device_mismatch', 'state_integrity', 'device_identity_unavailable'].includes(this.state.lockReason) &&
           this.state.backupStatus?.created !== true &&
           this.state.backupStatus?.reason !== 'no-clinic-data') {
-        this.state.backupStatus = this.tryBackup('device_mismatch');
+        this.state.backupStatus = this.tryBackup(this.state.lockReason);
         this.persist();
       }
       return this.getStatus();
@@ -229,6 +229,11 @@ class DeviceSecurityService {
   }
   unlock(token) {
     if (!this.state?.locked) throw new Error('دستگاه در وضعیت قفل نیست.');
+    const snapshotRequired = ['device_mismatch', 'state_integrity', 'device_identity_unavailable'].includes(this.state.lockReason);
+    if (snapshotRequired && this.state.backupStatus?.created !== true &&
+        this.state.backupStatus?.reason !== 'no-clinic-data') {
+      throw new Error('تا زمان تهیه نسخه پشتیبان رمزنگاری‌شده، بازگشایی نرم‌افزار مجاز نیست.');
+    }
     if (!token || typeof token !== 'object' || Array.isArray(token) || !token.payload ||
         typeof token.payload !== 'object' || typeof token.signature !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(token.signature)) {
       throw new Error('مجوز بازگشایی معتبر نیست.');
