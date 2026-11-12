@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -432,7 +432,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(store.getItem('patients'), incoming, session) };
   }
-  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments]]) {
+  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
       values = { ...values, [key]: merger(store.getItem(key), incoming, session) };
@@ -565,6 +565,9 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') value = mergeTreatments(store.getItem('treatments'), value, session);
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
+    if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
+    if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
+    if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
     if (key === 'users') value = mergeSafeUserUpdates(store, JSON.parse(value));
     if (key === 'audit') value = mergeSafeAuditUpdates(store, JSON.parse(value), session);
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
