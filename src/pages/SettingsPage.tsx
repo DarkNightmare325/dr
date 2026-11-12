@@ -391,34 +391,34 @@ export const SettingsPage: React.FC = () => {
           <span>متادیتای تقویم رسمی کشور</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('users')}
+        {currentUser?.role === 'manager' && <button
+          onClick={() => setActiveTab('users')
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           <Users size={14} />
           <span>کاربران و سطوح دسترسی</span>
-        </button>
+        </button>}
 
-        <button
-          onClick={() => setActiveTab('backup')}
+        {currentUser?.role === 'manager' && <button
+          onClick={() => setActiveTab('backup')
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'backup' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           <Database size={14} />
           <span>پشتیبان‌گیری و بازیابی</span>
-        </button>
+        </button>}
 
-        <button
-          onClick={() => setActiveTab('audit')}
+        {hasPermission(currentUser, 'view_audit') && <button
+          onClick={() => setActiveTab('audit')
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
-        </button>
+        </button>}
       </div>
 
       {/* ===================== TAB 1: FEATURE FLAGS (Section 13.4) ===================== */}

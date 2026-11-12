@@ -291,7 +291,8 @@ const KEY_PERMISSIONS = Object.freeze({
 function hasKeyPermission(session, key, operation) {
   if (session.role === 'manager') return true;
   if (session.role === 'software_support') return key === 'users' && operation === 'read';
-  if (key === 'identity' || key === 'users') return operation === 'read';
+  if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
+  if (key === 'users') return operation === 'read';
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;
   const permissions = rule[operation];
