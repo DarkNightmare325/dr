@@ -222,14 +222,15 @@ class DeviceSecurityService {
       deviceFingerprint: this.currentFingerprint || this.state.observedFingerprint || this.state.boundFingerprint,
       reason: this.state.lockReason, createdAt: this.state.lockedAt, backupStatus,
     }) : null;
-    const backupFailed = locked && this.state.lockReason === 'device_mismatch' &&
+    const backupRequired = ['device_mismatch', 'state_integrity', 'device_identity_unavailable'].includes(this.state.lockReason);
+    const backupFailed = locked && backupRequired &&
       backupStatus?.created !== true && backupStatus?.reason !== 'no-clinic-data';
     return Object.freeze({
       locked, lockReason: locked ? this.state.lockReason : null,
       attemptsRemaining: Math.max(0, MAX_SUPPORT_FAILURES - this.state.failedSupportAttempts),
       supportRequest,
       message: !locked ? null : backupFailed
-        ? 'دستگاه شناسایی‌شده با دستگاه ثبت‌شده متفاوت است و نرم‌افزار قفل شد؛ تهیه نسخه پشتیبان خودکار موفق نبود. اطلاعات اصلی حذف نشده‌اند؛ برای بررسی و فعال‌سازی با پشتیبان تماس بگیرید.'
+        ? 'وضعیت امنیتی یا شناسه دستگاه قابل تأیید نیست و نرم‌افزار قفل شد؛ تهیه نسخه پشتیبان خودکار هنوز موفق نبوده است. اطلاعات اصلی حذف نشده‌اند؛ برنامه در اجرای بعدی دوباره برای پشتیبان‌گیری تلاش می‌کند. برای بررسی و فعال‌سازی با پشتیبان تماس بگیرید.'
         : 'نرم‌افزار روی این دستگاه قفل شده است. برای دریافت مجوز بازگشایی با پشتیبان نرم‌افزار تماس بگیرید.',
     });
   }

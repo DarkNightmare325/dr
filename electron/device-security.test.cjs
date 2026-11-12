@@ -141,6 +141,15 @@ test('locked device retries a previously failed encrypted backup on the next lau
 });
 
 
+test('integrity lock clearly reports when its required encrypted backup has not succeeded', () => {
+  const f = fixture();
+  f.service.lock('state_integrity', { backupStatus: { created: false, reason: 'backup-failed' } });
+  const status = f.service.getStatus();
+  assert.equal(status.locked, true);
+  assert.match(status.message, /تهیه نسخه پشتیبان خودکار هنوز موفق نبوده است/);
+  assert.equal(status.supportRequest.backupStatus.created, false);
+});
+
 test('integrity lock retries a failed encrypted snapshot on the next launch', () => {
   let stored = {
     version: 1, revision: 2, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
