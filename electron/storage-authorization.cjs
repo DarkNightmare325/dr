@@ -14,8 +14,41 @@ function stable(value) {
 }
 function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
-  if (session.role === 'manager' || session.permissions.includes('view_national_id')) return JSON.stringify(patients);
-  return JSON.stringify(patients.map(patient => ({ ...patient, nationalId: '' })));
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canViewPatients = manager || permissions.has('view_patients');
+  const canViewAppointments = manager || permissions.has('view_appointments');
+  const canViewNationalId = manager || permissions.has('view_national_id');
+  const canViewInsurance = manager || permissions.has('view_insurance');
+  const canViewTreatments = manager || permissions.has('view_treatments');
+  const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
+
+  // Renderer-side filtering is not a security boundary: redact sensitive patient
+  // fields here, before the Main Process sends records across the IPC bridge.
+  return JSON.stringify(patients.map(patient => ({
+    ...patient,
+    nationalId: canViewNationalId ? patient.nationalId : '',
+    fatherName: canViewPatients ? patient.fatherName : undefined,
+    birthDateJalali: canViewPatients ? patient.birthDateJalali : undefined,
+    gender: canViewPatients ? patient.gender : '',
+    phone: canViewPatients || canViewAppointments ? patient.phone : undefined,
+    mobile: canViewPatients || canViewAppointments ? patient.mobile : '',
+    address: canViewPatients ? patient.address : undefined,
+    job: canViewPatients ? patient.job : undefined,
+    education: canViewPatients ? patient.education : undefined,
+    maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
+    acquaintance: canViewPatients ? patient.acquaintance : undefined,
+    referrer: canViewPatients ? patient.referrer : undefined,
+    insuranceType: canViewInsurance ? patient.insuranceType : undefined,
+    insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
+    insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
+    drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
+    chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
+    currentMedications: canViewTreatments ? patient.currentMedications : undefined,
+    imagingHandedToReception: canViewTreatments ? patient.imagingHandedToReception : false,
+    notes: canViewTreatments ? patient.notes : undefined,
+    balance: canViewFinancialBalance ? patient.balance : 0,
+  })));
 }
 function mergePatientUpdates(existingRaw, incomingRaw, session) {
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
