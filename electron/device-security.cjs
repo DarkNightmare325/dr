@@ -42,7 +42,7 @@ function createDeviceLockBackup({ userDataDirectory, backupDirectory, now = new 
 }
 
 const DEVICE_SECURITY_VERSION = 1;
-const MAX_SUPPORT_FAILURES = 4;
+const MAX_SUPPORT_FAILURES = 3;
 const SUPPORT_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAhRrQnUfnDSbrZn+vz7bNuh/RQ3QtbovQ+i2bfxI+fTk=\n-----END PUBLIC KEY-----';
 function sha256(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
 function createDeviceFingerprint(machineGuid, hardwareUuid) {
