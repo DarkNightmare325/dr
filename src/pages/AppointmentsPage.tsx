@@ -21,7 +21,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { Appointment, AppointmentStatus } from '../types';
+import { Appointment, AppointmentStatus, Patient } from '../types';
 import {
   generateJalaliMonthDays,
   toEnglishDigits,
@@ -42,7 +42,7 @@ export const AppointmentsPage: React.FC = () => {
     updateAppointment,
     cancelAppointment,
     staffList,
-    patients,
+    searchPatients,
     getOptionsFor,
     currentUser,
   } = useClinic();
@@ -79,6 +79,9 @@ export const AppointmentsPage: React.FC = () => {
   });
 
   const [formError, setFormError] = useState('');
+  const [patientLookup, setPatientLookup] = useState('');
+  const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
+  const [patientLookupError, setPatientLookupError] = useState('');
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const followUpOptions = getOptionsFor('followUp');
@@ -110,20 +113,41 @@ export const AppointmentsPage: React.FC = () => {
     return matchesDate && matchesDoctor && matchesStatus;
   });
 
-  // Patient lookup by file number inside modal
-  const handleFileNumberLookup = (val: string) => {
-    setFormData((prev) => ({ ...prev, fileNumber: val, patientName: '', patientPhone: '', doctorId: '', doctorName: '' }));
-    const num = parseInt(toEnglishDigits(val), 10);
-    if (!isNaN(num)) {
-      const match = patients.find((p) => p.fileNumber === num);
-      if (match) {
-        setFormData((prev) => ({
-          ...prev,
-          patientName: `${match.firstName} ${match.lastName}`,
-          patientPhone: match.mobile,
-        }));
-      }
+  const selectAppointmentPatient = (patient: Patient) => {
+    setFormData((previous) => ({
+      ...previous,
+      fileNumber: String(patient.fileNumber),
+      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientPhone: patient.mobile || '',
+    }));
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
+    setFormError('');
+  };
+
+  // Search through the permission-filtered Main/Context API, not the renderer's
+  // potentially restricted patient list. Ambiguous searches require explicit selection.
+  const handlePatientLookup = () => {
+    const query = patientLookup.trim();
+    if (!query) {
+      setPatientLookupResults([]);
+      setPatientLookupError('شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
+      return;
     }
+    const result = searchPatients(query);
+    const activeResults = result.patients.filter((patient) => patient.isActive);
+    if (!result.found || activeResults.length === 0) {
+      setPatientLookupResults([]);
+      setPatientLookupError(result.error || 'پرونده فعال و قابل انتخابی پیدا نشد.');
+      return;
+    }
+    if (activeResults.length === 1) {
+      selectAppointmentPatient(activeResults[0]);
+      return;
+    }
+    setPatientLookupResults(activeResults);
+    setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
   };
 
   const handleOpenAddModal = () => {
@@ -143,6 +167,9 @@ export const AppointmentsPage: React.FC = () => {
       followUp: '',
     });
     setFormError('');
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
     setIsModalOpen(true);
   };
 
@@ -163,6 +190,9 @@ export const AppointmentsPage: React.FC = () => {
       followUp: apt.followUp || '',
     });
     setFormError('');
+    setPatientLookup('');
+    setPatientLookupResults([]);
+    setPatientLookupError('');
     setIsModalOpen(true);
   };
 
@@ -564,15 +594,53 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پرونده (اختیاری جهت بارگذاری خودکار)</label>
-                  <input
-                    type="text"
-                    value={formData.fileNumber}
-                    onChange={(e) => handleFileNumberLookup(e.target.value)}
-                    placeholder="مثلاً: ۱۰۰۱"
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  />
+                <div className="md:col-span-2 space-y-2">
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">جستجوی بیمار با شماره پرونده، کد ملی یا نام</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={patientLookup}
+                      onChange={(event) => {
+                        setPatientLookup(event.target.value);
+                        setPatientLookupResults([]);
+                        setPatientLookupError('');
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          handlePatientLookup();
+                        }
+                      }}
+                      placeholder="شماره پرونده، کد ملی یا نام و نام خانوادگی"
+                      className="min-w-0 flex-1 h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handlePatientLookup}
+                      className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] border border-[#3D4050] text-[#F4F3F8] font-semibold"
+                    >
+                      جستجو
+                    </button>
+                  </div>
+                  {formData.fileNumber && (
+                    <p className="text-[11px] text-[#2EC4A6]">پرونده انتخاب‌شده: #{toPersianDigits(formData.fileNumber)} — {formData.patientName}</p>
+                  )}
+                  {patientLookupError && <p role="status" className="text-[11px] text-[#F5B544]">{patientLookupError}</p>}
+                  {patientLookupResults.length > 0 && (
+                    <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-2 space-y-1">
+                      {patientLookupResults.map((patient) => (
+                        <button
+                          key={patient.id}
+                          type="button"
+                          onClick={() => selectAppointmentPatient(patient)}
+                          className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]"
+                        >
+                          <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
+                          <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
