@@ -47,8 +47,8 @@ export const FirstRunSetup: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
           <div>
-            <p className="text-xs text-[#A78BFA] font-bold">مطب دکتر سعادت</p>
-            <h1 className="text-xl font-black text-[#F4F3F8]">راه‌اندازی اولیه نرم‌افزار</h1>
+            <p className="text-xs text-[#A78BFA] font-bold">پشتیبان نرم‌افزار مدیریت مطب</p>
+            <h1 className="text-xl font-black text-[#F4F3F8]">ساخت حساب مدیر اصلی مطب</h1>
           </div>
         </div>
         <div className="rounded-2xl border border-[#2EC4A6]/20 bg-[#2EC4A6]/5 p-4 flex gap-3">

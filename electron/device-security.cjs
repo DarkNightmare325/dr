@@ -70,6 +70,12 @@ function localDate(now) {
   return String(date.getFullYear()) + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
 function isFingerprint(value) { return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value); }
+function assertDeviceStatePresentForExistingInstall(state, hasExistingClinicData) {
+  if ((state === null || state === undefined) && hasExistingClinicData === true) {
+    throw new Error('وضعیت ثبت دستگاه حذف شده یا در دسترس نیست؛ برای جلوگیری از استفاده غیرمجاز، فعال‌سازی مجدد لازم است.');
+  }
+  return state ?? null;
+}
 function isValidState(state) {
   return Boolean(state && typeof state === 'object' && !Array.isArray(state) &&
     state.version === DEVICE_SECURITY_VERSION && Number.isSafeInteger(state.revision) && state.revision >= 1 && isFingerprint(state.boundFingerprint) &&
@@ -261,4 +267,4 @@ class DeviceSecurityService {
   }
 }
 module.exports = { DeviceSecurityService, createDeviceFingerprint, getWindowsDeviceFingerprint,
-  canonicalUnlockPayload, createDeviceLockBackup, SUPPORT_PUBLIC_KEY, MAX_SUPPORT_FAILURES };
+  canonicalUnlockPayload, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall, SUPPORT_PUBLIC_KEY, MAX_SUPPORT_FAILURES };

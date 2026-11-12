@@ -31,6 +31,14 @@ test('fingerprint is stable, one-way, and changes with hardware identity', () =>
   assert.equal(a, b); assert.notEqual(a, c); assert.match(a, /^[a-f0-9]{64}$/);
   assert.throws(() => createDeviceFingerprint('guid', '00000000-0000'), /شناسه پایدار/);
 });
+test('missing device state is rejected when clinic storage artifacts already exist', () => {
+  const { assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
+  assert.equal(assertDeviceStatePresentForExistingInstall(null, false), null);
+  assert.throws(() => assertDeviceStatePresentForExistingInstall(null, true), /وضعیت ثبت دستگاه حذف شده/);
+  const state = { version: 1, revision: 1 };
+  assert.equal(assertDeviceStatePresentForExistingInstall(state, true), state);
+});
+
 test('more than three failed support-password attempts persist a device-wide lock across restart', () => {
   const f = fixture();
   f.service.recordSupportFailure(); f.service.recordSupportFailure();

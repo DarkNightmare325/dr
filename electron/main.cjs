@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup } = require('./device-security.cjs');
+const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
@@ -161,7 +161,11 @@ function initializeDeviceSecurity() {
     getDeviceFingerprint: () => app.isPackaged
       ? getWindowsDeviceFingerprint()
       : crypto.createHash('sha256').update('saadat-clinic-development:' + process.platform + ':' + app.getPath('home')).digest('hex'),
-    readState: readProtectedDeviceState,
+    readState: () => assertDeviceStatePresentForExistingInstall(
+      readProtectedDeviceState(),
+      [DATABASE_FILE(), DATABASE_KEY_FILE(), LEGACY_STORAGE_FILE(), SQLITE_MIGRATION_MARKER(), SQLITE_DATA_MARKER()]
+        .some(file => fs.existsSync(file))
+    ),
     writeState: writeProtectedDeviceState,
     createBackup: ({ reason } = {}) => {
       // If SQLite is open, checkpoint WAL before copying its encrypted files.
