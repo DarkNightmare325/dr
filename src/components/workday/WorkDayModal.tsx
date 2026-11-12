@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { formatToman, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
+import { isWorkDayOpenForDate } from '../../utils/workDay';
 
 interface WorkDayModalProps {
   onClose: () => void;
@@ -19,7 +20,8 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
   // Compute live day numbers
   const today = getCurrentJalaliDate();
-  const reportDate = workDay.isOpen ? today : workDay.dateJalali;
+  const currentWorkDayOpen = isWorkDayOpenForDate(workDay, today);
+  const reportDate = currentWorkDayOpen ? today : workDay.dateJalali;
   const todayApts = appointments.filter((a) => a.dateJalali === reportDate);
   const todayTreatments = treatments.filter((t) => t.dateJalali === reportDate);
   const todayPayments = payments.filter((p) => p.dateJalali === reportDate);
@@ -68,7 +70,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
             </div>
             <div>
               <h3 className="text-base font-bold text-[#F4F3F8]">
-                {workDay.isOpen ? `گزارش و بستن روز کاری (${reportDate})` : `وضعیت روز کاری بسته شده (${reportDate})`}
+                {currentWorkDayOpen ? `گزارش و بستن روز کاری (${reportDate})` : `وضعیت روز کاری بسته شده (${reportDate})`}
               </h3>
               <p className="text-xs text-[#B9B8C8]">
                 خلاصه تراکنش‌ها، پذیرش، درمان‌ها، دریافتی صندوق و پوز مطب
@@ -88,11 +90,11 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           <div className="flex items-center gap-2.5">
             <span
               className={`w-3 h-3 rounded-full ${
-                workDay.isOpen ? 'bg-[#2EC4A6] animate-pulse' : 'bg-[#EF5B6B]'
+                currentWorkDayOpen ? 'bg-[#2EC4A6] animate-pulse' : 'bg-[#EF5B6B]'
               }`}
             />
             <span className="text-sm font-semibold text-[#F4F3F8]">
-              {workDay.isOpen ? 'روز کاری {reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
+              {currentWorkDayOpen ? 'روز کاری {reportDate}: در حال ثبت و فعالیت' : 'روز کاری بسته شده است'}
             </span>
           </div>
           <span className="text-xs text-[#85869A]">
@@ -132,11 +134,11 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         <div className="p-4 rounded-2xl bg-[#171821] border border-[#30323E] mb-6 space-y-2.5 text-xs">
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>دریافتی کارتخوان (پوز بانک سامان و ملت):</span>
-            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(posCollected)} تومان</span>
+            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(posCollected)} ریال</span>
           </div>
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>موجودی نقد اضافه شده به صندوق:</span>
-            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(cashCollected)} تومان</span>
+            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(cashCollected)} ریال</span>
           </div>
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>تراکنش‌های کاردکس انبار:</span>
@@ -144,12 +146,12 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           </div>
           <div className="pt-2 border-t border-[#30323E] flex justify-between items-center text-sm font-bold text-[#2EC4A6]">
             <span>سود خالص عملکرد روز:</span>
-            <span className="tabular-nums">{formatToman(netDailyProfit)} تومان</span>
+            <span className="tabular-nums">{formatToman(netDailyProfit)} ریال</span>
           </div>
         </div>
 
         {/* Reopen Section if closed */}
-        {!workDay.isOpen && (
+        {!currentWorkDayOpen && (
           <div className="mb-6 p-4 rounded-2xl bg-[#EF5B6B]/10 border border-[#EF5B6B]/30">
             <div className="flex items-center gap-2 text-xs font-bold text-[#EF5B6B] mb-2">
               <AlertOctagon size={16} />
@@ -201,7 +203,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
             <span>چاپ گزارش روز کاری</span>
           </button>
 
-          {workDay.isOpen ? (
+          {currentWorkDayOpen ? (
             <button
               onClick={handleCloseDay}
               className="h-10 px-5 rounded-xl bg-[#EF5B6B] hover:bg-[#EF5B6B]/80 active:bg-[#EF5B6B]/90 text-white text-xs font-bold shadow-md shadow-[#EF5B6B]/20"
