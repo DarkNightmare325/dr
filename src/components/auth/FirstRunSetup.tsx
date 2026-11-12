@@ -19,7 +19,7 @@ export const FirstRunSetup: React.FC = () => {
       setError('نام مدیر و نام کاربری معتبر وارد کنید. نام کاربری باید ۳ تا ۳۲ نویسه انگلیسی باشد.');
       return;
     }
-    if (password.length < 12 || password.length > 128) {
+    if (password.length < 5 || password.length > 128) {
       setError('برای امنیت حساب مدیر، رمز باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
       return;
     }
@@ -64,7 +64,7 @@ export const FirstRunSetup: React.FC = () => {
             <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="username" placeholder="نام کاربری دلخواه" value={username} onChange={(event) => setUsername(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">رمز عبور مدیر (حداقل ۱۲ نویسه)
-            <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
+            <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
           </label>
           <label className="text-xs text-[#B9B8C8]">تکرار رمز عبور
             <input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} dir="ltr" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white text-left" />
