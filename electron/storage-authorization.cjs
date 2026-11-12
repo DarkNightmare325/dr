@@ -116,16 +116,31 @@ function sanitizeTreatmentList(raw, session) {
 function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewPayroll = session?.role === 'manager' ||
-    permissions.has('manage_staff') || permissions.has('settle_doctors');
-  if (canViewPayroll) return JSON.stringify(staff);
+  const manager = session?.role === 'manager';
+  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
+  const canViewNationalId = manager || permissions.has('view_national_id');
+  const canManageStaff = manager || permissions.has('manage_staff');
   return JSON.stringify(staff.map(member => ({
     ...member,
-    payModel: 'fixed',
-    baseRate: 0,
-    overtimeRate: undefined,
-    doctorCommissionRate: undefined,
-    bankInfo: undefined,
+    nationalId: canViewNationalId ? member.nationalId : '',
+    notes: canManageStaff ? member.notes : undefined,
+    payModel: canViewPayroll ? member.payModel : 'fixed',
+    baseRate: canViewPayroll ? member.baseRate : 0,
+    overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
+    doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
+    bankInfo: canViewPayroll ? member.bankInfo : undefined,
+  })));
+}
+function sanitizeClaimList(raw, session) {
+  const claims = parseRecordArray(raw, 'فهرست اسناد بیمه ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canViewNationalId = manager || permissions.has('view_national_id');
+  const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
+  return JSON.stringify(claims.map(claim => ({
+    ...claim,
+    patientNationalId: canViewNationalId ? claim.patientNationalId : undefined,
+    patientPhone: canViewPatientContact ? claim.patientPhone : undefined,
   })));
 }
 function recordMap(records, label) {
@@ -194,4 +209,4 @@ function mergePayments(existingRaw, incomingRaw, session) {
   return JSON.stringify(incoming);
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };
