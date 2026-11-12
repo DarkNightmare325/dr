@@ -355,7 +355,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const hasLegacyTechAdminPermissions = user.role === 'tech_admin' &&
       user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
       LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
-    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : user.permissions;
+    const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
+    // Preserve the accountant's historical effective defaults as explicit grants;
+    // from this version onward the role itself no longer bypasses permission checks.
+    const legacyAccountantPermissions = user.role === 'accountant'
+      ? [...new Set([...storedPermissions, 'view_dashboard' as Permission, 'manage_installments' as Permission])]
+      : storedPermissions;
+    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : legacyAccountantPermissions;
 
     const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
