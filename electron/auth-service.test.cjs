@@ -241,3 +241,60 @@ test('failed re-authentication revokes an existing session and throttles repeate
   assert.equal(await service.login({ username: 'admin', password: 'StrongClinicPass!2026' }, 11), null);
   assert.throws(() => service.requireSession(11), /ورود معتبر/);
 });
+
+test('application restart discards renderer sessions but preserves the manager account', async () => {
+  const store = fakeStore();
+  const firstProcess = new ClinicAuthService({ store });
+
+  const manager = await firstProcess.setupFirstManager({
+    username: 'clinic.owner',
+    fullName: 'Clinic Owner',
+    password: 'RestartSafePass!2026',
+  }, 41);
+  assert.equal(firstProcess.requireManager(41).userId, manager.id);
+
+  // A new service instance models a fresh Electron main-process startup using
+  // the same durable storage adapter and a new renderer identifier.
+  const restartedProcess = new ClinicAuthService({ store });
+  assert.throws(() => restartedProcess.requireSession(41), /ورود معتبر/);
+  assert.equal(restartedProcess.getStatus().hasUsers, true);
+  assert.deepEqual(restartedProcess.readUsers().map(user => user.username), ['clinic.owner']);
+
+  await assert.rejects(() => restartedProcess.setupFirstManager({
+    username: 'replacement.owner',
+    fullName: 'Replacement Owner',
+    password: 'AnotherRestartPass!2026',
+  }), /already configured/);
+  assert.deepEqual(restartedProcess.readUsers().map(user => user.id), [manager.id]);
+
+  const signedIn = await restartedProcess.login({
+    username: 'CLINIC.OWNER',
+    password: 'RestartSafePass!2026',
+  }, 42);
+  assert.equal(signedIn.id, manager.id);
+  assert.equal(restartedProcess.requireManager(42).userId, manager.id);
+});
+
+test('concurrent first-run setup attempts cannot create multiple manager accounts', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  const attempts = await Promise.allSettled([
+    service.setupFirstManager({
+      username: 'first.owner',
+      fullName: 'First Owner',
+      password: 'FirstOwnerPass!2026',
+    }, 51),
+    service.setupFirstManager({
+      username: 'second.owner',
+      fullName: 'Second Owner',
+      password: 'SecondOwnerPass!2026',
+    }, 52),
+  ]);
+
+  assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(attempts.filter(result => result.status === 'rejected').length, 1);
+  assert.equal(store.users().length, 1);
+  assert.equal(store.users()[0].role, 'manager');
+  assert.equal(service.getStatus().hasUsers, true);
+});
+
