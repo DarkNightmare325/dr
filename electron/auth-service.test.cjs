@@ -51,7 +51,9 @@ test('rejects malformed password hashes and hostile work factors', async () => {
     'pbkdf2$600000$!!!!$aGFzaA==', 'pbkdf2$600000$c2FsdA==$aGFzaA==', 'scrypt$600000$c2FsdA==$aGFzaA==']) {
     assert.equal(await verifyPassword('anything', value), false);
   }
-  await assert.rejects(() => hashPassword('short'), RangeError);
+  await assert.rejects(() => hashPassword('1234'), RangeError);
+  const minimumLengthHash = await hashPassword('12345');
+  assert.equal(await verifyPassword('12345', minimumLengthHash), true);
 });
 
 test('fresh install provisions exactly one restricted support account and requires password rotation', async () => {
