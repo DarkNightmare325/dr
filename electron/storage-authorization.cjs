@@ -96,6 +96,38 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
 function parseRecordArray(value, label) {
   return parsePatientArray(value, label);
 }
+function sanitizeTreatmentList(raw, session) {
+  const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const canViewFinancials = session?.role === 'manager' ||
+    permissions.has('view_financial_balance') || permissions.has('view_accounting');
+  if (canViewFinancials) return JSON.stringify(treatments);
+  return JSON.stringify(treatments.map(treatment => ({
+    ...treatment,
+    grossAmount: 0,
+    insuranceShare: 0,
+    patientShare: 0,
+    discount: 0,
+    discountReason: undefined,
+    netPayable: 0,
+    isFullySettled: undefined,
+  })));
+}
+function sanitizeStaffList(raw, session) {
+  const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const canViewPayroll = session?.role === 'manager' ||
+    permissions.has('manage_staff') || permissions.has('settle_doctors');
+  if (canViewPayroll) return JSON.stringify(staff);
+  return JSON.stringify(staff.map(member => ({
+    ...member,
+    payModel: 'fixed',
+    baseRate: 0,
+    overtimeRate: undefined,
+    doctorCommissionRate: undefined,
+    bankInfo: undefined,
+  })));
+}
 function recordMap(records, label) {
   const map = new Map();
   for (const record of records) {
@@ -162,4 +194,4 @@ function mergePayments(existingRaw, incomingRaw, session) {
   return JSON.stringify(incoming);
 }
 
-module.exports = { sanitizePatientList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments };
