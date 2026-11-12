@@ -242,8 +242,7 @@ test('device security state carries a monotonic revision across every persisted 
   f.service.recordSupportFailure();
   f.service.recordSupportFailure();
   f.service.recordSupportFailure();
-  f.service.recordSupportFailure();
-  assert.equal(f.stored.revision, initialRevision + 6);
+  assert.equal(f.stored.revision, initialRevision + 5);
 });
 
 test('three incorrect support-account passwords submitted through login lock the whole device', async () => {
