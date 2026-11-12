@@ -137,9 +137,17 @@ function writeProtectedDeviceState(state) {
 function readProtectedDeviceState() {
   const file = DEVICE_SECURITY_STATE_FILE();
   let fileBlob = null;
-  if (fs.existsSync(file)) fileBlob = fs.readFileSync(file, 'utf8').trim();
+  let fileReadError = null;
+  try {
+    if (fs.existsSync(file)) fileBlob = fs.readFileSync(file, 'utf8').trim();
+  } catch (error) {
+    fileReadError = error;
+  }
   const registryBlob = readRegistryDeviceState();
-  if (!fileBlob && !registryBlob) return null;
+  if (!fileBlob && !registryBlob) {
+    if (fileReadError) throw fileReadError;
+    return null;
+  }
 
   // Each mirror is independently authenticated by Windows DPAPI. A damaged or stale
   // mirror must not invalidate the other mirror when the other one decrypts correctly.
