@@ -148,9 +148,10 @@ export const ClinicSetupWizard: React.FC = () => {
       setError('نام مطب الزامی است.');
       return;
     }
-    saveIdentity();
-    updateClinicIdentity({ setupCompleted: true });
-    window.location.reload();
+    updateClinicIdentity({
+      name: clinicName.trim(), subtitle: subtitle.trim(), phone: phone.trim(),
+      address: address.trim(), licenseNumber: license.trim(), setupCompleted: true,
+    });
   };
 
   const fieldClass = 'mt-1.5 h-10 w-full rounded-lg bg-[#343644] border border-[#3D4050] px-3 text-sm text-white';
