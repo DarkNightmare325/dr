@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, mergePatientUpdates } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -285,4 +285,80 @@ test('staff payroll visibility requires staff management or doctor settlement pe
     permissions: [],
   }));
   assert.deepEqual(management, member);
+});
+
+
+test('staff identifiers and private notes follow independent permissions', () => {
+  const member = {
+    id: 's-3',
+    fullName: 'Staff Member',
+    nationalId: '1234567890',
+    phone: '09120000000',
+    notes: 'Confidential HR note',
+    payModel: 'fixed',
+    baseRate: 500000,
+    bankInfo: 'private-bank-account',
+  };
+  const [directory] = JSON.parse(sanitizeStaffList([member], {
+    role: 'receptionist',
+    permissions: ['view_staff'],
+  }));
+  assert.equal(directory.fullName, 'Staff Member');
+  assert.equal(directory.nationalId, '');
+  assert.equal(directory.phone, '09120000000');
+  assert.equal(directory.notes, undefined);
+  assert.equal(directory.baseRate, 0);
+  assert.equal(directory.bankInfo, undefined);
+
+  const [idAuthorized] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant',
+    permissions: ['view_staff', 'view_national_id'],
+  }));
+  assert.equal(idAuthorized.nationalId, '1234567890');
+  assert.equal(idAuthorized.notes, undefined);
+
+  const [staffManager] = JSON.parse(sanitizeStaffList([member], {
+    role: 'manager',
+    permissions: [],
+  }));
+  assert.deepEqual(staffManager, member);
+});
+
+test('insurance claims redact patient identifiers and contact details independently', () => {
+  const claim = {
+    id: 'c-1',
+    fileNumber: 10,
+    patientName: 'Patient Name',
+    patientNationalId: '1234567890',
+    patientPhone: '09120000000',
+    insurerName: 'Insurer',
+    claimedAmount: 900000,
+    acceptedAmount: 700000,
+    rejectedAmount: 200000,
+  };
+  const [insuranceOnly] = JSON.parse(sanitizeClaimList([claim], {
+    role: 'accountant',
+    permissions: ['view_insurance'],
+  }));
+  assert.equal(insuranceOnly.patientName, 'Patient Name');
+  assert.equal(insuranceOnly.patientNationalId, undefined);
+  assert.equal(insuranceOnly.patientPhone, undefined);
+  assert.equal(insuranceOnly.claimedAmount, 900000);
+
+  const [contactOnly] = JSON.parse(sanitizeClaimList([claim], {
+    role: 'receptionist',
+    permissions: ['view_insurance', 'view_appointments'],
+  }));
+  assert.equal(contactOnly.patientNationalId, undefined);
+  assert.equal(contactOnly.patientPhone, '09120000000');
+
+  const [idOnly] = JSON.parse(sanitizeClaimList([claim], {
+    role: 'doctor',
+    permissions: ['view_insurance', 'view_national_id'],
+  }));
+  assert.equal(idOnly.patientNationalId, '1234567890');
+  assert.equal(idOnly.patientPhone, undefined);
+
+  const [manager] = JSON.parse(sanitizeClaimList([claim], { role: 'manager', permissions: [] }));
+  assert.deepEqual(manager, claim);
 });
