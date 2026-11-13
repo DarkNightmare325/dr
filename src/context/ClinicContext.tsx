@@ -216,6 +216,9 @@ declare global {
       securityStatus: () => DeviceSecurityStatus;
       unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
     };
+    clinicBranding?: {
+      getIdentity: () => Partial<ClinicIdentity> | null;
+    };
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
@@ -398,7 +401,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
     };
   }));
-  const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => loadFromStorage('identity', INITIAL_CLINIC_IDENTITY));
+  const [clinicIdentity, setClinicIdentity] = useState<ClinicIdentity>(() => {
+    if (isPackagedDesktopRuntime()) {
+      try {
+        return { ...INITIAL_CLINIC_IDENTITY, ...(window.clinicBranding?.getIdentity() || {}) };
+      } catch (error) {
+        console.error('Could not load public clinic branding before login:', error);
+        return INITIAL_CLINIC_IDENTITY;
+      }
+    }
+    return loadFromStorage('identity', INITIAL_CLINIC_IDENTITY);
+  });
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
   // Active Patient Context (Starts null - Rule 12.1)
