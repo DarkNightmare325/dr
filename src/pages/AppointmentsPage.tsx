@@ -108,14 +108,6 @@ export const AppointmentsPage: React.FC = () => {
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
 
   const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
-  const selectedPatientUpcomingAppointments = formData.fileNumber
-    ? appointments
-        .filter((appointment) => appointment.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString())) && appointment.status !== 'cancelled')
-        .filter((appointment) => appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) >= appointmentTargetDateKey)
-        .sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time))
-        .slice(0, 5)
-    : [];
-
   // Filter appointments for selected day
   const filteredAppointments = appointments.filter((a) => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
@@ -584,19 +576,6 @@ export const AppointmentsPage: React.FC = () => {
             )}
 
             <form onSubmit={handleSaveAppointment} className="space-y-4 text-xs">
-              {selectedPatientUpcomingAppointments.length > 0 && (
-                <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-3">
-                  <div className="font-semibold text-[#B9B8C8] mb-2">نوبت‌های آینده همین بیمار</div>
-                  <div className="space-y-1.5 max-h-24 overflow-y-auto overscroll-contain">
-                    {selectedPatientUpcomingAppointments.map((appointment) => (
-                      <div key={appointment.id} className="flex items-center justify-between text-[11px] text-[#B9B8C8]">
-                        <span>{appointment.dateJalali} — {appointment.time}</span>
-                        <span>{appointment.doctorName} · {appointment.reason || 'ویزیت'}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2 space-y-2">
                   <label className="block text-[#B9B8C8] mb-1 font-medium">جستجوی بیمار با شماره پرونده، کد ملی یا نام</label>
@@ -743,14 +722,20 @@ export const AppointmentsPage: React.FC = () => {
               {/* ===================== FUTURE APPOINTMENTS PANEL (Section 14.5) ===================== */}
               {(() => {
                 const futureAppointments = appointments.filter((a) => {
-                  if (a.status === 'cancelled') return false;
+                  if (a.status === 'cancelled' || a.status === 'done') return false;
                   if (editingAptId && a.id === editingAptId) return false;
-                  const appointmentDateKey = a.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                  const appointmentDateKey = toEnglishDigits(a.dateJalali);
                   if (appointmentDateKey < appointmentTargetDateKey) return false;
-                  const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()));
-                  const matchName = formData.patientName.trim() && a.patientName.trim().length > 2 && a.patientName.trim() === formData.patientName.trim();
+                  const matchFile = Boolean(formData.fileNumber && a.fileNumber &&
+                    a.fileNumber === Number(toEnglishDigits(formData.fileNumber)));
+                  const matchName = Boolean(formData.patientName.trim() &&
+                    a.patientName.trim().length > 2 &&
+                    a.patientName.trim() === formData.patientName.trim());
                   return matchFile || matchName;
-                }).sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time));
+                }).sort((a, b) =>
+                  toEnglishDigits(a.dateJalali).localeCompare(toEnglishDigits(b.dateJalali)) ||
+                  toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))
+                );
 
                 if (futureAppointments.length === 0) return null;
 
@@ -766,7 +751,7 @@ export const AppointmentsPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="space-y-1.5 max-h-28 overflow-y-auto overscroll-contain">
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto overscroll-contain pr-1">
                       {futureAppointments.map((fut) => (
                         <div key={fut.id} className="p-2 rounded-xl bg-[#242631] border border-[#30323E] flex items-center justify-between text-[11px]">
                           <div>
