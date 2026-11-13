@@ -65,6 +65,7 @@ export const PaymentsPage: React.FC = () => {
   const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
   const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
   const [installmentPaymentTerminals, setInstallmentPaymentTerminals] = useState<Record<string, string>>({});
+  const [installmentPaymentTrackingNumbers, setInstallmentPaymentTrackingNumbers] = useState<Record<string, string>>({});
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -92,6 +93,7 @@ export const PaymentsPage: React.FC = () => {
     setInstallmentAmounts({});
     setInstallmentPaymentMethods({});
     setInstallmentPaymentTerminals({});
+    setInstallmentPaymentTrackingNumbers({});
     setActivePatient(patient);
     setLookupQuery('');
     setLookupResults([]);
@@ -135,6 +137,7 @@ export const PaymentsPage: React.FC = () => {
     setInstallmentAmounts({});
     setInstallmentPaymentMethods({});
     setInstallmentPaymentTerminals({});
+    setInstallmentPaymentTrackingNumbers({});
   };
 
   const parsedCash = parseCurrencyNumber(cashAmount);
@@ -601,7 +604,10 @@ export const PaymentsPage: React.FC = () => {
                 onChange={(e) => {
                   const nextMethod = e.target.value as 'cash' | 'card';
                   setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
-                  if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                  if (nextMethod === 'cash') {
+                    setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                  }
                 }}
                 aria-label="روش پرداخت قسط"
                 className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
@@ -610,6 +616,7 @@ export const PaymentsPage: React.FC = () => {
                 <option value="card">غیرنقدی / کارتخوان</option>
               </select>
               {installmentPaymentMethods[inst.id] === 'card' && (
+                <>
                 <select
                   value={installmentPaymentTerminals[inst.id] || ''}
                   onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
@@ -619,6 +626,8 @@ export const PaymentsPage: React.FC = () => {
                   <option value="">انتخاب دستگاه / درگاه</option>
                   {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
                 </select>
+                <input type="text" value={installmentPaymentTrackingNumbers[inst.id] || ''} onChange={(event) => setInstallmentPaymentTrackingNumbers((previous) => ({ ...previous, [inst.id]: event.target.value }))} placeholder="شماره پیگیری کارتخوان *" aria-label="شماره پیگیری پرداخت قسط" dir="ltr" className="h-9 min-w-[150px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                </>
               )}
               <button
                 type="button"
@@ -630,13 +639,16 @@ export const PaymentsPage: React.FC = () => {
                   }
                   const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
                   const selectedChannel = installmentPaymentTerminals[inst.id];
+                  const selectedTracking = installmentPaymentTrackingNumbers[inst.id] || '';
                   if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                  const success = payInstallment(plan.id, inst.id, amount, selectedMethod, selectedChannel);
+                  if (selectedMethod === 'card' && !selectedTracking.trim()) { alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.'); return; }
+                  const success = payInstallment(plan.id, inst.id, amount, selectedMethod, selectedChannel, selectedTracking);
                   if (!success) {
                     alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
                     return;
                   }
                   setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
+                  setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
                 }}
                 className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
               >
@@ -729,7 +741,10 @@ export const PaymentsPage: React.FC = () => {
                               onChange={(e) => {
                                 const nextMethod = e.target.value as 'cash' | 'card';
                                 setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
-                                if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                                if (nextMethod === 'cash') {
+                    setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                  }
                               }}
                               aria-label="روش پرداخت قسط"
                               className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
@@ -738,6 +753,7 @@ export const PaymentsPage: React.FC = () => {
                               <option value="card">غیرنقدی / کارتخوان</option>
                             </select>
                             {installmentPaymentMethods[inst.id] === 'card' && (
+                              <>
                               <select
                                 value={installmentPaymentTerminals[inst.id] || ''}
                                 onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
@@ -747,13 +763,17 @@ export const PaymentsPage: React.FC = () => {
                                 <option value="">انتخاب دستگاه</option>
                                 {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
                               </select>
+                              <input type="text" value={installmentPaymentTrackingNumbers[inst.id] || ''} onChange={(event) => setInstallmentPaymentTrackingNumbers((previous) => ({ ...previous, [inst.id]: event.target.value }))} placeholder="شماره پیگیری *" aria-label="شماره پیگیری پرداخت قسط" dir="ltr" className="h-8 min-w-[120px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]" />
+                              </>
                             )}
                             <button
                             onClick={() => {
                               const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
                               const selectedChannel = installmentPaymentTerminals[inst.id];
+                              const selectedTracking = installmentPaymentTrackingNumbers[inst.id] || '';
                               if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                              const success = payInstallment(plan.id, inst.id, inst.amount, selectedMethod, selectedChannel);
+                              if (selectedMethod === 'card' && !selectedTracking.trim()) { alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.'); return; }
+                              const success = payInstallment(plan.id, inst.id, inst.amount, selectedMethod, selectedChannel, selectedTracking);
                               if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
                             }}
                             className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"

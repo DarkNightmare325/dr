@@ -129,7 +129,7 @@ interface ClinicContextType {
   organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
-  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string) => boolean;
+  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
   insurers: InsuranceCompany[];
@@ -1433,7 +1433,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
-  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
+  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string, trackingNumber?: string): boolean => {
     if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
@@ -1448,9 +1448,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const validCardChannel = method === 'card' &&
       typeof paymentChannel === 'string' &&
       configuredPaymentMethods.includes(paymentChannel.trim());
+    const validCardTracking = method === 'card' && typeof trackingNumber === 'string' && trackingNumber.trim().length > 0;
 
     if (!plan || !installment || !['cash', 'card'].includes(method) || !Number.isSafeInteger(amount) || amount <= 0 || amount > remaining ||
-        (method === 'card' && !validCardChannel)) {
+        (method === 'card' && (!validCardChannel || !validCardTracking))) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'مبلغ پرداختی نامعتبر یا بیشتر از مانده قسط بود', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return false;
     }
@@ -1461,7 +1462,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const newPaid = installment.paidAmount + amount;
     if (!Number.isSafeInteger(newPaid)) return false;
-    if (isDuplicateSubmission(JSON.stringify(['installment-payment', planId, installmentId, amount, method, paymentChannel || '']))) {
+    if (isDuplicateSubmission(JSON.stringify(['installment-payment', planId, installmentId, amount, method, paymentChannel || '', trackingNumber || '']))) {
       logAuditEvent('اقساط', 'رد پرداخت تکراری قسط', 'درخواست یکسان پرداخت قسط در فاصله کوتاه دوباره ارسال شد.', `طرح ${planId} / قسط ${installmentId}`, 'failure');
       return false;
     }
@@ -1477,7 +1478,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cashAmount: method === 'cash' ? amount : 0,
       cardAmount: method === 'card' ? amount : 0,
       paymentMethod: method === 'cash' ? 'نقدی - پرداخت قسط' : `${paymentChannel!.trim()} - پرداخت قسط`,
-      trackingNumber: '',
+      trackingNumber: method === 'card' ? trackingNumber!.trim() : '',
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
       notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
