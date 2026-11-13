@@ -126,6 +126,7 @@ export const StaffPage: React.FC = () => {
     addStaff,
     updateStaff,
     addPayrollAdjustment,
+    setPayrollAdjustmentDeduction,
     setEmployeeDiscountDeduction,
     shifts,
     addShift,
@@ -213,7 +214,7 @@ export const StaffPage: React.FC = () => {
   const payrollSlipAdjustments = payrollSlipStaff?.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
   const payrollSlipEmployeeDiscounts = payrollSlipStaff ? payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === payrollSlipStaff.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth)) : [];
   const payrollSlipAdditions = payrollSlipAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
-  const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction').reduce((sum, item) => sum + item.amount, 0);
+  const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipSalaryDiscounts = payrollSlipEmployeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
   const payrollSlipNet = Math.max(0, payrollSlipBasePay + payrollSlipAdditions - payrollSlipDeductions - payrollSlipSalaryDiscounts);
   const handleSavePayrollAdjustment = (event: React.FormEvent) => {
@@ -946,7 +947,7 @@ export const StaffPage: React.FC = () => {
                     const currentYear = Number(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
                     const year = currentYear - 2 + Math.floor(index / 4);
                     const quarter = index % 4 + 1;
-                    return <option key={`${year}-Q${quarter}`} value={`${year}-Q${quarter}`}>{toPersianDigits(year)} · فصل {['اول', 'دوم', 'سوم', 'چهارم'][quarter - 1]}</option>;
+                    return <option key={`${year}-Q${quarter}`} value={`${year}-Q${quarter}`}>{toPersianDigits(year)} · {['بهار', 'تابستان', 'پاییز', 'زمستان'][quarter - 1]}</option>;
                   })}
                 </select>
               </label>
@@ -1035,10 +1036,10 @@ export const StaffPage: React.FC = () => {
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص قابل پرداخت</span><b className="block mt-1 text-[#2EC4A6]">{formatToman(payrollSlipNet)} ریال</b></div>
             </div>
             <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ریز اقلام حقوقی</h4></div>
-            <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="text-[#85869A] border-b border-[#3D4050]"><th className="py-2">تاریخ</th><th className="py-2">نوع</th><th className="py-2">شرح و دلیل</th><th className="py-2">مبلغ (ریال)</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-              {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatToman(item.amount)}</td></tr>)}
-              {payrollSlipEmployeeDiscounts.map((payment) => <tr key={payment.id}><td className="py-2 tabular-nums">{toPersianDigits(payment.dateJalali)}</td><td className="py-2">تخفیف کارکنان</td><td className="py-2">{payment.discountReason || 'تخفیف ثبت‌شده برای کارمند'}<small className="block text-[#85869A]">رسید {toPersianDigits(payment.receiptNumber)} · {payment.patientName}</small></td><td className="py-2 font-semibold text-[#F5B544]">{formatToman(payment.discount)}{payment.discountDeductFromSalary ? ' (کسر شد)' : ' (اطلاعاتی)'}</td></tr>)}
-              {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscounts.length === 0 && <tr><td colSpan={4} className="py-5 text-center text-[#85869A]">برای این دوره قلم اضافه یا کسری ثبت نشده است.</td></tr>}
+            <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="text-[#85869A] border-b border-[#3D4050]"><th className="py-2">تاریخ</th><th className="py-2">نوع</th><th className="py-2">شرح و دلیل</th><th className="py-2">مبلغ (ریال)</th><th className="py-2 no-print">تصمیم کسر</th></tr></thead><tbody className="divide-y divide-[#30323E]">
+              {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatToman(item.amount)}{item.direction === 'deduction' ? item.deductFromSalary ? ' · کسرشده' : ' · در انتظار تصمیم' : ''}</td><td className="py-2 no-print">{canManagePayrollAdjustments && item.direction === 'deduction' && <button type="button" onClick={() => { const ok=setPayrollAdjustmentDeduction(payrollSlipStaff.id,item.id,!item.deductFromSalary); if(!ok) alert('ذخیره تصمیم کسر حقوق انجام نشد.'); }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#F4F3F8]">{item.deductFromSalary ? 'لغو کسر' : 'تأیید کسر از حقوق'}</button>}</td></tr>)}
+              {payrollSlipEmployeeDiscounts.map((payment) => <tr key={payment.id}><td className="py-2 tabular-nums">{toPersianDigits(payment.dateJalali)}</td><td className="py-2">تخفیف کارکنان</td><td className="py-2">{payment.discountReason || 'تخفیف ثبت‌شده برای کارمند'}<small className="block text-[#85869A]">رسید {toPersianDigits(payment.receiptNumber)} · {payment.patientName}</small></td><td className="py-2 font-semibold text-[#F5B544]">{formatToman(payment.discount)}{payment.discountDeductFromSalary ? ' (کسر شد)' : ' (اطلاعاتی)'}</td><td className="py-2 no-print">—</td></tr>)}
+              {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscounts.length === 0 && <tr><td colSpan={5} className="py-5 text-center text-[#85869A]">برای این دوره قلم اضافه یا کسری ثبت نشده است.</td></tr>}
             </tbody></table></div>
             {canManagePayrollAdjustments && <div className="no-print rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
               <h4 className="font-bold text-sm text-[#F4F3F8]">ثبت قلم جدید در فیش</h4>

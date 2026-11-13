@@ -125,7 +125,8 @@ export const ReportsPage: React.FC = () => {
   const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
   const commissionPercent = currentSelectedDoctor?.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
   const docCommissionBase = getPatientCommissionBase(treatments, currentSelectedDoctor?.id || '', selectedMonth);
-  const docCommissionEarnings = calculateCommissionAccrual(docCommissionBase, commissionPercent);
+  const docPaymentDoctorDiscount = payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === currentSelectedDoctor?.id && normalizeDate(payment.dateJalali).startsWith(selectedMonth)).reduce((sum, payment) => sum + payment.discount, 0);
+  const docCommissionEarnings = Math.max(0, calculateCommissionAccrual(docCommissionBase, commissionPercent) - docPaymentDoctorDiscount);
 
   // 3. Debtors
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
