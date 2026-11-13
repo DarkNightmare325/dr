@@ -44,11 +44,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     <header className="h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
       {/* Right Zone: Logo & Clinic Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#8B5CF6]/30 to-[#352746] border border-[#8B5CF6]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#8B5CF6]/20">
-          <svg className="w-6 h-6 text-[#9B70FA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
-            <path d="M9 7c1 1 2 1 3 0" />
-          </svg>
+        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#8B5CF6]/30 to-[#352746] border border-[#8B5CF6]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#8B5CF6]/20 overflow-hidden">
+          {clinicIdentity.logoDataUrl ? (
+            <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain bg-[#20212B]" />
+          ) : (
+            <svg className="w-6 h-6 text-[#9B70FA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
+              <path d="M9 7c1 1 2 1 3 0" />
+            </svg>
+          )}
         </div>
         <div>
           <h1 className="text-lg font-bold text-[#F4F3F8] tracking-tight">{clinicIdentity.name}</h1>
