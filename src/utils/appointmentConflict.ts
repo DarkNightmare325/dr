@@ -24,8 +24,8 @@ export function validateAppointmentSlot(candidate: Pick<Appointment, 'dateJalali
   catch { return 'تاریخ شمسی نوبت معتبر نیست.'; }
   const start = timeToMinutes(candidate.time);
   if (start === null) return 'ساعت نوبت معتبر نیست.';
-  if (!Number.isSafeInteger(candidate.durationMinutes) || candidate.durationMinutes < 5 || candidate.durationMinutes > 480) {
-    return 'مدت نوبت باید بین ۵ دقیقه تا ۸ ساعت باشد.';
+  if (!Number.isSafeInteger(candidate.durationMinutes) || candidate.durationMinutes < 1 || candidate.durationMinutes > 480) {
+    return 'مدت نوبت باید بین ۱ دقیقه تا ۸ ساعت باشد.';
   }
   if (start + candidate.durationMinutes > 24 * 60) return 'مدت نوبت نباید از نیمه‌شب عبور کند.';
   return null;
@@ -42,7 +42,7 @@ export function findAppointmentConflict(
   if (candidateStart === null) return undefined;
   const candidateDuration = Number.isFinite(candidate.durationMinutes) && candidate.durationMinutes > 0
     ? candidate.durationMinutes
-    : 30;
+    : 1;
   const candidateEnd = candidateStart + candidateDuration;
   const candidateDate = toLatinDigits(candidate.dateJalali);
 
@@ -56,7 +56,7 @@ export function findAppointmentConflict(
     if (existingStart === null) return false;
     const existingDuration = Number.isFinite(appointment.durationMinutes) && appointment.durationMinutes > 0
       ? appointment.durationMinutes
-      : 30;
+      : 1;
     const existingEnd = existingStart + existingDuration;
     return candidateStart < existingEnd && existingStart < candidateEnd;
   });

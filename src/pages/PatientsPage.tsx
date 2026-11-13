@@ -226,7 +226,11 @@ export const PatientsPage: React.FC = () => {
 
     if (!formData.firstName.trim()) errors.firstName = 'نام الزامی است';
     if (!formData.lastName.trim()) errors.lastName = 'نام خانوادگی الزامی است';
+    if (!formData.birthDateJalali.trim()) errors.birthDateJalali = 'تاریخ تولد الزامی است';
+    if (!formData.gender) errors.gender = 'انتخاب جنسیت الزامی است';
     if (!formData.mobile.trim()) errors.mobile = 'شماره تلفن همراه الزامی است';
+    if (!formData.phone.trim()) errors.phone = 'شماره تلفن ثابت الزامی است';
+    if (!formData.address.trim()) errors.address = 'آدرس محل سکونت الزامی است';
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
     const normalizedNationalId = toEnglishDigits(formData.nationalId.trim());
@@ -903,27 +907,31 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ تولد شمسی</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ تولد شمسی *</label>
                 <input
                   type="text"
                   value={formData.birthDateJalali}
                   onChange={(e) => setFormData({ ...formData, birthDateJalali: e.target.value })}
                   placeholder="مثال: ۱۳۶۸/۰۴/۱۵"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 />
+                {formErrors.birthDateJalali && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.birthDateJalali}</p>}
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت *</label>
                 <select
                   value={formData.gender}
                   onChange={(e) => setFormData({ ...formData, gender: e.target.value as any })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 >
                   <option value="">-- انتخاب جنسیت --</option>
                   <option value="مرد">مرد</option>
                   <option value="زن">زن</option>
                 </select>
+                {formErrors.gender && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.gender}</p>}
               </div>
             </div>
           </div>
@@ -946,7 +954,7 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تلفن ثابت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تلفن ثابت *</label>
                 <input
                   type="text"
                   value={formData.phone}
@@ -954,18 +962,22 @@ export const PatientsPage: React.FC = () => {
                   placeholder="۰۲۱۰۰۰۰۰۰۰۰"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   dir="ltr"
+                  required
                 />
+                {formErrors.phone && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.phone}</p>}
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">آدرس محل سکونت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">آدرس محل سکونت *</label>
                 <input
                   type="text"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   placeholder="شهر، خیابان، پلاک"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 />
+                {formErrors.address && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.address}</p>}
               </div>
             </div>
           </div>

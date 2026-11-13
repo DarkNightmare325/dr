@@ -32,6 +32,7 @@ test('normalizes Persian digits and ignores cancelled or edited appointment itse
 
 test('validates persisted Jalali dates, time ranges and durations', () => {
   assert.equal(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 30 }), null);
+  assert.equal(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 1 }), null);
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۱۲/۳۰', time: '۰۹:۰۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۳:۵۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۵:۰۰', durationMinutes: 30 }));

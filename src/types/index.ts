@@ -103,11 +103,12 @@ export interface Appointment {
   doctorName: string;
   dateJalali: string; // e.g. 1404/06/25
   time: string; // e.g. 09:00
-  durationMinutes: number; // default 30
+  durationMinutes: number; // default 1
   reason: string;
   amount?: number;
   status: AppointmentStatus;
   followUp?: string;
+  followUpBy?: string;
   createdBy: string;
   createdAtJalali: string;
   cancelReason?: string;
@@ -143,6 +144,10 @@ export interface TreatmentRecord {
   isFullySettled?: boolean;
   insuranceName?: string;
   insurerId?: string;
+  letterOfIntroNumber?: string;
+  letterOfIntroDateJalali?: string;
+  insurancePolicyNumber?: string;
+  isHiddenFromReception?: boolean;
   tariffVersion: string;
   notes?: string;
   createdBy: string; // User who recorded this (independent from performing doctor)
@@ -231,6 +236,8 @@ export interface InsuranceClaim {
   serviceName: string;
   isImplant?: boolean; // Section 14.9
   letterOfIntroDateJalali?: string; // تاریخ معرفی‌نامه
+  letterOfIntroNumber?: string;
+  insurancePolicyNumber?: string;
   preOpPhotoReceived?: boolean; // عکس قبل از درمان دریافت شد
   postOpPhotoReceived: boolean; // عکس پایان کار دریافت شد
   cbctPhotoReceived?: boolean; // برای بیمار ایمپلنت: عکس CBCT دریافت شد
