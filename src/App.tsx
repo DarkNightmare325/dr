@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useLayoutEffect, useState } from 'react';
+import React, { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { ClinicProvider, useClinic } from './context/ClinicContext';
 import { WindowFrame } from './components/layout/WindowFrame';
 import { Header } from './components/layout/Header';
@@ -17,19 +17,19 @@ import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { canAccessDocumentsModule } from './utils/authorization';
 
-// Pages
-import { DashboardPage } from './pages/DashboardPage';
-import { PatientsPage } from './pages/PatientsPage';
-import { AppointmentsPage } from './pages/AppointmentsPage';
-import { TreatmentsPage } from './pages/TreatmentsPage';
-import { PaymentsPage } from './pages/PaymentsPage';
-import { InsurancePage } from './pages/InsurancePage';
-import { AccountingPage } from './pages/AccountingPage';
-import { StaffPage } from './pages/StaffPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { DocumentsPage } from './pages/DocumentsPage';
-import { SettingsPage } from './pages/SettingsPage';
+// Load module pages on demand so the initial application bundle stays smaller.
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
+const PatientsPage = lazy(() => import('./pages/PatientsPage').then((module) => ({ default: module.PatientsPage })));
+const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((module) => ({ default: module.AppointmentsPage })));
+const TreatmentsPage = lazy(() => import('./pages/TreatmentsPage').then((module) => ({ default: module.TreatmentsPage })));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((module) => ({ default: module.PaymentsPage })));
+const InsurancePage = lazy(() => import('./pages/InsurancePage').then((module) => ({ default: module.InsurancePage })));
+const AccountingPage = lazy(() => import('./pages/AccountingPage').then((module) => ({ default: module.AccountingPage })));
+const StaffPage = lazy(() => import('./pages/StaffPage').then((module) => ({ default: module.StaffPage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((module) => ({ default: module.ReportsPage })));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) => ({ default: module.DocumentsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
@@ -212,7 +212,9 @@ const AppContent: React.FC = () => {
         {/* Content Viewport */}
         <main className="flex-1 overflow-y-auto p-5 bg-[#171821] text-[#F4F3F8]">
           <div className="max-w-[1500px] mx-auto">
-            {renderModuleView()}
+            <Suspense fallback={<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/60">در حال بارگذاری بخش...</div>}>
+              {renderModuleView()}
+            </Suspense>
           </div>
         </main>
       </div>
