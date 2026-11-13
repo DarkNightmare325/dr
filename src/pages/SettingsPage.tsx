@@ -82,6 +82,8 @@ export const SettingsPage: React.FC = () => {
   const [backupPassword, setBackupPassword] = useState('');
   const [backupPasswordConfirm, setBackupPasswordConfirm] = useState('');
   const [backupPasswordError, setBackupPasswordError] = useState('');
+  const [recoveryManagerUsername, setRecoveryManagerUsername] = useState('');
+  const [recoveryManagerPassword, setRecoveryManagerPassword] = useState('');
   const [pendingBackupContent, setPendingBackupContent] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
 
@@ -269,6 +271,8 @@ export const SettingsPage: React.FC = () => {
     setBackupPassword('');
     setBackupPasswordConfirm('');
     setBackupPasswordError('');
+    setRecoveryManagerUsername('');
+    setRecoveryManagerPassword('');
     setPendingBackupContent(null);
     setBackupDialogMode('export');
   };
@@ -310,6 +314,8 @@ export const SettingsPage: React.FC = () => {
         setBackupPassword('');
         setBackupPasswordConfirm('');
         setBackupPasswordError('');
+        setRecoveryManagerUsername('');
+        setRecoveryManagerPassword('');
         setBackupDialogMode('restore');
       } else {
         const success = await restoreBackup(content);
@@ -332,6 +338,8 @@ export const SettingsPage: React.FC = () => {
     setBackupPassword('');
     setBackupPasswordConfirm('');
     setBackupPasswordError('');
+    setRecoveryManagerUsername('');
+    setRecoveryManagerPassword('');
     setPendingBackupContent(null);
   };
 
@@ -350,6 +358,10 @@ export const SettingsPage: React.FC = () => {
       setBackupPasswordError('فایل پشتیبان برای بازیابی در دسترس نیست.');
       return;
     }
+    if (backupDialogMode === 'restore' && !currentUser && (!recoveryManagerUsername.trim() || !recoveryManagerPassword)) {
+      setBackupPasswordError('برای بازیابی اضطراری، نام کاربری و رمز حساب مدیر داخل فایل پشتیبان را وارد کنید.');
+      return;
+    }
 
     setBackupBusy(true);
     try {
@@ -364,7 +376,11 @@ export const SettingsPage: React.FC = () => {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         alert('نسخه پشتیبان رمزنگاری‌شده آماده شد. رمز را جدا از فایل و در جای امن نگهداری کنید.');
       } else if (backupDialogMode === 'restore' && pendingBackupContent) {
-        const success = await restoreBackup(pendingBackupContent, backupPassword);
+        const success = await restoreBackup(
+          pendingBackupContent,
+          backupPassword,
+          !currentUser ? { username: recoveryManagerUsername.trim(), password: recoveryManagerPassword } : undefined,
+        );
         if (!success) {
           setBackupPasswordError('رمز اشتباه است یا فایل پشتیبان معتبر نیست.');
           return;
@@ -374,6 +390,8 @@ export const SettingsPage: React.FC = () => {
       setBackupDialogMode(null);
       setBackupPassword('');
       setBackupPasswordConfirm('');
+      setRecoveryManagerUsername('');
+      setRecoveryManagerPassword('');
       setPendingBackupContent(null);
     } catch (error) {
       setBackupPasswordError(error instanceof Error ? error.message : 'عملیات پشتیبان‌گیری انجام نشد. فضای ذخیره‌سازی و فایل را بررسی کنید.');
@@ -1095,6 +1113,21 @@ export const SettingsPage: React.FC = () => {
               رمز پشتیبان
               <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
             </label>
+            {backupDialogMode === 'restore' && !currentUser && (
+              <>
+                <p className="rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 p-3 text-xs leading-6 text-[#D8C8FF]">
+                  حالت بازیابی اضطراری فعال است. برای تأیید مالکیت نسخه پشتیبان، مشخصات حساب مدیرِ موجود در زمان تهیه همین فایل را وارد کنید.
+                </p>
+                <label className="block text-xs text-[#B9B8C8]">
+                  نام کاربری مدیر در نسخه پشتیبان
+                  <input autoComplete="username" required value={recoveryManagerUsername} onChange={(event) => setRecoveryManagerUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                </label>
+                <label className="block text-xs text-[#B9B8C8]">
+                  رمز حساب مدیر در نسخه پشتیبان
+                  <input type="password" autoComplete="current-password" required value={recoveryManagerPassword} onChange={(event) => setRecoveryManagerPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                </label>
+              </>
+            )}
             {backupDialogMode === 'export' && (
               <label className="block text-xs text-[#B9B8C8]">
                 تکرار رمز پشتیبان
