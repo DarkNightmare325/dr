@@ -359,6 +359,24 @@ test('new salary deductions remain pending and unauthorized payroll changes are 
   assert.throws(() => mergeStaffUpdates([staffMember({ payrollAdjustments: [payrollDeduction()] })], [staffMember()], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /حذف قلم ثبت‌شده/);
 });
 
+const salaryPayment = (overrides = {}) => ({
+  id: 'salary-1', periodKey: '1405/08', amount: 250000, paidAtJalali: '1405/08/14',
+  paidBy: 'مدیر', method: 'انتقال بانکی', note: 'پرداخت حقوق ماهانه', ...overrides,
+});
+
+test('salary payment history is append-only and requires staff management permission', () => {
+  const original = [staffMember()];
+  const appended = [staffMember({ payrollPayments: [salaryPayment()] })];
+  const manager = { role: 'manager', permissions: [] };
+  assert.equal(JSON.parse(mergeStaffUpdates(original, appended, manager))[0].payrollPayments.length, 1);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember()], manager), /حذف سابقه واریز حقوق/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollPayments: [salaryPayment({ amount: 1 })] })], manager), /قابل ویرایش نیست/);
+  assert.throws(() => mergeStaffUpdates(original, [staffMember({ payrollPayments: [salaryPayment({ amount: 0 })] })], manager), /واریز حقوق معتبر نیست/);
+  const payrollViewer = { role: 'accountant', permissions: ['settle_doctors'] };
+  const ignored = JSON.parse(mergeStaffUpdates(original, appended, payrollViewer));
+  assert.equal(ignored[0].payrollPayments, undefined);
+});
+
 test('staff directory does not expose payroll, commission, or bank details by default', () => {
   const member = {
     id: 's-1',
@@ -370,6 +388,7 @@ test('staff directory does not expose payroll, commission, or bank details by de
     doctorCommissionRate: 35,
     bankInfo: 'private-bank-account',
     payrollAdjustments: [payrollDeduction()],
+    payrollPayments: [salaryPayment()],
   };
   const [restricted] = JSON.parse(sanitizeStaffList([member], {
     role: 'receptionist',
@@ -382,12 +401,14 @@ test('staff directory does not expose payroll, commission, or bank details by de
   assert.equal(restricted.doctorCommissionRate, undefined);
   assert.equal(restricted.bankInfo, undefined);
   assert.equal(restricted.payrollAdjustments, undefined);
+  assert.equal(restricted.payrollPayments, undefined);
 
   const [payrollAuthorized] = JSON.parse(sanitizeStaffList([member], {
     role: 'accountant', permissions: ['manage_payroll_adjustments'],
   }));
   assert.equal(payrollAuthorized.baseRate, 250000);
   assert.deepEqual(payrollAuthorized.payrollAdjustments, member.payrollAdjustments);
+  assert.deepEqual(payrollAuthorized.payrollPayments, member.payrollPayments);
 
   const [managerAccess] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
