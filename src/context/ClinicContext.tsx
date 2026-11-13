@@ -926,7 +926,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
-      'phone', 'mobile', 'address', 'job', 'education', 'maritalStatus', 'acquaintance',
+      'phone', 'mobile', 'address', 'organizationName', 'organizationUnitName', 'job', 'education', 'maritalStatus', 'acquaintance',
       'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceType', 'insuranceNumber',
       'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',

@@ -177,6 +177,12 @@ test('patient edits cannot change protected fields without their dedicated permi
   );
 });
 
+test('organization payer and subunit fields are retained for patient edits', () => {
+  const user: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_patients'] };
+  const requested = { organizationName: 'وزارت نمونه', organizationUnitName: 'منطقه ۲' };
+  assert.deepEqual(filterPatientUpdatesByPermission(user, requested), requested);
+});
+
 test('field-level patient edits are allowed only with the matching data permissions', () => {
   const clinicalAndInsuranceUser: Pick<User, 'role' | 'permissions'> = {
     role: 'doctor',
