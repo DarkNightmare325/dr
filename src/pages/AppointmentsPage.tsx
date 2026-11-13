@@ -47,6 +47,9 @@ export const AppointmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
+  const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
+  const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
+
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
   const [currentYear, setCurrentYear] = useState(todayParts[0]);
@@ -414,6 +417,7 @@ export const AppointmentsPage: React.FC = () => {
                           <input
                             aria-label={`علت مراجعه ${apt.patientName}`}
                             value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                            disabled={!canEditAppointments}
                             onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
                             onBlur={() => {
                               const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
@@ -431,7 +435,7 @@ export const AppointmentsPage: React.FC = () => {
                           <select
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
-                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
+                            disabled={!canEditAppointments || apt.status === 'done' || apt.status === 'cancelled'}
                             onChange={(event) => {
                               const nextStatus = event.target.value as AppointmentStatus;
                               if (nextStatus === 'cancelled') {
@@ -473,7 +477,7 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3 text-[11px] text-[#85869A]">{apt.followUpBy || '—'}</td>
                         <td className="py-3">
                           <div className="flex items-center justify-center gap-2">
-                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                            {canEditAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
                               <button
                                 onClick={() => handleEditModal(apt)}
                                 className="text-[#85869A] hover:text-[#F5B544] transition-colors cursor-pointer"
@@ -491,7 +495,7 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Printer size={14} />
                             </button>
-                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                            {canCancelAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
                               <button
                                 type="button"
                                 aria-label={`لغو نوبت ${apt.patientName}`}
