@@ -294,7 +294,7 @@ export const TreatmentsPage: React.FC = () => {
             {lookupResults.map((patient) => (
               <button key={patient.id} type="button" onClick={() => selectLookupPatient(patient)} className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]">
                 <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
-                <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+                <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
               </button>
             ))}
           </div>
@@ -306,7 +306,7 @@ export const TreatmentsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-4 text-xs">
             <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] font-bold flex items-center justify-center">
-              #{toPersianDigits(activePatient.fileNumber)}
+              {toPersianDigits(activePatient.fileNumber)}
             </div>
             <div>
               <div className="font-bold text-sm text-[#F4F3F8]">
@@ -551,11 +551,11 @@ export const TreatmentsPage: React.FC = () => {
                 <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-medium tabular-nums">{toPersianDigits(t.dateJalali)} - {toPersianDigits(t.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">
-                    {t.patientName} <span className="text-[10px] text-[#85869A]">#{toPersianDigits(t.fileNumber)}</span>
+                    {t.patientName} <span className="text-[10px] text-[#85869A]">{toPersianDigits(t.fileNumber)}</span>
                   </td>
                   <td className="py-3">
                     <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold tabular-nums">
-                      #{toPersianDigits(t.toothNumber)}
+                      {toPersianDigits(t.toothNumber)}
                     </span>
                     {t.surfaces && t.surfaces.length > 0 && (
                       <span className="mr-1.5 text-[10px] text-[#85869A]">({t.surfaces.join('')})</span>
