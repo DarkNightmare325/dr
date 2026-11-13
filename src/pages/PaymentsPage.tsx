@@ -343,14 +343,13 @@ export const PaymentsPage: React.FC = () => {
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
     : canViewAllInstallmentPlans ? installmentPlans : [];
-  const selectedDuePatientGroups = selectedOrganizationDue
-    ? Array.from(selectedOrganizationDue.items.reduce((groups, item) => {
-        const group = groups.get(item.fileNumber) || { fileNumber: item.fileNumber, patientName: item.patientName, patientNationalId: item.patientNationalId, patientPhone: item.patientPhone, items: [] as typeof selectedOrganizationDue.items };
-        group.items.push(item);
-        groups.set(item.fileNumber, group);
-        return groups;
-      }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedOrganizationDue.items }>()).values())
-    : [];
+  const selectedDueItems = selectedOrganizationDue?.items ?? [];
+  const selectedDuePatientGroups = Array.from(selectedDueItems.reduce((groups, item) => {
+    const group = groups.get(item.fileNumber) || { fileNumber: item.fileNumber, patientName: item.patientName, patientNationalId: item.patientNationalId, patientPhone: item.patientPhone, items: [] as typeof selectedDueItems };
+    group.items.push(item);
+    groups.set(item.fileNumber, group);
+    return groups;
+  }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedDueItems }>()).values());
   const visiblePatientPlans = patientPlans.map((plan) => {
     const installments = [...plan.installments].filter((item) => installmentStatusFilter === 'all' || item.status === installmentStatusFilter);
     installments.sort((left, right) => {
