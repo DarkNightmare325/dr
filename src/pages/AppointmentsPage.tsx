@@ -124,7 +124,7 @@ export const AppointmentsPage: React.FC = () => {
     const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
     const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
     return matchesDate && matchesDoctor && matchesStatus;
-  });
+  }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time)));
 
   const selectAppointmentPatient = (patient: Patient) => {
     setFormData((previous) => ({

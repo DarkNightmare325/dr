@@ -76,9 +76,9 @@ export function canTransitionAppointmentStatus(current: AppointmentStatus, next:
 }
 
 
-/** Default appointment lists show active items; cancelled history is available through explicit filters. */
+/** Default appointment lists show active items; completed/cancelled history remains explicitly filterable. */
 export function matchesAppointmentStatusFilter(status: AppointmentStatus, filter: string): boolean {
-  if (!filter) return status !== 'cancelled';
+  if (!filter) return status !== 'cancelled' && status !== 'done';
   if (filter === 'all') return true;
   return status === filter;
 }

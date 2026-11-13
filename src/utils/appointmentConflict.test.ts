@@ -66,8 +66,12 @@ test('prevents overlapping appointments for the same patient across different do
 
 test('hides cancelled appointments from the active list but keeps them explicitly filterable', () => {
   assert.equal(matchesAppointmentStatusFilter('registered', ''), true);
+  assert.equal(matchesAppointmentStatusFilter('visiting', ''), true);
+  assert.equal(matchesAppointmentStatusFilter('done', ''), false);
   assert.equal(matchesAppointmentStatusFilter('cancelled', ''), false);
+  assert.equal(matchesAppointmentStatusFilter('done', 'all'), true);
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'all'), true);
+  assert.equal(matchesAppointmentStatusFilter('done', 'done'), true);
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'cancelled'), true);
   assert.equal(matchesAppointmentStatusFilter('registered', 'cancelled'), false);
 });
