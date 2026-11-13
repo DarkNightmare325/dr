@@ -1023,6 +1023,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newApt: Appointment = {
       ...normalizedAppointment,
+      ...(normalizedAppointment.followUp?.trim() ? { followUpBy: currentUser?.fullName || 'منشی' } : {}),
       id: createRecordId('apt'),
       createdBy: currentUser ? currentUser.fullName : 'منشی',
       createdAtJalali: getCurrentJalaliDate(),
