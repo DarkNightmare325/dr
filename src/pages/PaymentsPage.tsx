@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient } from '../types';
 
@@ -29,6 +29,7 @@ export const PaymentsPage: React.FC = () => {
     payments,
     addPayment,
     installmentPlans,
+    organizationInstallmentDues,
     addInstallmentPlan,
     createInstallmentPlanWithDownpayment,
     payInstallment,
@@ -69,8 +70,9 @@ export const PaymentsPage: React.FC = () => {
   const paymentChannelOptions = paymentMethodOptions.filter((option) => !/نقد|cash/i.test(option.label));
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
-  const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
+  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
+  const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -312,7 +314,7 @@ export const PaymentsPage: React.FC = () => {
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : installmentPlans;
+    : canViewAllInstallmentPlans ? installmentPlans : [];
 
   return (
     <div className="space-y-4">
@@ -544,12 +546,13 @@ export const PaymentsPage: React.FC = () => {
         </form>
       )}
 
-      {canRecordRestrictedInstallments && !canManageInstallments && patientPlans.length > 0 && (
+      {canRecordRestrictedInstallments && !canManageInstallments && activePatient && patientPlans.length > 0 && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت پرداخت قسط</h3>
           <p className="text-[11px] text-[#85869A]">نمای محدود پذیرش؛ فقط امکان ثبت مبلغ پرداختی هر قسط وجود دارد.</p>
           {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
             <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
+              <span className="text-xs text-[#F4F3F8] font-semibold">{plan.patientName} · پرونده {toPersianDigits(plan.fileNumber)}</span>
               <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
               <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} ریال</span>
               <input
@@ -610,6 +613,34 @@ export const PaymentsPage: React.FC = () => {
         </div>
       )}
 
+      {canViewAllInstallmentPlans && organizationInstallmentDues.length > 0 && (
+        <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">سررسید اقساط سازمان‌ها</h3>
+            <span className="text-[11px] text-[#85869A]">تجمیع بر اساس سازمان، زیرمجموعه و تاریخ سررسید</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                <th className="py-2.5">سازمان</th><th className="py-2.5">واحد / منطقه</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th>
+              </tr></thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {organizationInstallmentDues.map((due, index) => (
+                  <tr key={`${due.organizationName}-${due.organizationUnitName || ''}-${due.dueDateJalali}-${index}`}>
+                    <td className="py-3 font-semibold text-[#F4F3F8]">{due.organizationName}</td>
+                    <td className="py-3 text-[#B9B8C8]">{due.organizationUnitName || '—'}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.dueDateJalali)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(due.totalDue)} ریال</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
       {canManageInstallments && patientPlans.length > 0 && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
@@ -626,6 +657,7 @@ export const PaymentsPage: React.FC = () => {
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
+                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">بیمار: {plan.patientName} · شماره پرونده: {toPersianDigits(plan.fileNumber)}</p>
                     <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان تخصصی'}</p>
                   </div>
                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
