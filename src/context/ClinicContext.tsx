@@ -503,7 +503,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!previous || !canExposeClinicData) return;
     const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
     if (Object.keys(changed).length === 0) return;
-    saveManyToStorage(changed);
+    // Persist referenced parent collections with child updates. On a fresh SQLite install,
+    // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
+    const persistenceParents: Record<string, string[]> = {
+      appointments: ['patients'],
+      treatments: ['patients'],
+      payments: ['patients'],
+      installment_plans: ['patients'],
+      tariffs: ['insurers'],
+      claims: ['patients', 'treatments', 'insurers'],
+      insurance_receipts: ['patients', 'treatments', 'insurers', 'claims'],
+      shifts: ['staff'],
+      doctor_commission_payments: ['staff'],
+      inventory_tx: ['inventory'],
+    };
+    for (const key of Object.keys(changed)) {
+      for (const parent of persistenceParents[key] || []) {
+        if (!Object.prototype.hasOwnProperty.call(changed, parent)) changed[parent] = snapshot[parent];
+      }
+    }
+    // Keep snapshot order so parent collections are written before their dependent collections.
+    const orderedChanges = Object.fromEntries(Object.entries(snapshot).filter(([key]) =>
+      Object.prototype.hasOwnProperty.call(changed, key)
+    ));
+    saveManyToStorage(orderedChanges);
   }, [
     canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, inventory, inventoryTransactions,
