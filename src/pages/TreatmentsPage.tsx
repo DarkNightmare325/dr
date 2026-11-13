@@ -20,7 +20,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient, TariffItem } from '../types';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
-import { hasPermission } from '../utils/authorization';
+import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
@@ -45,9 +45,8 @@ export const TreatmentsPage: React.FC = () => {
   const [lookupError, setLookupError] = useState('');
   const [lookupResults, setLookupResults] = useState<Patient[]>([]);
 
-  // Selected tooth & surfaces
+  // Selected tooth
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
-  const [selectedSurfaces, setSelectedSurfaces] = useState<('O' | 'M' | 'D' | 'B' | 'L')[]>([]);
 
   // Doctors & Assistants
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
@@ -56,6 +55,10 @@ export const TreatmentsPage: React.FC = () => {
   // Treatment Form state (starts blank per Rule 12.1)
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const [selectedTariffId, setSelectedTariffId] = useState('');
+  const [letterOfIntroNumber, setLetterOfIntroNumber] = useState('');
+  const [letterOfIntroDateJalali, setLetterOfIntroDateJalali] = useState('');
+  const [insurancePolicyNumber, setInsurancePolicyNumber] = useState('');
+  const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
@@ -66,7 +69,6 @@ export const TreatmentsPage: React.FC = () => {
 
   const selectLookupPatient = (patient: Patient) => {
     setSelectedTooth(null);
-    setSelectedSurfaces([]);
     setDiscountAmount('');
     setDiscountReason('');
     setNotes('');
@@ -74,6 +76,10 @@ export const TreatmentsPage: React.FC = () => {
     setServiceCustomPrice('');
     setSelectedTariffId('');
     setSelectedInsurerId('');
+    setLetterOfIntroNumber('');
+    setLetterOfIntroDateJalali('');
+    setInsurancePolicyNumber('');
+    setIsHiddenFromReception(false);
     setAssistantId('');
     setPerformingDoctorId('');
     setActivePatient(patient);
@@ -112,7 +118,6 @@ export const TreatmentsPage: React.FC = () => {
     setLookupError('');
     setLookupResults([]);
     setSelectedTooth(null);
-    setSelectedSurfaces([]);
     setDiscountAmount('');
     setDiscountReason('');
     setNotes('');
@@ -122,14 +127,6 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedInsurerId('');
     setPerformingDoctorId('');
     setAssistantId('');
-  };
-
-  const handleToggleSurface = (surf: 'O' | 'M' | 'D' | 'B' | 'L') => {
-    if (selectedSurfaces.includes(surf)) {
-      setSelectedSurfaces(selectedSurfaces.filter((s) => s !== surf));
-    } else {
-      setSelectedSurfaces([...selectedSurfaces, surf]);
-    }
   };
 
   // Show only active tariffs belonging to the insurer explicitly selected for this treatment.
@@ -153,6 +150,14 @@ export const TreatmentsPage: React.FC = () => {
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
+      return;
+    }
+    if (selectedInsurerId && (!letterOfIntroNumber.trim() || !insurancePolicyNumber.trim())) {
+      alert('برای ثبت خدمت بیمه‌ای، شماره معرفی‌نامه و شماره بیمه‌نامه الزامی است.');
+      return;
+    }
+    if (isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
+      alert('مجوز ثبت خدمت مخفی برای این حساب فعال نیست.');
       return;
     }
     if (!selectedTooth) {
@@ -219,7 +224,6 @@ export const TreatmentsPage: React.FC = () => {
       serviceCode: activeTariff ? activeTariff.serviceCode : normalizeTariffServiceCode('', serviceCustomName),
       serviceName: activeTariff ? activeTariff.serviceName : serviceCustomName || 'خدمت دندانپزشکی',
       toothNumber: selectedTooth,
-      surfaces: selectedSurfaces,
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
       grossAmount: gross,
@@ -231,6 +235,10 @@ export const TreatmentsPage: React.FC = () => {
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
       insurerId: selectedInsurerId || undefined,
+      letterOfIntroNumber: selectedInsurerId ? letterOfIntroNumber.trim() : undefined,
+      letterOfIntroDateJalali: selectedInsurerId ? letterOfIntroDateJalali.trim() : undefined,
+      insurancePolicyNumber: selectedInsurerId ? insurancePolicyNumber.trim() : undefined,
+      isHiddenFromReception,
       tariffVersion: activeTariff ? activeTariff.version : 'بدون تعرفه ثبت‌شده',
       notes,
     });
@@ -241,8 +249,11 @@ export const TreatmentsPage: React.FC = () => {
     }
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
-    setSelectedSurfaces([]);
     setNotes('');
+    setLetterOfIntroNumber('');
+    setLetterOfIntroDateJalali('');
+    setInsurancePolicyNumber('');
+    setIsHiddenFromReception(false);
     setDiscountAmount('');
     setDiscountReason('');
   };
@@ -261,7 +272,7 @@ export const TreatmentsPage: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-[#F4F3F8]">ثبت درمان و چارت دندانی FDI</h2>
             <p className="text-xs text-[#B9B8C8]">
-              انتخاب گرافیکی دندان و سطوح درگیر، تطبیق تعرفه بیمه و ثبت کارکرد پزشک
+              انتخاب دندان، ثبت خدمت آزاد یا بیمه‌ای و ثبت کارکرد پزشک
             </p>
           </div>
 
@@ -340,8 +351,6 @@ export const TreatmentsPage: React.FC = () => {
       <DentalChart
         selectedTooth={selectedTooth}
         onSelectTooth={(t) => setSelectedTooth(t)}
-        selectedSurfaces={selectedSurfaces}
-        onToggleSurface={handleToggleSurface}
         teethWithTreatments={teethHistory}
       />
 
@@ -365,12 +374,29 @@ export const TreatmentsPage: React.FC = () => {
               }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
-              <option value="">-- انتخاب بیمه طرف قرارداد --</option>
+              <option value="">آزاد (بدون پوشش بیمه)</option>
               {activeInsurers.map((ins) => (
                 <option key={ins.id} value={ins.id}>{ins.name}</option>
               ))}
             </select>
           </div>
+
+          {selectedInsurerId && (
+            <>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره معرفی‌نامه *</label>
+                <input type="text" value={letterOfIntroNumber} onChange={(e) => setLetterOfIntroNumber(e.target.value)} required className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+              </div>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ معرفی‌نامه</label>
+                <input type="text" value={letterOfIntroDateJalali} onChange={(e) => setLetterOfIntroDateJalali(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+              </div>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره بیمه‌نامه *</label>
+                <input type="text" value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} required className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" dir="ltr" />
+              </div>
+            </>
+          )}
 
           {/* Service Tariff selection */}
           <div className="md:col-span-2">
@@ -499,6 +525,13 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         )}
 
+
+        {canManageHiddenTreatments(currentUser) && (
+          <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
+            <input type="checkbox" checked={isHiddenFromReception} onChange={(e) => setIsHiddenFromReception(e.target.checked)} className="h-4 w-4 accent-amber-500" />
+            مخفی از منشی و کاربران فاقد دسترسی بیمه
+          </label>
+        )}
 
         {/* Notes */}
         <div>

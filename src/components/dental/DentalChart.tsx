@@ -9,16 +9,12 @@ import { toPersianDigits } from '../../utils/jalali';
 interface DentalChartProps {
   selectedTooth: number | null;
   onSelectTooth: (toothNumber: number) => void;
-  selectedSurfaces: ('O' | 'M' | 'D' | 'B' | 'L')[];
-  onToggleSurface: (surface: 'O' | 'M' | 'D' | 'B' | 'L') => void;
   teethWithTreatments?: number[];
 }
 
 export const DentalChart: React.FC<DentalChartProps> = ({
   selectedTooth,
   onSelectTooth,
-  selectedSurfaces,
-  onToggleSurface,
   teethWithTreatments = [],
 }) => {
   // Adult Permanent Teeth:
@@ -150,40 +146,6 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک پایین</div>
       </div>
 
-      {/* TOOTH SURFACES SELECTOR (Occlusal, Mesial, Distal, Buccal, Lingual) */}
-      {selectedTooth && (
-        <div className="pt-3 border-t border-[#30323E] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs bg-[#242631]/60 p-3 rounded-xl">
-          <span className="text-[#B9B8C8] font-medium">
-            سطوح درگیر دندان <strong className="text-[#8B5CF6]">{toPersianDigits(selectedTooth)}</strong>:
-          </span>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'O', label: 'اکلوزال (O - جونده)' },
-              { id: 'M', label: 'مزیال (M - قدامی)' },
-              { id: 'D', label: 'دیستال (D - خلفی)' },
-              { id: 'B', label: 'باکال / لبیال (B - گونه‌ای)' },
-              { id: 'L', label: 'لینگوال / پالاتال (L - زبانی)' },
-            ].map((surf) => {
-              const isChecked = selectedSurfaces.includes(surf.id as any);
-              return (
-                <button
-                  key={surf.id}
-                  type="button"
-                  onClick={() => onToggleSurface(surf.id as any)}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
-                    isChecked
-                      ? 'bg-[#8B5CF6] text-white border-[#8B5CF6]'
-                      : 'bg-[#2B2D39] text-[#B9B8C8] border-[#3D4050] hover:text-[#F4F3F8]'
-                  }`}
-                >
-                  {surf.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
 };
