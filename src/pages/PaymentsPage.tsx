@@ -25,6 +25,7 @@ export const PaymentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
+    patients,
     searchPatients,
     payments,
     addPayment,
@@ -66,6 +67,9 @@ export const PaymentsPage: React.FC = () => {
   const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
   const [installmentPaymentTerminals, setInstallmentPaymentTerminals] = useState<Record<string, string>>({});
   const [installmentPaymentTrackingNumbers, setInstallmentPaymentTrackingNumbers] = useState<Record<string, string>>({});
+  const [selectedOrganizationDue, setSelectedOrganizationDue] = useState<(typeof organizationInstallmentDues)[number] | null>(null);
+  const [installmentStatusFilter, setInstallmentStatusFilter] = useState<'all' | 'unpaid' | 'partial' | 'paid'>('all');
+  const [installmentSortOrder, setInstallmentSortOrder] = useState<'due_asc' | 'due_desc' | 'status'>('due_asc');
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -339,6 +343,15 @@ export const PaymentsPage: React.FC = () => {
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
     : canViewAllInstallmentPlans ? installmentPlans : [];
+  const visiblePatientPlans = patientPlans.map((plan) => {
+    const installments = [...plan.installments].filter((item) => installmentStatusFilter === 'all' || item.status === installmentStatusFilter);
+    installments.sort((left, right) => {
+      if (installmentSortOrder === 'status') return left.status.localeCompare(right.status) || toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
+      const direction = installmentSortOrder === 'due_desc' ? -1 : 1;
+      return direction * toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
+    });
+    return { ...plan, installments };
+  }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0);
 
   return (
     <div className="space-y-4">
@@ -672,7 +685,7 @@ export const PaymentsPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead><tr className="text-[#85869A] border-b border-[#30323E]">
-                <th className="py-2.5">سازمان</th><th className="py-2.5">واحد / منطقه</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th>
+                <th className="py-2.5">سازمان</th><th className="py-2.5">واحد / منطقه</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th><th className="py-2.5">عملیات</th>
               </tr></thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {organizationInstallmentDues.map((due, index) => (
@@ -683,12 +696,36 @@ export const PaymentsPage: React.FC = () => {
                     <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(due.totalDue)} ریال</td>
+                    <td className="py-3"><button type="button" onClick={() => setSelectedOrganizationDue(due)} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] font-semibold text-[#B79AFF] hover:bg-[#493260]">جزئیات و پرداخت</button></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </section>
+      )}
+
+      {selectedOrganizationDue && (
+        <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
+              <div><h3 className="text-sm font-bold text-[#F4F3F8]">بیماران سررسید {toPersianDigits(selectedOrganizationDue.dueDateJalali)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{selectedOrganizationDue.organizationName} · {selectedOrganizationDue.organizationUnitName || 'همه واحدها'}</p></div>
+              <button type="button" onClick={() => setSelectedOrganizationDue(null)} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8]">بستن</button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-[#B9B8C8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatToman(selectedOrganizationDue.totalDue)} ریال</span>
+              {canRecordRestrictedInstallments && <button type="button" onClick={() => {
+                if (!window.confirm('تمام اقساط این سررسید به‌صورت نقدی ثبت شوند؟ هر قسط یک رسید مستقل خواهد داشت.')) return;
+                const failed = selectedOrganizationDue.items.filter((item) => !payInstallment(item.planId, item.installmentId, item.remaining, 'cash'));
+                if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز، باز بودن روز کاری و وضعیت اقساط را بررسی کنید.`);
+                else { alert('پرداخت تمام اقساط این سررسید ثبت شد.'); setSelectedOrganizationDue(null); }
+              }} className="rounded-lg bg-[#2EC4A6] px-4 py-2 text-xs font-bold text-[#171821]">پرداخت کلی سررسید (نقدی)</button>}
+            </div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">بیمار</th><th>شماره پرونده</th><th>کد ملی</th><th>شماره تماس</th><th>قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
+              {selectedOrganizationDue.items.map((item) => <tr key={item.installmentId}><td className="py-3 font-semibold text-[#F4F3F8]">{item.patientName}</td><td>{toPersianDigits(item.fileNumber)}</td><td>{item.patientNationalId || '—'}</td><td dir="ltr">{item.patientPhone || '—'}</td><td>{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payInstallment(item.planId,item.installmentId,item.remaining,'cash'); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] text-[#B79AFF]">پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+            </tbody></table></div>
+          </div>
+        </div>
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
@@ -698,17 +735,30 @@ export const PaymentsPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
-            <span className="text-xs text-[#85869A]">محرمانه — غیرقابل رویت برای منشی</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={installmentStatusFilter} onChange={(event) => setInstallmentStatusFilter(event.target.value as typeof installmentStatusFilter)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
+                <option value="all">همه وضعیت‌ها</option><option value="unpaid">پرداخت‌نشده</option><option value="partial">پرداخت ناقص</option><option value="paid">تسویه‌شده</option>
+              </select>
+              <select value={installmentSortOrder} onChange={(event) => setInstallmentSortOrder(event.target.value as typeof installmentSortOrder)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
+                <option value="due_asc">سررسید: قدیمی به جدید</option><option value="due_desc">سررسید: جدید به قدیم</option><option value="status">مرتب‌سازی بر اساس وضعیت</option>
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {patientPlans.map((plan) => (
+            {visiblePatientPlans.map((plan) => {
+              const patientRecord = patients.find((patient) => patient.fileNumber === plan.fileNumber);
+              return (
               <div key={plan.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
                     <p className="text-[11px] text-[#B9B8C8] mt-0.5">بیمار: {plan.patientName} · شماره پرونده: {toPersianDigits(plan.fileNumber)}</p>
-                    <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان تخصصی'}</p>
+                    {patientRecord && <p className="text-[11px] text-[#85869A] mt-0.5">سازمان: {patientRecord.organizationName || '—'} · کد ملی: {patientRecord.nationalId || '—'} · تماس: {patientRecord.mobile || patientRecord.phone || '—'}</p>}
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="text-[10px] text-[#9B70FA] hover:text-[#B79AFF] underline">نمایش پرونده بیمار</button>}
+                      <span className="text-[11px] text-[#85869A]">{plan.notes || 'طرح درمان تخصصی'}</span>
+                    </div>
                   </div>
                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
                     plan.status === 'completed' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#F5B544]/20 text-[#F5B544]'
@@ -793,7 +843,7 @@ export const PaymentsPage: React.FC = () => {
                   ))}
                 </div>
               </div>
-            ))}
+            );})}
           </div>
         </div>
       )}
