@@ -301,6 +301,18 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
   const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
 
+  const validNewPayrollPayment = payment => {
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
+        typeof payment.id !== 'string' || !payment.id ||
+        typeof payment.periodKey !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(payment.periodKey) ||
+        !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+        typeof payment.paidAtJalali !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])\\/(0[1-9]|[12]\\d|3[01])$/.test(payment.paidAtJalali) ||
+        typeof payment.paidBy !== 'string' || !payment.paidBy.trim() || payment.paidBy.length > 100 ||
+        typeof payment.method !== 'string' || !payment.method.trim() || payment.method.length > 100 ||
+        (payment.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300))) return false;
+    return true;
+  };
+
   const validNewAdjustment = adjustment => {
     if (!adjustment || typeof adjustment !== 'object' || Array.isArray(adjustment) ||
         typeof adjustment.id !== 'string' || !adjustment.id ||
@@ -327,6 +339,31 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
         next.payrollAdjustments !== undefined && !Array.isArray(next.payrollAdjustments)) {
       throw new Error('فهرست اقلام فیش حقوقی معتبر نیست.');
     }
+    if (Object.prototype.hasOwnProperty.call(next, 'payrollPayments') &&
+        next.payrollPayments !== undefined && !Array.isArray(next.payrollPayments)) {
+      throw new Error('فهرست واریزی‌های حقوق معتبر نیست.');
+    }
+    const previousPayrollPayments = Array.isArray(previous.payrollPayments) ? previous.payrollPayments : [];
+    const explicitlySubmittedPayrollPayments = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollPayments') &&
+      incomingRaw.payrollPayments !== undefined;
+    if (!canManageStaff) {
+      next.payrollPayments = previous.payrollPayments;
+    } else if (explicitlySubmittedPayrollPayments &&
+        JSON.stringify(stable(previousPayrollPayments)) !== JSON.stringify(stable(next.payrollPayments))) {
+      const previousById = recordMap(previousPayrollPayments, 'واریزی حقوق');
+      const nextById = recordMap(next.payrollPayments, 'واریزی حقوق');
+      for (const [paymentId, oldPayment] of previousById) {
+        const updatedPayment = nextById.get(paymentId);
+        if (!updatedPayment) throw new Error('حذف سابقه واریز حقوق مجاز نیست.');
+        if (JSON.stringify(stable(oldPayment)) !== JSON.stringify(stable(updatedPayment))) {
+          throw new Error('سابقه واریز حقوق پس از ثبت قابل ویرایش نیست.');
+        }
+      }
+      for (const [paymentId, newPayment] of nextById) {
+        if (previousById.has(paymentId)) continue;
+        if (!validNewPayrollPayment(newPayment)) throw new Error('اطلاعات واریز حقوق معتبر نیست.');
+      }
+    }
     const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
     const explicitlySubmittedPayroll = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollAdjustments') &&
       incomingRaw.payrollAdjustments !== undefined;
@@ -335,7 +372,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
       throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
     }
     if (!canViewPayroll) {
-      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments']) {
+      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments', 'payrollPayments']) {
         next[key] = previous[key];
       }
     }
