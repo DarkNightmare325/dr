@@ -809,6 +809,7 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">نام بیمار</th>
                 <th className="py-2.5">مبلغ پرداختی</th>
                 <th className="py-2.5">روش پرداخت</th>
+                <th className="py-2.5">نوع و دلیل تخفیف</th>
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
                 <th className="py-2.5 text-center">چاپ مجدد</th>
@@ -822,6 +823,7 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
                   <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
                   <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
+                  <td className="py-3 text-[#B9B8C8]">{p.discount > 0 ? <><span className="font-semibold">{p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? `تخفیف کارکنان · ${p.discountEmployeeName || 'کارمند'}` : 'تخفیف پزشک'}</span><small className="block text-[10px] text-[#85869A]">{p.discountReason || '—'}</small></> : '—'}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                   <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
                   <td className="py-3 text-center">

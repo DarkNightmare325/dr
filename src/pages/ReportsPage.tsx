@@ -575,7 +575,7 @@ export const ReportsPage: React.FC = () => {
                               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                               : 'bg-blue-500/20 text-blue-300'
                           }`}>
-                            {p.isFullDiscountZeroReceipt ? 'تخفیف کامل ۱۰۰٪ (رسید صفر)' : 'تخفیف جزئی'}
+                            {(p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? 'تخفیف کارکنان' : 'تخفیف پزشک') + (p.isFullDiscountZeroReceipt ? ' · کامل ۱۰۰٪ (رسید صفر)' : ' · جزئی')}
                           </span>
                         </td>
                         <td className="py-2.5 font-bold text-amber-400 tabular-nums">
