@@ -381,10 +381,7 @@ export interface ConfigurableOption {
     | 'maritalStatus'
     | 'job'
     | 'acquaintance'
-    | 'referrer'
-    | 'insuranceType'
     | 'expenseCategory'
-    | 'itemCategory'
     | 'paymentMethod'
     | 'followUp';
   label: string;
