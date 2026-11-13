@@ -604,6 +604,7 @@ ipcMain.on('clinic-branding:get-identity', (event) => {
     event.returnValue = {
       name: typeof identity.name === 'string' ? identity.name.slice(0, 200) : undefined,
       subtitle: typeof identity.subtitle === 'string' ? identity.subtitle.slice(0, 300) : undefined,
+      ...(typeof identity.setupCompleted === 'boolean' ? { setupCompleted: identity.setupCompleted } : {}),
       ...(logoDataUrl ? { logoDataUrl } : {}),
     };
   } catch {
