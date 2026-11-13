@@ -44,6 +44,8 @@ test('appointment status transitions move forward and keep terminal states close
   assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
   assert.equal(canTransitionAppointmentStatus('waiting', 'done'), true);
   assert.equal(canTransitionAppointmentStatus('visiting', 'done'), true);
+  assert.equal(canTransitionAppointmentStatus('registered', 'cancelled'), false);
+  assert.equal(canTransitionAppointmentStatus('waiting', 'cancelled'), false);
   assert.equal(canTransitionAppointmentStatus('done', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('cancelled', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);

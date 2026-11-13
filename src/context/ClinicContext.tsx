@@ -1005,6 +1005,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       time: toEnglishDigits(String(aptData.time || '').trim()),
     };
     const validationError = validateAppointmentSlot(candidate);
+    if (candidate.status !== 'registered') {
+      logAuditEvent('نوبت‌دهی', 'رد وضعیت اولیه نوبت نامعتبر', 'نوبت جدید باید ابتدا با وضعیت ثبت شده ایجاد شود؛ تغییر وضعیت از جدول انجام می‌شود.', undefined, 'failure');
+      return { success: false, conflictMessage: 'نوبت جدید ابتدا با وضعیت «ثبت شده» ایجاد می‌شود؛ سپس وضعیت را از جدول نوبت‌ها تغییر دهید.' };
+    }
     const doctor = staffList.find((member) => member.id === candidate.doctorId && member.role === 'doctor' && member.status === 'active');
     const patient = candidate.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === candidate.fileNumber && item.isActive);
     if (validationError || !doctor || !candidate.patientName.trim() ||
