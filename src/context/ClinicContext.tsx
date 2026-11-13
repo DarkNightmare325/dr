@@ -218,6 +218,7 @@ declare global {
       setItem: (key: string, value: string) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
       replaceAll: (values: Record<string, unknown>) => Promise<void>;
+      createBackup: (request: { backupJson: string; password: string }) => Promise<string>;
       restoreBackup: (request: { backupJson: string; password?: string; manager?: { username: string; password: string } | null }) => Promise<void>;
     };
   }
@@ -2219,7 +2220,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
       },
     };
-    const encryptedBackup = await encryptClinicBackup(JSON.stringify(backupData), password);
+    const backupJson = JSON.stringify(backupData);
+    const encryptedBackup = isPackagedDesktopRuntime() && window.clinicStorage?.createBackup
+      ? await window.clinicStorage.createBackup({ backupJson, password })
+      : await encryptClinicBackup(backupJson, password);
     logAuditEvent('پشتیبان‌گیری', 'تهیه فایل بکاپ رمزنگاری‌شده', 'نسخه پشتیبان قابل انتقال با رمز اختصاصی تولید شد');
     return encryptedBackup;
   };

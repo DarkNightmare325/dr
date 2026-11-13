@@ -43,6 +43,11 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     const result = await ipcRenderer.invoke('clinic-storage:replace-all', values);
     if (!result || !result.ok) throw new Error(result?.error || 'بازیابی کامل اطلاعات ناموفق بود.');
   },
+  createBackup: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-storage:create-backup', request);
+    if (!result || !result.ok || typeof result.backupJson !== 'string') throw new Error(result?.error || 'تهیه نسخه پشتیبان ناموفق بود.');
+    return result.backupJson;
+  },
   restoreBackup: async (request) => {
     const result = await ipcRenderer.invoke('clinic-storage:restore-backup', request);
     if (!result || !result.ok) throw new Error(result?.error || 'بازیابی نسخه پشتیبان ناموفق بود.');

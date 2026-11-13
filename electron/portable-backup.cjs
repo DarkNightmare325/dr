@@ -71,6 +71,36 @@ function decryptBackup(raw, password) {
   }
   return validateData(parsed);
 }
+function createEncryptedBackup(raw, password, trustedUsers) {
+  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > MAX_BACKUP_BYTES) throw new Error('حجم اطلاعات پشتیبان معتبر نیست.');
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw new Error('رمز پشتیبان باید بین ۱۲ تا ۱۲۸ نویسه باشد.');
+  let root;
+  try { root = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); }
+  catch { throw new Error('ساختار اطلاعات پشتیبان معتبر نیست.'); }
+  if (!isRecord(root) || root.schemaVersion !== 2 || root.application !== 'saadat-clinic-desktop' || !isRecord(root.data)) {
+    throw new Error('نسخه یا شناسه اطلاعات پشتیبان معتبر نیست.');
+  }
+  if (!Array.isArray(trustedUsers)) throw new Error('فهرست امن حساب‌های کاربری در دسترس نیست.');
+  const data = { ...root.data, users: trustedUsers };
+  validateData(data);
+  const plaintext = JSON.stringify({ ...root, data });
+  if (Buffer.byteLength(plaintext, 'utf8') > MAX_BACKUP_BYTES) throw new Error('حجم اطلاعات پشتیبان بیش از حد مجاز است.');
+  const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+  const key = crypto.pbkdf2Sync(Buffer.from(password, 'utf8'), salt, ITERATIONS, 32, 'sha256');
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+  return JSON.stringify({
+    schemaVersion: 3,
+    application: 'saadat-clinic-desktop',
+    encryption: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA-256',
+    iterations: ITERATIONS,
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    ciphertext: ciphertext.toString('base64'),
+  });
+}
+
 async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true) {
   if (requireCredentials) {
     let envelope;
@@ -111,4 +141,4 @@ async function createStorageSnapshot(raw, password, credentials, verifyPassword,
     workday: data.workDay,
   };
 }
-module.exports = { decryptBackup, createStorageSnapshot };
+module.exports = { decryptBackup, createEncryptedBackup, createStorageSnapshot };

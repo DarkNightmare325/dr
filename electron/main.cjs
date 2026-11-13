@@ -39,7 +39,7 @@ const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
 const { ClinicAuthService, verifyPassword, MANAGER_PERMISSIONS } = require('./auth-service.cjs');
-const { createStorageSnapshot } = require('./portable-backup.cjs');
+const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -704,6 +704,18 @@ async function recoverClinicStorageFromSnapshot(values) {
     throw error;
   }
 }
+
+ipcMain.handle('clinic-storage:create-backup', async (event, request) => {
+  if (!isTrustedStorageSender(event)) throw new Error('درخواست تهیه پشتیبان از مبدأ نامعتبر رد شد.');
+  if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است و امکان تهیه پشتیبان ندارد.');
+  if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای تهیه پشتیبان، ابتدا مجوز معتبر نرم‌افزار را فعال کنید.');
+  if (!clinicAuth || !clinicStore || storageStartupError) throw new Error('ذخیره‌سازی امن آماده تهیه پشتیبان نیست.');
+  clinicAuth.requireManager(event.sender.id);
+  let trustedUsers;
+  try { trustedUsers = JSON.parse(clinicStore.getItem('users') || '[]'); }
+  catch { throw new Error('فهرست امن حساب‌های کاربری قابل خواندن نیست.'); }
+  return { ok: true, backupJson: createEncryptedBackup(request?.backupJson, request?.password, trustedUsers) };
+});
 
 ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');

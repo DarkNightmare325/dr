@@ -57,9 +57,6 @@ export const LoginScreen: React.FC = () => {
           </div>
           <h2 className="text-xl font-bold text-[#F4F3F8]">{clinicIdentity.name}</h2>
           <p className="text-xs text-[#B9B8C8] mt-1">{clinicIdentity.subtitle}</p>
-          <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#352746] text-[#B79AFF] text-[11px] font-medium border border-[#8B5CF6]/30">
-            <span>نسخه دسکتاپ — Windows 11</span>
-          </div>
         </div>
 
         {securityStatus?.locked && (
@@ -126,8 +123,8 @@ export const LoginScreen: React.FC = () => {
                   setErrorMessage('');
                 }}
                 placeholder="نام کاربری خود را وارد کنید"
-                className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20 transition-colors"
-                dir="ltr"
+                className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-right text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20 transition-colors"
+                dir="rtl"
               />
               <UserIcon size={16} className="absolute left-3 top-3 text-[#85869A]" />
             </div>
@@ -148,8 +145,8 @@ export const LoginScreen: React.FC = () => {
                   setErrorMessage('');
                 }}
                 placeholder="کلمه عبور"
-                className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20 transition-colors"
-                dir="ltr"
+                className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-right text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20 transition-colors"
+                dir="rtl"
               />
               <button
                 type="button"

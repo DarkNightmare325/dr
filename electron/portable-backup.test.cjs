@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { webcrypto } = crypto;
-const { decryptBackup, createStorageSnapshot } = require('./portable-backup.cjs');
+const { decryptBackup, createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const data = {
   users: [{ id: 'm1', username: 'manager', role: 'manager', isActive: true, passwordHash: 'hash' }],
   patients: [], appointments: [], treatments: [], payments: [], installmentPlans: [],
@@ -31,6 +31,19 @@ test('rejects damaged backup structures and incorrect recovery credentials', asy
   assert.throws(() => decryptBackup(envelope({ ...data, patients: null }), undefined), /مجموعه/);
   await assert.rejects(() => createStorageSnapshot(encryptedEnvelope(data), 'portable-password', { username: 'manager', password: 'wrong' }, async () => false), /نام کاربری/);
 });
+test('creates portable backups with trusted manager hashes from the main process', () => {
+  const rendererData = { ...data, users: [{ id: 'm1', username: 'manager', role: 'manager', isActive: true }] };
+  const file = createEncryptedBackup(envelope(rendererData), 'portable-password', data.users);
+  const restored = decryptBackup(file, 'portable-password');
+  assert.equal(restored.users[0].passwordHash, 'hash');
+  assert.equal(restored.users[0].role, 'manager');
+  assert.equal(restored.patients.length, 0);
+});
+
+test('refuses to create a portable backup without a valid trusted manager', () => {
+  assert.throws(() => createEncryptedBackup(envelope(data), 'portable-password', []), /حساب مدیر/);
+});
+
 test('decrypts schema 3 AES-GCM portable backups with the documented KDF', async () => {
   const file = encryptedEnvelope(data);
   assert.equal(decryptBackup(file, 'portable-password').patients.length, 0);
