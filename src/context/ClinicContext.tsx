@@ -39,6 +39,7 @@ import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstall
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -187,6 +188,8 @@ interface ClinicContextType {
   reopenWorkDay: (reason: string) => boolean;
 
   // Backup & Restore (Section 8)
+  exportBaseDataPackage: () => string;
+  importBaseDataPackage: (raw: string, mode: BaseDataImportMode) => { success: boolean; error?: string; summary?: { insurers: number; tariffs: number; options: number } };
   exportBackup: (password: string) => Promise<string>;
   restoreBackup: (backupJson: string, password?: string, manager?: { username: string; password: string }) => Promise<boolean>;
 }
@@ -2103,6 +2106,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('تنظیمات', 'ویرایش گزینه فهرست', `گزینه ${id} تغییر یافت`);
   };
 
+  const exportBaseDataPackage = (): string => {
+    if (!canExposeClinicData || currentUser?.role !== 'manager') throw new Error('فقط مدیر مطب می‌تواند بسته اطلاعات پایه تهیه کند.');
+    return createBaseDataPackage({ insurers, tariffs, options: configurableOptions });
+  };
+
+  const importBaseDataPackage = (raw: string, mode: BaseDataImportMode) => {
+    if (!canExposeClinicData || currentUser?.role !== 'manager' ||
+        !requirePermission('manage_settings', 'بسته اطلاعات پایه', 'واردکردن بسته') ||
+        !requirePermission('manage_tariffs', 'بسته اطلاعات پایه', 'واردکردن بیمه و تعرفه')) {
+      return { success: false, error: 'فقط مدیر مجاز به واردکردن بسته اطلاعات پایه است.' };
+    }
+    try {
+      const pack = parseBaseDataPackage(raw);
+      const result = applyBaseDataPackage({ insurers, tariffs, options: configurableOptions }, pack, mode);
+      setInsurers(result.data.insurers);
+      setTariffs(result.data.tariffs);
+      setConfigurableOptions(result.data.options);
+      logAuditEvent('بسته اطلاعات پایه', mode === 'replace' ? 'جایگزینی تعرفه‌ها و گزینه‌ها' : 'ادغام بسته اطلاعات پایه',
+        `بیمه‌گر: ${result.summary.insurers}، تعرفه: ${result.summary.tariffs}، گزینه: ${result.summary.options}`);
+      return { success: true, summary: result.summary };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'واردکردن بسته اطلاعات پایه ناموفق بود.';
+      logAuditEvent('بسته اطلاعات پایه', 'رد واردکردن بسته', message, undefined, 'failure');
+      return { success: false, error: message };
+    }
+  };
+
   // Feature Flags (Section 13.4 - Technical Supervisor Lock/Unlock)
   const isFeatureLocked = (featureKey: string): boolean => {
     const flag = featureFlags.find((f) => f.key === featureKey);
@@ -2465,6 +2495,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         workDay: clientWorkDay,
         closeWorkDay,
         reopenWorkDay,
+        exportBaseDataPackage,
+        importBaseDataPackage,
         exportBackup,
         restoreBackup,
       }}
