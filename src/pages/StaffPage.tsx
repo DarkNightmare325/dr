@@ -156,6 +156,7 @@ export const StaffPage: React.FC = () => {
   const [payrollYear, setPayrollYear] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
   const [payrollPaymentAmount, setPayrollPaymentAmount] = useState('');
   const [payrollPaymentMethod, setPayrollPaymentMethod] = useState('');
+  const [payrollPaymentNote, setPayrollPaymentNote] = useState('');
   const [commissionMonth, setCommissionMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
   const [commissionQuarter, setCommissionQuarter] = useState(() => { const [year, month] = toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number); return `${year}-Q${Math.ceil(month / 3)}`; });
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
@@ -229,9 +230,10 @@ export const StaffPage: React.FC = () => {
     const amount = parseCurrencyNumber(payrollPaymentAmount);
     if (amount <= 0 || amount > payrollSlipRemaining) { alert('مبلغ واریز باید مثبت و حداکثر برابر مانده حقوق این ماه باشد.'); return; }
     if (!payrollPaymentMethod) { alert('روش پرداخت حقوق را انتخاب کنید.'); return; }
-    const saved = addStaffPayrollPayment(payrollSlipStaff.id, payrollMonth, amount, payrollPaymentMethod);
+    const saved = addStaffPayrollPayment(payrollSlipStaff.id, payrollMonth, amount, payrollPaymentMethod, payrollPaymentNote);
     if (!saved) { alert('ثبت واریز حقوق انجام نشد؛ مجوز، باز بودن روز کاری و روش پرداخت را بررسی کنید.'); return; }
     setPayrollPaymentAmount('');
+    setPayrollPaymentNote('');
     alert('واریز حقوق با موفقیت ثبت شد و در سوابق مالی و فیش این ماه قرار گرفت.');
   };
   const handleSavePayrollAdjustment = (event: React.FormEvent) => {
@@ -931,7 +933,7 @@ export const StaffPage: React.FC = () => {
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
-                        <button type="button" onClick={() => { setPayrollSlipStaffId(ast.id); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(commissionPaymentMethods[0] || ''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                        <button type="button" onClick={() => { setPayrollSlipStaffId(ast.id); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(commissionPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
                       </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
@@ -949,6 +951,12 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
+      {activeTab === 'payroll' && canViewPayroll && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
+          <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><span className="text-[11px] text-[#85869A]">مجموع کل واریزی حقوق کارکنان در تمام دوره‌ها</span><strong className="mt-1 block text-lg text-[#2EC4A6]">{formatToman(staffList.reduce((sum,person)=>sum+(person.payrollPayments||[]).reduce((inner,payment)=>inner+payment.amount,0),0))} ریال</strong></div>
+          <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><span className="text-[11px] text-[#85869A]">مجموع کل کارانه پرداخت‌شده به پزشکان</span><strong className="mt-1 block text-lg text-[#2EC4A6]">{formatToman(doctorCommissionPayments.reduce((sum,payment)=>sum+payment.amount,0))} ریال</strong></div>
+        </div>
+      )}
       {activeTab === 'payroll' && canViewPayroll && (
         <section className="mt-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">گزارش سالانه پرداخت حقوق و کارانه</h3><p className="mt-1 text-[11px] text-[#85869A]">جمع مبالغ واقعاً واریزشده به کارکنان و پزشکان</p></div><select value={payrollYear} onChange={(event) => setPayrollYear(event.target.value)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">{Array.from({length:6},(_,index)=>Number(toEnglishDigits(getCurrentJalaliDate()).slice(0,4))-index).map((year)=><option key={year} value={String(year)}>{toPersianDigits(year)}</option>)}</select></div>
@@ -1069,6 +1077,7 @@ export const StaffPage: React.FC = () => {
               {canManageStaff && <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
                 <input value={payrollPaymentAmount} onChange={(event) => setPayrollPaymentAmount(formatCurrencyWithCommas(event.target.value))} placeholder="مبلغ واریز (ریال)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]" />
                 <select value={payrollPaymentMethod} onChange={(event) => setPayrollPaymentMethod(event.target.value)} className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"><option value="">روش پرداخت</option>{commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}</select>
+                <input value={payrollPaymentNote} onChange={(event) => setPayrollPaymentNote(event.target.value)} placeholder="شرح واریز (اختیاری)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] sm:col-span-2" />
                 <button type="button" disabled={payrollSlipRemaining <= 0} onClick={handlePayStaffSalary} className="h-10 rounded-lg bg-[#2EC4A6] px-4 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت واریز</button>
               </div>}
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ واریز</th><th>روش</th><th>مبلغ (ریال)</th><th>واریزکننده</th><th>شرح</th></tr></thead><tbody className="divide-y divide-[#30323E]">
