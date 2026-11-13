@@ -35,14 +35,18 @@ export const ReportsPage: React.FC = () => {
     staffList,
     patients,
     claims,
+    organizationInstallmentDues,
     insuranceReceipts,
     doctorCommissionPayments,
     clinicIdentity,
     currentUser,
   } = useClinic();
 
-  const [selectedReportType, setSelectedReportType] = useState<'daily' | 'doctor' | 'debtors' | 'claims'>('daily');
+  const [selectedReportType, setSelectedReportType] = useState<'daily' | 'doctor' | 'debtors' | 'claims' | 'range' | 'organizations'>('daily');
   const [reportDate, setReportDate] = useState(getCurrentJalaliDate());
+  const [rangeStart, setRangeStart] = useState(getCurrentJalaliDate());
+  const [rangeEnd, setRangeEnd] = useState(getCurrentJalaliDate());
+  const [selectedDailyTables, setSelectedDailyTables] = useState<string[]>(['summary', 'appointments', 'treatments', 'payments', 'discounts', 'expenses']);
 
   // Doctor-centric report state: Doctor selection FIRST (Section 14.15)
   const doctors = staffList.filter((s) => s.role === 'doctor');
@@ -77,6 +81,28 @@ export const ReportsPage: React.FC = () => {
   const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
   const dailyInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === reportDateKey);
   const dailyCommissionPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]) === reportDateKey);
+
+  const rangeStartKey = normalizeDate(rangeStart);
+  const rangeEndKey = normalizeDate(rangeEnd);
+  const isWithinReportRange = (value: string) => {
+    const key = normalizeDate(value);
+    return Boolean(rangeStartKey && rangeEndKey && key >= rangeStartKey && key <= rangeEndKey);
+  };
+  const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeTreatments = treatments.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangePayments = payments.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeTotals = {
+    gross: rangeTreatments.reduce((sum, item) => sum + item.grossAmount, 0),
+    patientShare: rangeTreatments.reduce((sum, item) => sum + item.netPayable, 0),
+    insuranceShare: rangeTreatments.reduce((sum, item) => sum + item.insuranceShare, 0),
+    discounts: rangeTreatments.reduce((sum, item) => sum + (item.discount || 0), 0) + rangePayments.reduce((sum, item) => sum + (item.discount || 0), 0),
+    cash: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt).reduce((sum, item) => sum + (item.cashAmount || 0), 0),
+    card: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt).reduce((sum, item) => sum + (item.cardAmount || 0), 0),
+    insuranceReceived: rangeInsuranceReceipts.reduce((sum, item) => sum + item.amount, 0),
+    expenses: rangeExpenses.reduce((sum, item) => sum + item.amount, 0),
+  };
 
   // Daily Totals (Section 14.14 Table 6)
   const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
@@ -169,6 +195,8 @@ export const ReportsPage: React.FC = () => {
         >
           <span>تحلیل مطالبات و اسناد بیمه‌ها ({toPersianDigits(claims.length)})</span>
         </button>
+        <button onClick={() => setSelectedReportType('range')} className={`px-4 py-2 rounded-xl shrink-0 ${selectedReportType === 'range' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}>عملکرد از تاریخ تا تاریخ</button>
+        <button onClick={() => setSelectedReportType('organizations')} className={`px-4 py-2 rounded-xl shrink-0 ${selectedReportType === 'organizations' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}>سررسید اقساط سازمان‌ها</button>
       </div>
 
       {/* Filter Toolbar */}
@@ -186,6 +214,30 @@ export const ReportsPage: React.FC = () => {
           </div>
         )}
 
+        {selectedReportType === 'range' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-[#B9B8C8]">از تاریخ
+              <input value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-32 h-9 rounded-xl border border-[#3D4050] bg-[#343644] px-2 text-center text-[#F4F3F8]" />
+            </label>
+            <label className="flex items-center gap-2 text-[#B9B8C8]">تا تاریخ
+              <input value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} placeholder="۱۴۰۵/۰۱/۳۰" className="w-32 h-9 rounded-xl border border-[#3D4050] bg-[#343644] px-2 text-center text-[#F4F3F8]" />
+            </label>
+          </div>
+        )}
+        {selectedReportType === 'daily' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[#85869A] font-medium">جدول‌های قابل چاپ:</span>
+            {[
+              ['summary', 'خلاصه'], ['appointments', 'نوبت‌ها'], ['treatments', 'خدمات'],
+              ['payments', 'دریافت‌ها'], ['discounts', 'تخفیف‌ها'], ['expenses', 'هزینه‌ها'],
+            ].map(([key, label]) => (
+              <label key={key} className="inline-flex items-center gap-1.5 rounded-lg border border-[#3D4050] bg-[#171821] px-2 py-1.5 text-[11px] text-[#B9B8C8]">
+                <input type="checkbox" checked={selectedDailyTables.includes(key)} onChange={(event) => setSelectedDailyTables((previous) => event.target.checked ? [...previous, key] : previous.filter((value) => value !== key))} />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
         {selectedReportType === 'doctor' && (
           <div className="flex flex-wrap items-center gap-4">
             {/* Section 14.15: Doctor Selector FIRST */}
@@ -230,6 +282,7 @@ export const ReportsPage: React.FC = () => {
          ======================================================== */}
       {selectedReportType === 'daily' && (
         <div className="space-y-6">
+          <style>{`@media print { [data-daily-table][data-print-visible="false"] { display: none !important; } }`}</style>
           {/* Letterhead */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -247,7 +300,7 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* TABLE 6: DAILY TOTALS SUMMARY (Section 14.14 Item 6) */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div data-daily-table="summary" data-print-visible={selectedDailyTables.includes('summary')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
                 <BarChart3 className="text-[#2EC4A6]" size={18} />
@@ -307,7 +360,7 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* TABLE 1: APPOINTMENTS BREAKDOWN (Section 14.14 Item 1) */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div data-daily-table="appointments" data-print-visible={selectedDailyTables.includes('appointments')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
                 <Clock className="text-[#8B5CF6]" size={16} />
@@ -367,7 +420,7 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* TABLE 2: TREATMENTS BREAKDOWN (Section 14.14 Item 2) */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div data-daily-table="treatments" data-print-visible={selectedDailyTables.includes('treatments')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
                 <FileText className="text-[#8B5CF6]" size={16} />
@@ -427,7 +480,7 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* TABLE 3: RECEIPTS (CASH & POS) (Section 14.14 Item 3) */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div data-daily-table="payments" data-print-visible={selectedDailyTables.includes('payments')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
                 <DollarSign className="text-[#2EC4A6]" size={16} />
@@ -481,7 +534,7 @@ export const ReportsPage: React.FC = () => {
           </div>
 
           {/* TABLE 4: DISCOUNTS & ZERO RECEIPTS (Section 14.14 Item 4) */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div data-daily-table="discounts" data-print-visible={selectedDailyTables.includes('discounts')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
                 <Gift className="text-amber-400" size={16} />
@@ -542,7 +595,7 @@ export const ReportsPage: React.FC = () => {
 
           {/* TABLE 5: EXPENSES BREAKDOWN (Section 14.14 Item 5 - Authorized Roles Only) */}
           {canViewExpenses ? (
-            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div data-daily-table="expenses" data-print-visible={selectedDailyTables.includes('expenses')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="text-[#EF5B6B]" size={16} />
@@ -596,6 +649,75 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
+      {selectedReportType === 'range' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            {[
+              ['تعداد نوبت‌ها', rangeAppointments.length],
+              ['تعداد خدمات ثبت‌شده', rangeTreatments.length],
+              ['تعداد رسیدها', rangePayments.length],
+              ['تعداد وصولی بیمه', rangeInsuranceReceipts.length],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4">
+                <div className="text-[#85869A]">{label}</div>
+                <div className="mt-1 text-lg font-bold text-[#F4F3F8] tabular-nums">{toPersianDigits(value)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">خلاصه کارکرد از {toPersianDigits(rangeStart)} تا {toPersianDigits(rangeEnd)}</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              {[
+                ['مبلغ ناخالص خدمات', rangeTotals.gross],
+                ['سهم بیمار', rangeTotals.patientShare],
+                ['سهم بیمه', rangeTotals.insuranceShare],
+                ['مجموع تخفیف‌ها', rangeTotals.discounts],
+                ['دریافت نقدی', rangeTotals.cash],
+                ['دریافت کارتخوان', rangeTotals.card],
+                ['وصولی بیمه', rangeTotals.insuranceReceived],
+                ['هزینه‌های مطب', rangeTotals.expenses],
+              ].map(([label, amount]) => (
+                <div key={label} className="rounded-xl border border-[#30323E] bg-[#171821] p-3">
+                  <div className="text-[#85869A]">{label}</div>
+                  <div className="mt-1 font-bold text-[#F4F3F8] tabular-nums">{formatToman(amount)} ریال</div>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-[#30323E] pt-3 flex flex-wrap justify-between gap-2 text-xs">
+              <span className="text-[#B9B8C8]">جمع دریافت صندوق و کارتخوان: <strong className="text-[#2EC4A6]">{formatToman(rangeTotals.cash + rangeTotals.card)} ریال</strong></span>
+              <span className="text-[#B9B8C8]">تراز پس از هزینه‌ها: <strong className="text-[#2EC4A6]">{formatToman(rangeTotals.cash + rangeTotals.card + rangeTotals.insuranceReceived - rangeTotals.expenses)} ریال</strong></span>
+            </div>
+          </div>
+        </div>
+      )}
+      {selectedReportType === 'organizations' && (
+        <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-[#30323E] pb-3">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">مجموع اقساط سازمان‌ها به تفکیک سررسید</h3>
+            <span className="text-xs text-[#85869A]">{toPersianDigits(organizationInstallmentDues.length)} ردیف</span>
+          </div>
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-right">
+              <thead><tr className="border-b border-[#30323E] text-[#85869A]">
+                <th className="py-2">سازمان</th><th className="py-2">واحد</th><th className="py-2">سررسید</th><th className="py-2">تعداد بیمار</th><th className="py-2">تعداد قسط</th><th className="py-2">مبلغ باقیمانده (ریال)</th>
+              </tr></thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {organizationInstallmentDues.map((row, index) => (
+                  <tr key={index}>
+                    <td className="py-3 font-semibold text-[#F4F3F8]">{row.organizationName}</td>
+                    <td className="py-3 text-[#B9B8C8]">{row.organizationUnitName || '—'}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(row.dueDateJalali)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(row.patientCount)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(row.installmentCount)}</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(row.totalDue)} ریال</td>
+                  </tr>
+                ))}
+                {organizationInstallmentDues.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-[#85869A]">برای بیماران سازمانی قسط باز ثبت نشده است.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {/* ========================================================
           REPORT 2: DOCTOR-CENTRIC MONTHLY PERFORMANCE (Section 14.15)
          ======================================================== */}
