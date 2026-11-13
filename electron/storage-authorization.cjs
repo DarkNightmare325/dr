@@ -134,7 +134,7 @@ function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
+  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canManageStaff = manager || permissions.has('manage_staff');
   return JSON.stringify(staff.map(member => ({

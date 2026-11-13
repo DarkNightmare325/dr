@@ -212,7 +212,7 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
 
 /** Staff directory access does not automatically grant access to payroll or bank details. */
 export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
-  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
+  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors') || hasPermission(user, 'manage_payroll_adjustments')) return staff;
   return {
     ...staff,
     payModel: 'fixed',

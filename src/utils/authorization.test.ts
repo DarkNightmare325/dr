@@ -352,13 +352,16 @@ test('staff directory access does not reveal payroll or bank details', () => {
     id: 's1', fullName: 'پرسنل', nationalId: '0012345678', phone: '09120000000',
     role: 'assistant' as const, payModel: 'hourly' as const, baseRate: 250000,
     overtimeRate: 350000, status: 'active' as const, startDateJalali: '1405/01/01',
-    doctorCommissionRate: undefined, bankInfo: 'شماره حساب محرمانه',
+    doctorCommissionRate: undefined, bankInfo: 'شماره حساب محرمانه', payrollAdjustments: [],
   };
   const receptionist = redactStaffForPermission({ role: 'receptionist', permissions: ['view_staff'] }, staff);
   assert.equal(receptionist.baseRate, 0);
   assert.equal(receptionist.bankInfo, undefined);
   assert.equal(receptionist.overtimeRate, undefined);
   assert.equal(redactStaffForPermission({ role: 'manager', permissions: [] }, staff).baseRate, 250000);
+  const payrollAuthorized = redactStaffForPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, staff);
+  assert.equal(payrollAuthorized.baseRate, 250000);
+  assert.deepEqual(payrollAuthorized.payrollAdjustments, []);
 });
 
 

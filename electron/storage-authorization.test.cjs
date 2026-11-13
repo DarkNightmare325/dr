@@ -383,6 +383,12 @@ test('staff directory does not expose payroll, commission, or bank details by de
   assert.equal(restricted.bankInfo, undefined);
   assert.equal(restricted.payrollAdjustments, undefined);
 
+  const [payrollAuthorized] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+  }));
+  assert.equal(payrollAuthorized.baseRate, 250000);
+  assert.deepEqual(payrollAuthorized.payrollAdjustments, member.payrollAdjustments);
+
   const [managerAccess] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
     permissions: [],
