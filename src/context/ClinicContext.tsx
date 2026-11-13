@@ -127,7 +127,7 @@ interface ClinicContextType {
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   setEmployeeDiscountDeduction: (paymentId: string, deductFromSalary: boolean) => boolean;
   installmentPlans: InstallmentPlan[];
-  organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number }[];
+  organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
   payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string) => boolean;
@@ -479,20 +479,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         organizationUnitName: patient.organizationUnitName?.trim() || '',
         dueDateJalali: toEnglishDigits(item.dueDateJalali),
         patientKey: String(patient.fileNumber),
+        planId: plan.id,
+        installmentId: item.id,
+        fileNumber: patient.fileNumber,
+        patientName: patient.firstName + ' ' + patient.lastName,
+        patientNationalId: patient.nationalId,
+        patientPhone: patient.mobile || patient.phone || '',
+        installmentIndex: item.installmentIndex,
+        amount: item.amount,
+        paidAmount: item.paidAmount,
         remaining: Math.max(0, item.amount - item.paidAmount),
       }));
     });
-    const grouped = new Map<string, { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number }>();
+    const grouped = new Map<string, { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number; items: typeof rows }>();
     rows.forEach((row) => {
       const key = `${row.organizationName}::${row.organizationUnitName}::${row.dueDateJalali}`;
-      const current = grouped.get(key) || { organizationName: row.organizationName, organizationUnitName: row.organizationUnitName || undefined, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0 };
+      const current = grouped.get(key) || { organizationName: row.organizationName, organizationUnitName: row.organizationUnitName || undefined, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0, items: [] as typeof rows };
       current.patients.add(row.patientKey);
       current.installmentCount += 1;
       current.totalDue += row.remaining;
+      current.items.push(row);
       grouped.set(key, current);
     });
-    return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({ ...entry, patientCount: patientSet.size }))
-      .sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
+    return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({
+      ...entry,
+      patientCount: patientSet.size,
+      items: entry.items.sort((a, b) => a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex),
+    })).sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
   })();
 
   // A closed workday must never block operations on a later Jalali date.
