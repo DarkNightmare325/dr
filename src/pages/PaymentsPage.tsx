@@ -172,6 +172,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای مبلغ کارتخوان، انتخاب دستگاه یا درگاه پرداخت الزامی است.');
       return;
     }
+    if (!isZeroReceipt && parsedCard > 0 && !trackingNumber.trim()) {
+      alert('برای پرداخت با کارتخوان، شماره پیگیری الزامی است.');
+      return;
+    }
     const resolvedPaymentMethod = isZeroReceipt
       ? 'تسویه غیرنقدی (تخفیف ۱۰۰٪)'
       : parsedCard > 0
@@ -497,10 +501,11 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان (اختیاری)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان {parseCurrencyNumber(cardAmount) > 0 ? '*' : '(در صورت پرداخت کارتخوان)'}</label>
               <input
                 type="text"
                 value={trackingNumber}
+                required={parseCurrencyNumber(cardAmount) > 0}
                 onChange={(e) => setTrackingNumber(e.target.value)}
                 placeholder="مثلاً: POS-98432"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
