@@ -67,7 +67,7 @@ function decryptBackup(raw, password, trustedUsers) {
     if (parsed.schemaVersion !== 2 || parsed.application !== 'saadat-clinic-desktop' || !isRecord(parsed.data)) {
       throw new Error('نسخه یا شناسه برنامه در فایل پشتیبان معتبر نیست.');
     }
-    const data = Array.isArray(trustedUsers) ? { ...parsed.data, users: trustedUsers } : parsed.data;
+    const data = Array.isArray(trustedUsers) && !Array.isArray(parsed.data.users) ? { ...parsed.data, users: trustedUsers } : parsed.data;
     return validateData(data);
   }
   const data = Array.isArray(trustedUsers) ? { ...parsed, users: trustedUsers } : parsed;
