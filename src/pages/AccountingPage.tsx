@@ -167,7 +167,7 @@ export const AccountingPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-3 text-xs">
             <span className="font-bold text-[#F4F3F8] text-sm">{activePatient.firstName} {activePatient.lastName}</span>
-            <span className="text-[#85869A]">پرونده #{toPersianDigits(activePatient.fileNumber)}</span>
+            <span className="text-[#85869A]">پرونده {toPersianDigits(activePatient.fileNumber)}</span>
             <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
               مانده حساب: {formatToman(activePatient.balance)} ریال
             </span>
@@ -287,7 +287,7 @@ export const AccountingPage: React.FC = () => {
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                    <th className="py-2.5">رسید #</th>
+                    <th className="py-2.5">رسید</th>
                     <th className="py-2.5">بیمار</th>
                     <th className="py-2.5">تاریخ</th>
                     <th className="py-2.5">روش و درگاه</th>
@@ -298,7 +298,7 @@ export const AccountingPage: React.FC = () => {
                 <tbody className="divide-y divide-[#30323E]/50">
                   {payments.slice(0, 5).map((p) => (
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                      <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.receiptNumber)}</td>
+                      <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
                       <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)}</td>
                       <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
@@ -318,7 +318,7 @@ export const AccountingPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
-              گردش حساب پرونده {activePatient.firstName} {activePatient.lastName} (#{toPersianDigits(activePatient.fileNumber)})
+              گردش حساب پرونده {activePatient.firstName} {activePatient.lastName} ({toPersianDigits(activePatient.fileNumber)})
             </h3>
             <span className="text-xs text-[#2EC4A6] font-bold">
               مانده جاری: {formatToman(activePatient.balance)} ریال
@@ -342,7 +342,7 @@ export const AccountingPage: React.FC = () => {
                   .map((t) => (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
-                      <td className="py-2.5 font-medium text-[#F4F3F8]">{t.serviceName} (دندان #{toPersianDigits(t.toothNumber)})</td>
+                      <td className="py-2.5 font-medium text-[#F4F3F8]">{t.serviceName} (دندان {toPersianDigits(t.toothNumber)})</td>
                       <td className="py-2.5 text-[#EF5B6B] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>
                       <td className="py-2.5 text-[#85869A]">—</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
@@ -353,7 +353,7 @@ export const AccountingPage: React.FC = () => {
                   .map((p) => (
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(p.dateJalali)}</td>
-                      <td className="py-2.5 font-medium text-[#2EC4A6]">پرداخت وجه ({p.paymentMethod}) - رسید #{toPersianDigits(p.receiptNumber)}</td>
+                      <td className="py-2.5 font-medium text-[#2EC4A6]">پرداخت وجه ({p.paymentMethod}) - رسید {toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-2.5 text-[#85869A]">—</td>
                       <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
                       <td className="py-2.5 text-[#B9B8C8]">—</td>
@@ -434,7 +434,7 @@ export const AccountingPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {debtorPatients.map((p) => (
                   <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
                     <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
@@ -524,7 +524,7 @@ export const AccountingPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {claims.filter((c) => getClaimInsuranceOutstanding(c, insuranceReceipts) > 0).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(c.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
