@@ -103,7 +103,7 @@ function createEncryptedBackup(raw, password, trustedUsers) {
   });
 }
 
-async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true, trustedUsers) {
+async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true, trustedUsers, trustedIdentity) {
   if (requireCredentials) {
     let envelope;
     try { envelope = JSON.parse(typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); } catch { throw new Error('فایل پشتیبان معتبر نیست.'); }
@@ -123,7 +123,7 @@ async function createStorageSnapshot(raw, password, credentials, verifyPassword,
   }
   return {
     users: users.map(user => ({ ...user, mustChangePassword: user.mustChangePassword ?? false })),
-    identity: data.clinicIdentity ?? data.identity ?? {},
+    identity: data.clinicIdentity ?? data.identity ?? trustedIdentity ?? {},
     patients: data.patients,
     appointments: data.appointments,
     treatments: data.treatments,
