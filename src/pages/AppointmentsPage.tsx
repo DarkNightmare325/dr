@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Calendar as CalendarIcon,
   CalendarPlus,
@@ -40,7 +40,7 @@ export const AppointmentsPage: React.FC = () => {
     appointments,
     addAppointment,
     updateAppointment,
-    cancelAppointment,
+    deleteAppointment,
     staffList,
     searchPatients,
     getOptionsFor,
@@ -71,7 +71,7 @@ export const AppointmentsPage: React.FC = () => {
     doctorName: '',
     dateJalali: '',
     time: '',
-    durationMinutes: 30,
+    durationMinutes: 1,
     reason: '',
     amount: '',
     status: 'registered' as AppointmentStatus,
@@ -82,8 +82,20 @@ export const AppointmentsPage: React.FC = () => {
   const [patientLookup, setPatientLookup] = useState('');
   const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
   const [patientLookupError, setPatientLookupError] = useState('');
+  const [printingAppointment, setPrintingAppointment] = useState<Appointment | null>(null);
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
+  const defaultDoctorId = doctors[0]?.id || '';
+  useEffect(() => {
+    if (!doctorFilter && defaultDoctorId) setDoctorFilter(defaultDoctorId);
+  }, [doctorFilter, defaultDoctorId]);
+  useEffect(() => {
+    if (!printingAppointment) return;
+    const printTimer = window.setTimeout(() => window.print(), 120);
+    const clearAfterPrint = () => setPrintingAppointment(null);
+    window.addEventListener('afterprint', clearAfterPrint);
+    return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
+  }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
 
   // Calendar days
@@ -96,10 +108,11 @@ export const AppointmentsPage: React.FC = () => {
   const selectedDateParts = selectedDate.split('/').map(Number);
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
 
+  const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
   const selectedPatientUpcomingAppointments = formData.fileNumber
     ? appointments
         .filter((appointment) => appointment.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString())) && appointment.status !== 'cancelled')
-        .filter((appointment) => appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) >= todayDateKey)
+        .filter((appointment) => appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()) >= appointmentTargetDateKey)
         .sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time))
         .slice(0, 5)
     : [];
@@ -108,7 +121,7 @@ export const AppointmentsPage: React.FC = () => {
   const filteredAppointments = appointments.filter((a) => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     const matchesDate = normalizedAppointmentDate === selectedDate;
-    const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
+    const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
     const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
     return matchesDate && matchesDoctor && matchesStatus;
   });
@@ -118,7 +131,7 @@ export const AppointmentsPage: React.FC = () => {
       ...previous,
       fileNumber: String(patient.fileNumber),
       patientName: `${patient.firstName} ${patient.lastName}`,
-      patientPhone: patient.mobile || '',
+      patientPhone: [patient.phone, patient.mobile].filter(Boolean).join(' -  '),
     }));
     setPatientLookup('');
     setPatientLookupResults([]);
@@ -156,11 +169,11 @@ export const AppointmentsPage: React.FC = () => {
       fileNumber: '',
       patientName: '',
       patientPhone: '',
-      doctorId: '',
+      doctorId: doctorFilter || defaultDoctorId,
       doctorName: '',
       dateJalali: selectedDate,
       time: '',
-      durationMinutes: 30,
+      durationMinutes: 1,
       reason: '',
       amount: '',
       status: 'registered',
@@ -245,8 +258,8 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     const durationMinutes = Number(formData.durationMinutes);
-    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 480) {
-      setFormError('مدت نوبت باید بین ۵ دقیقه تا ۸ ساعت باشد.');
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 480) {
+      setFormError('مدت نوبت باید بین ۱ دقیقه تا ۸ ساعت باشد.');
       return;
     }
 
@@ -326,7 +339,6 @@ export const AppointmentsPage: React.FC = () => {
             onChange={(e) => setDoctorFilter(e.target.value)}
             className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
           >
-            <option value="">همه دندان‌پزشکان</option>
             {doctors.map((d) => (
               <option key={d.id} value={d.id}>{d.fullName}</option>
             ))}
@@ -386,13 +398,13 @@ export const AppointmentsPage: React.FC = () => {
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
-                    <th className="py-2.5 font-medium">ساعت</th>
-                    <th className="py-2.5 font-medium">بیمار</th>
-                    <th className="py-2.5 font-medium">پزشک</th>
+                    <th className="py-2.5 font-medium">شماره پرونده</th>
+                    <th className="py-2.5 font-medium">نام و نام خانوادگی</th>
+                    <th className="py-2.5 font-medium">شماره تماس</th>
                     <th className="py-2.5 font-medium">علت مراجعه</th>
-                    <th className="py-2.5 font-medium">وضعیت (تغییر مستقیم)</th>
-                    <th className="py-2.5 font-medium">پیگیری (تغییر مستقیم)</th>
+                    <th className="py-2.5 font-medium">پیگیری</th>
                     <th className="py-2.5 font-medium">ثبت‌کننده</th>
+                    <th className="py-2.5 font-medium">پیگیری‌کننده</th>
                     <th className="py-2.5 font-medium text-center">عملیات</th>
                   </tr>
                 </thead>
@@ -400,38 +412,10 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.map((apt) => {
                     return (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/50 transition-colors">
-                        <td className="py-3 font-medium text-[#F4F3F8] tabular-nums">{toPersianDigits(apt.time)}</td>
-                        <td className="py-3">
-                          <div className="font-semibold text-[#F4F3F8]">{apt.patientName}</div>
-                          {apt.fileNumber && (
-                            <span className="text-[10px] text-[#85869A]">پرونده {toPersianDigits(apt.fileNumber)}</span>
-                          )}
-                        </td>
-                        <td className="py-3 text-[#B9B8C8]">{apt.doctorName}</td>
-                        <td className="py-3 text-[#F4F3F8] max-w-[130px] truncate" title={apt.reason}>{apt.reason}</td>
-                        <td className="py-3">
-                          <select
-                            value={apt.status}
-                            onChange={(e) => {
-                              const nextStatus = e.target.value as AppointmentStatus;
-                              if (nextStatus === 'cancelled') {
-                                const reason = prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                if (!reason?.trim()) return;
-                                if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ دلیل لغو یا وضعیت روز کاری را بررسی کنید.');
-                                return;
-                              }
-                              const result = updateAppointment(apt.id, { status: nextStatus });
-                              if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
-                            }}
-                            className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer"
-                          >
-                            <option value="registered">ثبت شده</option>
-                            <option value="waiting">در انتظار نوبت</option>
-                            <option value="visiting">در حال مراجعه</option>
-                            <option value="done">انجام شد</option>
-                            <option value="cancelled">لغو شده</option>
-                          </select>
-                        </td>
+                        <td className="py-3 font-semibold text-[#B9B8C8] tabular-nums">{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</td>
+                        <td className="py-3 font-semibold text-[#F4F3F8]">{apt.patientName}</td>
+                        <td className="py-3 font-mono text-[#B9B8C8] whitespace-nowrap" dir="ltr">{apt.patientPhone || '—'}</td>
+                        <td className="py-3 text-[#F4F3F8] max-w-[180px] truncate" title={apt.reason}>{apt.reason || '—'}</td>
                         <td className="py-3">
                           <select
                             value={apt.followUp || ''}
@@ -448,6 +432,7 @@ export const AppointmentsPage: React.FC = () => {
                           </select>
                         </td>
                         <td className="py-3 text-[11px] text-[#85869A]">{apt.createdBy || 'منشی'}</td>
+                        <td className="py-3 text-[11px] text-[#85869A]">{apt.followUpBy || '—'}</td>
                         <td className="py-3">
                           <div className="flex items-center justify-center gap-2">
                             <button
@@ -457,27 +442,28 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Edit2 size={14} />
                             </button>
-                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
-                              <button
-                                type="button"
-                                aria-label={`لغو نوبت ${apt.patientName}`}
-                                onClick={() => {
-                                  if (!window.confirm(`نوبت بیمار ${apt.patientName} لغو شود؟ سابقه نوبت حفظ خواهد شد.`)) return;
-                                  const reason = window.prompt(`دلیل لغو نوبت بیمار ${apt.patientName} را وارد کنید:`);
-                                  if (reason === null) return;
-                                  if (!reason.trim()) {
-                                    alert('برای لغو نوبت، وارد کردن دلیل الزامی است.');
-                                    return;
-                                  }
-                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز لغو یا وضعیت روز کاری را بررسی کنید.');
-                                }}
-                                className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                                title="لغو نوبت با دلیل؛ سابقه حفظ می‌شود"
-                              >
-                                <Trash2 size={14} />
-                                <span className="text-[10px]">لغو</span>
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              aria-label={`چاپ نوبت ${apt.patientName}`}
+                              onClick={() => setPrintingAppointment(apt)}
+                              className="text-[#85869A] hover:text-[#2EC4A6] transition-colors cursor-pointer"
+                              title="چاپ همین نوبت"
+                            >
+                              <Printer size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`حذف نوبت ${apt.patientName}`}
+                              onClick={() => {
+                                if (!window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} به‌طور کامل حذف شود؟ فقط سابقه ممیزی باقی می‌ماند.`)) return;
+                                if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز حذف را بررسی کنید.');
+                              }}
+                              className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                              title="حذف کامل نوبت؛ ثبت رویداد در لاگ"
+                            >
+                              <Trash2 size={14} />
+                              <span className="text-[10px]">حذف</span>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -551,15 +537,31 @@ export const AppointmentsPage: React.FC = () => {
           {/* Quick Note */}
           <div className="pt-2 border-t border-[#30323E] text-[10px] text-[#85869A] flex items-center justify-between mt-2">
             <span>تاریخ انتخاب شده: <strong className="text-[#F4F3F8]">{toPersianDigits(selectedDate)}</strong></span>
-            <span className="text-[#2EC4A6]">سیستم ضد تداخل فعال است (فاصله ۳۰ دقیقه)</span>
+            <span className="text-[#2EC4A6]">کنترل تداخل زمان نوبت فعال است</span>
           </div>
         </div>
       </div>
 
+      <style>{`@media print { body * { visibility: hidden !important; } #single-appointment-print, #single-appointment-print * { visibility: visible !important; } #single-appointment-print { display: block !important; position: fixed; inset: 20px; z-index: 999999; padding: 28px; background: #fff !important; color: #111 !important; direction: rtl; } }`}</style>
+      <div id="single-appointment-print" style={{ display: 'none' }}>
+        {printingAppointment && (
+          <div style={{ fontFamily: 'sans-serif', color: '#111', border: '1px solid #bbb', padding: 24, maxWidth: 560, margin: '0 auto' }}>
+            <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>کارت نوبت مراجعه</h2>
+            <p>بیمار: {printingAppointment.patientName}</p>
+            <p>شماره پرونده: {printingAppointment.fileNumber ?? '—'}</p>
+            <p>شماره تماس: {printingAppointment.patientPhone || '—'}</p>
+            <p>تاریخ: {printingAppointment.dateJalali} - ساعت: {printingAppointment.time}</p>
+            <p>پزشک: {printingAppointment.doctorName}</p>
+            <p>علت مراجعه: {printingAppointment.reason || '—'}</p>
+            <p>مدت: {printingAppointment.durationMinutes} دقیقه</p>
+          </div>
+        )}
+      </div>
+
       {/* ===================== APPOINTMENT CREATE / EDIT MODAL (Section 4.4) ===================== */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-[680px] bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4">
+          <div className="w-full max-w-[680px] max-h-[calc(100vh-1.5rem)] sm:max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain bg-[#242631] border border-[#3D4050] rounded-3xl p-4 sm:p-6 shadow-2xl relative text-right animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-5">
               <h3 className="text-base font-bold text-[#F4F3F8]">
                 {editingAptId ? 'ویرایش نوبت ویزیت' : 'ثبت نوبت دندان‌پزشکی جدید'}
@@ -583,7 +585,7 @@ export const AppointmentsPage: React.FC = () => {
               {selectedPatientUpcomingAppointments.length > 0 && (
                 <div className="rounded-xl border border-[#3D4050] bg-[#171821] p-3">
                   <div className="font-semibold text-[#B9B8C8] mb-2">نوبت‌های آینده همین بیمار</div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 max-h-24 overflow-y-auto overscroll-contain">
                     {selectedPatientUpcomingAppointments.map((appointment) => (
                       <div key={appointment.id} className="flex items-center justify-between text-[11px] text-[#B9B8C8]">
                         <span>{appointment.dateJalali} — {appointment.time}</span>
@@ -756,10 +758,12 @@ export const AppointmentsPage: React.FC = () => {
                 const futureAppointments = appointments.filter((a) => {
                   if (a.status === 'cancelled') return false;
                   if (editingAptId && a.id === editingAptId) return false;
+                  const appointmentDateKey = a.dateJalali.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+                  if (appointmentDateKey < appointmentTargetDateKey) return false;
                   const matchFile = formData.fileNumber && a.fileNumber && a.fileNumber === Number(formData.fileNumber.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()));
                   const matchName = formData.patientName.trim() && a.patientName.trim().length > 2 && a.patientName.trim() === formData.patientName.trim();
                   return matchFile || matchName;
-                });
+                }).sort((a, b) => a.dateJalali.localeCompare(b.dateJalali) || a.time.localeCompare(b.time));
 
                 if (futureAppointments.length === 0) return null;
 
@@ -775,7 +779,7 @@ export const AppointmentsPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    <div className="space-y-1.5 max-h-28 overflow-y-auto overscroll-contain">
                       {futureAppointments.map((fut) => (
                         <div key={fut.id} className="p-2 rounded-xl bg-[#242631] border border-[#30323E] flex items-center justify-between text-[11px]">
                           <div>
