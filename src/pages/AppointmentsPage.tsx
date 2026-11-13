@@ -14,7 +14,6 @@ import {
   Eye,
   Edit2,
   Trash2,
-  Ban,
   Clock,
   User,
   AlertTriangle,
@@ -34,14 +33,13 @@ import {
   getDaysInJalaliMonth,
   getOfficialHoliday,
 } from '../utils/jalali';
-import { canTransitionAppointmentStatus, matchesAppointmentStatusFilter } from '../utils/appointmentConflict';
+import { matchesAppointmentStatusFilter } from '../utils/appointmentConflict';
 
 export const AppointmentsPage: React.FC = () => {
   const {
     appointments,
     addAppointment,
     updateAppointment,
-    cancelAppointment,
     deleteAppointment,
     staffList,
     searchPatients,
@@ -99,11 +97,6 @@ export const AppointmentsPage: React.FC = () => {
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
   }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
-  const appointmentStatusLabels: Record<AppointmentStatus, string> = {
-    registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده',
-  };
-  const activeAppointmentStatuses: AppointmentStatus[] = ['registered', 'waiting', 'visiting', 'done'];
-
   // Calendar days
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
@@ -407,7 +400,6 @@ export const AppointmentsPage: React.FC = () => {
                     <th className="py-2.5 font-medium">شماره پرونده</th>
                     <th className="py-2.5 font-medium">نام و نام خانوادگی</th>
                     <th className="py-2.5 font-medium">شماره تماس</th>
-                    <th className="py-2.5 font-medium">وضعیت</th>
                     <th className="py-2.5 font-medium">علت مراجعه</th>
                     <th className="py-2.5 font-medium">پیگیری</th>
                     <th className="py-2.5 font-medium">ثبت‌کننده</th>
@@ -422,22 +414,6 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3 font-semibold text-[#B9B8C8] tabular-nums">{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">{apt.patientName}</td>
                         <td className="py-3 font-mono text-[#B9B8C8] whitespace-nowrap" dir="ltr">{apt.patientPhone || '—'}</td>
-                        <td className="py-3">
-                          <select
-                            aria-label={`وضعیت نوبت ${apt.patientName}`}
-                            value={apt.status}
-                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
-                            onChange={(event) => {
-                              const result = updateAppointment(apt.id, { status: event.target.value as AppointmentStatus });
-                              if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
-                            }}
-                            className="h-8 max-w-[130px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] disabled:opacity-70"
-                          >
-                            {(apt.status === 'cancelled' ? ['cancelled' as AppointmentStatus] : activeAppointmentStatuses.filter((status) => status === apt.status || canTransitionAppointmentStatus(apt.status, status))).map((status) => (
-                              <option key={status} value={status}>{appointmentStatusLabels[status]}</option>
-                            ))}
-                          </select>
-                        </td>
                         <td className="py-3 text-[#F4F3F8] max-w-[180px] truncate" title={apt.reason}>{apt.reason || '—'}</td>
                         <td className="py-3">
                           <select
@@ -474,21 +450,6 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Printer size={14} />
                             </button>
-                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
-                              <button
-                                type="button"
-                                aria-label={`لغو نوبت ${apt.patientName}`}
-                                onClick={() => {
-                                  const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} در تاریخ ${toPersianDigits(apt.dateJalali)} را وارد کنید:`);
-                                  if (reason === null) return;
-                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ دلیل و مجوز لغو را بررسی کنید.');
-                                }}
-                                className="text-[#85869A] hover:text-[#F5B544] transition-colors cursor-pointer"
-                                title="لغو نوبت با ثبت دلیل"
-                              >
-                                <Ban size={14} />
-                              </button>
-                            )}
                             <button
                               type="button"
                               aria-label={`حذف نوبت ${apt.patientName}`}
@@ -509,7 +470,7 @@ export const AppointmentsPage: React.FC = () => {
                   })}
                   {filteredAppointments.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={8} className="py-12 text-center text-[#85869A]">
                         هیچ نوبتی برای این روز و فیلترها ثبت نشده است.
                       </td>
                     </tr>
