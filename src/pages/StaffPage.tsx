@@ -226,7 +226,7 @@ export const StaffPage: React.FC = () => {
   const payrollSlipRemaining = Math.max(0, payrollSlipNet - payrollSlipPaid);
   const handlePayStaffSalary = () => {
     if (!payrollSlipStaff) return;
-    const amount = parseStaffRate(payrollPaymentAmount);
+    const amount = parseCurrencyNumber(payrollPaymentAmount);
     if (amount <= 0 || amount > payrollSlipRemaining) { alert('مبلغ واریز باید مثبت و حداکثر برابر مانده حقوق این ماه باشد.'); return; }
     if (!payrollPaymentMethod) { alert('روش پرداخت حقوق را انتخاب کنید.'); return; }
     const saved = addStaffPayrollPayment(payrollSlipStaff.id, payrollMonth, amount, payrollPaymentMethod);
