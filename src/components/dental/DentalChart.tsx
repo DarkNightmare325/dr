@@ -154,7 +154,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       {selectedTooth && (
         <div className="pt-3 border-t border-[#30323E] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs bg-[#242631]/60 p-3 rounded-xl">
           <span className="text-[#B9B8C8] font-medium">
-            سطوح درگیر دندان <strong className="text-[#8B5CF6]">#{toPersianDigits(selectedTooth)}</strong>:
+            سطوح درگیر دندان <strong className="text-[#8B5CF6]">{toPersianDigits(selectedTooth)}</strong>:
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
