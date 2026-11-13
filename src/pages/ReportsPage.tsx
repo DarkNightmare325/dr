@@ -70,7 +70,7 @@ export const ReportsPage: React.FC = () => {
   const normalizeDate = (value: string) => {
     const normalized = toEnglishDigits(String(value || '').trim());
     const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(normalized);
-    return match ? `${match[1]}/${match[2].padStart(2, '0')}` : normalized;
+    return match ? `${match[1]}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}` : normalized;
   };
   const reportDateKey = normalizeDate(reportDate);
   const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
