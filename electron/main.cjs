@@ -584,6 +584,33 @@ ipcMain.handle('clinic-auth:change-password', async (event, input) => {
 });
 ipcMain.on('clinic-auth:logout', (event) => { if (isTrustedStorageSender(event)) { clinicAuth?.logout(event.sender.id); event.returnValue = true; } else event.returnValue = false; });
 
+ipcMain.on('clinic-branding:get-identity', (event) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || storageStartupError || !clinicStore) {
+    event.returnValue = null;
+    return;
+  }
+  try {
+    const rawIdentity = clinicStore.getItem('identity');
+    const identity = rawIdentity ? JSON.parse(rawIdentity) : null;
+    if (!identity || typeof identity !== 'object' || Array.isArray(identity)) {
+      event.returnValue = null;
+      return;
+    }
+    const logoDataUrl = typeof identity.logoDataUrl === 'string' &&
+      identity.logoDataUrl.length <= 3 * 1024 * 1024 &&
+      /^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(identity.logoDataUrl)
+      ? identity.logoDataUrl
+      : undefined;
+    event.returnValue = {
+      name: typeof identity.name === 'string' ? identity.name.slice(0, 200) : undefined,
+      subtitle: typeof identity.subtitle === 'string' ? identity.subtitle.slice(0, 300) : undefined,
+      ...(logoDataUrl ? { logoDataUrl } : {}),
+    };
+  } catch {
+    event.returnValue = null;
+  }
+});
+
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
   if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }
