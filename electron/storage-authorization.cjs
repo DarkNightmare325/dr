@@ -135,6 +135,7 @@ function sanitizeStaffList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments');
+  const canViewBankInfo = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canManageStaff = manager || permissions.has('manage_staff');
   return JSON.stringify(staff.map(member => ({
@@ -145,7 +146,7 @@ function sanitizeStaffList(raw, session) {
     baseRate: canViewPayroll ? member.baseRate : 0,
     overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
     doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
-    bankInfo: canViewPayroll ? member.bankInfo : undefined,
+    bankInfo: canViewBankInfo ? member.bankInfo : undefined,
     payrollAdjustments: canViewPayroll ? member.payrollAdjustments : undefined,
   })));
 }
@@ -296,7 +297,8 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
   const isManager = session.role === 'manager';
   const canManageStaff = isManager || session.permissions.includes('manage_staff');
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
-  const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
+  const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments');
+  const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
 
   const validNewAdjustment = adjustment => {
@@ -326,10 +328,11 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
       throw new Error('فهرست اقلام فیش حقوقی معتبر نیست.');
     }
     if (!canViewPayroll) {
-      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'bankInfo', 'payrollAdjustments']) {
+      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments']) {
         next[key] = previous[key];
       }
     }
+    if (!canViewBankInfo) next.bankInfo = previous.bankInfo;
     if (!canManageStaff) next.notes = previous.notes;
     if (!canViewNationalId) next.nationalId = previous.nationalId;
 
@@ -365,10 +368,14 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
     delete previousComparable.payrollAdjustments;
     delete nextComparable.payrollAdjustments;
     if (!canViewPayroll) {
-      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'bankInfo']) {
+      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate']) {
         delete previousComparable[key];
         delete nextComparable[key];
       }
+    }
+    if (!canViewBankInfo) {
+      delete previousComparable.bankInfo;
+      delete nextComparable.bankInfo;
     }
     if (!canManageStaff) {
       delete previousComparable.notes;

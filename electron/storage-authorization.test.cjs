@@ -411,6 +411,12 @@ test('staff payroll visibility requires staff management or doctor settlement pe
     permissions: ['settle_doctors'],
   }));
   assert.deepEqual(settlement, { ...member, nationalId: '' });
+  const [payrollOnly] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+  }));
+  assert.equal(payrollOnly.baseRate, 300000);
+  assert.equal(payrollOnly.bankInfo, undefined);
+  assert.equal(payrollOnly.nationalId, '');
   const [management] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
     permissions: [],

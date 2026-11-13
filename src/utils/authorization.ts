@@ -210,16 +210,17 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
   };
 }
 
-/** Staff directory access does not automatically grant access to payroll or bank details. */
+/** Payroll approval does not by itself grant access to staff bank details. */
 export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
-  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors') || hasPermission(user, 'manage_payroll_adjustments')) return staff;
+  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
+  const canViewPayroll = hasPermission(user, 'manage_payroll_adjustments');
   return {
     ...staff,
-    payModel: 'fixed',
-    baseRate: 0,
-    overtimeRate: undefined,
-    doctorCommissionRate: undefined,
+    payModel: canViewPayroll ? staff.payModel : 'fixed',
+    baseRate: canViewPayroll ? staff.baseRate : 0,
+    overtimeRate: canViewPayroll ? staff.overtimeRate : undefined,
+    doctorCommissionRate: canViewPayroll ? staff.doctorCommissionRate : undefined,
     bankInfo: undefined,
-    payrollAdjustments: undefined,
+    payrollAdjustments: canViewPayroll ? staff.payrollAdjustments : undefined,
   };
 }

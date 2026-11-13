@@ -358,6 +358,10 @@ test('staff directory access does not reveal payroll or bank details', () => {
   assert.equal(receptionist.baseRate, 0);
   assert.equal(receptionist.bankInfo, undefined);
   assert.equal(receptionist.overtimeRate, undefined);
+  const payrollOnly = redactStaffForPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, staff);
+  assert.equal(payrollOnly.baseRate, 250000);
+  assert.equal(payrollOnly.bankInfo, undefined);
+  assert.deepEqual(payrollOnly.payrollAdjustments, staff.payrollAdjustments);
   assert.equal(redactStaffForPermission({ role: 'manager', permissions: [] }, staff).baseRate, 250000);
   const payrollAuthorized = redactStaffForPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, staff);
   assert.equal(payrollAuthorized.baseRate, 250000);
