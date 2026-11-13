@@ -36,7 +36,8 @@ const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
-      document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
+      const supportedThemes = ['dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      document.documentElement.dataset.theme = saved === 'light' ? 'cream-silver' : (supportedThemes.includes(saved || '') ? saved! : 'dark');
     };
     applyTheme();
     window.addEventListener('saadat-theme-change', applyTheme);
