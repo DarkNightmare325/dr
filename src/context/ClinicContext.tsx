@@ -1941,7 +1941,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addPayrollAdjustment = (staffId: string, adjustmentData: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!currentUser || !canExposeClinicData || !(currentUser.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش حقوقی', 'مجوز ثبت جزئیات فیش حقوقی وجود ندارد.', staffId, 'failure');
       return false;
     }
