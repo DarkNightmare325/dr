@@ -222,5 +222,6 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     doctorCommissionRate: canViewPayroll ? staff.doctorCommissionRate : undefined,
     bankInfo: undefined,
     payrollAdjustments: canViewPayroll ? staff.payrollAdjustments : undefined,
+    payrollPayments: canViewPayroll ? staff.payrollPayments : undefined,
   };
 }
