@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
-import type { User } from '../types';
+import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import type { InstallmentPlan, User } from '../types';
 
 test('hidden treatments require manager or insurance permission and are never visible to receptionists', () => {
   assert.equal(canManageHiddenTreatments({ role: 'manager', permissions: [] }), true);
@@ -29,6 +29,37 @@ test('restricted reception access can record installment payments but cannot man
   const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] };
   assert.equal(canRecordInstallmentPayment(receptionist), true);
   assert.equal(canManageInstallments(receptionist), false);
+});
+
+test('restricted payment view exposes only unpaid balances and hides schedule and plan metadata', () => {
+  const plan: InstallmentPlan = {
+    id: 'plan-1', planNumber: 321, fileNumber: 17, patientName: 'بیمار نمونه',
+    totalAmount: 9000, downpayment: 1000, installmentCount: 3,
+    firstDueDateJalali: '1405/08/01', status: 'active', notes: 'یادداشت محرمانه',
+    createdBy: 'مدیر', createdAtJalali: '1405/07/01',
+    installments: [
+      { id: 'i1', installmentIndex: 1, dueDateJalali: '1405/08/01', amount: 3000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/01' },
+      { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/09/01', amount: 3000, paidAmount: 0, status: 'unpaid' },
+      { id: 'i3', installmentIndex: 3, dueDateJalali: '1405/10/01', amount: 3000, paidAmount: 3000, status: 'paid', paidDateJalali: '1405/10/01' },
+    ],
+  };
+  const projected = redactInstallmentPlanForRestrictedPayment(plan);
+  assert.equal(projected.id, 'plan-1');
+  assert.equal(projected.fileNumber, 17);
+  assert.equal(projected.patientName, 'بیمار نمونه');
+  assert.equal(projected.totalAmount, 0);
+  assert.equal(projected.planNumber, 0);
+  assert.equal(projected.firstDueDateJalali, '');
+  assert.equal(projected.createdBy, '');
+  assert.equal(projected.notes, undefined);
+  assert.equal(projected.installments.length, 2);
+  assert.deepEqual(projected.installments.map((item) => ({
+    id: item.id, amount: item.amount, paidAmount: item.paidAmount,
+    status: item.status, dueDate: item.dueDateJalali,
+  })), [
+    { id: 'i1', amount: 3000, paidAmount: 1000, status: 'unpaid', dueDate: '' },
+    { id: 'i2', amount: 3000, paidAmount: 0, status: 'unpaid', dueDate: '' },
+  ]);
 });
 
 test('creating installment plans does not grant permission to pay installments', () => {
