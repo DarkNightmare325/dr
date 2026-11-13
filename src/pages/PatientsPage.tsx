@@ -85,6 +85,8 @@ export const PatientsPage: React.FC = () => {
     phone: '',
     mobile: '',
     address: '',
+    organizationName: '',
+    organizationUnitName: '',
     job: '',
     education: '',
     maritalStatus: '',
@@ -152,6 +154,8 @@ export const PatientsPage: React.FC = () => {
       phone: p.phone || '',
       mobile: p.mobile,
       address: p.address || '',
+      organizationName: p.organizationName || '',
+      organizationUnitName: p.organizationUnitName || '',
       job: p.job || '',
       education: p.education || '',
       maritalStatus: p.maritalStatus || '',
@@ -189,6 +193,8 @@ export const PatientsPage: React.FC = () => {
       phone: '',
       mobile: '',
       address: '',
+      organizationName: '',
+      organizationUnitName: '',
       job: '',
       education: '',
       maritalStatus: '',
@@ -621,6 +627,7 @@ export const PatientsPage: React.FC = () => {
                 <span>تلفن همراه: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.mobile)}</span></span>
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
                 {canViewInsurance && <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>}
+                {activePatient.organizationName && <span>سازمان: <span className="text-[#F4F3F8]">{activePatient.organizationName}{activePatient.organizationUnitName ? ` / ${activePatient.organizationUnitName}` : ''}</span></span>}
                 {canViewFinance && (
                   <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                     {formatToman(activePatient.balance)} ریال
@@ -978,6 +985,21 @@ export const PatientsPage: React.FC = () => {
                   required
                 />
                 {formErrors.address && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.address}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Organization hierarchy */}
+          <div>
+            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">سازمان و زیرمجموعه</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">سازمان بالادستی</label>
+                <input type="text" value={formData.organizationName} onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })} placeholder="مثلاً: وزارت آموزش و پرورش" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+              </div>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">واحد / منطقه / زیرمجموعه</label>
+                <input type="text" value={formData.organizationUnitName} onChange={(e) => setFormData({ ...formData, organizationUnitName: e.target.value })} placeholder="مثلاً: اداره آموزش و پرورش منطقه ۲" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
               </div>
             </div>
           </div>

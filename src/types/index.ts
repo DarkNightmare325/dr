@@ -74,6 +74,8 @@ export interface Patient {
   phone?: string;
   mobile: string;
   address?: string;
+  organizationName?: string;
+  organizationUnitName?: string;
   job?: string;
   education?: string;
   maritalStatus?: string;

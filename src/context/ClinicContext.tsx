@@ -125,6 +125,7 @@ interface ClinicContextType {
   payments: PaymentRecord[];
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   installmentPlans: InstallmentPlan[];
+  organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
   payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string) => boolean;
@@ -464,6 +465,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
   const currentDate = getCurrentJalaliDate();
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
+  const organizationInstallmentDues = (() => {
+    const rows = installmentPlans.flatMap((plan) => {
+      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+      if (!patient?.organizationName?.trim()) return [];
+      return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
+        organizationName: patient.organizationName!.trim(),
+        organizationUnitName: patient.organizationUnitName?.trim() || '',
+        dueDateJalali: toEnglishDigits(item.dueDateJalali),
+        patientKey: String(patient.fileNumber),
+        remaining: Math.max(0, item.amount - item.paidAmount),
+      }));
+    });
+    const grouped = new Map<string, { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number }>();
+    rows.forEach((row) => {
+      const key = `${row.organizationName}::${row.organizationUnitName}::${row.dueDateJalali}`;
+      const current = grouped.get(key) || { organizationName: row.organizationName, organizationUnitName: row.organizationUnitName || undefined, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0 };
+      current.patients.add(row.patientKey);
+      current.installmentCount += 1;
+      current.totalDue += row.remaining;
+      grouped.set(key, current);
+    });
+    return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({ ...entry, patientCount: patientSet.size }))
+      .sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
+  })();
 
   // A closed workday must never block operations on a later Jalali date.
   // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
@@ -2534,6 +2559,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : []),
+        organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,
         payInstallment,
