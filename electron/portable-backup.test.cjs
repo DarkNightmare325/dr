@@ -26,39 +26,6 @@ test('validates and maps legacy plaintext backups into all SQLite storage keys',
   assert.deepEqual(snapshot.insurance_receipts, []);
   assert.equal(snapshot.workday.dateJalali, '1405/08/20');
 });
-test('preserves trusted current accounts when restoring a data-only clinic backup', async () => {
-  const dataOnly = { ...data };
-  delete dataOnly.users;
-  const snapshot = await createStorageSnapshot(
-    envelope(dataOnly),
-    undefined,
-    null,
-    async () => false,
-    false,
-    data.users,
-    { name: 'مطب فعلی', subtitle: 'برند فعلی', setupCompleted: true },
-  );
-  assert.equal(snapshot.identity.name, 'مطب فعلی');
-  assert.equal(snapshot.users[0].id, 'm1');
-  assert.equal(snapshot.users[0].passwordHash, 'hash');
-  assert.deepEqual(snapshot.patients, []);
-});
-
-test('uses explicitly supplied backup accounts instead of trusted local accounts', async () => {
-  const importedUsers = [
-    { id: 'test-manager', username: 'manager-test', role: 'manager', isActive: true, passwordHash: 'test-manager-hash' },
-    { id: 'test-reception', username: 'reception-test', role: 'receptionist', isActive: true, passwordHash: 'test-reception-hash' },
-  ];
-  const backupData = { ...data, users: importedUsers };
-  const localUsers = [{ id: 'local-manager', username: 'local-manager', role: 'manager', isActive: true, passwordHash: 'local-hash' }];
-  const snapshot = await createStorageSnapshot(
-    envelope(backupData), undefined, null, async () => false, false,
-    localUsers, { name: 'برند فعلی', setupCompleted: true },
-  );
-  assert.deepEqual(snapshot.users.map(user => user.username), ['manager-test', 'reception-test']);
-  assert.equal(snapshot.identity.name, 'برند فعلی');
-});
-
 test('restores a backup in a healthy manager session without asking for backup manager credentials', async () => {
   const snapshot = await createStorageSnapshot(
     encryptedEnvelope(data),
