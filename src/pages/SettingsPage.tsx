@@ -51,10 +51,22 @@ export const SettingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
 
-  const [selectedTheme, setSelectedTheme] = useState<'dark' | 'light'>(() =>
-    localStorage.getItem('saadat_ui_theme') === 'light' ? 'light' : 'dark'
-  );
-  const applyTheme = (theme: 'dark' | 'light') => {
+  type AppearanceTheme = 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
+  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string] }[] = [
+    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
+    { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
+    { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#477FAF', '#C9D5DF'] },
+    { id: 'sage', name: 'سبز مریم‌گلی', description: 'طبیعی، ملایم و متعادل', colors: ['#EEF1EA', '#FAFCF7', '#71866C', '#CFD8C9'] },
+    { id: 'lavender', name: 'یاسی و نقره‌ای', description: 'ظریف، لطیف و امروزی', colors: ['#F1EFF6', '#FCFBFF', '#8978A8', '#D8D1E3'] },
+    { id: 'rose', name: 'صورتی چرک و صدفی', description: 'گرم، شیک و متفاوت', colors: ['#F5EFED', '#FFFCFA', '#A87878', '#E1D2CD'] },
+  ];
+  const readAppearanceTheme = (): AppearanceTheme => {
+    const saved = localStorage.getItem('saadat_ui_theme');
+    if (saved === 'light') return 'cream-silver';
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'dark';
+  };
+  const [selectedTheme, setSelectedTheme] = useState<AppearanceTheme>(readAppearanceTheme);
+  const applyTheme = (theme: AppearanceTheme) => {
     setSelectedTheme(theme);
     localStorage.setItem('saadat_ui_theme', theme);
     document.documentElement.dataset.theme = theme;
@@ -564,30 +576,30 @@ export const SettingsPage: React.FC = () => {
       {activeTab === 'appearance' && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
           <div>
-            <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب پوسته نرم‌افزار</h3>
-            <p className="text-xs text-[#B9B8C8] mt-1">تغییر ظاهر بلافاصله اعمال می‌شود و انتخاب شما برای دفعات بعدی اجرا ذخیره خواهد شد.</p>
+            <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب ظاهر دلخواه نرم‌افزار</h3>
+            <p className="text-xs text-[#B9B8C8] mt-1">از بین شش ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <button type="button" onClick={() => applyTheme('dark')} aria-pressed={selectedTheme === 'dark'}
-              className={`text-right rounded-2xl border-2 p-4 transition-all ${selectedTheme === 'dark' ? 'border-[#8B5CF6]' : 'border-[#3D4050]'}`}>
-              <div className="h-20 rounded-xl bg-[#171821] border border-[#3D4050] p-3 flex gap-2 mb-3">
-                <div className="w-1/4 rounded-lg bg-[#20212B]" />
-                <div className="flex-1 rounded-lg bg-[#242631] p-2"><div className="h-2 w-2/3 rounded bg-[#8B5CF6] mb-2" /><div className="h-2 w-full rounded bg-[#3D4050]" /></div>
-              </div>
-              <span className="text-sm font-bold text-[#F4F3F8]">تم تیره فعلی</span>
-              <span className="block text-xs text-[#B9B8C8] mt-1">ذغالی با تأکید بنفش</span>
-            </button>
-            <button type="button" onClick={() => applyTheme('light')} aria-pressed={selectedTheme === 'light'}
-              className={`text-right rounded-2xl border-2 p-4 transition-all ${selectedTheme === 'light' ? 'border-[#8B7355]' : 'border-[#3D4050]'}`}>
-              <div className="h-20 rounded-xl bg-[#F3F0E8] border border-[#D8D5CC] p-3 flex gap-2 mb-3">
-                <div className="w-1/4 rounded-lg bg-[#E5E3DE]" />
-                <div className="flex-1 rounded-lg bg-[#FBFAF6] border border-[#E1DED5] p-2"><div className="h-2 w-2/3 rounded bg-[#9A8465] mb-2" /><div className="h-2 w-full rounded bg-[#D8D5CC]" /></div>
-              </div>
-              <span className="text-sm font-bold text-[#F4F3F8]">تم روشن کرمی–نقره‌ای</span>
-              <span className="block text-xs text-[#B9B8C8] mt-1">پس‌زمینه گرم، پنل‌های روشن و مرزبندی نقره‌ای</span>
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {appearanceThemes.map((theme) => (
+              <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
+                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#8B5CF6] shadow-lg' : 'border-[#3D4050]'}`}>
+                <div className="h-24 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-2" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
+                  <div className="w-[25%] rounded-lg" style={{ backgroundColor: theme.colors[1] }} />
+                  <div className="flex-1 rounded-lg p-2 flex flex-col gap-2" style={{ backgroundColor: theme.colors[1] }}>
+                    <div className="h-2 w-2/3 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
+                    <div className="h-2 w-full rounded-full" style={{ backgroundColor: theme.colors[3] }} />
+                    <div className="h-2 w-4/5 rounded-full" style={{ backgroundColor: theme.colors[3] }} />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[#F4F3F8]">{theme.name}</span>
+                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#8B5CF6] shrink-0" />}
+                </div>
+                <span className="block text-xs text-[#B9B8C8] mt-1">{theme.description}</span>
+              </button>
+            ))}
           </div>
-          <p className="text-xs text-[#B9B8C8]">در هر زمان می‌توانید بین دو پوسته جابه‌جا شوید؛ اطلاعات، کاربران و تنظیمات مطب تغییری نمی‌کنند.</p>
+          <p className="text-xs text-[#B9B8C8]">پوسته فقط ظاهر برنامه را تغییر می‌دهد؛ اطلاعات بیماران، حساب‌های کاربری، تنظیمات مطب و لایسنس دست‌نخورده می‌مانند.</p>
         </div>
       )}
 
