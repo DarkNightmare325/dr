@@ -349,8 +349,10 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
       incomingRaw.payrollPayments !== undefined;
     if (!canManageStaff) {
       next.payrollPayments = previous.payrollPayments;
-    } else if (explicitlySubmittedPayrollPayments &&
-        JSON.stringify(stable(previousPayrollPayments)) !== JSON.stringify(stable(next.payrollPayments))) {
+    } else if (!explicitlySubmittedPayrollPayments) {
+      if (previousPayrollPayments.length > 0) throw new Error('حذف سابقه واریز حقوق مجاز نیست.');
+      next.payrollPayments = previous.payrollPayments;
+    } else if (JSON.stringify(stable(previousPayrollPayments)) !== JSON.stringify(stable(next.payrollPayments))) {
       const previousById = recordMap(previousPayrollPayments, 'واریزی حقوق');
       const nextById = recordMap(next.payrollPayments, 'واریزی حقوق');
       for (const [paymentId, oldPayment] of previousById) {
