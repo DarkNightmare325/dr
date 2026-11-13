@@ -9,11 +9,11 @@ type PatientIdentifier = {
 type PatientRequiredFields = {
   firstName: string;
   lastName: string;
-  birthDateJalali: string;
+  birthDateJalali?: string;
   gender: string;
-  phone: string;
+  phone?: string;
   mobile: string;
-  address: string;
+  address?: string;
   primaryDoctorId: string;
 };
 
