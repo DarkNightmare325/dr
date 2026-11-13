@@ -343,6 +343,14 @@ export const PaymentsPage: React.FC = () => {
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
     : canViewAllInstallmentPlans ? installmentPlans : [];
+  const selectedDuePatientGroups = selectedOrganizationDue
+    ? Array.from(selectedOrganizationDue.items.reduce((groups, item) => {
+        const group = groups.get(item.fileNumber) || { fileNumber: item.fileNumber, patientName: item.patientName, patientNationalId: item.patientNationalId, patientPhone: item.patientPhone, items: [] as typeof selectedOrganizationDue.items };
+        group.items.push(item);
+        groups.set(item.fileNumber, group);
+        return groups;
+      }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedOrganizationDue.items }>()).values())
+    : [];
   const visiblePatientPlans = patientPlans.map((plan) => {
     const installments = [...plan.installments].filter((item) => installmentStatusFilter === 'all' || item.status === installmentStatusFilter);
     installments.sort((left, right) => {
@@ -721,9 +729,22 @@ export const PaymentsPage: React.FC = () => {
                 else { alert('پرداخت تمام اقساط این سررسید ثبت شد.'); setSelectedOrganizationDue(null); }
               }} className="rounded-lg bg-[#2EC4A6] px-4 py-2 text-xs font-bold text-[#171821]">پرداخت کلی سررسید (نقدی)</button>}
             </div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">بیمار</th><th>شماره پرونده</th><th>کد ملی</th><th>شماره تماس</th><th>قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-              {selectedOrganizationDue.items.map((item) => <tr key={item.installmentId}><td className="py-3 font-semibold text-[#F4F3F8]">{item.patientName}</td><td>{toPersianDigits(item.fileNumber)}</td><td>{item.patientNationalId || '—'}</td><td dir="ltr">{item.patientPhone || '—'}</td><td>{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payInstallment(item.planId,item.installmentId,item.remaining,'cash'); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] text-[#B79AFF]">پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
-            </tbody></table></div>
+            <div className="space-y-3">
+              {selectedDuePatientGroups.map((group) => <div key={group.fileNumber} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><p className="text-xs font-bold text-[#F4F3F8]">{group.patientName} · پرونده {toPersianDigits(group.fileNumber)}</p><p className="mt-1 text-[10px] text-[#85869A]">کد ملی: {group.patientNationalId || '—'} · تماس: {group.patientPhone || '—'}</p></div>
+                  {canRecordRestrictedInstallments && <button type="button" onClick={() => {
+                    if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
+                    const failed = group.items.filter((item) => !payInstallment(item.planId, item.installmentId, item.remaining, 'cash'));
+                    if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز و وضعیت روز کاری را بررسی کنید.`);
+                    else alert('اقساط سررسید این بیمار ثبت شد.');
+                  }} className="rounded-lg bg-[#2EC4A6] px-3 py-1.5 text-[10px] font-bold text-[#171821]">پرداخت اقساط این بیمار</button>}
+                </div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-[11px]"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
+                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payInstallment(item.planId,item.installmentId,item.remaining,'cash'); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] text-[#B79AFF]">پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+                </tbody></table></div>
+              </div>)}
+            </div>
           </div>
         </div>
       )}
