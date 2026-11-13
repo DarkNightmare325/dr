@@ -410,6 +410,8 @@ export interface WorkDay {
 
 export interface ClinicIdentity {
   name: string;
+  /** Optional clinic logo stored as a validated, compact image data URL. */
+  logoDataUrl?: string;
   subtitle: string;
   phone: string;
   address: string;
