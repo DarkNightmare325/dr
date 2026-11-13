@@ -1,7 +1,7 @@
 {
   "name": "saadat-clinic-desktop",
   "private": true,
-  "version": "1.0.13",
+  "version": "1.0.15",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=127.0.0.1",
@@ -84,5 +84,12 @@
     "@electron/universal": {
       "minimatch": "11.0.1"
     }
+  },
+  "allowScripts": {
+    "@google/genai": true,
+    "better-sqlite3-multiple-ciphers": true,
+    "electron-winstaller": true,
+    "esbuild": true,
+    "protobufjs": true
   }
 }
