@@ -688,11 +688,11 @@ export const PaymentsPage: React.FC = () => {
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
-      {canManageInstallments && patientPlans.length > 0 && (
+      {(canViewAllInstallmentPlans || (Boolean(activePatient) && canManageInstallments)) && patientPlans.length > 0 && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
-              مدیریت و پیگیری اقساط بیمار (نمای مجاز مدیر و حسابداری)
+              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
             <span className="text-xs text-[#85869A]">محرمانه — غیرقابل رویت برای منشی</span>
           </div>
@@ -734,7 +734,7 @@ export const PaymentsPage: React.FC = () => {
                             <CheckCircle size={12} />
                             <span>پرداخت شد</span>
                           </span>
-                        ) : (
+                        ) : canRecordRestrictedInstallments ? (
                           <div className="flex items-center gap-2">
                             <select
                               value={installmentPaymentMethods[inst.id] || 'cash'}
@@ -781,6 +781,8 @@ export const PaymentsPage: React.FC = () => {
                             ثبت پرداخت
                             </button>
                           </div>
+                        ) : (
+                          <span className="text-[10px] text-[#85869A]">مجوز ثبت پرداخت قسط برای این حساب فعال نیست.</span>
                         )}
                       </div>
                     </div>
