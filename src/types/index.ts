@@ -306,6 +306,16 @@ export interface StaffPayrollAdjustment {
   deductFromSalary?: boolean;
 }
 
+export interface StaffPayrollPayment {
+  id: string;
+  periodKey: string;
+  amount: number;
+  paidAtJalali: string;
+  paidBy: string;
+  method: string;
+  note?: string;
+}
+
 export interface Staff {
   id: string;
   fullName: string;
@@ -321,6 +331,7 @@ export interface Staff {
   bankInfo?: string;
   notes?: string;
   payrollAdjustments?: StaffPayrollAdjustment[];
+  payrollPayments?: StaffPayrollPayment[];
 }
 
 export interface StaffShift {
