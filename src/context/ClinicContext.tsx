@@ -158,6 +158,7 @@ interface ClinicContextType {
   addStaff: (staff: Omit<Staff, 'id'>) => Staff | null;
   updateStaff: (id: string, updates: Partial<Staff>) => boolean;
   addPayrollAdjustment: (staffId: string, adjustment: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>) => boolean;
+  addStaffPayrollPayment: (staffId: string, periodKey: string, amount: number, method: string, note?: string) => boolean;
   setPayrollAdjustmentDeduction: (staffId: string, adjustmentId: string, deductFromSalary: boolean) => boolean;
   addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift | null;
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
@@ -1985,6 +1986,52 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const addStaffPayrollPayment = (staffId: string, periodKey: string, amount: number, method: string, note?: string): boolean => {
+    if (!requirePermission('manage_staff', 'حقوق و دستمزد', 'ثبت واریز حقوق')) return false;
+    if (!isCurrentWorkDayOpen) {
+      logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق', 'روز کاری بسته است؛ ثبت واریز جدید مجاز نیست.', staffId, 'failure');
+      return false;
+    }
+    const staff = staffList.find((item) => item.id === staffId && item.status === 'active' && item.role !== 'doctor');
+    const normalizedPeriod = toEnglishDigits(periodKey || '').trim();
+    const safeMethod = typeof method === 'string' ? method.trim() : '';
+    const activeMethods = configurableOptions.filter((option) => option.categoryKey === 'paymentMethod' && option.isActive).map((option) => option.label);
+    if (!staff || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(normalizedPeriod) ||
+        !Number.isSafeInteger(amount) || amount <= 0 || !activeMethods.includes(safeMethod)) {
+      logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق نامعتبر', 'پرسنل، دوره، مبلغ یا روش پرداخت معتبر نیست.', staffId, 'failure');
+      return false;
+    }
+    const safeNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
+    if (isDuplicateSubmission(JSON.stringify(['staff-payroll', staffId, normalizedPeriod, amount, safeMethod, safeNote]))) {
+      logAuditEvent('حقوق و دستمزد', 'رد واریز تکراری حقوق', 'درخواست یکسان واریز حقوق دوباره ارسال شد.', staff.fullName, 'failure');
+      return false;
+    }
+    const payment = {
+      id: createRecordId('salary'),
+      periodKey: normalizedPeriod,
+      amount,
+      paidAtJalali: getCurrentJalaliDate(),
+      paidBy: currentUser?.fullName || 'مدیر مطب',
+      method: safeMethod,
+      note: safeNote || undefined,
+    };
+    setStaffList((previous) => previous.map((item) => item.id === staffId
+      ? { ...item, payrollPayments: [payment, ...(item.payrollPayments || [])] }
+      : item));
+    const expense: ExpenseRecord = {
+      id: `exp_salary_${payment.id}`,
+      dateJalali: payment.paidAtJalali,
+      category: 'پرداخت حقوق پرسنل',
+      amount,
+      method: safeMethod,
+      description: `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod}${safeNote ? ' - ' + safeNote : ''}`,
+      createdBy: payment.paidBy,
+    };
+    setExpenses((previous) => [expense, ...previous]);
+    logAuditEvent('حقوق و دستمزد', 'ثبت واریز حقوق پرسنل', `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod} ثبت شد.`, payment.id);
+    return true;
+  };
+
   const setPayrollAdjustmentDeduction = (staffId: string, adjustmentId: string, deductFromSalary: boolean): boolean => {
     if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد تصمیم قلم فیش', 'مجوز تصمیم‌گیری درباره کسر از حقوق وجود ندارد.', staffId, 'failure');
@@ -2697,6 +2744,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addStaff,
         updateStaff,
         addPayrollAdjustment,
+        addStaffPayrollPayment,
         setPayrollAdjustmentDeduction,
         shifts: exposeRecordsToClient(canExposeClinicData && canViewShifts, shifts),
         addShift,
