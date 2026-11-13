@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
-import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { toEnglishDigits, toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { isValidJalaliDate } from '../utils/financialValidation';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
@@ -66,7 +67,11 @@ export const ReportsPage: React.FC = () => {
   const canViewExpenses = currentUser?.role === 'manager' || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
 
   // 1. Daily Data
-  const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
+  const normalizeDate = (value: string) => {
+    const normalized = toEnglishDigits(String(value || '').trim());
+    const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(normalized);
+    return match ? `${match[1]}/${match[2].padStart(2, '0')}` : normalized;
+  };
   const reportDateKey = normalizeDate(reportDate);
   const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
   const dailyTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === reportDateKey);
@@ -84,9 +89,14 @@ export const ReportsPage: React.FC = () => {
 
   const rangeStartKey = normalizeDate(rangeStart);
   const rangeEndKey = normalizeDate(rangeEnd);
+  const rangeDatesAreValid = isValidJalaliDate(rangeStart) && isValidJalaliDate(rangeEnd);
+  const rangeIsValid = rangeDatesAreValid && rangeStartKey <= rangeEndKey;
+  const rangeError = !rangeDatesAreValid
+    ? 'تاریخ شروع و پایان باید تاریخ شمسی معتبر با قالب سال/ماه/روز باشند.'
+    : rangeStartKey > rangeEndKey ? 'تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.' : '';
   const isWithinReportRange = (value: string) => {
     const key = normalizeDate(value);
-    return Boolean(rangeStartKey && rangeEndKey && key >= rangeStartKey && key <= rangeEndKey);
+    return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
   const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeTreatments = treatments.filter((item) => isWithinReportRange(item.dateJalali));
@@ -223,6 +233,7 @@ export const ReportsPage: React.FC = () => {
             <label className="flex items-center gap-2 text-[#B9B8C8]">تا تاریخ
               <input value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} placeholder="۱۴۰۵/۰۱/۳۰" className="w-32 h-9 rounded-xl border border-[#3D4050] bg-[#343644] px-2 text-center text-[#F4F3F8]" />
             </label>
+            {rangeError && <span role="alert" className="text-[#EF5B6B] text-[11px]">{rangeError}</span>}
           </div>
         )}
         {selectedReportType === 'daily' && (

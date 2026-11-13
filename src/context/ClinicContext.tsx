@@ -471,6 +471,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
   const organizationInstallmentDues = (() => {
     const rows = installmentPlans.flatMap((plan) => {
+      if (plan.status === 'voided') return [];
       const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
       if (!patient?.organizationName?.trim()) return [];
       return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
