@@ -31,7 +31,7 @@ function validateData(data) {
       typeof user.passwordHash === 'string' && user.passwordHash.length > 0)) throw new Error('ساختار فایل پشتیبان فاقد حساب مدیر فعال یا هش رمز معتبر است.');
   return data;
 }
-function decryptBackup(raw, password) {
+function decryptBackup(raw, password, trustedUsers) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 140 * 1024 * 1024) throw new Error('حجم فایل پشتیبان معتبر نیست.');
   let root;
   try { root = JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); }
@@ -67,9 +67,11 @@ function decryptBackup(raw, password) {
     if (parsed.schemaVersion !== 2 || parsed.application !== 'saadat-clinic-desktop' || !isRecord(parsed.data)) {
       throw new Error('نسخه یا شناسه برنامه در فایل پشتیبان معتبر نیست.');
     }
-    return validateData(parsed.data);
+    const data = Array.isArray(trustedUsers) ? { ...parsed.data, users: trustedUsers } : parsed.data;
+    return validateData(data);
   }
-  return validateData(parsed);
+  const data = Array.isArray(trustedUsers) ? { ...parsed, users: trustedUsers } : parsed;
+  return validateData(data);
 }
 function createEncryptedBackup(raw, password, trustedUsers) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > MAX_BACKUP_BYTES) throw new Error('حجم اطلاعات پشتیبان معتبر نیست.');
@@ -101,13 +103,13 @@ function createEncryptedBackup(raw, password, trustedUsers) {
   });
 }
 
-async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true) {
+async function createStorageSnapshot(raw, password, credentials, verifyPassword, requireCredentials = true, trustedUsers) {
   if (requireCredentials) {
     let envelope;
     try { envelope = JSON.parse(typeof raw === 'string' && raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw); } catch { throw new Error('فایل پشتیبان معتبر نیست.'); }
     if (!isRecord(envelope) || envelope.schemaVersion !== 3) throw new Error('برای بازیابی در حالت خرابی، فایل پشتیبان رمزنگاری‌شده نسخه جدید لازم است.');
   }
-  const data = decryptBackup(raw, password);
+  const data = decryptBackup(raw, password, requireCredentials ? undefined : trustedUsers);
   const users = data.users || [];
   if (requireCredentials) {
     const username = typeof credentials?.username === 'string' ? credentials.username.trim().toLowerCase() : '';
