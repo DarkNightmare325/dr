@@ -383,12 +383,10 @@ export interface ConfigurableOption {
     | 'acquaintance'
     | 'referrer'
     | 'insuranceType'
-    | 'appointmentStatus'
     | 'expenseCategory'
     | 'itemCategory'
     | 'paymentMethod'
-    | 'followUp'
-    | 'toothSurface';
+    | 'followUp';
   label: string;
   sortOrder: number;
   isActive: boolean;

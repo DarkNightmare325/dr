@@ -717,11 +717,9 @@ export const SettingsPage: React.FC = () => {
               { key: 'maritalStatus', label: 'وضعیت تأهل' },
               { key: 'job', label: 'شغل و حرفه' },
               { key: 'acquaintance', label: 'نحوه آشنایی' },
-              { key: 'appointmentStatus', label: 'وضعیت‌های نوبت' },
               { key: 'expenseCategory', label: 'سرفصل‌های هزینه' },
               { key: 'paymentMethod', label: 'روش‌های پرداخت' },
               { key: 'followUp', label: 'پیگیری‌های درمان' },
-              { key: 'toothSurface', label: 'سطوح درگیر دندان (FDI)' },
             ].map((cat) => (
               <button
                 key={cat.key}
