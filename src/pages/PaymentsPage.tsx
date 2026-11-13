@@ -262,6 +262,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای پیش‌پرداخت، یک روش پرداخت فعال و معتبر انتخاب کنید.');
       return;
     }
+    if (down > 0 && !isDownpaymentCash && !planDownpaymentTracking.trim()) {
+      alert('برای پیش‌پرداخت کارتخوان، شماره پیگیری الزامی است.');
+      return;
+    }
 
     const remaining = total - down;
     const basePerInstallment = Math.floor(remaining / count);
@@ -915,11 +919,13 @@ export const PaymentsPage: React.FC = () => {
                   </div>
                   {planDownpaymentMethod !== 'cash' && planDownpaymentMethod !== '' && (
                     <div>
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان</label>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان *</label>
                       <input
                         type="text"
                         value={planDownpaymentTracking}
+                        required={parseCurrencyNumber(planDownpayment) > 0}
                         onChange={(e) => setPlanDownpaymentTracking(e.target.value)}
+                        dir="ltr"
                         className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                       />
                     </div>
