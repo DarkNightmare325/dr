@@ -80,10 +80,8 @@ export const ClinicSetupWizard: React.FC = () => {
   const optionCategories: { key: import('../../types').ConfigurableOption['categoryKey']; label: string }[] = [
     { key: 'education', label: 'تحصیلات' }, { key: 'maritalStatus', label: 'وضعیت تأهل' },
     { key: 'job', label: 'شغل' }, { key: 'acquaintance', label: 'نحوه آشنایی' },
-    { key: 'referrer', label: 'معرف' }, { key: 'insuranceType', label: 'نوع بیمه' },
-    { key: 'appointmentStatus', label: 'وضعیت نوبت' }, { key: 'expenseCategory', label: 'دسته هزینه' },
-    { key: 'itemCategory', label: 'دسته کالا' }, { key: 'paymentMethod', label: 'روش پرداخت' },
-    { key: 'followUp', label: 'پیگیری' }, { key: 'toothSurface', label: 'سطح دندان' },
+    { key: 'expenseCategory', label: 'دسته هزینه' }, { key: 'paymentMethod', label: 'روش پرداخت' },
+    { key: 'followUp', label: 'پیگیری' },
   ];
   const addInsurer = () => {
     setError('');
