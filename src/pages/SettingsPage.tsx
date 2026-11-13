@@ -61,6 +61,8 @@ export const SettingsPage: React.FC = () => {
   // Configurable options category filter
   const [selectedOptionCategory, setSelectedOptionCategory] = useState<ConfigurableOption['categoryKey']>('education');
   const [newOptionLabel, setNewOptionLabel] = useState('');
+  const [editingOptionId, setEditingOptionId] = useState<string | null>(null);
+  const [editingOptionLabel, setEditingOptionLabel] = useState('');
 
   // Feature locking reason modal
   const [pendingFeatureToLock, setPendingFeatureToLock] = useState<FeatureFlag | null>(null);
@@ -150,9 +152,21 @@ export const SettingsPage: React.FC = () => {
   const handleAddOption = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOptionLabel.trim()) return;
-    addConfigurableOption(selectedOptionCategory, newOptionLabel);
+    if (!addConfigurableOption(selectedOptionCategory, newOptionLabel)) {
+      alert('این عنوان خالی است یا قبلاً در همین دسته ثبت شده است.');
+      return;
+    }
     setNewOptionLabel('');
     alert('گزینه جدید به فهرست اضافه گردید.');
+  };
+
+  const handleSaveOptionEdit = (opt: ConfigurableOption) => {
+    if (!updateConfigurableOption(opt.id, editingOptionLabel, opt.isActive)) {
+      alert('عنوان خالی است یا گزینه‌ای با همین عنوان در این دسته وجود دارد.');
+      return;
+    }
+    setEditingOptionId(null);
+    setEditingOptionLabel('');
   };
 
   const handleToggleLockConfirm = () => {
@@ -670,15 +684,38 @@ export const SettingsPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3 text-center">
-                        <button
-                          onClick={() => {
-                            const newText = prompt('عنوان جدید این گزینه را وارد کنید:', opt.label);
-                            if (newText) updateConfigurableOption(opt.id, newText, opt.isActive);
-                          }}
-                          className="px-2 py-1 text-xs text-[#8B5CF6] hover:underline"
-                        >
-                          ویرایش نام
-                        </button>
+                        {editingOptionId === opt.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              autoFocus
+                              value={editingOptionLabel}
+                              onChange={(e) => setEditingOptionLabel(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveOptionEdit(opt);
+                                }
+                                if (e.key === 'Escape') {
+                                  setEditingOptionId(null);
+                                  setEditingOptionLabel('');
+                                }
+                              }}
+                              className="w-36 h-8 bg-[#343644] border border-[#8B5CF6] rounded-lg px-2 text-xs text-[#F4F3F8]"
+                            />
+                            <button onClick={() => handleSaveOptionEdit(opt)} className="px-2 py-1 text-xs text-[#2EC4A6] hover:underline">ذخیره</button>
+                            <button onClick={() => { setEditingOptionId(null); setEditingOptionLabel(''); }} className="px-2 py-1 text-xs text-[#B9B8C8] hover:underline">لغو</button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setEditingOptionId(opt.id);
+                              setEditingOptionLabel(opt.label);
+                            }}
+                            className="px-2 py-1 text-xs text-[#8B5CF6] hover:underline"
+                          >
+                            ویرایش نام
+                          </button>
+                        )}
                         <button
                           onClick={() => updateConfigurableOption(opt.id, opt.label, !opt.isActive)}
                           className={`mr-3 px-2 py-1 text-xs hover:underline ${
