@@ -489,7 +489,7 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3 text-center">
                           <input type="checkbox" checked={allSelected} onChange={(e) => toggleGroup(group.claims.map((claim) => claim.id), e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer" />
                         </td>
-                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">#{toPersianDigits(c.fileNumber)}</td>
+                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">
                           {c.patientName}
                           {c.patientPhone && <span className="block text-[10px] text-[#85869A]">{toPersianDigits(c.patientPhone)}</span>}
@@ -682,7 +682,7 @@ export const InsurancePage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {claims.map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(c.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
