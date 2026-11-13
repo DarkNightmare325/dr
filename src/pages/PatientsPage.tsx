@@ -792,7 +792,9 @@ export const PatientsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {patientTreatments.map((t) => (
+                  {patientTreatments.map((t) => {
+                    const isInsuranceService = Boolean(t.insurerId || t.insuranceShare > 0 || (t.insuranceName && t.insuranceName !== 'آزاد'));
+                    return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
@@ -800,17 +802,18 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewInsurance && (
                         <>
-                          <td className="py-2.5">{t.insurerId ? 'بیمه‌ای' : 'آزاد'}</td>
-                          <td className="py-2.5">{t.insurerId ? (t.insuranceName || '—') : '—'}</td>
-                          <td className="py-2.5 tabular-nums">{t.insurerId ? (t.letterOfIntroNumber || '—') : '—'}</td>
-                          <td className="py-2.5 tabular-nums">{t.insurerId ? (t.insurancePolicyNumber || '—') : '—'}</td>
+                          <td className="py-2.5">{isInsuranceService ? 'بیمه‌ای' : 'آزاد'}</td>
+                          <td className="py-2.5">{isInsuranceService ? (t.insuranceName || '—') : '—'}</td>
+                          <td className="py-2.5 tabular-nums">{isInsuranceService ? (t.letterOfIntroNumber || '—') : '—'}</td>
+                          <td className="py-2.5 tabular-nums">{isInsuranceService ? (t.insurancePolicyNumber || '—') : '—'}</td>
                         </>
                       )}
                       {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
                       {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>}
                     </tr>
-                  ))}
+                    );
+                  })}
                   {patientTreatments.length === 0 && (
                     <tr>
                       <td colSpan={4 + (canViewInsurance ? 4 : 0) + (canViewFinance ? 3 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
