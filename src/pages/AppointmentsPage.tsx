@@ -83,6 +83,7 @@ export const AppointmentsPage: React.FC = () => {
   const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
   const [patientLookupError, setPatientLookupError] = useState('');
   const [printingAppointment, setPrintingAppointment] = useState<Appointment | null>(null);
+  const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const defaultDoctorId = doctors[0]?.id || '';
@@ -386,13 +387,15 @@ export const AppointmentsPage: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs">
+              <table className="w-full min-w-[1180px] table-fixed text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
-                    <th className="py-2.5 font-medium">شماره پرونده</th>
-                    <th className="py-2.5 font-medium">نام و نام خانوادگی</th>
-                    <th className="py-2.5 font-medium">شماره تماس</th>
-                    <th className="py-2.5 font-medium">علت مراجعه</th>
+                    <th className="w-[90px] py-2.5 font-medium">ساعت</th>
+                    <th className="w-[90px] py-2.5 font-medium">شماره پرونده</th>
+                    <th className="w-[170px] py-2.5 font-medium">نام و نام خانوادگی</th>
+                    <th className="w-[145px] py-2.5 font-medium">شماره تماس</th>
+                    <th className="w-[190px] py-2.5 font-medium">علت مراجعه</th>
+                    <th className="w-[120px] py-2.5 font-medium">وضعیت</th>
                     <th className="py-2.5 font-medium">پیگیری</th>
                     <th className="py-2.5 font-medium">ثبت‌کننده</th>
                     <th className="py-2.5 font-medium">پیگیری‌کننده</th>
@@ -403,10 +406,44 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.map((apt) => {
                     return (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/50 transition-colors">
+                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums whitespace-nowrap" dir="ltr">{toPersianDigits(apt.time || '—')}</td>
                         <td className="py-3 font-semibold text-[#B9B8C8] tabular-nums">{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</td>
-                        <td className="py-3 font-semibold text-[#F4F3F8]">{apt.patientName}</td>
+                        <td className="py-3 font-semibold text-[#F4F3F8] truncate" title={apt.patientName}>{apt.patientName}</td>
                         <td className="py-3 font-mono text-[#B9B8C8] whitespace-nowrap" dir="ltr">{apt.patientPhone || '—'}</td>
-                        <td className="py-3 text-[#F4F3F8] max-w-[180px] truncate" title={apt.reason}>{apt.reason || '—'}</td>
+                        <td className="py-2">
+                          <input
+                            aria-label={`علت مراجعه ${apt.patientName}`}
+                            value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                            onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
+                            onBlur={() => {
+                              const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
+                              if (nextReason !== (apt.reason || '')) {
+                                const result = updateAppointment(apt.id, { reason: nextReason });
+                                if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
+                              }
+                              setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
+                            }}
+                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6]"
+                            placeholder="علت مراجعه"
+                          />
+                        </td>
+                        <td className="py-2">
+                          <select
+                            aria-label={`وضعیت نوبت ${apt.patientName}`}
+                            value={apt.status}
+                            onChange={(event) => {
+                              const result = updateAppointment(apt.id, { status: event.target.value as AppointmentStatus });
+                              if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
+                            }}
+                            className="h-8 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]"
+                          >
+                            <option value="registered">ثبت شده</option>
+                            <option value="waiting">در انتظار نوبت</option>
+                            <option value="visiting">در حال مراجعه</option>
+                            <option value="done">انجام شد</option>
+                            <option value="cancelled">لغو شده</option>
+                          </select>
+                        </td>
                         <td className="py-3">
                           <select
                             value={apt.followUp || ''}
@@ -465,7 +502,7 @@ export const AppointmentsPage: React.FC = () => {
                   })}
                   {filteredAppointments.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={10} className="py-12 text-center text-[#85869A]">
                         هیچ نوبتی برای این روز و فیلترها ثبت نشده است.
                       </td>
                     </tr>
