@@ -170,8 +170,8 @@ interface ClinicContextType {
   // Configurable Options (Section 13.1, 13.2)
   configurableOptions: ConfigurableOption[];
   getOptionsFor: (categoryKey: ConfigurableOption['categoryKey']) => ConfigurableOption[];
-  addConfigurableOption: (categoryKey: ConfigurableOption['categoryKey'], label: string) => void;
-  updateConfigurableOption: (id: string, label: string, isActive: boolean) => void;
+  addConfigurableOption: (categoryKey: ConfigurableOption['categoryKey'], label: string) => boolean;
+  updateConfigurableOption: (id: string, label: string, isActive: boolean) => boolean;
 
   // Feature Flags & Lock Management (Section 13.4)
   featureFlags: FeatureFlag[];
@@ -2107,26 +2107,41 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return configurableOptions.filter((o) => o.categoryKey === categoryKey && o.isActive);
   };
 
-  const addConfigurableOption = (categoryKey: ConfigurableOption['categoryKey'], label: string) => {
-    if (!requirePermission('manage_settings', 'تنظیمات', 'افزودن گزینه فهرست')) return;
+  const normalizeOptionLabel = (value: string) => value.trim().toLocaleLowerCase('fa-IR');
+
+  const addConfigurableOption = (categoryKey: ConfigurableOption['categoryKey'], label: string): boolean => {
+    if (!requirePermission('manage_settings', 'تنظیمات', 'افزودن گزینه فهرست')) return false;
+    const normalizedLabel = normalizeOptionLabel(label || '');
+    if (!normalizedLabel) return false;
     const sameCat = configurableOptions.filter((o) => o.categoryKey === categoryKey);
+    if (sameCat.some((o) => normalizeOptionLabel(o.label) === normalizedLabel)) return false;
     const newOpt: ConfigurableOption = {
       id: createRecordId('opt'),
       categoryKey,
-      label,
+      label: label.trim(),
       sortOrder: sameCat.length + 1,
       isActive: true,
     };
     setConfigurableOptions((prev) => [...prev, newOpt]);
-    logAuditEvent('تنظیمات', 'افزودن گزینه فهرست', `گزینه "${label}" به دسته ${categoryKey}`);
+    logAuditEvent('تنظیمات', 'افزودن گزینه فهرست', `گزینه "${newOpt.label}" به دسته ${categoryKey}`);
+    return true;
   };
 
-  const updateConfigurableOption = (id: string, label: string, isActive: boolean) => {
-    if (!requirePermission('manage_settings', 'تنظیمات', 'ویرایش گزینه فهرست')) return;
+  const updateConfigurableOption = (id: string, label: string, isActive: boolean): boolean => {
+    if (!requirePermission('manage_settings', 'تنظیمات', 'ویرایش گزینه فهرست')) return false;
+    const target = configurableOptions.find((o) => o.id === id);
+    if (!target) return false;
+    const normalizedLabel = normalizeOptionLabel(label || '');
+    if (!normalizedLabel) return false;
+    if (configurableOptions.some((o) =>
+      o.id !== id && o.categoryKey === target.categoryKey &&
+      normalizeOptionLabel(o.label) === normalizedLabel
+    )) return false;
     setConfigurableOptions((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, label, isActive } : o))
+      prev.map((o) => (o.id === id ? { ...o, label: label.trim(), isActive } : o))
     );
     logAuditEvent('تنظیمات', 'ویرایش گزینه فهرست', `گزینه ${id} تغییر یافت`);
+    return true;
   };
 
   const exportBaseDataPackage = (): string => {
