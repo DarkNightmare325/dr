@@ -598,7 +598,7 @@ ipcMain.on('clinic-branding:get-identity', (event) => {
     }
     const logoDataUrl = typeof identity.logoDataUrl === 'string' &&
       identity.logoDataUrl.length <= 3 * 1024 * 1024 &&
-      /^data:image\\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(identity.logoDataUrl)
+      /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(identity.logoDataUrl)
       ? identity.logoDataUrl
       : undefined;
     event.returnValue = {
