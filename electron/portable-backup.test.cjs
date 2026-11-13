@@ -36,7 +36,9 @@ test('preserves trusted current accounts when restoring a data-only clinic backu
     async () => false,
     false,
     data.users,
+    { name: 'مطب فعلی', subtitle: 'برند فعلی', setupCompleted: true },
   );
+  assert.equal(snapshot.identity.name, 'مطب فعلی');
   assert.equal(snapshot.users[0].id, 'm1');
   assert.equal(snapshot.users[0].passwordHash, 'hash');
   assert.deepEqual(snapshot.patients, []);
