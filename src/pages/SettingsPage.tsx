@@ -57,6 +57,8 @@ export const SettingsPage: React.FC = () => {
   const [address, setAddress] = useState(clinicIdentity.address);
   const [license, setLicense] = useState(clinicIdentity.licenseNumber);
   const [workingYear, setWorkingYear] = useState(clinicIdentity.workingYear);
+  const [logoDataUrl, setLogoDataUrl] = useState(clinicIdentity.logoDataUrl || '');
+  const logoInputRef = React.useRef<HTMLInputElement>(null);
 
   // Configurable options category filter
   const [selectedOptionCategory, setSelectedOptionCategory] = useState<ConfigurableOption['categoryKey']>('education');
@@ -136,6 +138,33 @@ export const SettingsPage: React.FC = () => {
     reader.readAsText(file);
   };
 
+  const handleClinicLogoSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      alert('لطفاً تصویر با فرمت PNG، JPG یا WebP انتخاب کنید.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      alert('حجم لوگو نباید بیشتر از ۲ مگابایت باشد.');
+      event.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result.startsWith('data:image/')) {
+        alert('خواندن تصویر لوگو ناموفق بود.');
+        return;
+      }
+      setLogoDataUrl(result);
+    };
+    reader.onerror = () => alert('خواندن تصویر لوگو ناموفق بود.');
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  };
+
   const handleSaveIdentity = (e: React.FormEvent) => {
     e.preventDefault();
     updateClinicIdentity({
@@ -145,6 +174,7 @@ export const SettingsPage: React.FC = () => {
       address,
       licenseNumber: license,
       workingYear,
+      logoDataUrl: logoDataUrl || undefined,
     });
     alert('تنظیمات هویت مطب با موفقیت ذخیره شد.');
   };
@@ -739,6 +769,23 @@ export const SettingsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
             مشخصات برند، اطلاعات تماس و مجوز مطب
           </h3>
+
+          <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-20 h-20 shrink-0 rounded-xl bg-[#171821] border border-[#3D4050] flex items-center justify-center overflow-hidden">
+              {logoDataUrl
+                ? <img src={logoDataUrl} alt="پیش‌نمایش لوگوی مطب" className="w-full h-full object-contain" />
+                : <span className="text-[10px] text-[#85869A]">بدون لوگو</span>}
+            </div>
+            <div className="flex-1 space-y-2">
+              <div className="font-medium text-[#F4F3F8]">لوگوی مطب</div>
+              <p className="text-[11px] text-[#85869A]">فرمت PNG، JPG یا WebP؛ حداکثر ۲ مگابایت. لوگو در صفحه ورود و سربرگ برنامه نمایش داده می‌شود.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => logoInputRef.current?.click()} className="h-9 px-4 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] font-bold">انتخاب تصویر</button>
+                {logoDataUrl && <button type="button" onClick={() => setLogoDataUrl('')} className="h-9 px-4 rounded-lg border border-[#EF5B6B]/40 text-[#EF8B96] hover:bg-[#EF5B6B]/10">حذف لوگو</button>}
+              </div>
+              <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleClinicLogoSelected} className="hidden" />
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
