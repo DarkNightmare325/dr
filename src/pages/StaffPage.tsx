@@ -22,9 +22,10 @@ import {
   CheckSquare,
   Square,
   UserPlus,
+  Printer,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { Staff, StaffShift, User, UserRole, Permission } from '../types';
+import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateCommissionAccrual, calculateFixedOvertimePayroll, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
 
@@ -117,12 +118,15 @@ export const StaffPage: React.FC = () => {
   const {
     staffList,
     treatments,
+    payments,
     doctorCommissionPayments,
     insuranceReceipts,
     addDoctorCommissionPayment,
     getOptionsFor,
     addStaff,
     updateStaff,
+    addPayrollAdjustment,
+    setEmployeeDiscountDeduction,
     shifts,
     addShift,
     updateShiftPresence,
@@ -151,6 +155,12 @@ export const StaffPage: React.FC = () => {
   const [commissionQuarter, setCommissionQuarter] = useState(() => { const [year, month] = toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number); return `${year}-Q${Math.ceil(month / 3)}`; });
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
   const [commissionMethodDrafts, setCommissionMethodDrafts] = useState<Record<string, string>>({});
+  const [payrollSlipStaffId, setPayrollSlipStaffId] = useState<string | null>(null);
+  const [adjustmentCategory, setAdjustmentCategory] = useState<StaffPayrollAdjustment['category']>('fine');
+  const [adjustmentDirection, setAdjustmentDirection] = useState<StaffPayrollAdjustment['direction']>('deduction');
+  const [adjustmentAmount, setAdjustmentAmount] = useState('');
+  const [adjustmentDate, setAdjustmentDate] = useState(getCurrentJalaliDate());
+  const [adjustmentReason, setAdjustmentReason] = useState('');
 
   // Add Staff Modal
   const [isAddStaffModalOpen, setIsAddStaffModalOpen] = useState(false);
@@ -184,6 +194,37 @@ export const StaffPage: React.FC = () => {
   const canViewUsers = isManager;
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.includes('settle_doctors'));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
+  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
+  const payrollSlipShifts = payrollSlipStaff ? shifts.filter((shift) => shift.staffId === payrollSlipStaff.id && shift.presence === 'present' && toEnglishDigits(shift.dateJalali).startsWith(payrollMonth)) : [];
+  const payrollSlipWorkedHours = payrollSlipShifts.reduce((sum, shift) => {
+    const parseTime = (value: string) => { const [hours, minutes] = toEnglishDigits(value).split(':').map(Number); return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : 0; };
+    return sum + Math.max(0, parseTime(shift.endTime) - parseTime(shift.startTime)) / 60;
+  }, 0);
+  const payrollSlipOvertimeHours = payrollSlipShifts.reduce((sum, shift) => sum + Math.max(0, shift.overtimeHours || 0), 0);
+  const payrollSlipUnits = payrollSlipShifts.reduce((sum, shift) => sum + shift.shiftUnits, 0);
+  const payrollSlipBasePay = !payrollSlipStaff ? 0 : payrollSlipStaff.payModel === 'fixed'
+    ? payrollSlipStaff.baseRate
+    : payrollSlipStaff.payModel === 'fixed_overtime'
+      ? calculateFixedOvertimePayroll(payrollSlipStaff.baseRate, payrollSlipOvertimeHours, payrollSlipStaff.overtimeRate || 0)
+      : payrollSlipStaff.payModel === 'hourly'
+        ? Math.round((payrollSlipWorkedHours + payrollSlipOvertimeHours) * payrollSlipStaff.baseRate)
+        : payrollSlipUnits * payrollSlipStaff.baseRate;
+  const payrollSlipAdjustments = payrollSlipStaff?.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
+  const payrollSlipEmployeeDiscounts = payrollSlipStaff ? payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === payrollSlipStaff.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth)) : [];
+  const payrollSlipAdditions = payrollSlipAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
+  const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction').reduce((sum, item) => sum + item.amount, 0);
+  const payrollSlipSalaryDiscounts = payrollSlipEmployeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
+  const payrollSlipNet = Math.max(0, payrollSlipBasePay + payrollSlipAdditions - payrollSlipDeductions - payrollSlipSalaryDiscounts);
+  const handleSavePayrollAdjustment = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!payrollSlipStaff) return;
+    const amount = parseStaffRate(adjustmentAmount);
+    if (amount <= 0 || !adjustmentDate.trim() || !adjustmentReason.trim()) { alert('تاریخ، مبلغ مثبت و دلیل قلم حقوقی الزامی است.'); return; }
+    const saved = addPayrollAdjustment(payrollSlipStaff.id, { category: adjustmentCategory, direction: adjustmentDirection, dateJalali: adjustmentDate, amount, reason: adjustmentReason.trim() });
+    if (!saved) { alert('ثبت قلم فیش حقوقی انجام نشد؛ مجوز و اطلاعات را بررسی کنید.'); return; }
+    setAdjustmentAmount(''); setAdjustmentReason(''); setAdjustmentDate(getCurrentJalaliDate());
+  };
 
   // Toggle Doctor coverage (Section 4.10: covering 2 doctors = 2 shift units)
   const handleToggleDoctor = (docId: string) => {
@@ -860,16 +901,27 @@ export const StaffPage: React.FC = () => {
                       : ast.payModel === 'hourly'
                         ? (workedHours + overtimeHoursTotal) * rate
                         : totalUnits * rate;
+                  const monthAdjustments = ast.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
+                  const adjustmentAdditions = monthAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
+                  const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction').reduce((sum, item) => sum + item.amount, 0);
+                  const employeeDiscounts = payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === ast.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth));
+                  const employeeDiscountDeductions = employeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
+                  const finalPay = Math.max(0, totalPay + adjustmentAdditions - adjustmentDeductions - employeeDiscountDeductions);
                   const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatCurrencyWithCommas(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
 
                   return (
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
-                      <td className="py-3 font-bold text-[#F4F3F8]">{ast.fullName}</td>
+                      <td className="py-3 font-bold text-[#F4F3F8]">
+                        <div>{ast.fullName}</div>
+                        <button type="button" onClick={() => { setPayrollSlipStaffId(ast.id); setAdjustmentDate(getCurrentJalaliDate()); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                      </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{ast.payModel === 'hourly' || ast.payModel === 'fixed_overtime' ? `${toPersianDigits(workedHours.toFixed(1))} ساعت` : ast.payModel === 'fixed' ? 'ماهانه' : `${toPersianDigits(totalUnits)} واحد`}</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatCurrencyWithCommas(rate)}</td>
-                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(totalPay))} ریال</td>
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(finalPay))} ریال
+                        {(adjustmentAdditions + adjustmentDeductions + employeeDiscountDeductions) > 0 && <div className="mt-1 text-[10px] text-[#85869A]">افزایش: {formatCurrencyWithCommas(adjustmentAdditions)} · کسری: {formatCurrencyWithCommas(adjustmentDeductions + employeeDiscountDeductions)}</div>}
+                      </td>
                     </tr>
                   );
                 })}
@@ -894,7 +946,7 @@ export const StaffPage: React.FC = () => {
                     const currentYear = Number(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
                     const year = currentYear - 2 + Math.floor(index / 4);
                     const quarter = index % 4 + 1;
-                    return <option key={`${year}-Q${quarter}`} value={`${year}-Q${quarter}`}>{toPersianDigits(year)} · فصل {toPersianDigits(quarter)}</option>;
+                    return <option key={`${year}-Q${quarter}`} value={`${year}-Q${quarter}`}>{toPersianDigits(year)} · فصل {['اول', 'دوم', 'سوم', 'چهارم'][quarter - 1]}</option>;
                   })}
                 </select>
               </label>
@@ -930,7 +982,10 @@ export const StaffPage: React.FC = () => {
                     : getInsuranceCommissionBase(insuranceReceipts, doctor.id, period.key);
                   const periodActivityCount = period.type === 'patient_month' ? periodTreatments.length : periodReceipts.length;
                   const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-                  const accrued = calculateCommissionAccrual(base, commissionRate);
+                  const doctorDiscountTotal = period.type === 'patient_month'
+                    ? payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === doctor.id && toEnglishDigits(payment.dateJalali).startsWith(period.key)).reduce((sum, payment) => sum + payment.discount, 0)
+                    : 0;
+                  const accrued = Math.max(0, calculateCommissionAccrual(base, commissionRate) - doctorDiscountTotal);
                   const paid = doctorCommissionPayments.filter((payment) => payment.doctorId === doctor.id && payment.periodType === period.type && payment.periodKey === period.key).reduce((sum, payment) => sum + payment.amount, 0);
                   const remaining = Math.max(0, accrued - paid);
                   const draftKey = `${doctor.id}:${period.type}:${period.key}`;
@@ -942,7 +997,7 @@ export const StaffPage: React.FC = () => {
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-[10px]">
                         <div><span className="text-[#85869A] block">{period.baseLabel}</span><b className="text-[#B9B8C8]">{formatToman(base)}</b></div>
-                        <div><span className="text-[#85869A] block">سهم {toPersianDigits(commissionRate)}٪ پزشک</span><b className="text-[#2EC4A6]">{formatToman(accrued)}</b></div>
+                        <div><span className="text-[#85869A] block">سهم {toPersianDigits(commissionRate)}٪ پزشک پس از تخفیف سهم پزشک</span><b className="text-[#2EC4A6]">{formatToman(accrued)}</b>{doctorDiscountTotal > 0 && <small className="block text-[#F5B544]">کسر تخفیف: {formatToman(doctorDiscountTotal)}</small>}</div>
                         <div><span className="text-[#85869A] block">پرداخت‌شده / مانده</span><b className="text-[#F5B544]">{formatToman(paid)} / {formatToman(remaining)}</b></div>
                       </div>
                       <div className="flex gap-2">
@@ -958,6 +1013,45 @@ export const StaffPage: React.FC = () => {
                 })}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {payrollSlipStaff && activeTab === 'payroll' && (
+        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-start justify-center overflow-y-auto p-3 sm:p-5">
+          <div id="staff-payroll-slip" className="w-full max-w-3xl max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4 shadow-2xl">
+            <style>{`@media print { body * { visibility: hidden !important; } #staff-payroll-slip, #staff-payroll-slip * { visibility: visible !important; } #staff-payroll-slip { position: absolute; inset: 0; width: 100%; max-height: none; overflow: visible; background: #fff !important; color: #111 !important; border: 0; box-shadow: none; } #staff-payroll-slip .no-print { display: none !important; } }`}</style>
+            <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
+              <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><p className="text-xs text-[#85869A] mt-1">دوره {toPersianDigits(payrollMonth)} · تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</p></div>
+              <div className="no-print flex gap-2">
+                <button type="button" onClick={() => window.print()} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>
+                <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">حقوق بر اساس کارکرد</span><b className="block mt-1 text-[#F4F3F8]">{formatToman(payrollSlipBasePay)} ریال</b></div>
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">اقلام افزایشی</span><b className="block mt-1 text-[#2EC4A6]">{formatToman(payrollSlipAdditions)} ریال</b></div>
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">کسورات قابل اعمال</span><b className="block mt-1 text-[#EF5B6B]">{formatToman(payrollSlipDeductions + payrollSlipSalaryDiscounts)} ریال</b></div>
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص قابل پرداخت</span><b className="block mt-1 text-[#2EC4A6]">{formatToman(payrollSlipNet)} ریال</b></div>
+            </div>
+            <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ریز اقلام حقوقی</h4></div>
+            <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="text-[#85869A] border-b border-[#3D4050]"><th className="py-2">تاریخ</th><th className="py-2">نوع</th><th className="py-2">شرح و دلیل</th><th className="py-2">مبلغ (ریال)</th></tr></thead><tbody className="divide-y divide-[#30323E]">
+              {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatToman(item.amount)}</td></tr>)}
+              {payrollSlipEmployeeDiscounts.map((payment) => <tr key={payment.id}><td className="py-2 tabular-nums">{toPersianDigits(payment.dateJalali)}</td><td className="py-2">تخفیف کارکنان</td><td className="py-2">{payment.discountReason || 'تخفیف ثبت‌شده برای کارمند'}<small className="block text-[#85869A]">رسید {toPersianDigits(payment.receiptNumber)} · {payment.patientName}</small></td><td className="py-2 font-semibold text-[#F5B544]">{formatToman(payment.discount)}{payment.discountDeductFromSalary ? ' (کسر شد)' : ' (اطلاعاتی)'}</td></tr>)}
+              {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscounts.length === 0 && <tr><td colSpan={4} className="py-5 text-center text-[#85869A]">برای این دوره قلم اضافه یا کسری ثبت نشده است.</td></tr>}
+            </tbody></table></div>
+            {canManagePayrollAdjustments && <div className="no-print rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
+              <h4 className="font-bold text-sm text-[#F4F3F8]">ثبت قلم جدید در فیش</h4>
+              <form onSubmit={handleSavePayrollAdjustment} className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <label className="text-[#B9B8C8]">نوع قلم<select value={adjustmentCategory} onChange={(e) => { const next=e.target.value as StaffPayrollAdjustment['category']; setAdjustmentCategory(next); setAdjustmentDirection(next==='bonus'?'addition':'deduction'); }} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]"><option value="fine">جریمه / خسارت</option><option value="personal_service">خدمت برای خود کارمند</option><option value="family_service">خدمت برای اعضای خانواده</option><option value="bonus">پاداش / اضافه پرداختی</option><option value="other">سایر</option></select></label>
+                {adjustmentCategory==='other' && <label className="text-[#B9B8C8]">اثر بر حقوق<select value={adjustmentDirection} onChange={(e)=>setAdjustmentDirection(e.target.value as StaffPayrollAdjustment['direction'])} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]"><option value="deduction">کسر از حقوق</option><option value="addition">افزایش حقوق</option></select></label>}
+                <label className="text-[#B9B8C8]">تاریخ شمسی<input value={adjustmentDate} onChange={(e)=>setAdjustmentDate(toEnglishDigits(e.target.value))} placeholder="۱۴۰۵/۰۸/۱۳" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" dir="ltr" /></label>
+                <label className="text-[#B9B8C8]">مبلغ (ریال)<input value={adjustmentAmount} onChange={(e)=>setAdjustmentAmount(formatCurrencyWithCommas(e.target.value))} placeholder="مبلغ" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+                <label className="text-[#B9B8C8] md:col-span-2">دلیل / شرح دقیق<input required value={adjustmentReason} onChange={(e)=>setAdjustmentReason(e.target.value)} placeholder="مثلاً هزینه ترمیم دندان فرزند کارمند یا جریمه تأخیر در تاریخ ..." className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
+                <button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-4 text-white font-semibold md:col-span-2">ثبت در فیش حقوقی</button>
+              </form>
+            </div>}
+            {canManagePayrollAdjustments && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatToman(payment.discount)} ریال</span><button type="button" onClick={()=>setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary)} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
           </div>
         </div>
       )}
