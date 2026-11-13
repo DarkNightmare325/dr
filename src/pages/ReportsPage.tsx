@@ -642,7 +642,7 @@ export const ReportsPage: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="bg-[#242631]/50 border border-dashed border-[#3D4050] rounded-2xl p-4 text-center text-xs text-[#85869A] flex items-center justify-center gap-2">
+            <div data-daily-table="expenses" data-print-visible={selectedDailyTables.includes('expenses')} className="bg-[#242631]/50 border border-dashed border-[#3D4050] rounded-2xl p-4 text-center text-xs text-[#85869A] flex items-center justify-center gap-2">
               <Shield size={14} className="text-amber-400" />
               <span>جدول ۵ (ریز هزینه‌ها) به دلیل سطح دسترسی برای نقش منشی قابل نمایش نیست.</span>
             </div>
