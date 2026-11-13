@@ -26,6 +26,18 @@ test('validates and maps legacy plaintext backups into all SQLite storage keys',
   assert.deepEqual(snapshot.insurance_receipts, []);
   assert.equal(snapshot.workday.dateJalali, '1405/08/20');
 });
+test('accepts emergency recovery when the manager credentials from the backup are supplied', async () => {
+  const snapshot = await createStorageSnapshot(
+    encryptedEnvelope(data),
+    'portable-password',
+    { username: ' MANAGER ', password: 'correct' },
+    async (password, hash) => password === 'correct' && hash === 'hash',
+    true,
+  );
+  assert.equal(snapshot.users[0].id, 'm1');
+  assert.deepEqual(snapshot.patients, []);
+});
+
 test('rejects damaged backup structures and incorrect recovery credentials', async () => {
   assert.throws(() => decryptBackup('{broken', undefined), /JSON/);
   assert.throws(() => decryptBackup(envelope({ ...data, patients: null }), undefined), /مجموعه/);
