@@ -4,7 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -409,14 +409,14 @@ const KEY_PERMISSIONS = Object.freeze({
   patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'view_payments', 'view_accounting', 'view_national_id', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
   treatments: { read: ['view_treatments', 'create_treatments', 'edit_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments'] },
-  payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts'] },
+  payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
   installment_plans: { read: ['view_payments', 'manage_installments', 'manage_installments_restricted', 'view_accounting'], write: ['manage_installments', 'manage_installments_restricted'] },
   insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   insurance_receipts: { read: ['view_insurance', 'view_accounting', 'settle_doctors'], write: ['manage_tariffs'] },
   expenses: { read: ['view_accounting', 'manage_expenses'], write: ['manage_expenses'] },
-  staff: { read: ['view_staff', 'manage_staff', 'settle_doctors', 'view_accounting'], write: ['manage_staff'] },
+  staff: { read: ['view_staff', 'manage_staff', 'settle_doctors', 'view_accounting'], write: ['manage_staff', 'manage_payroll_adjustments'] },
   shifts: { read: ['view_staff', 'manage_shifts', 'settle_doctors'], write: ['manage_shifts'] },
   doctor_commission_payments: { read: ['settle_doctors', 'view_accounting'], write: ['settle_doctors'] },
   inventory: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
@@ -640,7 +640,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(store.getItem('patients'), incoming, session) };
   }
-  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
+  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
       values = { ...values, [key]: merger(store.getItem(key), incoming, session) };
@@ -787,6 +787,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') value = mergeTreatments(store.getItem('treatments'), value, session);
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
+    if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session);
     if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
     if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
