@@ -379,7 +379,9 @@ export const SettingsPage: React.FC = () => {
         const success = await restoreBackup(
           pendingBackupContent,
           backupPassword,
-          !currentUser ? { username: recoveryManagerUsername.trim(), password: recoveryManagerPassword } : undefined,
+          recoveryManagerUsername.trim() && recoveryManagerPassword
+            ? { username: recoveryManagerUsername.trim(), password: recoveryManagerPassword }
+            : undefined,
         );
         if (!success) {
           setBackupPasswordError('رمز اشتباه است یا فایل پشتیبان معتبر نیست.');
@@ -1113,7 +1115,7 @@ export const SettingsPage: React.FC = () => {
               رمز پشتیبان
               <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
             </label>
-            {backupDialogMode === 'restore' && !currentUser && (
+            {backupDialogMode === 'restore' && (
               <>
                 <p className="rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 p-3 text-xs leading-6 text-[#D8C8FF]">
                   حالت بازیابی اضطراری فعال است. برای تأیید مالکیت نسخه پشتیبان، مشخصات حساب مدیرِ موجود در زمان تهیه همین فایل را وارد کنید.
