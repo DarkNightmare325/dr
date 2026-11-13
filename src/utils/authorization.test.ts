@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { User } from '../types';
+
+test('hidden treatments require manager or insurance permission and are never visible to receptionists', () => {
+  assert.equal(canManageHiddenTreatments({ role: 'manager', permissions: [] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'receptionist', permissions: ['view_insurance'] }), false);
+  assert.equal(canManageHiddenTreatments({ role: 'accountant', permissions: ['view_insurance'] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: [] }), false);
+});
 
 test('manager retains full operational access', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
