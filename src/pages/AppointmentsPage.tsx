@@ -87,9 +87,6 @@ export const AppointmentsPage: React.FC = () => {
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const defaultDoctorId = doctors[0]?.id || '';
   useEffect(() => {
-    if (!doctorFilter && defaultDoctorId) setDoctorFilter(defaultDoctorId);
-  }, [doctorFilter, defaultDoctorId]);
-  useEffect(() => {
     if (!printingAppointment) return;
     const printTimer = window.setTimeout(() => window.print(), 120);
     const clearAfterPrint = () => setPrintingAppointment(null);
@@ -121,7 +118,7 @@ export const AppointmentsPage: React.FC = () => {
   const filteredAppointments = appointments.filter((a) => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     const matchesDate = normalizedAppointmentDate === selectedDate;
-    const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
+    const matchesDoctor = !doctorFilter || a.doctorId === doctorFilter;
     const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
     return matchesDate && matchesDoctor && matchesStatus;
   });
@@ -339,6 +336,7 @@ export const AppointmentsPage: React.FC = () => {
             onChange={(e) => setDoctorFilter(e.target.value)}
             className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
           >
+            <option value="">همه دندان‌پزشکان</option>
             {doctors.map((d) => (
               <option key={d.id} value={d.id}>{d.fullName}</option>
             ))}
@@ -398,9 +396,11 @@ export const AppointmentsPage: React.FC = () => {
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
+                    <th className="py-2.5 font-medium">ساعت</th>
                     <th className="py-2.5 font-medium">شماره پرونده</th>
                     <th className="py-2.5 font-medium">نام و نام خانوادگی</th>
                     <th className="py-2.5 font-medium">شماره تماس</th>
+                    <th className="py-2.5 font-medium">دندان‌پزشک</th>
                     <th className="py-2.5 font-medium">علت مراجعه</th>
                     <th className="py-2.5 font-medium">پیگیری</th>
                     <th className="py-2.5 font-medium">ثبت‌کننده</th>
@@ -412,9 +412,11 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.map((apt) => {
                     return (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/50 transition-colors">
+                        <td className="py-3 font-bold text-[#B9B8C8] tabular-nums whitespace-nowrap">{toPersianDigits(apt.time)}</td>
                         <td className="py-3 font-semibold text-[#B9B8C8] tabular-nums">{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">{apt.patientName}</td>
                         <td className="py-3 font-mono text-[#B9B8C8] whitespace-nowrap" dir="ltr">{apt.patientPhone || '—'}</td>
+                        <td className="py-3 text-[#B9B8C8] whitespace-nowrap">{apt.doctorName || '—'}</td>
                         <td className="py-3 text-[#F4F3F8] max-w-[180px] truncate" title={apt.reason}>{apt.reason || '—'}</td>
                         <td className="py-3">
                           <select
@@ -471,7 +473,7 @@ export const AppointmentsPage: React.FC = () => {
                   })}
                   {filteredAppointments.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={10} className="py-12 text-center text-[#85869A]">
                         هیچ نوبتی برای این روز و فیلترها ثبت نشده است.
                       </td>
                     </tr>
