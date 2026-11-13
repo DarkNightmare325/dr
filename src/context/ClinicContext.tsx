@@ -37,6 +37,7 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
+import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
@@ -877,9 +878,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       member.id === patientData.primaryDoctorId && member.role === 'doctor' && member.status === 'active'
     );
 
-    // Enforce mandatory identity and active-clinician links in the data layer as well as in the form.
-    if (!patientData.firstName?.trim() || !patientData.lastName?.trim() || !patientData.mobile?.trim() || !primaryDoctor) {
-      logAuditEvent('پرونده بیماران', 'رد پرونده ناقص', 'نام، نام خانوادگی، تلفن همراه و پزشک فعال الزامی هستند.', undefined, 'failure');
+    // Enforce mandatory identity and contact fields at the data layer, not only in the React form.
+    const requiredFieldError = validatePatientRequiredFields(patientData);
+    if (requiredFieldError || !primaryDoctor) {
+      logAuditEvent('پرونده بیماران', 'رد پرونده ناقص', requiredFieldError || 'پزشک معالج باید فعال و معتبر باشد.', undefined, 'failure');
       return null;
     }
     if (duplicateNationalId) {
@@ -945,6 +947,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const doctor = staffList.find((member) => member.id === normalizedUpdates.primaryDoctorId && member.role === 'doctor' && member.status === 'active');
       if (!doctor) return false;
       normalizedUpdates.primaryDoctorName = doctor.fullName;
+    }
+    const resultingPatient = { ...existingPatient, ...normalizedUpdates };
+    const requiredFieldError = validatePatientRequiredFields(resultingPatient);
+    if (requiredFieldError) {
+      logAuditEvent('پرونده بیماران', 'رد ویرایش پرونده ناقص', requiredFieldError, `شناسه ${patientId}`, 'failure');
+      return false;
     }
     if (normalizedUpdates.nationalId !== undefined) {
       const normalizedNationalId = toEnglishDigits(String(updates.nationalId)).trim();
