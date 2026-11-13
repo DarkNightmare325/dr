@@ -587,7 +587,7 @@ export const PaymentsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت پرداخت قسط</h3>
           <p className="text-[11px] text-[#85869A]">نمای محدود پذیرش؛ فقط امکان ثبت مبلغ پرداختی هر قسط وجود دارد.</p>
-          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
+          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.amount > inst.paidAmount).map((inst) => (
             <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
               <span className="text-xs text-[#F4F3F8] font-semibold">{plan.patientName} · پرونده {toPersianDigits(plan.fileNumber)}</span>
               <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>

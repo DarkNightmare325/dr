@@ -37,7 +37,7 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
-import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
@@ -2639,9 +2639,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPayment,
         setEmployeeDiscountDeduction,
         installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPayments,
-          canViewAllInstallments(currentUser)
+          (canViewAllInstallments(currentUser)
             ? installmentPlans
-            : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : []),
+            : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
+            .map((plan) => canManageInstallments(currentUser) ? plan : redactInstallmentPlanForRestrictedPayment(plan))),
         organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,

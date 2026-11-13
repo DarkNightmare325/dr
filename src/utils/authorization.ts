@@ -1,4 +1,4 @@
-import type { Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
@@ -35,6 +35,34 @@ export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
 
 export function canViewAllInstallments(user: PermissionSubject): boolean {
   return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_all_installments');
+}
+
+/** Restricted payment entry receives only the balances required to record a payment. */
+export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan): InstallmentPlan {
+  const payableInstallments = plan.installments
+    .filter((item) => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
+    .map((item) => ({
+      id: item.id,
+      installmentIndex: item.installmentIndex,
+      dueDateJalali: '',
+      amount: item.amount,
+      paidAmount: item.paidAmount,
+      status: 'unpaid' as const,
+    }));
+  return {
+    id: plan.id,
+    planNumber: 0,
+    fileNumber: plan.fileNumber,
+    patientName: plan.patientName,
+    totalAmount: 0,
+    downpayment: 0,
+    installmentCount: 0,
+    firstDueDateJalali: '',
+    status: 'active',
+    installments: payableInstallments,
+    createdBy: '',
+    createdAtJalali: '',
+  };
 }
 
 
