@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld('clinicAuth', {
   logout: () => ipcRenderer.sendSync('clinic-auth:logout'),
 });
 
+contextBridge.exposeInMainWorld('clinicBranding', {
+  getIdentity: () => ipcRenderer.sendSync('clinic-branding:get-identity'),
+});
+
 contextBridge.exposeInMainWorld('clinicStorage', {
   getItem: (key) => {
     const result = ipcRenderer.sendSync('clinic-storage:get', key);
