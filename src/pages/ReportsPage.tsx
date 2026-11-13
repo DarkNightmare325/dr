@@ -22,7 +22,7 @@ import {
   Gift,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { hasPermission } from '../utils/authorization';
+import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
@@ -65,6 +65,7 @@ export const ReportsPage: React.FC = () => {
   // Permissions check
   // Technical administration alone must never expose clinic financial records.
   const canViewExpenses = currentUser?.role === 'manager' || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
+  const canViewOrganizationInstallmentDues = canViewAllInstallments(currentUser);
 
   // 1. Daily Data
   const normalizeDate = normalizeJalaliDateKey;
@@ -85,7 +86,7 @@ export const ReportsPage: React.FC = () => {
 
   const rangeStartKey = normalizeDate(rangeStart);
   const rangeEndKey = normalizeDate(rangeEnd);
-  const rangeDatesAreValid = isValidJalaliDate(rangeStart) && isValidJalaliDate(rangeEnd);
+  const rangeDatesAreValid = isValidJalaliDate(rangeStartKey) && isValidJalaliDate(rangeEndKey);
   const rangeIsValid = rangeDatesAreValid && rangeStartKey <= rangeEndKey;
   const rangeError = !rangeDatesAreValid
     ? 'تاریخ شروع و پایان باید تاریخ شمسی معتبر با قالب سال/ماه/روز باشند.'
@@ -203,7 +204,7 @@ export const ReportsPage: React.FC = () => {
           <span>تحلیل مطالبات و اسناد بیمه‌ها ({toPersianDigits(claims.length)})</span>
         </button>
         <button onClick={() => setSelectedReportType('range')} className={`px-4 py-2 rounded-xl shrink-0 ${selectedReportType === 'range' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}>عملکرد از تاریخ تا تاریخ</button>
-        <button onClick={() => setSelectedReportType('organizations')} className={`px-4 py-2 rounded-xl shrink-0 ${selectedReportType === 'organizations' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}>سررسید اقساط سازمان‌ها</button>
+        {canViewOrganizationInstallmentDues && <button onClick={() => setSelectedReportType('organizations')} className={`px-4 py-2 rounded-xl shrink-0 ${selectedReportType === 'organizations' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}>سررسید اقساط سازمان‌ها</button>}
       </div>
 
       {/* Filter Toolbar */}
@@ -698,7 +699,7 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       )}
-      {selectedReportType === 'organizations' && (
+      {selectedReportType === 'organizations' && canViewOrganizationInstallmentDues && (
         <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
           <div className="flex items-center justify-between gap-3 border-b border-[#30323E] pb-3">
             <h3 className="text-sm font-bold text-[#F4F3F8]">مجموع اقساط سازمان‌ها به تفکیک سررسید</h3>
