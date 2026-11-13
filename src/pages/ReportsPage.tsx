@@ -97,9 +97,9 @@ export const ReportsPage: React.FC = () => {
     gross: rangeTreatments.reduce((sum, item) => sum + item.grossAmount, 0),
     patientShare: rangeTreatments.reduce((sum, item) => sum + item.netPayable, 0),
     insuranceShare: rangeTreatments.reduce((sum, item) => sum + item.insuranceShare, 0),
-    discounts: rangeTreatments.reduce((sum, item) => sum + (item.discount || 0), 0) + rangePayments.reduce((sum, item) => sum + (item.discount || 0), 0),
-    cash: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt).reduce((sum, item) => sum + (item.cashAmount || 0), 0),
-    card: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt).reduce((sum, item) => sum + (item.cardAmount || 0), 0),
+    discounts: sumAppliedDiscounts(rangeTreatments, rangePayments) ?? 0,
+    cash: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cashAmount || 0), 0),
+    card: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cardAmount || 0), 0),
     insuranceReceived: rangeInsuranceReceipts.reduce((sum, item) => sum + item.amount, 0),
     expenses: rangeExpenses.reduce((sum, item) => sum + item.amount, 0),
   };
