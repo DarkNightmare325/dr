@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import {
   Settings as SettingsIcon,
+  Palette,
   Sliders,
   Shield,
   Users,
@@ -48,7 +49,17 @@ export const SettingsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit'>('features');
+  const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
+
+  const [selectedTheme, setSelectedTheme] = useState<'dark' | 'light'>(() =>
+    localStorage.getItem('saadat_ui_theme') === 'light' ? 'light' : 'dark'
+  );
+  const applyTheme = (theme: 'dark' | 'light') => {
+    setSelectedTheme(theme);
+    localStorage.setItem('saadat_ui_theme', theme);
+    document.documentElement.dataset.theme = theme;
+    window.dispatchEvent(new Event('saadat-theme-change'));
+  };
 
   // Clinic Identity form
   const [clinicName, setClinicName] = useState(clinicIdentity.name);
@@ -463,6 +474,15 @@ export const SettingsPage: React.FC = () => {
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">
         <button
+          onClick={() => setActiveTab('appearance')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'appearance' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Palette size={14} />
+          <span>ظاهر و پوسته</span>
+        </button>
+        <button
           onClick={() => setActiveTab('features')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
             activeTab === 'features' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
@@ -540,6 +560,36 @@ export const SettingsPage: React.FC = () => {
           <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
         </button>}
       </div>
+
+      {activeTab === 'appearance' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
+          <div>
+            <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب پوسته نرم‌افزار</h3>
+            <p className="text-xs text-[#B9B8C8] mt-1">تغییر ظاهر بلافاصله اعمال می‌شود و انتخاب شما برای دفعات بعدی اجرا ذخیره خواهد شد.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button type="button" onClick={() => applyTheme('dark')} aria-pressed={selectedTheme === 'dark'}
+              className={`text-right rounded-2xl border-2 p-4 transition-all ${selectedTheme === 'dark' ? 'border-[#8B5CF6]' : 'border-[#3D4050]'}`}>
+              <div className="h-20 rounded-xl bg-[#171821] border border-[#3D4050] p-3 flex gap-2 mb-3">
+                <div className="w-1/4 rounded-lg bg-[#20212B]" />
+                <div className="flex-1 rounded-lg bg-[#242631] p-2"><div className="h-2 w-2/3 rounded bg-[#8B5CF6] mb-2" /><div className="h-2 w-full rounded bg-[#3D4050]" /></div>
+              </div>
+              <span className="text-sm font-bold text-[#F4F3F8]">تم تیره فعلی</span>
+              <span className="block text-xs text-[#B9B8C8] mt-1">ذغالی با تأکید بنفش</span>
+            </button>
+            <button type="button" onClick={() => applyTheme('light')} aria-pressed={selectedTheme === 'light'}
+              className={`text-right rounded-2xl border-2 p-4 transition-all ${selectedTheme === 'light' ? 'border-[#8B7355]' : 'border-[#3D4050]'}`}>
+              <div className="h-20 rounded-xl bg-[#F3F0E8] border border-[#D8D5CC] p-3 flex gap-2 mb-3">
+                <div className="w-1/4 rounded-lg bg-[#E5E3DE]" />
+                <div className="flex-1 rounded-lg bg-[#FBFAF6] border border-[#E1DED5] p-2"><div className="h-2 w-2/3 rounded bg-[#9A8465] mb-2" /><div className="h-2 w-full rounded bg-[#D8D5CC]" /></div>
+              </div>
+              <span className="text-sm font-bold text-[#F4F3F8]">تم روشن کرمی–نقره‌ای</span>
+              <span className="block text-xs text-[#B9B8C8] mt-1">پس‌زمینه گرم، پنل‌های روشن و مرزبندی نقره‌ای</span>
+            </button>
+          </div>
+          <p className="text-xs text-[#B9B8C8]">در هر زمان می‌توانید بین دو پوسته جابه‌جا شوید؛ اطلاعات، کاربران و تنظیمات مطب تغییری نمی‌کنند.</p>
+        </div>
+      )}
 
       {/* ===================== TAB 1: FEATURE FLAGS (Section 13.4) ===================== */}
       {activeTab === 'features' && (
