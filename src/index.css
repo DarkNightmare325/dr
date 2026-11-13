@@ -58,3 +58,57 @@
     display: block !important;
   }
 }
+
+
+/* Warm cream and silver light theme. Existing component classes are remapped centrally. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --app-bg: #F3F0E8;
+  --sidebar-bg: #E8E6E0;
+  --surface-1: #FBFAF6;
+  --surface-2: #F1F0EB;
+  --surface-3: #E7E5DF;
+  --border: #D4D1C8;
+  --border-subtle: #E4E1D9;
+  --text-primary: #343638;
+  --text-secondary: #66696B;
+  --text-muted: #858789;
+  --primary: #907B5D;
+  --primary-hover: #7D694D;
+  --primary-pressed: #6B5942;
+  --primary-soft: #EAE4D8;
+}
+:root[data-theme='light'] body {
+  background-color: #F3F0E8 !important;
+  color: #343638 !important;
+}
+
+/* Main dark surfaces -> warm ivory / silver. */
+:root[data-theme='light'] [class*="bg-[#171821]"] { background-color: #F3F0E8 !important; }
+:root[data-theme='light'] [class*="bg-[#20212B]"] { background-color: #E8E6E0 !important; }
+:root[data-theme='light'] [class*="bg-[#242631]"] { background-color: #FBFAF6 !important; }
+:root[data-theme='light'] [class*="bg-[#2B2D39]"] { background-color: #F1F0EB !important; }
+:root[data-theme='light'] [class*="bg-[#343644]"] { background-color: #E7E5DF !important; }
+:root[data-theme='light'] [class*="bg-[#352746]"] { background-color: #EAE4D8 !important; }
+:root[data-theme='light'] [class*="border-[#30323E]"] { border-color: #E2DFD7 !important; }
+:root[data-theme='light'] [class*="border-[#3D4050]"] { border-color: #D4D1C8 !important; }
+:root[data-theme='light'] [class*="text-[#F4F3F8]"] { color: #343638 !important; }
+:root[data-theme='light'] [class*="text-[#B9B8C8]"] { color: #66696B !important; }
+:root[data-theme='light'] [class*="text-[#85869A]"] { color: #858789 !important; }
+:root[data-theme='light'] [class*="text-[#8B5CF6]"] { color: #907B5D !important; }
+:root[data-theme='light'] [class*="text-[#9B70FA]"] { color: #907B5D !important; }
+:root[data-theme='light'] [class*="border-[#8B5CF6]"] { border-color: #B7A487 !important; }
+:root[data-theme='light'] [class*="from-[#8B5CF6]"],
+:root[data-theme='light'] [class*="to-[#352746]"] { background-image: none !important; }
+
+/* Hover states and native controls. */
+:root[data-theme='light'] [class*="hover:bg-[#2B2D39]"]:hover { background-color: #E9E7E0 !important; }
+:root[data-theme='light'] [class*="hover:bg-[#242631]"]:hover { background-color: #F1F0EB !important; }
+:root[data-theme='light'] input,
+:root[data-theme='light'] select,
+:root[data-theme='light'] textarea {
+  color-scheme: light;
+}
+:root[data-theme='light'] ::-webkit-scrollbar-track { background: #F3F0E8; }
+:root[data-theme='light'] ::-webkit-scrollbar-thumb { background: #C9C6BE; }
+:root[data-theme='light'] ::-webkit-scrollbar-thumb:hover { background: #A9997F; }
