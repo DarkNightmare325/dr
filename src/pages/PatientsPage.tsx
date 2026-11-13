@@ -777,7 +777,7 @@ export const PatientsPage: React.FC = () => {
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
-                      <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">#{toPersianDigits(t.toothNumber)}</td>
+                      <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(t.toothNumber)}</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
