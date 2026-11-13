@@ -778,6 +778,14 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">شرح خدمت</th>
                     <th className="py-2">شماره دندان</th>
                     <th className="py-2">پزشک</th>
+                    {canViewInsurance && (
+                      <>
+                        <th className="py-2">نوع خدمت</th>
+                        <th className="py-2">شرکت بیمه</th>
+                        <th className="py-2">شماره معرفی‌نامه</th>
+                        <th className="py-2">شماره بیمه‌نامه</th>
+                      </>
+                    )}
                     {canViewFinance && <th className="py-2">مبلغ کل</th>}
                     {canViewFinance && <th className="py-2">سهم بیمه</th>}
                     {canViewFinance && <th className="py-2">پرداختی بیمار</th>}
@@ -790,6 +798,14 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(t.toothNumber)}</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
+                      {canViewInsurance && (
+                        <>
+                          <td className="py-2.5">{t.insurerId ? 'بیمه‌ای' : 'آزاد'}</td>
+                          <td className="py-2.5">{t.insurerId ? (t.insuranceName || '—') : '—'}</td>
+                          <td className="py-2.5 tabular-nums">{t.insurerId ? (t.letterOfIntroNumber || '—') : '—'}</td>
+                          <td className="py-2.5 tabular-nums">{t.insurerId ? (t.insurancePolicyNumber || '—') : '—'}</td>
+                        </>
+                      )}
                       {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
                       {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>}
@@ -797,7 +813,7 @@ export const PatientsPage: React.FC = () => {
                   ))}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={canViewFinance ? 7 : 4} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 4 : 0) + (canViewFinance ? 3 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
