@@ -33,6 +33,16 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
 const AppContent: React.FC = () => {
+  useLayoutEffect(() => {
+    const applyTheme = () => {
+      const saved = localStorage.getItem('saadat_ui_theme');
+      document.documentElement.dataset.theme = saved === 'light' ? 'light' : 'dark';
+    };
+    applyTheme();
+    window.addEventListener('saadat-theme-change', applyTheme);
+    return () => window.removeEventListener('saadat-theme-change', applyTheme);
+  }, []);
+
   const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
   // Patient context is module-scoped: never carry a selected patient into another module.
