@@ -351,7 +351,7 @@ export const PaymentsPage: React.FC = () => {
             {lookupResults.map((patient) => (
               <button key={patient.id} type="button" onClick={() => selectLookupPatient(patient)} className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]">
                 <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
-                <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+                <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
               </button>
             ))}
           </div>
@@ -363,7 +363,7 @@ export const PaymentsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-4 text-xs">
             <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] font-bold flex items-center justify-center">
-              #{toPersianDigits(activePatient.fileNumber)}
+              {toPersianDigits(activePatient.fileNumber)}
             </div>
             <div>
               <div className="font-bold text-sm text-[#F4F3F8]">
@@ -711,7 +711,7 @@ export const PaymentsPage: React.FC = () => {
           <table className="w-full text-right text-xs">
             <thead>
               <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                <th className="py-2.5">رسید #</th>
+                <th className="py-2.5">رسید</th>
                 <th className="py-2.5">تاریخ و ساعت</th>
                 <th className="py-2.5">نام بیمار</th>
                 <th className="py-2.5">مبلغ پرداختی</th>
@@ -724,7 +724,7 @@ export const PaymentsPage: React.FC = () => {
             <tbody className="divide-y divide-[#30323E]/50">
               {patientPayments.map((p) => (
                 <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                  <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.receiptNumber)}</td>
+                  <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
                   <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
@@ -898,11 +898,11 @@ export const PaymentsPage: React.FC = () => {
               <div className="space-y-1 text-[11px]">
                 <div className="flex justify-between">
                   <span className="text-slate-500">شماره رسید رسمی:</span>
-                  <span className="font-bold tabular-nums">#{toPersianDigits(printedReceipt.receiptNumber)}</span>
+                  <span className="font-bold tabular-nums">{toPersianDigits(printedReceipt.receiptNumber)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">شماره پرونده:</span>
-                  <span className="font-bold tabular-nums">#{toPersianDigits(printedReceipt.fileNumber)}</span>
+                  <span className="font-bold tabular-nums">{toPersianDigits(printedReceipt.fileNumber)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">نام بیمار:</span>
