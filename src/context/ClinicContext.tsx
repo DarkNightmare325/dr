@@ -37,7 +37,7 @@ import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
-import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
@@ -115,6 +115,7 @@ interface ClinicContextType {
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
   updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
   cancelAppointment: (id: string, reason: string) => boolean;
+  deleteAppointment: (id: string) => boolean;
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
@@ -983,7 +984,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedAppointment = {
       ...candidate,
       doctorName: doctor.fullName,
-      ...(patient ? { patientName: `${patient.firstName} ${patient.lastName}`, patientPhone: patient.mobile } : {}),
+      ...(patient ? { patientName: `${patient.firstName} ${patient.lastName}`, patientPhone: [patient.phone, patient.mobile].filter(Boolean).join(' -  ') } : {}),
     };
     const conflict = findAppointmentConflict(appointments, normalizedAppointment);
     if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
@@ -1023,6 +1024,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ) as Partial<Appointment>;
     if (!Object.keys(safeUpdates).length) return { success: false, conflictMessage: 'هیچ فیلد قابل ویرایشی برای ذخیره وجود ندارد.' };
     const updatedAppointment = { ...existingAppointment, ...safeUpdates };
+    if (Object.prototype.hasOwnProperty.call(safeUpdates, 'followUp')) {
+      updatedAppointment.followUpBy = currentUser?.fullName || 'کاربر';
+    }
     const normalizedAppointment = {
       ...updatedAppointment,
       dateJalali: toEnglishDigits(updatedAppointment.dateJalali),
@@ -1044,7 +1048,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     normalizedAppointment.doctorName = doctor.fullName;
     if (patient) {
       normalizedAppointment.patientName = `${patient.firstName} ${patient.lastName}`;
-      normalizedAppointment.patientPhone = patient.mobile;
+      normalizedAppointment.patientPhone = [patient.phone, patient.mobile].filter(Boolean).join(' -  ');
     }
     const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
     if (scheduleChanged) {
@@ -1075,9 +1079,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const deleteAppointment = (id: string): boolean => {
+    if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'حذف نوبت')) return false;
+    const appointment = appointments.find((item) => item.id === id);
+    if (!appointment) {
+      logAuditEvent('نوبت‌دهی', 'رد حذف نوبت', 'نوبت موردنظر پیدا نشد.', `شناسه ${id}`, 'failure');
+      return false;
+    }
+    setAppointments((previous) => previous.filter((item) => item.id !== id));
+    logAuditEvent('نوبت‌دهی', 'حذف کامل نوبت', `نوبت ${appointment.patientName} در تاریخ ${appointment.dateJalali} حذف شد.`, `شناسه ${id}`);
+    return true;
+  };
+
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
     if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
+    if (tData.isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
+      logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز بیمه یا مدیریت برای مخفی‌کردن درمان وجود ندارد.', `پرونده ${tData.fileNumber}`, 'failure');
+      return null;
+    }
+    if (tData.insurerId && (!tData.letterOfIntroNumber?.trim() || !tData.insurancePolicyNumber?.trim())) {
+      logAuditEvent('ثبت درمان', 'رد اطلاعات معرفی‌نامه ناقص', 'شماره معرفی‌نامه و شماره بیمه‌نامه برای خدمت بیمه‌ای الزامی است.', `پرونده ${tData.fileNumber}`, 'failure');
+      return null;
+    }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -1153,6 +1177,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         patientName: newTreatment.patientName,
         insurerId: selectedInsurer.id,
         insurerName: selectedInsurer.name,
+        letterOfIntroNumber: newTreatment.letterOfIntroNumber,
+        letterOfIntroDateJalali: newTreatment.letterOfIntroDateJalali,
+        insurancePolicyNumber: newTreatment.insurancePolicyNumber,
         treatmentId: newTreatment.id,
         serviceName: newTreatment.serviceName,
         postOpPhotoReceived: false,
@@ -1188,10 +1215,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       .map((option) => option.label);
     const invalidCardChannel = pData.cardAmount > 0 &&
       !matchesConfiguredPaymentMethod(pData.paymentMethod, configuredPaymentMethods);
-    if (validationError || !pData.paymentMethod.trim() || invalidCardChannel ||
+    const missingCardTrackingNumber = pData.cardAmount > 0 && !pData.trackingNumber?.trim();
+    if (validationError || missingCardTrackingNumber || !pData.paymentMethod.trim() || invalidCardChannel ||
         (pData.discount > 0 && (!hasPermission(currentUser, 'manage_discounts') || !discountReason))) {
       const reason = validationError ||
-        (invalidCardChannel
+        (missingCardTrackingNumber
+          ? 'برای پرداخت کارتخوان، شماره پیگیری الزامی است.'
+          : invalidCardChannel
           ? 'برای دریافت غیرنقدی باید یکی از روش‌های پرداخت فعال و تعریف‌شده انتخاب شود.'
           : pData.discount > 0 && !hasPermission(currentUser, 'manage_discounts')
             ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
@@ -2495,7 +2525,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addAppointment,
         updateAppointment,
         cancelAppointment,
-        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.map((record) => redactTreatmentForPermission(currentUser, record))),
+        deleteAppointment,
+        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canManageHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
         addTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
@@ -2505,7 +2536,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payInstallment,
         insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insurers),
         tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
-        claims: exposeRecordsToClient(canExposeClinicData && canViewInsurance, claims),
+        claims: exposeRecordsToClient(canExposeClinicData && canViewInsurance, claims.filter((claim) => {
+          const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
+          return !linkedTreatment?.isHiddenFromReception || canManageHiddenTreatments(currentUser);
+        })),
         insuranceReceipts: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insuranceReceipts),
         addInsuranceCompany,
         updateInsuranceCompany,
