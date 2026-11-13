@@ -341,7 +341,7 @@ export const ReportsPage: React.FC = () => {
                     dailyAppointments.map((apt) => (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/40">
                         <td className="py-2.5 font-bold tabular-nums text-[#8B5CF6]">{toPersianDigits(apt.time)}</td>
-                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">#{toPersianDigits(apt.fileNumber)}</td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{toPersianDigits(apt.fileNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{apt.patientName}</td>
                         <td className="py-2.5 text-[#B9B8C8]">{apt.doctorName}</td>
                         <td className="py-2.5 text-[#85869A]">{apt.reason || 'معاینه / درمان'}</td>
@@ -401,10 +401,10 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyTreatments.map((t) => (
                       <tr key={t.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 tabular-nums text-[#8B5CF6] font-semibold">#{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-2.5 tabular-nums text-[#8B5CF6] font-semibold">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{t.patientName}</td>
                         <td className="py-2.5 font-bold text-[#9B70FA] tabular-nums">
-                          #{toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                          {toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-2.5 text-[#F4F3F8]">{t.serviceName}</td>
                         <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
@@ -460,9 +460,9 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyRealPayments.map((p) => (
                       <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">#{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">{toPersianDigits(p.receiptNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
-                        <td className="py-2.5 tabular-nums text-[#85869A]">#{toPersianDigits(p.fileNumber)}</td>
+                        <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(p.fileNumber)}</td>
                         <td className="py-2.5">
                           <span className="px-2 py-0.5 rounded bg-[#2B2D39] text-[#B9B8C8] text-[11px]">
                             {p.paymentMethod === 'pos' ? 'دستگاه کارت‌خوان' : p.paymentMethod === 'cash' ? 'وجه نقد' : 'ترکیبی'}
@@ -513,7 +513,7 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyDiscountsAndZeros.map((p) => (
                       <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">#{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">{toPersianDigits(p.receiptNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
                         <td className="py-2.5">
                           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
@@ -694,10 +694,10 @@ export const ReportsPage: React.FC = () => {
                     doctorTreatments.map((t) => (
                       <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                         <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(t.dateJalali)}</td>
-                        <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">#{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-3 font-bold text-[#F4F3F8]">{t.patientName}</td>
                         <td className="py-3 font-bold text-[#9B70FA] tabular-nums">
-                          #{toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                          {toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-3 text-[#F4F3F8]">{t.serviceName}</td>
                         <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
@@ -766,7 +766,7 @@ export const ReportsPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {debtorPatients.map((p) => (
                   <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">#{toPersianDigits(p.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
                     <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
@@ -812,7 +812,7 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.insurerName}</td>
                     <td className="py-3">
                       <span className="font-bold text-[#F4F3F8]">{c.patientName}</span>
-                      <span className="text-[#85869A] text-[11px] block">پرونده #{toPersianDigits(c.fileNumber)}</span>
+                      <span className="text-[#85869A] text-[11px] block">پرونده {toPersianDigits(c.fileNumber)}</span>
                     </td>
                     <td className="py-3 text-[#B9B8C8]">{c.serviceName}</td>
                     <td className="py-3">
