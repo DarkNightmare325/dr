@@ -87,6 +87,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
       { key: 'manage_expenses', label: 'ثبت و مدیریت هزینه‌های مطب' },
       { key: 'settle_doctors', label: 'تسویه‌حساب و کارانه پزشکان' },
+      { key: 'manage_payroll_adjustments', label: 'ثبت اقلام فیش حقوقی و تصمیم درباره کسر از حقوق' },
     ],
   },
   {

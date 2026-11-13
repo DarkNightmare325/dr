@@ -262,7 +262,7 @@ export const SettingsPage: React.FC = () => {
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
       { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
       { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
-      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
+      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'manage_payroll_adjustments', label: 'ثبت و تصمیم‌گیری درباره جزئیات فیش حقوقی' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
       { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
     ]},
     { title: 'عملیات مطب', items: [
@@ -281,7 +281,7 @@ export const SettingsPage: React.FC = () => {
     manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
     receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'pay_installments', 'print_documents'],
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'view_reports'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_payroll_adjustments', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
     software_support: [],

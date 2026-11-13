@@ -29,6 +29,7 @@ export type Permission =
   | 'create_installment_plans'
   | 'pay_installments'
   | 'view_all_installments'
+  | 'manage_payroll_adjustments'
   | 'view_accounting'
   | 'manage_expenses'
   | 'settle_doctors'
@@ -167,6 +168,9 @@ export interface PaymentRecord {
   grossAmount: number;
   discount: number;
   discountReason?: string;
+  discountCategory?: 'doctor' | 'clinic' | 'employee';
+  discountEmployeeId?: string;
+  discountEmployeeName?: string;
   isFullDiscountZeroReceipt?: boolean; // Section 14.7: 100% discount, zero receipt, not added to cash register
   netAmount: number;
   cashAmount: number;
@@ -288,6 +292,18 @@ export interface ExpenseRecord {
   createdBy: string;
 }
 
+export interface StaffPayrollAdjustment {
+  id: string;
+  category: 'fine' | 'personal_service' | 'family_service' | 'bonus' | 'other';
+  direction: 'addition' | 'deduction';
+  dateJalali: string;
+  amount: number;
+  reason: string;
+  createdBy: string;
+  sourcePaymentId?: string;
+  deductFromSalary?: boolean;
+}
+
 export interface Staff {
   id: string;
   fullName: string;
@@ -302,6 +318,7 @@ export interface Staff {
   startDateJalali: string;
   bankInfo?: string;
   notes?: string;
+  payrollAdjustments?: StaffPayrollAdjustment[];
 }
 
 export interface StaffShift {
