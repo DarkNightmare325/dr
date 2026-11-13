@@ -30,7 +30,7 @@ export function canManageInstallments(user: PermissionSubject): boolean {
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
-  return canManageInstallments(user) || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
 }
 
 export function canViewAllInstallments(user: PermissionSubject): boolean {

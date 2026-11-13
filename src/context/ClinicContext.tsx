@@ -1440,6 +1440,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const plan = installmentPlans.find((item) => item.id === planId);
+    if (plan && !canViewAllInstallments(currentUser) && (!activePatient || activePatient.fileNumber !== plan.fileNumber)) {
+      logAuditEvent('اقساط', 'رد پرداخت قسط خارج از پرونده فعال', 'برای پرداخت این قسط باید ابتدا پرونده همان بیمار باز شود.', `طرح ${planId}`, 'failure');
+      return false;
+    }
     const installment = plan?.installments.find((item) => item.id === installmentId);
     const remaining = installment ? installment.amount - installment.paidAmount : 0;
     const configuredPaymentMethods = configurableOptions

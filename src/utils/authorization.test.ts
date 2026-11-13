@@ -31,6 +31,13 @@ test('restricted reception access can record installment payments but cannot man
   assert.equal(canManageInstallments(receptionist), false);
 });
 
+test('creating installment plans does not grant permission to pay installments', () => {
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['create_installment_plans', 'create_payments'] }), false);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['pay_installments', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'manager', permissions: [] }), true);
+});
+
 test('installment management follows explicit permissions regardless of job title', () => {
   assert.equal(canManageInstallments({ role: 'accountant', permissions: [] }), false);
   assert.equal(canManageInstallments({ role: 'accountant', permissions: ['manage_installments'] }), true);
