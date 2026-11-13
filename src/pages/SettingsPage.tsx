@@ -25,6 +25,7 @@ import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission } from '../utils/authorization';
+import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -42,10 +43,12 @@ export const SettingsPage: React.FC = () => {
     auditLogs,
     exportBackup,
     restoreBackup,
+    exportBaseDataPackage,
+    importBaseDataPackage,
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'audit'>('features');
+  const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit'>('features');
 
   // Clinic Identity form
   const [clinicName, setClinicName] = useState(clinicIdentity.name);
@@ -82,8 +85,52 @@ export const SettingsPage: React.FC = () => {
   const [pendingBackupContent, setPendingBackupContent] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
 
+  const [baseDataMode, setBaseDataMode] = useState<'merge' | 'replace'>('merge');
+  const [baseDataBusy, setBaseDataBusy] = useState(false);
+  const baseDataInputRef = React.useRef<HTMLInputElement>(null);
+
   // Restore file input ref
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleExportBaseData = () => {
+    try {
+      const content = exportBaseDataPackage();
+      const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `saadat-base-data-v1-${getCurrentJalaliDate().replaceAll('/', '')}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      alert('بسته اطلاعات پایه ساخته شد. این فایل شامل بیماران، کاربران، رمزها و سوابق مالی نیست.');
+    } catch (error) { alert(error instanceof Error ? error.message : 'ساخت بسته اطلاعات پایه ناموفق بود.'); }
+  };
+
+  const handleImportBaseDataFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 30 * 1024 * 1024) { alert('حجم فایل بسته اطلاعات پایه نباید بیشتر از ۳۰ مگابایت باشد.'); event.target.value = ''; return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      if (!content.trim()) { alert('فایل خالی یا غیرقابل خواندن است.'); return; }
+      try {
+        const pack = parseBaseDataPackage(content);
+        const counts = `بیمه‌گر: ${pack.contents.insurers.length}، تعرفه: ${pack.contents.tariffs.length}، گزینه: ${pack.contents.options.length}`;
+        const message = baseDataMode === 'replace'
+          ? `فایل معتبر است (${counts}). تعرفه‌ها و گزینه‌های فعلی جایگزین می‌شوند؛ بیمه‌گرها و قراردادهای محلی حذف نمی‌شوند. ادامه می‌دهید؟`
+          : `فایل معتبر است (${counts}). اطلاعات با داده‌های فعلی ادغام می‌شوند و قراردادهای محلی حفظ می‌شوند. ادامه می‌دهید؟`;
+        if (!confirm(message)) return;
+        setBaseDataBusy(true);
+        const result = importBaseDataPackage(content, baseDataMode);
+        if (!result.success) throw new Error(result.error || 'واردکردن بسته انجام نشد.');
+        alert(`بسته با موفقیت وارد شد.\nبیمه‌گر: ${result.summary?.insurers ?? 0}\nتعرفه: ${result.summary?.tariffs ?? 0}\nگزینه تنظیمات: ${result.summary?.options ?? 0}`);
+      } catch (error) { alert(error instanceof Error ? error.message : 'واردکردن بسته اطلاعات پایه ناموفق بود.'); }
+      finally { setBaseDataBusy(false); if (baseDataInputRef.current) baseDataInputRef.current.value = ''; }
+    };
+    reader.onerror = () => { alert('خواندن فایل بسته اطلاعات پایه ناموفق بود.'); if (baseDataInputRef.current) baseDataInputRef.current.value = ''; };
+    reader.readAsText(file);
+  };
 
   const handleSaveIdentity = (e: React.FormEvent) => {
     e.preventDefault();
@@ -409,6 +456,15 @@ export const SettingsPage: React.FC = () => {
         >
           <Database size={14} />
           <span>پشتیبان‌گیری و بازیابی</span>
+        </button>}
+
+        {currentUser?.role === 'manager' && <button
+          onClick={() => setActiveTab('baseData')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 ${
+            activeTab === 'baseData' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Database size={14} /><span>قالب اطلاعات پایه</span>
         </button>}
 
         {hasPermission(currentUser, 'view_audit') && <button
@@ -941,6 +997,35 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTab === 'baseData' && currentUser?.role === 'manager' && (
+        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5 text-xs">
+          <div className="border-b border-[#30323E] pb-3">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">قالب قابل انتقال اطلاعات پایه</h3>
+            <p className="mt-2 leading-6 text-[#B9B8C8]">این فایل فقط فهرست بیمه‌ها، تعرفه‌ها و گزینه‌های قابل تنظیم را منتقل می‌کند. شماره قرارداد، تاریخ اعتبار و سقف تعهد بیمه برای هر مطب اختصاصی است و در فایل قرار نمی‌گیرد.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
+              <h4 className="font-bold text-[#F4F3F8]">۱. ساخت فایل الگو</h4>
+              <p className="leading-6 text-[#B9B8C8]">پس از ورود تعرفه‌ها و کلمات موردنظر، فایل را بساز و برای نصب‌های دیگر نگه دار.</p>
+              <button onClick={handleExportBaseData} className="h-10 rounded-xl bg-[#8B5CF6] px-5 font-bold text-white flex items-center gap-2"><Download size={15} /> دانلود بسته اطلاعات پایه</button>
+            </div>
+            <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
+              <h4 className="font-bold text-[#F4F3F8]">۲. بارگذاری در مطب دیگر</h4>
+              <p className="leading-6 text-[#B9B8C8]">فایل الگو را انتخاب کن. بیماران، مدیر، کاربران، رمزها، درمان‌ها و پرداخت‌ها منتقل نمی‌شوند.</p>
+              <label className="block text-[#B9B8C8]">نحوه اعمال فایل
+                <select value={baseDataMode} onChange={event => setBaseDataMode(event.target.value as 'merge' | 'replace')} className="mt-2 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]">
+                  <option value="merge">ادغام با اطلاعات فعلی (پیشنهادی)</option>
+                  <option value="replace">جایگزینی تعرفه‌ها و گزینه‌ها</option>
+                </select>
+              </label>
+              <input ref={baseDataInputRef} type="file" accept=".json,application/json" onChange={handleImportBaseDataFile} className="hidden" />
+              <button disabled={baseDataBusy} onClick={() => baseDataInputRef.current?.click()} className="h-10 rounded-xl bg-[#2EC4A6] px-5 font-bold text-[#171821] flex items-center gap-2 disabled:opacity-50"><Upload size={15} /> {baseDataBusy ? 'در حال واردکردن…' : 'انتخاب و بارگذاری فایل'}</button>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#3D4050] bg-[#20222C] p-4 text-[#B9B8C8] leading-6"><strong className="text-[#F4F3F8]">حفاظت از سوابق:</strong> حتی در حالت جایگزینی، بیمه‌گرهای قبلی حذف نمی‌شوند تا سوابق درمان و مطالبات آسیب نبینند؛ فقط تعرفه‌ها و گزینه‌ها جایگزین می‌شوند. قراردادهای محلی هر مطب حفظ می‌شوند.</div>
         </div>
       )}
 
