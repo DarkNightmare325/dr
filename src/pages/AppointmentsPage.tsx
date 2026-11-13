@@ -40,7 +40,7 @@ export const AppointmentsPage: React.FC = () => {
     appointments,
     addAppointment,
     updateAppointment,
-    deleteAppointment,
+    cancelAppointment,
     staffList,
     searchPatients,
     getOptionsFor,
@@ -482,19 +482,23 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Printer size={14} />
                             </button>
-                            <button
-                              type="button"
-                              aria-label={`حذف نوبت ${apt.patientName}`}
-                              onClick={() => {
-                                if (!window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} به‌طور کامل حذف شود؟ فقط سابقه ممیزی باقی می‌ماند.`)) return;
-                                if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز حذف را بررسی کنید.');
-                              }}
-                              className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                              title="حذف کامل نوبت؛ ثبت رویداد در لاگ"
-                            >
-                              <Trash2 size={14} />
-                              <span className="text-[10px]">حذف</span>
-                            </button>
+                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                type="button"
+                                aria-label={`لغو نوبت ${apt.patientName}`}
+                                onClick={() => {
+                                  const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} را وارد کنید:`);
+                                  if (reason === null) return;
+                                  if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
+                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                }}
+                                className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                                title="لغو نوبت با ثبت دلیل و حفظ سابقه"
+                              >
+                                <Trash2 size={14} />
+                                <span className="text-[10px]">لغو نوبت</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
