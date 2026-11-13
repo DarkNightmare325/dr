@@ -327,6 +327,13 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
         next.payrollAdjustments !== undefined && !Array.isArray(next.payrollAdjustments)) {
       throw new Error('فهرست اقلام فیش حقوقی معتبر نیست.');
     }
+    const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
+    const explicitlySubmittedPayroll = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollAdjustments') &&
+      incomingRaw.payrollAdjustments !== undefined;
+    if (!canManagePayroll && explicitlySubmittedPayroll &&
+        JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(next.payrollAdjustments))) {
+      throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
+    }
     if (!canViewPayroll) {
       for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments']) {
         next[key] = previous[key];
@@ -336,7 +343,6 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
     if (!canManageStaff) next.notes = previous.notes;
     if (!canViewNationalId) next.nationalId = previous.nationalId;
 
-    const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
     const nextPayroll = Array.isArray(next.payrollAdjustments) ? next.payrollAdjustments : [];
     const payrollChanged = JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(nextPayroll));
     if (payrollChanged) {
