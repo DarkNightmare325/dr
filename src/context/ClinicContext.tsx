@@ -1054,7 +1054,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!Object.keys(safeUpdates).length) return { success: false, conflictMessage: 'هیچ فیلد قابل ویرایشی برای ذخیره وجود ندارد.' };
     const updatedAppointment = { ...existingAppointment, ...safeUpdates };
     if (Object.prototype.hasOwnProperty.call(safeUpdates, 'followUp')) {
-      updatedAppointment.followUpBy = currentUser?.fullName || 'کاربر';
+      updatedAppointment.followUpBy = updatedAppointment.followUp?.trim() ? currentUser?.fullName || 'کاربر' : undefined;
     }
     const normalizedAppointment = {
       ...updatedAppointment,
