@@ -2010,7 +2010,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: createRecordId('salary'),
       periodKey: normalizedPeriod,
       amount,
-      paidAtJalali: getCurrentJalaliDate(),
+      paidAtJalali: toEnglishDigits(getCurrentJalaliDate()),
       paidBy: currentUser?.fullName || 'مدیر مطب',
       method: safeMethod,
       note: safeNote || undefined,
