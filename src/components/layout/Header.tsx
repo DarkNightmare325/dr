@@ -6,7 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate } from '../../utils/jalali';
+import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatToman } from '../../utils/jalali';
 
 interface HeaderProps {
   onOpenWorkDayModal: () => void;
@@ -124,7 +124,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                   {overdueInstallments.map((item) => (
                     <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('payments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#EF5B6B]/50 flex items-start gap-2.5">
                       <AlertTriangle size={16} className="text-[#EF8B96] shrink-0 mt-0.5" />
-                      <span><span className="block text-xs font-semibold text-[#F4F3F8]">{item.patientName} · پرونده {toPersianDigits(item.fileNumber)}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">سررسید {toPersianDigits(item.dueDate)} · مانده {toPersianDigits(Math.round(item.remaining * 10).toLocaleString('en-US'))} ریال</span></span>
+                      <span><span className="block text-xs font-semibold text-[#F4F3F8]">{item.patientName} · پرونده {toPersianDigits(item.fileNumber)}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">سررسید {toPersianDigits(item.dueDate)} · مانده {formatToman(item.remaining)} ریال</span></span>
                     </button>
                   ))}
                 </section>}
