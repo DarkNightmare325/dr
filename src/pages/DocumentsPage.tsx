@@ -204,7 +204,7 @@ export const DocumentsPage: React.FC = () => {
               <div>
                 <span className="text-slate-500">شماره پرونده:</span>
                 <div className="font-bold tabular-nums text-purple-800 mt-0.5">
-                  #{toPersianDigits(activePatient.fileNumber)}
+                  {toPersianDigits(activePatient.fileNumber)}
                 </div>
               </div>
               <div>
@@ -248,7 +248,7 @@ export const DocumentsPage: React.FC = () => {
                     <tr key={t.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(index + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-center">#{toPersianDigits(t.toothNumber)}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-center">{toPersianDigits(t.toothNumber)}</td>
                       <td className="p-2 border border-slate-300 text-center">{t.surfaces ? t.surfaces.join('') : '—'}</td>
                       <td className="p-2 border border-slate-300 font-semibold">{t.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
@@ -312,7 +312,7 @@ export const DocumentsPage: React.FC = () => {
                   {claims.filter((claim) => claim.submissionStatus === 'submitted').map((c, i) => (
                     <tr key={c.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(i + 1)}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold">#{toPersianDigits(c.fileNumber)}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold">{toPersianDigits(c.fileNumber)}</td>
                       <td className="p-2 border border-slate-300 font-bold">{c.patientName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{canViewFullNationalId ? toPersianDigits(c.patientNationalId || '—') : toPersianDigits(maskIranianNationalId(c.patientNationalId))}</td>
                       <td className="p-2 border border-slate-300">{c.insurerName}</td>
