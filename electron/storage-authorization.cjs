@@ -148,6 +148,7 @@ function sanitizeStaffList(raw, session) {
     doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
     bankInfo: canViewBankInfo ? member.bankInfo : undefined,
     payrollAdjustments: canViewPayroll ? member.payrollAdjustments : undefined,
+    payrollPayments: canViewPayroll ? member.payrollPayments : undefined,
   })));
 }
 function sanitizeClaimList(raw, session) {
