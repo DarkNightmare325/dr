@@ -432,7 +432,15 @@ export const AppointmentsPage: React.FC = () => {
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
                             onChange={(event) => {
-                              const result = updateAppointment(apt.id, { status: event.target.value as AppointmentStatus });
+                              const nextStatus = event.target.value as AppointmentStatus;
+                              if (nextStatus === 'cancelled') {
+                                const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} را وارد کنید:`);
+                                if (reason === null) return;
+                                if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
+                                if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                return;
+                              }
+                              const result = updateAppointment(apt.id, { status: nextStatus });
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
                             }}
                             className="h-8 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]"
