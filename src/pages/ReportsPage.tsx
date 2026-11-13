@@ -688,7 +688,7 @@ export const ReportsPage: React.FC = () => {
               ].map(([label, amount]) => (
                 <div key={label} className="rounded-xl border border-[#30323E] bg-[#171821] p-3">
                   <div className="text-[#85869A]">{label}</div>
-                  <div className="mt-1 font-bold text-[#F4F3F8] tabular-nums">{formatToman(amount)} ریال</div>
+                  <div className="mt-1 font-bold text-[#F4F3F8] tabular-nums">{formatToman(Number(amount))} ریال</div>
                 </div>
               ))}
             </div>
