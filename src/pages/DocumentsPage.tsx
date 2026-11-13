@@ -176,7 +176,7 @@ export const DocumentsPage: React.FC = () => {
                 <div>
                   <h3 className="font-extrabold text-lg text-slate-900">{clinicIdentity.name}</h3>
                   <p className="text-xs text-slate-600">{clinicIdentity.subtitle}</p>
-                  <p className="text-[11px] text-slate-500">{clinicIdentity.licenseNumber}</p>
+                  <p className="text-[11px] text-slate-500">نظام پزشکی: {clinicIdentity.licenseNumber || '—'}</p>
                 </div>
               </div>
               <div className="text-left text-xs text-slate-600 space-y-1">
