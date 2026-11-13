@@ -749,6 +749,8 @@ export const SettingsPage: React.FC = () => {
                 onChange={(e) => setClinicName(e.target.value)}
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                 required
+                onInvalid={(e) => e.currentTarget.setCustomValidity('لطفاً نام مطب را وارد کنید.')}
+                onInput={(e) => e.currentTarget.setCustomValidity('')}
               />
             </div>
 
