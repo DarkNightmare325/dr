@@ -568,7 +568,7 @@ export const TreatmentsPage: React.FC = () => {
               <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
                 <th className="py-2.5 font-medium">تاریخ و ساعت</th>
                 <th className="py-2.5 font-medium">بیمار</th>
-                <th className="py-2.5 font-medium">دندان و سطوح</th>
+                <th className="py-2.5 font-medium">شماره دندان</th>
                 <th className="py-2.5 font-medium">شرح خدمت</th>
                 <th className="py-2.5 font-medium">پزشک انجام‌دهنده</th>
                 <th className="py-2.5 font-medium">کاربر ثبت‌کننده</th>
@@ -590,9 +590,6 @@ export const TreatmentsPage: React.FC = () => {
                     <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold tabular-nums">
                       {toPersianDigits(t.toothNumber)}
                     </span>
-                    {t.surfaces && t.surfaces.length > 0 && (
-                      <span className="mr-1.5 text-[10px] text-[#85869A]">({t.surfaces.join('')})</span>
-                    )}
                   </td>
                   <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
                   <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
