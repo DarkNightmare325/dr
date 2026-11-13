@@ -752,7 +752,15 @@ ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   const healthySession = Boolean(clinicAuth && clinicStore && !storageStartupError);
   if (healthySession) clinicAuth.requireManager(event.sender.id);
   const credentials = healthySession ? null : request?.manager;
-  const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword, !healthySession);
+  let trustedUsers;
+  if (healthySession) {
+    try { trustedUsers = JSON.parse(clinicStore.getItem('users') || '[]'); }
+    catch { throw new Error('فهرست امن حساب‌های فعلی قابل خواندن نیست؛ بازیابی برای حفظ دسترسی مدیر متوقف شد.'); }
+    if (!Array.isArray(trustedUsers) || !trustedUsers.some(user => user?.role === 'manager' && user.isActive !== false && typeof user.passwordHash === 'string' && user.passwordHash.length > 0)) {
+      throw new Error('حساب مدیر فعلی قابل تأیید نیست؛ برای جلوگیری از قفل‌شدن برنامه، بازیابی متوقف شد.');
+    }
+  }
+  const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword, !healthySession, trustedUsers);
   await recoverClinicStorageFromSnapshot(snapshot);
   clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
   clinicAuth.clearAllSessions();
