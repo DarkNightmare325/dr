@@ -192,5 +192,6 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     overtimeRate: undefined,
     doctorCommissionRate: undefined,
     bankInfo: undefined,
+    payrollAdjustments: undefined,
   };
 }

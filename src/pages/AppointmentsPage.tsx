@@ -328,7 +328,7 @@ export const AppointmentsPage: React.FC = () => {
         <div>
           <h2 className="text-base font-bold text-[#F4F3F8]">نوبت‌دهی و تقویم هوشمند</h2>
           <p className="text-xs text-[#B9B8C8]">
-            مدیریت وقت‌های ویزیت، کنترل تداخل ۳۰ دقیقه‌ای و ثبت پیگیری‌های درمان
+            مدیریت وقت‌های ویزیت، کنترل تداخل زمانی و ثبت پیگیری‌های درمان
           </p>
         </div>
 
@@ -705,8 +705,8 @@ export const AppointmentsPage: React.FC = () => {
                     <input
                       type="number"
                       value={formData.durationMinutes}
-                      onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value, 10) || 30 })}
-                      placeholder="۳۰"
+                      onChange={(e) => setFormData({ ...formData, durationMinutes: parseInt(e.target.value, 10) || 1 })}
+                      placeholder="۱"
                       className="w-1/3 h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-2 text-xs text-[#F4F3F8] text-center"
                     />
                   </div>

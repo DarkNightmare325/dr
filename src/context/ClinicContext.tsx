@@ -1929,7 +1929,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const dateParts = date.split('/').map(Number);
     const allowedCategories = ['fine', 'personal_service', 'family_service', 'bonus', 'other'];
     if (!staff || !Number.isSafeInteger(adjustmentData.amount) || adjustmentData.amount <= 0 ||
-        !adjustmentData.reason?.trim() || !/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(date) ||
+        !adjustmentData.reason?.trim() || !/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}$/.test(date) ||
         !allowedCategories.includes(adjustmentData.category) || !['addition', 'deduction'].includes(adjustmentData.direction) ||
         !dateParts.every(Number.isInteger)) {
       logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش نامعتبر', 'نوع، تاریخ، مبلغ یا شرح قلم حقوقی معتبر نیست.', staffId, 'failure');
