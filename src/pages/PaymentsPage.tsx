@@ -19,7 +19,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
-import { InstallmentPlan, Patient } from '../types';
+import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 
 export const PaymentsPage: React.FC = () => {
   const {
@@ -35,6 +35,7 @@ export const PaymentsPage: React.FC = () => {
     payInstallment,
     getOptionsFor,
     currentUser,
+    staffList,
   } = useClinic();
 
   const [lookupQuery, setLookupQuery] = useState('');
@@ -46,6 +47,8 @@ export const PaymentsPage: React.FC = () => {
   const [cardAmount, setCardAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
+  const [discountCategory, setDiscountCategory] = useState<NonNullable<PaymentRecord['discountCategory']>>('doctor');
+  const [discountEmployeeId, setDiscountEmployeeId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
@@ -81,6 +84,8 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentMethod('');
     setTrackingNumber('');
     setPaymentNotes('');
@@ -124,6 +129,8 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentMethod('');
     setInstallmentAmounts({});
     setInstallmentPaymentMethods({});
@@ -165,6 +172,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای ثبت تخفیف، وارد کردن دلیل الزامی است.');
       return;
     }
+    if (parsedDiscount > 0 && discountCategory === 'employee' && !discountEmployeeId) {
+      alert('برای تخفیف کارکنان، کارمند موردنظر را انتخاب کنید.');
+      return;
+    }
 
     if (totalPaid <= 0 && parsedDiscount <= 0) {
       alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
@@ -190,6 +201,10 @@ export const PaymentsPage: React.FC = () => {
       grossAmount: totalPaid + parsedDiscount,
       discount: parsedDiscount,
       discountReason: parsedDiscount > 0 ? discountReason.trim() : '',
+      discountCategory: parsedDiscount > 0 ? discountCategory : undefined,
+      discountDoctorId: parsedDiscount > 0 && discountCategory === 'doctor' ? activePatient.primaryDoctorId : undefined,
+      discountEmployeeId: parsedDiscount > 0 && discountCategory === 'employee' ? discountEmployeeId : undefined,
+      discountEmployeeName: parsedDiscount > 0 && discountCategory === 'employee' ? staffList.find((staff) => staff.id === discountEmployeeId)?.fullName : undefined,
       isFullDiscountZeroReceipt: isZeroReceipt,
       netAmount: totalPaid,
       cashAmount: parsedCash,
@@ -210,6 +225,8 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentNotes('');
     setTrackingNumber('');
   };
@@ -489,6 +506,23 @@ export const PaymentsPage: React.FC = () => {
               </select>
             </div>
 
+            <div className="md:col-span-2">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">نوع تخفیف</label>
+              <select value={discountCategory} onChange={(e) => { setDiscountCategory(e.target.value as NonNullable<PaymentRecord['discountCategory']>); setDiscountEmployeeId(''); }} disabled={!canApplyDiscount || parseCurrencyNumber(discountAmount) <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
+                <option value="doctor">تخفیف پزشک (از سهم پزشک)</option>
+                <option value="clinic">تخفیف کلینیک / مطب</option>
+                <option value="employee">تخفیف کارکنان (ثبت در فیش حقوقی)</option>
+              </select>
+            </div>
+            {discountCategory === 'employee' && (
+              <div className="md:col-span-2">
+                <label className="block text-[#B9B8C8] mb-1 font-medium">کارمند دریافت‌کننده تخفیف *</label>
+                <select value={discountEmployeeId} onChange={(e) => setDiscountEmployeeId(e.target.value)} disabled={!canApplyDiscount || parsedDiscount <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
+                  <option value="">انتخاب کارمند</option>
+                  {staffList.filter((staff) => staff.status === 'active' && staff.role !== 'doctor').map((staff) => <option key={staff.id} value={staff.id}>{staff.fullName}</option>)}
+                </select>
+              </div>
+            )}
             <div className="md:col-span-2">
               <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل تخفیف (در صورت اعمال تخفیف یا تخفیف ۱۰۰٪)</label>
               <input

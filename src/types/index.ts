@@ -169,8 +169,10 @@ export interface PaymentRecord {
   discount: number;
   discountReason?: string;
   discountCategory?: 'doctor' | 'clinic' | 'employee';
+  discountDoctorId?: string;
   discountEmployeeId?: string;
   discountEmployeeName?: string;
+  discountDeductFromSalary?: boolean;
   isFullDiscountZeroReceipt?: boolean; // Section 14.7: 100% discount, zero receipt, not added to cash register
   netAmount: number;
   cashAmount: number;

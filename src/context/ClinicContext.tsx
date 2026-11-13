@@ -124,6 +124,7 @@ interface ClinicContextType {
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
+  setEmployeeDiscountDeduction: (paymentId: string, deductFromSalary: boolean) => boolean;
   installmentPlans: InstallmentPlan[];
   organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
@@ -155,6 +156,7 @@ interface ClinicContextType {
   shifts: StaffShift[];
   addStaff: (staff: Omit<Staff, 'id'>) => Staff | null;
   updateStaff: (id: string, updates: Partial<Staff>) => boolean;
+  addPayrollAdjustment: (staffId: string, adjustment: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>) => boolean;
   addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift | null;
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
   updateShiftDate: (id: string, dateJalali: string) => boolean;
@@ -1269,8 +1271,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     lastReceiptNumber = newReceipt;
 
+    const employeeDiscountStaff = pData.discountCategory === 'employee'
+      ? staffList.find((staff) => staff.id === pData.discountEmployeeId && staff.status === 'active' && staff.role !== 'doctor')
+      : undefined;
+    if (pData.discount > 0 && pData.discountCategory === 'employee' && !employeeDiscountStaff) {
+      logAuditEvent('پرداخت', 'رد تخفیف کارکنان نامعتبر', 'برای تخفیف کارکنان، انتخاب کارمند فعال الزامی است.', `پرونده ${pData.fileNumber}`, 'failure');
+      return null;
+    }
+    if (pData.discount > 0 && !['doctor', 'clinic', 'employee'].includes(pData.discountCategory || 'doctor')) {
+      logAuditEvent('پرداخت', 'رد نوع تخفیف نامعتبر', 'نوع تخفیف معتبر نیست.', `پرونده ${pData.fileNumber}`, 'failure');
+      return null;
+    }
     const newPayment: PaymentRecord = {
       ...pData,
+      discountDoctorId: pData.discountCategory === 'doctor' || !pData.discountCategory ? patient.primaryDoctorId : undefined,
+      discountEmployeeName: employeeDiscountStaff?.fullName || pData.discountEmployeeName,
+      discountDeductFromSalary: pData.discountCategory === 'employee' ? false : undefined,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
       discountReason: pData.discount > 0 ? discountReason : undefined,
@@ -1402,6 +1418,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'طرح و پیش‌پرداخت آن در یک عملیات ثبت شد.', `طرح ${planNo}`);
     return { plan, receipt };
+  };
+
+  const setEmployeeDiscountDeduction = (paymentId: string, deductFromSalary: boolean): boolean => {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+      logAuditEvent('حقوق و دستمزد', 'رد تغییر تصمیم تخفیف کارکنان', 'مجوز تصمیم‌گیری درباره کسر تخفیف از حقوق وجود ندارد.', `رسید ${paymentId}`, 'failure');
+      return false;
+    }
+    const payment = payments.find((item) => item.id === paymentId && item.discountCategory === 'employee');
+    if (!payment || typeof deductFromSalary !== 'boolean') return false;
+    setPayments((previous) => previous.map((item) => item.id === paymentId ? { ...item, discountDeductFromSalary: deductFromSalary } : item));
+    logAuditEvent('حقوق و دستمزد', 'تصمیم درباره کسر تخفیف کارمند', deductFromSalary ? 'تخفیف از حقوق کارمند کسر می‌شود.' : 'تخفیف صرفاً اطلاعاتی است و از حقوق کسر نمی‌شود.', `رسید ${payment.receiptNumber}`);
+    return true;
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string): boolean => {
@@ -1888,6 +1916,37 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setStaffList((prev) => prev.map((staff) => (staff.id === id ? { ...normalizedStaff, id } : staff)));
     logAuditEvent('مدیریت پرسنل', 'ویرایش اطلاعات پرسنل', `شناسه پرسنلی ${id}`);
+    return true;
+  };
+
+  const addPayrollAdjustment = (staffId: string, adjustmentData: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>): boolean => {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+      logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش حقوقی', 'مجوز ثبت جزئیات فیش حقوقی وجود ندارد.', staffId, 'failure');
+      return false;
+    }
+    const staff = staffList.find((item) => item.id === staffId && item.status === 'active');
+    const date = toEnglishDigits(adjustmentData.dateJalali || '').trim();
+    const dateParts = date.split('/').map(Number);
+    const allowedCategories = ['fine', 'personal_service', 'family_service', 'bonus', 'other'];
+    if (!staff || !Number.isSafeInteger(adjustmentData.amount) || adjustmentData.amount <= 0 ||
+        !adjustmentData.reason?.trim() || !/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(date) ||
+        !allowedCategories.includes(adjustmentData.category) || !['addition', 'deduction'].includes(adjustmentData.direction) ||
+        !dateParts.every(Number.isInteger)) {
+      logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش نامعتبر', 'نوع، تاریخ، مبلغ یا شرح قلم حقوقی معتبر نیست.', staffId, 'failure');
+      return false;
+    }
+    try { jalaliToGregorian(dateParts[0], dateParts[1], dateParts[2]); } catch { return false; }
+    const adjustment = {
+      ...adjustmentData,
+      dateJalali: date,
+      reason: adjustmentData.reason.trim().slice(0, 500),
+      id: createRecordId('payroll'),
+      createdBy: currentUser.fullName,
+    };
+    setStaffList((previous) => previous.map((item) => item.id === staffId
+      ? { ...item, payrollAdjustments: [adjustment, ...(item.payrollAdjustments || [])] }
+      : item));
+    logAuditEvent('حقوق و دستمزد', 'ثبت قلم فیش حقوقی', `یک قلم ${adjustment.direction === 'deduction' ? 'کسری' : 'افزایشی'} برای ${staff.fullName} ثبت شد.`, staffId);
     return true;
   };
 
@@ -2555,6 +2614,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
+        setEmployeeDiscountDeduction,
         installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPayments,
           canViewAllInstallments(currentUser)
             ? installmentPlans
@@ -2585,6 +2645,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         staffList: exposeRecordsToClient(canExposeClinicData && canViewStaff, staffList.map((record) => redactStaffForPermission(currentUser, record))),
         addStaff,
         updateStaff,
+        addPayrollAdjustment,
         shifts: exposeRecordsToClient(canExposeClinicData && canViewShifts, shifts),
         addShift,
         updateShiftPresence,

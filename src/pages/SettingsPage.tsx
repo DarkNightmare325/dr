@@ -281,7 +281,7 @@ export const SettingsPage: React.FC = () => {
     manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
     receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'pay_installments', 'print_documents'],
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_payroll_adjustments', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'view_reports'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'view_staff', 'manage_payroll_adjustments', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
     software_support: [],
