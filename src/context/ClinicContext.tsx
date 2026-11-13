@@ -1996,7 +1996,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedPeriod = toEnglishDigits(periodKey || '').trim();
     const safeMethod = typeof method === 'string' ? method.trim() : '';
     const activeMethods = configurableOptions.filter((option) => option.categoryKey === 'paymentMethod' && option.isActive).map((option) => option.label);
-    if (!staff || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(normalizedPeriod) ||
+    if (!staff || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedPeriod) ||
         !Number.isSafeInteger(amount) || amount <= 0 || !activeMethods.includes(safeMethod)) {
       logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق نامعتبر', 'پرسنل، دوره، مبلغ یا روش پرداخت معتبر نیست.', staffId, 'failure');
       return false;
