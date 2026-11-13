@@ -28,7 +28,7 @@ function validateData(data) {
       !data.insuranceReceipts.every(item => isRecord(item) && typeof item.id === 'string'))) throw new Error('رسیدهای بیمه فایل پشتیبان معتبر نیست.');
   const users = data.users || [];
   if (!users.some(user => user.role === 'manager' && user.isActive !== false &&
-      typeof user.passwordHash === 'string' && user.passwordHash.length > 0)) throw new Error('فایل پشتیبان حساب مدیر معتبر ندارد.');
+      typeof user.passwordHash === 'string' && user.passwordHash.length > 0)) throw new Error('ساختار فایل پشتیبان فاقد حساب مدیر فعال یا هش رمز معتبر است.');
   return data;
 }
 function decryptBackup(raw, password) {
@@ -113,7 +113,7 @@ async function createStorageSnapshot(raw, password, credentials, verifyPassword,
   const managerPassword = credentials?.password;
   const manager = users.find(user => user.role === 'manager' && user.isActive !== false &&
     user.username?.trim().toLowerCase() === username);
-  if (!manager) throw new Error('فایل پشتیبان حساب مدیر فعال ندارد.');
+  if (!manager) throw new Error('نام کاربری مدیر واردشده در فایل پشتیبان پیدا نشد.');
   if (requireCredentials && (typeof managerPassword !== 'string' || !await verifyPassword(managerPassword, manager.passwordHash))) {
     throw new Error('نام کاربری یا رمز مدیر در نسخه پشتیبان صحیح نیست.');
   }
