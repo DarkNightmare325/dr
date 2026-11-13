@@ -304,9 +304,9 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
   const validNewPayrollPayment = payment => {
     if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
         typeof payment.id !== 'string' || !payment.id ||
-        typeof payment.periodKey !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(payment.periodKey) ||
+        typeof payment.periodKey !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(payment.periodKey) ||
         !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
-        typeof payment.paidAtJalali !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])\\/(0[1-9]|[12]\\d|3[01])$/.test(payment.paidAtJalali) ||
+        typeof payment.paidAtJalali !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(payment.paidAtJalali) ||
         typeof payment.paidBy !== 'string' || !payment.paidBy.trim() || payment.paidBy.length > 100 ||
         typeof payment.method !== 'string' || !payment.method.trim() || payment.method.length > 100 ||
         (payment.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300))) return false;
