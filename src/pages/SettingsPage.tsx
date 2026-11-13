@@ -257,7 +257,10 @@ export const SettingsPage: React.FC = () => {
     ]},
     { title: 'مالی و بیمه', items: [
       { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' }, { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
-      { key: 'manage_installments', label: 'مدیریت اقساط' }, { key: 'manage_installments_restricted', label: 'مدیریت محدود اقساط' },
+      { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
+      { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
+      { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
+      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
       { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
       { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
       { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
@@ -276,9 +279,9 @@ export const SettingsPage: React.FC = () => {
 
   const defaultPermissions: Record<UserRole, Permission[]> = {
     manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
-    receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
+    receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'pay_installments', 'print_documents'],
     doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
+    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'view_reports'],
     assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
     tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
     software_support: [],

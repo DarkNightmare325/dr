@@ -26,11 +26,15 @@ export function canManageHiddenTreatments(user: PermissionSubject): boolean {
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments');
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'create_installment_plans');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
-  return canManageInstallments(user) || hasPermission(user, 'manage_installments_restricted');
+  return canManageInstallments(user) || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
+}
+
+export function canViewAllInstallments(user: PermissionSubject): boolean {
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_all_installments');
 }
 
 
