@@ -26,6 +26,18 @@ test('validates and maps legacy plaintext backups into all SQLite storage keys',
   assert.deepEqual(snapshot.insurance_receipts, []);
   assert.equal(snapshot.workday.dateJalali, '1405/08/20');
 });
+test('restores a backup in a healthy manager session without asking for backup manager credentials', async () => {
+  const snapshot = await createStorageSnapshot(
+    encryptedEnvelope(data),
+    'portable-password',
+    null,
+    async () => false,
+    false,
+  );
+  assert.equal(snapshot.users[0].id, 'm1');
+  assert.deepEqual(snapshot.patients, []);
+});
+
 test('accepts emergency recovery when the manager credentials from the backup are supplied', async () => {
   const snapshot = await createStorageSnapshot(
     encryptedEnvelope(data),
