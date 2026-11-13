@@ -904,7 +904,7 @@ export const StaffPage: React.FC = () => {
                         : totalUnits * rate;
                   const monthAdjustments = ast.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
                   const adjustmentAdditions = monthAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
-                  const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction').reduce((sum, item) => sum + item.amount, 0);
+                  const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
                   const employeeDiscounts = payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === ast.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth));
                   const employeeDiscountDeductions = employeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
                   const finalPay = Math.max(0, totalPay + adjustmentAdditions - adjustmentDeductions - employeeDiscountDeductions);
