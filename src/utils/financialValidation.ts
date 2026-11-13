@@ -26,6 +26,14 @@ export function parseInventoryCountInput(
   return Number.isSafeInteger(value) && value >= minimum ? value : null;
 }
 
+export function normalizeJalaliDateKey(value: string): string {
+  const normalized = toEnglishDigits(String(value || '').trim());
+  const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(normalized);
+  return match
+    ? `${match[1]}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}`
+    : normalized;
+}
+
 export function isValidJalaliDate(value: string): boolean {
   if (typeof value !== 'string') return false;
   const normalized = toEnglishDigits(value).trim();

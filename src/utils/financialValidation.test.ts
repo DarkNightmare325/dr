@@ -5,6 +5,7 @@ import {
   isDuplicateSubmission,
   matchesConfiguredPaymentMethod,
   isValidJalaliDate,
+  normalizeJalaliDateKey,
   isValidTwentyFourHourTime,
   isValidFdiToothNumber,
   normalizeTariffServiceCode,
@@ -38,6 +39,14 @@ const plan = {
     { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' as const },
   ],
 };
+
+test('normalizes full Jalali date keys without dropping the day', () => {
+  assert.equal(normalizeJalaliDateKey('۱۴۰۵/۸/۲'), '1405/08/02');
+  assert.equal(normalizeJalaliDateKey('1405/08/03'), '1405/08/03');
+  assert.notEqual(normalizeJalaliDateKey('1405/08/02'), normalizeJalaliDateKey('1405/08/03'));
+  assert.equal(normalizeJalaliDateKey(' ۱۴۰۵/۰۸/۰۲ '), '1405/08/02');
+  assert.equal(normalizeJalaliDateKey('invalid'), 'invalid');
+});
 
 test('validates Jalali dates and 24-hour times including Persian digits', () => {
   assert.equal(isValidJalaliDate('۱۴۰۵/۰۸/۱۸'), true);

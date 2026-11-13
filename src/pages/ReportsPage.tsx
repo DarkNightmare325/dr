@@ -23,8 +23,8 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { hasPermission } from '../utils/authorization';
-import { toEnglishDigits, toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
-import { isValidJalaliDate } from '../utils/financialValidation';
+import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
@@ -67,11 +67,7 @@ export const ReportsPage: React.FC = () => {
   const canViewExpenses = currentUser?.role === 'manager' || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
 
   // 1. Daily Data
-  const normalizeDate = (value: string) => {
-    const normalized = toEnglishDigits(String(value || '').trim());
-    const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(normalized);
-    return match ? `${match[1]}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}` : normalized;
-  };
+  const normalizeDate = normalizeJalaliDateKey;
   const reportDateKey = normalizeDate(reportDate);
   const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
   const dailyTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === reportDateKey);
