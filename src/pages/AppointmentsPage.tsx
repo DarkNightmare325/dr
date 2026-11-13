@@ -418,6 +418,7 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3">
                           <select
                             value={apt.followUp || ''}
+                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
                             onChange={(e) => {
                               const result = updateAppointment(apt.id, { followUp: e.target.value });
                               if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
@@ -434,13 +435,15 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3 text-[11px] text-[#85869A]">{apt.followUpBy || '—'}</td>
                         <td className="py-3">
                           <div className="flex items-center justify-center gap-2">
-                            <button
-                              onClick={() => handleEditModal(apt)}
-                              className="text-[#85869A] hover:text-[#F5B544] transition-colors cursor-pointer"
-                              title="ویرایش نوبت"
-                            >
-                              <Edit2 size={14} />
-                            </button>
+                            {apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                onClick={() => handleEditModal(apt)}
+                                className="text-[#85869A] hover:text-[#F5B544] transition-colors cursor-pointer"
+                                title="ویرایش نوبت"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               aria-label={`چاپ نوبت ${apt.patientName}`}
