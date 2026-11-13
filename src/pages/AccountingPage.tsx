@@ -482,7 +482,17 @@ export const AccountingPage: React.FC = () => {
                 {doctorCommissionPayments.map((payment) => (
                   <tr key={payment.id}>
                     <td className="py-3 font-bold text-[#F4F3F8]">{payment.doctorName}</td>
-                    <td className="py-3 text-[#B9B8C8]">{payment.periodType === 'patient_month' ? 'ماهانه · ' : 'فصلی · '}{payment.periodKey}</td>
+                    <td className="py-3 text-[#B9B8C8]">
+                      {payment.periodType === 'patient_month'
+                        ? `ماهانه · ${toPersianDigits(payment.periodKey)}`
+                        : (() => {
+                            const [year, quarterText] = payment.periodKey.split('-Q');
+                            const season = ['بهار', 'تابستان', 'پاییز', 'زمستان'][Number(quarterText) - 1];
+                            return season
+                              ? `فصلی · ${toPersianDigits(year)} · ${season}`
+                              : `فصلی · ${toPersianDigits(payment.periodKey)}`;
+                          })()}
+                    </td>
                     <td className="py-3 font-bold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td>
                     <td className="py-3">{payment.method || '—'}</td>
                     <td className="py-3">{toPersianDigits(payment.paidAtJalali)}</td>
