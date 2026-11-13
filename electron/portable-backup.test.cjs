@@ -34,7 +34,7 @@ test('rejects damaged backup structures and incorrect recovery credentials', asy
 test('decrypts schema 3 AES-GCM portable backups with the documented KDF', async () => {
   const file = encryptedEnvelope(data);
   assert.equal(decryptBackup(file, 'portable-password').patients.length, 0);
-  assert.throws(() => decryptBackup(file, 'incorrect-password'), /Unsupported state|authenticate|unable/i);
+  assert.throws(() => decryptBackup(file, 'incorrect-password'), /رمز فایل پشتیبان صحیح نیست یا داده رمزنگاری‌شده آسیب دیده است/);
 });
 
 test('damaged-storage recovery refuses forgeable plaintext legacy backups', async () => {
