@@ -404,7 +404,7 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-3">
                           <div className="font-semibold text-[#F4F3F8]">{apt.patientName}</div>
                           {apt.fileNumber && (
-                            <span className="text-[10px] text-[#85869A]">پرونده #{toPersianDigits(apt.fileNumber)}</span>
+                            <span className="text-[10px] text-[#85869A]">پرونده {toPersianDigits(apt.fileNumber)}</span>
                           )}
                         </td>
                         <td className="py-3 text-[#B9B8C8]">{apt.doctorName}</td>
@@ -623,7 +623,7 @@ export const AppointmentsPage: React.FC = () => {
                     </button>
                   </div>
                   {formData.fileNumber && (
-                    <p className="text-[11px] text-[#2EC4A6]">پرونده انتخاب‌شده: #{toPersianDigits(formData.fileNumber)} — {formData.patientName}</p>
+                    <p className="text-[11px] text-[#2EC4A6]">پرونده انتخاب‌شده: {toPersianDigits(formData.fileNumber)} — {formData.patientName}</p>
                   )}
                   {patientLookupError && <p role="status" className="text-[11px] text-[#F5B544]">{patientLookupError}</p>}
                   {patientLookupResults.length > 0 && (
@@ -636,7 +636,7 @@ export const AppointmentsPage: React.FC = () => {
                           className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-right hover:bg-[#2B2D39] text-[#F4F3F8]"
                         >
                           <span className="font-semibold">{patient.firstName} {patient.lastName}</span>
-                          <span className="text-[11px] text-[#A6A5B5]">پرونده #{toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
+                          <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
                         </button>
                       ))}
                     </div>
