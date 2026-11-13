@@ -25,7 +25,7 @@ const MANAGER_PERMISSIONS = Object.freeze([
   'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
   'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
   'edit_treatments', 'view_payments', 'create_payments', 'manage_discounts', 'manage_installments',
-  'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
+  'manage_installments_restricted', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'manage_payroll_adjustments', 'view_accounting', 'manage_expenses', 'settle_doctors',
   'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
   'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
   'manage_settings', 'manage_features', 'view_audit', 'close_workday',
