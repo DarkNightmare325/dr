@@ -698,7 +698,7 @@ export const InsurancePage: React.FC = () => {
                     </td>
                     <td className="py-3 text-center">
                       <button
-                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }}
+                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }}
                         className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-[11px] cursor-pointer"
                       >
                         تصمیم‌گیری کسورات
