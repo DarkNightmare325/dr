@@ -431,6 +431,7 @@ export const AppointmentsPage: React.FC = () => {
                           <select
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
+                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
                             onChange={(event) => {
                               const nextStatus = event.target.value as AppointmentStatus;
                               if (nextStatus === 'cancelled') {
