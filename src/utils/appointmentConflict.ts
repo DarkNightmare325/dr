@@ -47,7 +47,7 @@ export function findAppointmentConflict(
   const candidateDate = toLatinDigits(candidate.dateJalali);
 
   return appointments.find((appointment) => {
-    if (appointment.id === excludeAppointmentId || appointment.status === 'cancelled') return false;
+    if (appointment.id === excludeAppointmentId || appointment.isDeleted || appointment.status === 'cancelled') return false;
     if (toLatinDigits(appointment.dateJalali) !== candidateDate) return false;
     const sameDoctor = appointment.doctorId === candidate.doctorId;
     const samePatient = candidate.fileNumber !== undefined && appointment.fileNumber === candidate.fileNumber;
