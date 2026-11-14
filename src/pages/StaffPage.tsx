@@ -183,6 +183,8 @@ export const StaffPage: React.FC = () => {
   const [staffNotesInput, setStaffNotesInput] = useState('');
   const [createLoginUser, setCreateLoginUser] = useState(false);
   const [newUsername, setNewUsername] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserPasswordConfirm, setNewUserPasswordConfirm] = useState('');
   const [selectedNewPermissions, setSelectedNewPermissions] = useState<Permission[]>([]);
 
   // Edit User Permissions Modal
@@ -320,7 +322,7 @@ export const StaffPage: React.FC = () => {
     setStaffRole(''); setStaffPayModel('');
     setStaffBaseRate(''); setStaffOvertimeRate(''); setStaffCommission('');
     setStaffBankInfo(''); setStaffNotesInput('');
-    setCreateLoginUser(false); setNewUsername('');
+    setCreateLoginUser(false); setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm('');
     setSelectedNewPermissions([]);
     setIsAddStaffModalOpen(true);
   };
@@ -397,8 +399,7 @@ export const StaffPage: React.FC = () => {
     }
 
     let loginUsername = '';
-    let temporaryPassword = '';
-
+    const loginPassword = newUserPassword;
     if (createLoginUser) {
       if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
       if (selectedNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز لازم را صریحاً انتخاب کنید.'); return; }
@@ -406,21 +407,49 @@ export const StaffPage: React.FC = () => {
         alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
         return;
       }
-      loginUsername = newUsername.trim().toLowerCase() || `user_${Date.now().toString().slice(-6)}`;
+      loginUsername = newUsername.trim().toLowerCase();
       if (!/^[a-zA-Z0-9._-]{3,32}$/.test(loginUsername) ||
           users.some((user) => user.username.trim().toLowerCase() === loginUsername)) {
-        alert('نام کاربری نامعتبر یا تکراری است. نام کاربری دیگری انتخاب کنید.');
+        alert('نام کاربری معتبر و غیرتکراری وارد کنید (۳ تا ۳۲ نویسه انگلیسی).');
         return;
       }
-
-      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
-      const randomBytes = crypto.getRandomValues(new Uint8Array(18));
-      temporaryPassword = Array.from(randomBytes, (byte) => alphabet[byte % alphabet.length]).join('');
+      if (loginPassword.length < 5 || loginPassword.length > 128 || loginPassword !== newUserPasswordConfirm) {
+        alert('رمز ورود باید بین ۵ تا ۱۲۸ نویسه باشد و تکرار آن دقیقاً با رمز اصلی مطابقت داشته باشد.');
+        return;
+      }
     }
 
     const parsedRate = parseStaffRate(staffBaseRate);
     const parsedOvertimeRate = parseStaffRate(staffOvertimeRate);
     if (selectedPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
+
+    const roleTitles: Record<UserRole, string> = {
+      manager: 'مدیر کلینیک',
+      doctor: 'دندان‌پزشک',
+      receptionist: 'منشی و پذیرش',
+      accountant: 'حسابدار',
+      assistant: 'دستیار دندان‌پزشک',
+      tech_admin: 'مسئول فنی',
+      software_support: 'پشتیبان نرم‌افزار',
+    };
+    let createdUserId: string | null = null;
+    if (createLoginUser) {
+      const createdUser = await addUser({
+        username: loginUsername,
+        fullName: staffFullName.trim(),
+        role: selectedRole,
+        roleTitle: roleTitles[selectedRole],
+        permissions: selectedNewPermissions,
+        isActive: true,
+        password: loginPassword,
+        mustChangePassword: true,
+      });
+      if (!createdUser) {
+        alert('ساخت حساب ورود انجام نشد؛ هیچ پرونده پرسنلی ثبت نشد. نام کاربری و ذخیره‌سازی را بررسی کنید.');
+        return;
+      }
+      createdUserId = createdUser.id;
+    }
 
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
@@ -437,40 +466,18 @@ export const StaffPage: React.FC = () => {
       notes: staffNotesInput.trim() || undefined,
     });
     if (!newStaff) {
-      alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
+      if (createdUserId) updateUser(createdUserId, { isActive: false });
+      alert(createdUserId
+        ? 'ثبت پرونده پرسنل انجام نشد؛ حساب ورود ساخته‌شده به‌صورت خودکار غیرفعال شد. برای تکمیل، ابتدا پرونده پرسنل را ثبت و سپس حساب را از مدیریت کاربران فعال کنید.'
+        : 'ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
       return;
     }
 
     if (createLoginUser) {
-      const roleTitles: Record<UserRole, string> = {
-        manager: 'مدیر کلینیک',
-        doctor: 'دندان‌پزشک',
-        receptionist: 'منشی و پذیرش',
-        accountant: 'حسابدار',
-        assistant: 'دستیار دندان‌پزشک',
-        tech_admin: 'مسئول فنی',
-        software_support: 'پشتیبان نرم‌افزار',
-      };
-      const createdUser = await addUser({
-        username: loginUsername,
-        fullName: staffFullName.trim(),
-        role: selectedRole,
-        roleTitle: roleTitles[selectedRole],
-        permissions: selectedNewPermissions,
-        isActive: true,
-        password: temporaryPassword,
-      });
-      if (!createdUser) {
-        alert('پرسنل ثبت شد، اما حساب ورود ساخته نشد. از بخش مدیریت کاربران اقدام کنید.');
-        return;
-      }
-    }
-
-    if (createLoginUser && temporaryPassword) {
-      try { await navigator.clipboard.writeText(temporaryPassword); } catch { /* password remains visible in the confirmation */ }
+      try { await navigator.clipboard.writeText(loginPassword); } catch { /* password remains visible in the confirmation */ }
     }
     alert(createLoginUser
-      ? `پرسنل "${staffFullName}" ثبت شد. نام کاربری: ${loginUsername}\nرمز موقت: ${temporaryPassword}\nرمز در کلیپ‌بورد کپی شد (در صورت پشتیبانی سیستم). کاربر باید در اولین ورود رمز خود را تغییر دهد.`
+      ? `پرسنل "${staffFullName}" و حساب ورود با موفقیت ثبت شدند.\nنام کاربری: ${loginUsername}\nرمز اولیه: ${loginPassword}\nرمز در کلیپ‌بورد کپی شد (در صورت پشتیبانی سیستم). کاربر باید در اولین ورود رمز خود را تغییر دهد.`
       : `پرسنل "${staffFullName}" با موفقیت تعریف شد.`);
     setIsAddStaffModalOpen(false);
     // Reset
@@ -480,6 +487,10 @@ export const StaffPage: React.FC = () => {
     setStaffBankInfo('');
     setStaffNotesInput('');
     setNewUsername('');
+    setNewUserPassword('');
+    setNewUserPasswordConfirm('');
+    setCreateLoginUser(false);
+    setSelectedNewPermissions([]);
   };
 
   const handleOpenPermissionsModal = (user: User) => {
@@ -1256,6 +1267,14 @@ export const StaffPage: React.FC = () => {
                       />
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">رمز ورود دلخواه (حداقل ۵ نویسه)
+                        <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                      </label>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">تکرار رمز ورود
+                        <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(e) => setNewUserPasswordConfirm(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                      </label>
+                    </div>
                     <div>
                       <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
