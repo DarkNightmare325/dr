@@ -68,6 +68,9 @@ export const PaymentsPage: React.FC = () => {
   const [installmentPaymentTerminals, setInstallmentPaymentTerminals] = useState<Record<string, string>>({});
   const [installmentPaymentTrackingNumbers, setInstallmentPaymentTrackingNumbers] = useState<Record<string, string>>({});
   const [selectedOrganizationDue, setSelectedOrganizationDue] = useState<(typeof organizationInstallmentDues)[number] | null>(null);
+  const [organizationDuePaymentMethod, setOrganizationDuePaymentMethod] = useState<'cash' | 'bank' | 'card'>('cash');
+  const [organizationDuePaymentChannel, setOrganizationDuePaymentChannel] = useState('');
+  const [organizationDueTrackingNumber, setOrganizationDueTrackingNumber] = useState('');
   const [installmentStatusFilter, setInstallmentStatusFilter] = useState<'all' | 'unpaid' | 'partial' | 'paid'>('all');
   const [installmentSortOrder, setInstallmentSortOrder] = useState<'due_asc' | 'due_desc' | 'status'>('due_asc');
 
@@ -359,6 +362,26 @@ export const PaymentsPage: React.FC = () => {
     });
     return { ...plan, installments };
   }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0);
+
+  const payOrganizationDueItem = (item: (typeof organizationInstallmentDues)[number]['items'][number]) => {
+    if (organizationDuePaymentMethod === 'cash') {
+      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash');
+    }
+    const channel = organizationDuePaymentMethod === 'bank'
+      ? paymentChannelOptions.find((option) => /بانک|انتقال/i.test(option.label))?.label
+      : organizationDuePaymentChannel;
+    if (!channel) {
+      alert(organizationDuePaymentMethod === 'bank'
+        ? 'ابتدا گزینه «انتقال بانکی» را در تنظیمات روش‌های پرداخت فعال کنید.'
+        : 'لطفاً دستگاه یا درگاه کارتخوان را انتخاب کنید.');
+      return false;
+    }
+    if (!organizationDueTrackingNumber.trim()) {
+      alert('برای پرداخت غیرنقدی، شماره پیگیری یا شماره مرجع الزامی است.');
+      return false;
+    }
+    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim());
+  };
 
   const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
     const amount = parseCurrencyNumber(installmentAmounts[installmentId] || '');
@@ -729,28 +752,40 @@ export const PaymentsPage: React.FC = () => {
               <div><h3 className="text-sm font-bold text-[#F4F3F8]">بیماران سررسید {toPersianDigits(selectedOrganizationDue.dueDateJalali)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{selectedOrganizationDue.organizationName} · {selectedOrganizationDue.organizationUnitName || 'همه واحدها'}</p></div>
               <button type="button" onClick={() => setSelectedOrganizationDue(null)} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8]">بستن</button>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-[#B9B8C8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatToman(selectedOrganizationDue.totalDue)} ریال</span>
-              {canRecordRestrictedInstallments && <button type="button" onClick={() => {
-                if (!window.confirm('تمام اقساط این سررسید به‌صورت نقدی ثبت شوند؟ هر قسط یک رسید مستقل خواهد داشت.')) return;
-                const failed = selectedOrganizationDue.items.filter((item) => !payInstallment(item.planId, item.installmentId, item.remaining, 'cash'));
-                if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز، باز بودن روز کاری و وضعیت اقساط را بررسی کنید.`);
-                else { alert('پرداخت تمام اقساط این سررسید ثبت شد.'); setSelectedOrganizationDue(null); }
-              }} className="rounded-lg bg-[#2EC4A6] px-4 py-2 text-xs font-bold text-[#171821]">پرداخت کلی سررسید (نقدی)</button>}
+            <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#F4F3F8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatToman(selectedOrganizationDue.totalDue)} ریال</span>
+                {canRecordRestrictedInstallments && <button type="button" onClick={() => {
+                  if (!window.confirm('تمام اقساط این سررسید با روش پرداخت انتخاب‌شده ثبت شوند؟ هر قسط یک رسید مستقل خواهد داشت.')) return;
+                  const failed = selectedOrganizationDue.items.filter((item) => !payOrganizationDueItem(item));
+                  if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ روش پرداخت، شماره پیگیری، مجوز و باز بودن روز کاری را بررسی کنید.`);
+                  else { alert('پرداخت تمام اقساط این سررسید ثبت شد.'); setSelectedOrganizationDue(null); }
+                }} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-[#20B99A] to-[#2EC4A6] px-4 py-2.5 text-xs font-extrabold text-[#111820] shadow-lg shadow-[#2EC4A6]/10 hover:brightness-110 transition"><CreditCard size={15} /> پرداخت کل سررسید</button>}
+              </div>
+              {canRecordRestrictedInstallments && <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select value={organizationDuePaymentMethod} onChange={(event) => { setOrganizationDuePaymentMethod(event.target.value as 'cash' | 'bank' | 'card'); setOrganizationDuePaymentChannel(''); setOrganizationDueTrackingNumber(''); }} className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs font-semibold text-[#F4F3F8]">
+                  <option value="cash">پرداخت نقدی</option><option value="bank">انتقال بانکی</option><option value="card">کارتخوان</option>
+                </select>
+                {organizationDuePaymentMethod !== 'cash' && <>
+                  {organizationDuePaymentMethod === 'card' && <select value={organizationDuePaymentChannel} onChange={(event) => setOrganizationDuePaymentChannel(event.target.value)} className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs text-[#F4F3F8]"><option value="">انتخاب دستگاه کارتخوان</option>{paymentChannelOptions.filter((option) => !/بانک|انتقال/i.test(option.label)).map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}</select>}
+                  {organizationDuePaymentMethod === 'bank' && <div className="flex items-center rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs font-semibold text-[#B9B8C8]">انتقال بانکی</div>}
+                  <input value={organizationDueTrackingNumber} onChange={(event) => setOrganizationDueTrackingNumber(event.target.value)} placeholder="شماره پیگیری / مرجع" className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs text-[#F4F3F8]" dir="ltr" />
+                </>}
+              </div>}
             </div>
             <div className="space-y-3">
               {selectedDuePatientGroups.map((group) => <div key={group.fileNumber} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div><p className="text-xs font-bold text-[#F4F3F8]">{group.patientName} · پرونده {toPersianDigits(group.fileNumber)}</p><p className="mt-1 text-[10px] text-[#85869A]">کد ملی: {group.patientNationalId || '—'} · تماس: {group.patientPhone || '—'}</p></div>
+                  <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#B79AFF]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
                   {canRecordRestrictedInstallments && <button type="button" onClick={() => {
                     if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
                     const failed = group.items.filter((item) => !payInstallment(item.planId, item.installmentId, item.remaining, 'cash'));
                     if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز و وضعیت روز کاری را بررسی کنید.`);
                     else alert('اقساط سررسید این بیمار ثبت شد.');
-                  }} className="rounded-lg bg-[#2EC4A6] px-3 py-1.5 text-[10px] font-bold text-[#171821]">پرداخت اقساط این بیمار</button>}
+                  }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2EC4A6] px-3 py-2 text-[10px] font-extrabold text-[#111820] shadow-md hover:brightness-110 transition"><CreditCard size={13} /> پرداخت اقساط این بیمار</button>}
                 </div>
                 <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-[11px]"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payInstallment(item.planId,item.installmentId,item.remaining,'cash'); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] text-[#B79AFF]">پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/40 bg-gradient-to-l from-[#493260] to-[#352746] px-3 py-2 text-[10px] font-bold text-[#E4D8FF] shadow-sm hover:border-[#B79AFF] hover:bg-[#493260] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
                 </tbody></table></div>
               </div>)}
             </div>
@@ -775,7 +810,7 @@ export const PaymentsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {visiblePatientPlans.map((plan) => {
               const patientRecord = patients.find((patient) => patient.fileNumber === plan.fileNumber);
               return (
@@ -783,10 +818,10 @@ export const PaymentsPage: React.FC = () => {
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
-                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">بیمار: {plan.patientName} · شماره پرونده: {toPersianDigits(plan.fileNumber)}</p>
-                    {patientRecord && <p className="text-[11px] text-[#85869A] mt-0.5">سازمان: {patientRecord.organizationName || '—'} · کد ملی: {patientRecord.nationalId || '—'} · تماس: {patientRecord.mobile || patientRecord.phone || '—'}</p>}
+                    <p className="text-sm font-extrabold text-white mt-1">بیمار: {plan.patientName} · شماره پرونده: <span className="text-[#D8C7FF]">{toPersianDigits(plan.fileNumber)}</span></p>
+                    {patientRecord && <p className="text-[11px] font-semibold text-[#D0D1DC] mt-1">سازمان: <span className="font-bold text-white">{patientRecord.organizationName || '—'}</span> · کد ملی: <span className="font-bold text-white">{patientRecord.nationalId || '—'}</span> · تماس: <span className="font-bold text-white">{patientRecord.mobile || patientRecord.phone || '—'}</span></p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="text-[10px] text-[#9B70FA] hover:text-[#B79AFF] underline">نمایش پرونده بیمار</button>}
+                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/50 bg-[#352746] px-3 py-1.5 text-[10px] font-bold text-[#D8C7FF] shadow-sm hover:bg-[#493260] hover:border-[#B79AFF] transition"><FolderOpen size={12} /> مشاهده پرونده</button>}
                       <span className="text-[11px] text-[#85869A]">{plan.notes || 'طرح درمان تخصصی'}</span>
                     </div>
                   </div>
@@ -797,7 +832,7 @@ export const PaymentsPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-[#85869A]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#C4C5D1] font-semibold">
                   <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ریال</strong></div>
                   <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ریال</strong></div>
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
@@ -870,7 +905,7 @@ export const PaymentsPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount)}
-                              className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-l from-[#9B70FA] to-[#7C3AED] hover:brightness-110 text-white text-[10px] font-extrabold shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition"
                             >
                               ثبت مبلغ
                             </button>
