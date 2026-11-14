@@ -39,7 +39,6 @@ export const SettingsPage: React.FC = () => {
     toggleFeatureLock,
     users,
     updateUserPermissions,
-    addUser,
     updateUser,
     auditLogs,
     exportBackup,
