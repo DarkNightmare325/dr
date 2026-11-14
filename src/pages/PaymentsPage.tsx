@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import {
   CreditCard,
+  FolderOpen,
   Wallet,
   Receipt,
   Printer,
@@ -779,7 +780,7 @@ export const PaymentsPage: React.FC = () => {
                   <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#B79AFF]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
                   {canRecordRestrictedInstallments && <button type="button" onClick={() => {
                     if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
-                    const failed = group.items.filter((item) => !payInstallment(item.planId, item.installmentId, item.remaining, 'cash'));
+                    const failed = group.items.filter((item) => !payOrganizationDueItem(item));
                     if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز و وضعیت روز کاری را بررسی کنید.`);
                     else alert('اقساط سررسید این بیمار ثبت شد.');
                   }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2EC4A6] px-3 py-2 text-[10px] font-extrabold text-[#111820] shadow-md hover:brightness-110 transition"><CreditCard size={13} /> پرداخت اقساط این بیمار</button>}
