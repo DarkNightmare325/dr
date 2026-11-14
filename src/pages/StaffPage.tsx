@@ -1242,66 +1242,67 @@ export const StaffPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Login Account Option */}
-              <div className="pt-3 border-t border-[#30323E] space-y-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={createLoginUser}
-                    onChange={(e) => setCreateLoginUser(e.target.checked)}
-                    className="w-4 h-4 rounded text-[#8B5CF6]"
-                  />
-                  <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
-                </label>
-
-                {createLoginUser && !editingStaffId && (
-                  <div className="bg-[#2B2D39] p-4 rounded-2xl border border-[#3D4050] space-y-3">
-                    <div>
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">نام کاربری جهت ورود به برنامه</label>
-                      <input
-                        type="text"
-                        value={newUsername}
-                        onChange={(e) => setNewUsername(e.target.value)}
-                        placeholder="مثال: maryam_gh"
-                        className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">رمز ورود دلخواه (حداقل ۵ نویسه)
-                        <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
-                      </label>
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">تکرار رمز ورود
-                        <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(e) => setNewUserPasswordConfirm(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
-                      </label>
-                    </div>
-                    <div>
-                      <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
-                        {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
-                          const isChecked = selectedNewPermissions.includes(p.key);
-                          return (
-                            <label
-                              key={p.key}
-                              className="flex items-center gap-2 p-1.5 rounded hover:bg-[#2B2D39] cursor-pointer text-[11px]"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => handleToggleNewPermission(p.key)}
-                                className="w-3.5 h-3.5 rounded text-[#8B5CF6]"
-                              />
-                              <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
-                                {p.label}
-                              </span>
-                            </label>
-                          );
-                        })}
+              {!editingStaffId && (
+                <div className="pt-3 border-t border-[#30323E] space-y-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={createLoginUser}
+                      onChange={(e) => setCreateLoginUser(e.target.checked)}
+                      className="w-4 h-4 rounded text-[#8B5CF6]"
+                    />
+                    <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
+                  </label>
+  
+                  {createLoginUser && !editingStaffId && (
+                    <div className="bg-[#2B2D39] p-4 rounded-2xl border border-[#3D4050] space-y-3">
+                      <div>
+                        <label className="block text-[#B9B8C8] mb-1 font-medium">نام کاربری جهت ورود به برنامه</label>
+                        <input
+                          type="text"
+                          value={newUsername}
+                          onChange={(e) => setNewUsername(e.target.value)}
+                          placeholder="مثال: maryam_gh"
+                          className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
+                        />
+                      </div>
+  
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="block text-[#B9B8C8] mb-1 font-medium">رمز ورود دلخواه (حداقل ۵ نویسه)
+                          <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(e) => setNewUserPassword(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                        </label>
+                        <label className="block text-[#B9B8C8] mb-1 font-medium">تکرار رمز ورود
+                          <input type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(e) => setNewUserPasswordConfirm(e.target.value)} dir="ltr" className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                        </label>
+                      </div>
+                      <div>
+                        <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
+                          {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
+                            const isChecked = selectedNewPermissions.includes(p.key);
+                            return (
+                              <label
+                                key={p.key}
+                                className="flex items-center gap-2 p-1.5 rounded hover:bg-[#2B2D39] cursor-pointer text-[11px]"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => handleToggleNewPermission(p.key)}
+                                  className="w-3.5 h-3.5 rounded text-[#8B5CF6]"
+                                />
+                                <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
+                                  {p.label}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
                 <button
