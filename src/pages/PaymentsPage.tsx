@@ -360,6 +360,32 @@ export const PaymentsPage: React.FC = () => {
     return { ...plan, installments };
   }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0);
 
+  const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
+    const amount = parseCurrencyNumber(installmentAmounts[installmentId] || '');
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
+      alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
+      return;
+    }
+    const selectedMethod = installmentPaymentMethods[installmentId] || 'cash';
+    const selectedChannel = installmentPaymentTerminals[installmentId];
+    const selectedTracking = installmentPaymentTrackingNumbers[installmentId] || '';
+    if (selectedMethod === 'card' && !selectedChannel) {
+      alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.');
+      return;
+    }
+    if (selectedMethod === 'card' && !selectedTracking.trim()) {
+      alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
+      return;
+    }
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking);
+    if (!success) {
+      alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
+      return;
+    }
+    setInstallmentAmounts((prev) => ({ ...prev, [installmentId]: '' }));
+    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [installmentId]: '' }));
+  };
+
   return (
     <div className="space-y-4">
       {/* ===================== TOP LOOKUP BAR ===================== */}
@@ -656,23 +682,7 @@ export const PaymentsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const amount = parseCurrencyNumber(installmentAmounts[inst.id] || '');
-                  if (amount <= 0 || amount > inst.amount - inst.paidAmount) {
-                    alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
-                    return;
-                  }
-                  const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
-                  const selectedChannel = installmentPaymentTerminals[inst.id];
-                  const selectedTracking = installmentPaymentTrackingNumbers[inst.id] || '';
-                  if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                  if (selectedMethod === 'card' && !selectedTracking.trim()) { alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.'); return; }
-                  const success = payInstallment(plan.id, inst.id, amount, selectedMethod, selectedChannel, selectedTracking);
-                  if (!success) {
-                    alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
-                    return;
-                  }
-                  setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
-                  setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                  handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount);
                 }}
                 className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
               >
@@ -809,16 +819,25 @@ export const PaymentsPage: React.FC = () => {
                             <span>پرداخت شد</span>
                           </span>
                         ) : canRecordRestrictedInstallments ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={installmentAmounts[inst.id] ?? ''}
+                              onChange={(event) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(event.target.value) }))}
+                              placeholder={`مبلغ پرداختی تا ${formatToman(Math.max(0, inst.amount - inst.paidAmount))}`}
+                              aria-label={`مبلغ پرداخت قسط ${inst.installmentIndex}`}
+                              className="h-8 w-36 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                            />
                             <select
                               value={installmentPaymentMethods[inst.id] || 'cash'}
-                              onChange={(e) => {
-                                const nextMethod = e.target.value as 'cash' | 'card';
+                              onChange={(event) => {
+                                const nextMethod = event.target.value as 'cash' | 'card';
                                 setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
                                 if (nextMethod === 'cash') {
-                    setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
-                    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
-                  }
+                                  setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                                  setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                                }
                               }}
                               aria-label="روش پرداخت قسط"
                               className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
@@ -828,31 +847,32 @@ export const PaymentsPage: React.FC = () => {
                             </select>
                             {installmentPaymentMethods[inst.id] === 'card' && (
                               <>
-                              <select
-                                value={installmentPaymentTerminals[inst.id] || ''}
-                                onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
-                                aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
-                                className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                              >
-                                <option value="">انتخاب دستگاه</option>
-                                {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
-                              </select>
-                              <input type="text" value={installmentPaymentTrackingNumbers[inst.id] || ''} onChange={(event) => setInstallmentPaymentTrackingNumbers((previous) => ({ ...previous, [inst.id]: event.target.value }))} placeholder="شماره پیگیری *" aria-label="شماره پیگیری پرداخت قسط" dir="ltr" className="h-8 min-w-[120px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]" />
+                                <select
+                                  value={installmentPaymentTerminals[inst.id] || ''}
+                                  onChange={(event) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                  aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
+                                  className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                >
+                                  <option value="">انتخاب دستگاه</option>
+                                  {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                                </select>
+                                <input
+                                  type="text"
+                                  value={installmentPaymentTrackingNumbers[inst.id] || ''}
+                                  onChange={(event) => setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                  placeholder="شماره پیگیری *"
+                                  aria-label="شماره پیگیری پرداخت قسط"
+                                  dir="ltr"
+                                  className="h-8 min-w-[120px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                />
                               </>
                             )}
                             <button
-                            onClick={() => {
-                              const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
-                              const selectedChannel = installmentPaymentTerminals[inst.id];
-                              const selectedTracking = installmentPaymentTrackingNumbers[inst.id] || '';
-                              if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                              if (selectedMethod === 'card' && !selectedTracking.trim()) { alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.'); return; }
-                              const success = payInstallment(plan.id, inst.id, inst.amount, selectedMethod, selectedChannel, selectedTracking);
-                              if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
-                            }}
-                            className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
-                          >
-                            ثبت پرداخت
+                              type="button"
+                              onClick={() => handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount)}
+                              className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              ثبت مبلغ
                             </button>
                           </div>
                         ) : (
