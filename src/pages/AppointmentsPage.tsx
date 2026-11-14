@@ -316,7 +316,7 @@ export const AppointmentsPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Top Header & Filters */}
-      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#F4F3F8]">نوبت‌دهی و تقویم هوشمند</h2>
           <p className="text-xs text-[#B9B8C8]">
@@ -325,17 +325,6 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Doctor filter 220px per spec */}
-          <select
-            value={doctorFilter}
-            onChange={(e) => setDoctorFilter(e.target.value)}
-            className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-          >
-            {doctors.map((d) => (
-              <option key={d.id} value={d.id}>{d.fullName}</option>
-            ))}
-          </select>
-
           <button
             onClick={() => window.print()}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium flex items-center gap-2 border border-[#3D4050] transition-colors"
@@ -354,10 +343,97 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Main 2 columns layout: Calendar (38%) & Daily Appointments (62%) */}
+      {/* Doctor and calendar selectors */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Doctor selection */}
+        <div className="lg:col-span-5 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-center gap-4">
+          <div className="flex items-center gap-2">
+            <User size={18} className="text-[#8B5CF6]" />
+            <div>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب پزشک</h3>
+              <p className="text-[11px] text-[#85869A] mt-1">نوبت‌های پزشک انتخاب‌شده در تاریخ مشخص‌شده نمایش داده می‌شوند</p>
+            </div>
+          </div>
+          <select
+            aria-label="انتخاب پزشک برای نمایش نوبت‌ها"
+            value={doctorFilter}
+            onChange={(event) => setDoctorFilter(event.target.value)}
+            className="w-full h-12 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-[#F4F3F8] focus:border-[#8B5CF6] outline-none"
+          >
+            {doctors.map((doctor) => (
+              <option key={doctor.id} value={doctor.id}>{doctor.fullName}</option>
+            ))}
+          </select>
+          <div className="flex items-center justify-between rounded-xl bg-[#2B2D39] border border-[#3D4050]/70 px-3 py-2.5">
+            <span className="text-xs text-[#B9B8C8]">نوبت‌های این روز</span>
+            <strong className="text-sm text-[#8B5CF6] tabular-nums">{toPersianDigits(filteredAppointments.length)}</strong>
+          </div>
+        </div>
+
+        {/* LEFT in RTL: Jalali Calendar (38% => ~5 cols) */}
+        <div className="lg:col-span-7 bg-[#242631] border border-[#3D4050] rounded-2xl p-3 flex flex-col justify-between">
+          <div>
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#30323E] mb-3"><div className="flex items-center gap-2 shrink-0"><CalendarIcon size={17} className="text-[#8B5CF6]"/><span className="text-xs font-bold text-[#F4F3F8]">تقویم</span></div><div className="flex items-center gap-2"><select aria-label="ماه تقویم" value={currentMonth} onChange={(event)=>{const month=Number(event.target.value);setCurrentMonth(month);setSelectedDate(`${currentYear}/${String(month).padStart(2,'0')}/01`);}} className="h-8 min-w-[100px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={index+1}>{month}</option>)}</select><select aria-label="سال تقویم" value={currentYear} onChange={(event)=>{const year=Number(event.target.value);setCurrentYear(year);setSelectedDate(`${year}/${String(currentMonth).padStart(2,'0')}/01`);}} className="h-8 min-w-[78px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{Array.from({length:21},(_,index)=>1395+index).map((year)=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select></div></div>
+
+            {/* Weekdays */}
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#85869A] mb-2">
+              {JALALI_WEEKDAY_NAMES.map((w, idx) => (
+                <div key={idx} className={idx === 6 ? 'text-[#EF5B6B]' : ''}>{w}</div>
+              ))}
+            </div>
+
+            {/* 7-column Calendar Grid */}
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+              {calendarDays.map((day, idx) => {
+                const isSelected = day.fullDateJalali === selectedDate;
+                const isFri = day.isHoliday;
+
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      if (day.isCurrentMonth) setSelectedDate(day.fullDateJalali);
+                    }}
+                    disabled={!day.isCurrentMonth}
+                    title={day.occasionText || day.fullDateJalali}
+                    className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
+                      !day.isCurrentMonth
+                        ? (isFri ? 'opacity-50 text-[#EF5B6B] cursor-default' : 'opacity-50 text-[#85869A] cursor-default')
+                        : isSelected
+                        ? 'bg-[#8B5CF6] text-white font-bold shadow-lg shadow-[#8B5CF6]/40'
+                        : isFri
+                        ? 'text-[#EF5B6B] hover:bg-[#2B2D39]'
+                        : 'text-[#F4F3F8] hover:bg-[#2B2D39]'
+                    }`}
+                  >
+                    <span>{toPersianDigits(day.dayNumber)}</span>
+                    {day.appointmentsCount > 0 && (
+                      <span className={`text-[9px] px-1 rounded-full tabular-nums ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-[#352746] text-[#9B70FA]'
+                      }`}>
+                        {toPersianDigits(day.appointmentsCount)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {selectedDateOccasion && <div className="mt-2 rounded-lg border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 px-2.5 py-2 text-[10px] leading-5 text-[#EF8B96]">تعطیل رسمی: {selectedDateOccasion}</div>}
+          {/* Quick Note */}
+          <div className="pt-2 border-t border-[#30323E] text-[10px] text-[#85869A] flex items-center justify-between mt-2">
+            <span>تاریخ انتخاب شده: <strong className="text-[#F4F3F8]">{toPersianDigits(selectedDate)}</strong></span>
+            <span className="text-[#2EC4A6]">کنترل تداخل زمان نوبت فعال است</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Selected day's appointments */}
+      <div className="grid grid-cols-1 gap-4">
         {/* RIGHT in RTL: Daily Appointments Table (62% => ~7 cols) */}
-        <div className="lg:col-span-8 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between">
+        <div className="lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
@@ -482,12 +558,12 @@ export const AppointmentsPage: React.FC = () => {
                                 type="button"
                                 aria-label={`حذف نوبت از فهرست ${apt.patientName}`}
                                 onClick={() => {
-                                  const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} به‌طور کامل حذف شود؟ این عملیات قابل بازگشت نیست.`);
+                                  const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} از فهرست نوبت‌ها مخفی شود؟ سابقه آن در پایگاه داده حفظ می‌شود.`);
                                   if (!confirmed) return;
                                   if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
                                 }}
                                 className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                                title="حذف کامل نوبت"
+                                title="حذف نوبت از فهرست"
                               >
                                 <Trash2 size={14} />
                                 <span className="text-[10px]">حذف نوبت</span>
@@ -508,65 +584,6 @@ export const AppointmentsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-          </div>
-        </div>
-
-        {/* LEFT in RTL: Jalali Calendar (38% => ~5 cols) */}
-        <div className="lg:col-span-4 bg-[#242631] border border-[#3D4050] rounded-2xl p-3 flex flex-col justify-between">
-          <div>
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#30323E] mb-3"><div className="flex items-center gap-2 shrink-0"><CalendarIcon size={17} className="text-[#8B5CF6]"/><span className="text-xs font-bold text-[#F4F3F8]">تقویم</span></div><div className="flex items-center gap-2"><select aria-label="ماه تقویم" value={currentMonth} onChange={(event)=>{const month=Number(event.target.value);setCurrentMonth(month);setSelectedDate(`${currentYear}/${String(month).padStart(2,'0')}/01`);}} className="h-8 min-w-[100px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={index+1}>{month}</option>)}</select><select aria-label="سال تقویم" value={currentYear} onChange={(event)=>{const year=Number(event.target.value);setCurrentYear(year);setSelectedDate(`${year}/${String(currentMonth).padStart(2,'0')}/01`);}} className="h-8 min-w-[78px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{Array.from({length:21},(_,index)=>1395+index).map((year)=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select></div></div>
-
-            {/* Weekdays */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#85869A] mb-2">
-              {JALALI_WEEKDAY_NAMES.map((w, idx) => (
-                <div key={idx} className={idx === 6 ? 'text-[#EF5B6B]' : ''}>{w}</div>
-              ))}
-            </div>
-
-            {/* 7-column Calendar Grid */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
-              {calendarDays.map((day, idx) => {
-                const isSelected = day.fullDateJalali === selectedDate;
-                const isFri = day.isHoliday;
-
-                return (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      if (day.isCurrentMonth) setSelectedDate(day.fullDateJalali);
-                    }}
-                    disabled={!day.isCurrentMonth}
-                    title={day.occasionText || day.fullDateJalali}
-                    className={`h-8 rounded-lg flex flex-col items-center justify-center font-medium transition-all relative ${
-                      !day.isCurrentMonth
-                        ? (isFri ? 'opacity-50 text-[#EF5B6B] cursor-default' : 'opacity-50 text-[#85869A] cursor-default')
-                        : isSelected
-                        ? 'bg-[#8B5CF6] text-white font-bold shadow-lg shadow-[#8B5CF6]/40'
-                        : isFri
-                        ? 'text-[#EF5B6B] hover:bg-[#2B2D39]'
-                        : 'text-[#F4F3F8] hover:bg-[#2B2D39]'
-                    }`}
-                  >
-                    <span>{toPersianDigits(day.dayNumber)}</span>
-                    {day.appointmentsCount > 0 && (
-                      <span className={`text-[9px] px-1 rounded-full tabular-nums ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#352746] text-[#9B70FA]'
-                      }`}>
-                        {toPersianDigits(day.appointmentsCount)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {selectedDateOccasion && <div className="mt-2 rounded-lg border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 px-2.5 py-2 text-[10px] leading-5 text-[#EF8B96]">تعطیل رسمی: {selectedDateOccasion}</div>}
-          {/* Quick Note */}
-          <div className="pt-2 border-t border-[#30323E] text-[10px] text-[#85869A] flex items-center justify-between mt-2">
-            <span>تاریخ انتخاب شده: <strong className="text-[#F4F3F8]">{toPersianDigits(selectedDate)}</strong></span>
-            <span className="text-[#2EC4A6]">کنترل تداخل زمان نوبت فعال است</span>
           </div>
         </div>
       </div>
