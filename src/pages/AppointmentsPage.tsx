@@ -498,18 +498,17 @@ export const AppointmentsPage: React.FC = () => {
                             {canCancelAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
                               <button
                                 type="button"
-                                aria-label={`لغو نوبت ${apt.patientName}`}
+                                aria-label={`حذف کامل نوبت ${apt.patientName}`}
                                 onClick={() => {
-                                  const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} را وارد کنید:`);
-                                  if (reason === null) return;
-                                  if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
-                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                  const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} به‌طور کامل حذف شود؟ این عملیات قابل بازگشت نیست.`);
+                                  if (!confirmed) return;
+                                  if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
                                 }}
                                 className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
-                                title="لغو نوبت با ثبت دلیل و حفظ سابقه"
+                                title="حذف کامل نوبت"
                               >
                                 <Trash2 size={14} />
-                                <span className="text-[10px]">لغو نوبت</span>
+                                <span className="text-[10px]">حذف نوبت</span>
                               </button>
                             )}
                           </div>
