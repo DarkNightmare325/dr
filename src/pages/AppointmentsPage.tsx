@@ -451,16 +451,16 @@ export const AppointmentsPage: React.FC = () => {
               <table className="w-full min-w-[1180px] table-fixed text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
-                    <th className="w-[90px] py-2.5 font-medium">ساعت</th>
-                    <th className="w-[90px] py-2.5 font-medium">شماره پرونده</th>
-                    <th className="w-[170px] py-2.5 font-medium">نام و نام خانوادگی</th>
-                    <th className="w-[145px] py-2.5 font-medium">شماره تماس</th>
-                    <th className="w-[190px] py-2.5 font-medium">علت مراجعه</th>
-                    <th className="w-[120px] py-2.5 font-medium">وضعیت</th>
-                    <th className="py-2.5 font-medium">پیگیری</th>
-                    <th className="py-2.5 font-medium">ثبت‌کننده</th>
-                    <th className="py-2.5 font-medium">پیگیری‌کننده</th>
-                    <th className="py-2.5 font-medium text-center">عملیات</th>
+                    <th className="w-[76px] py-2.5 font-medium">ساعت</th>
+                    <th className="w-[96px] py-2.5 font-medium">شماره پرونده</th>
+                    <th className="w-[150px] py-2.5 font-medium">نام و نام خانوادگی</th>
+                    <th className="w-[125px] py-2.5 font-medium">شماره تماس</th>
+                    <th className="w-[160px] py-2.5 font-medium">علت مراجعه</th>
+                    <th className="w-[118px] py-2.5 font-medium">وضعیت</th>
+                    <th className="w-[150px] py-2.5 font-medium">پیگیری</th>
+                    <th className="w-[120px] py-2.5 font-medium">ثبت‌کننده</th>
+                    <th className="w-[120px] py-2.5 font-medium">پیگیری‌کننده</th>
+                    <th className="w-[92px] py-2.5 font-medium text-center">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -468,9 +468,9 @@ export const AppointmentsPage: React.FC = () => {
                     return (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/50 transition-colors">
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums whitespace-nowrap" dir="ltr">{toPersianDigits(apt.time || '—')}</td>
-                        <td className="py-3 font-semibold text-[#B9B8C8] tabular-nums">{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</td>
-                        <td className="py-3 font-semibold text-[#F4F3F8] truncate" title={apt.patientName}>{apt.patientName}</td>
-                        <td className="py-3 font-mono text-[#B9B8C8] whitespace-nowrap" dir="ltr">{apt.patientPhone || '—'}</td>
+                        <td className="py-3 px-2 font-semibold text-[#B9B8C8] tabular-nums"><div className="truncate" title={apt.fileNumber ? String(apt.fileNumber) : '—'}>{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</div></td>
+                        <td className="py-3 px-2 font-semibold text-[#F4F3F8]"><div className="w-full truncate" title={apt.patientName}>{apt.patientName}</div></td>
+                        <td className="py-3 px-2 font-mono text-[#B9B8C8]" dir="ltr"><div className="w-full truncate" title={apt.patientPhone || '—'}>{apt.patientPhone || '—'}</div></td>
                         <td className="py-2">
                           <input
                             aria-label={`علت مراجعه ${apt.patientName}`}
@@ -485,7 +485,8 @@ export const AppointmentsPage: React.FC = () => {
                               }
                               setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
                             }}
-                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6]"
+                            title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
                             placeholder="علت مراجعه"
                           />
                         </td>
@@ -506,7 +507,8 @@ export const AppointmentsPage: React.FC = () => {
                               const result = updateAppointment(apt.id, { status: nextStatus });
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
                             }}
-                            className="h-8 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]"
+                            title={{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
+                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] truncate overflow-hidden"
                           >
                             <option value="registered">ثبت شده</option>
                             <option value="waiting">در انتظار نوبت</option>
@@ -523,7 +525,8 @@ export const AppointmentsPage: React.FC = () => {
                               const result = updateAppointment(apt.id, { followUp: e.target.value });
                               if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
                             }}
-                            className="h-8 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] max-w-[150px] cursor-pointer truncate"
+                            title={apt.followUp || 'بدون پیگیری'}
+                            className="h-8 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
                           >
                             <option value="">-- بدون پیگیری --</option>
                             {followUpOptions.map((opt) => (
@@ -531,8 +534,8 @@ export const AppointmentsPage: React.FC = () => {
                             ))}
                           </select>
                         </td>
-                        <td className="py-3 text-[11px] text-[#85869A]">{apt.createdBy || 'منشی'}</td>
-                        <td className="py-3 text-[11px] text-[#85869A]">{apt.followUpBy || '—'}</td>
+                        <td className="py-3 px-2 text-[11px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
+                        <td className="py-3 px-2 text-[11px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>
                         <td className="py-3">
                           <div className="flex items-center justify-center gap-2">
                             {canEditAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
@@ -562,11 +565,10 @@ export const AppointmentsPage: React.FC = () => {
                                   if (!confirmed) return;
                                   if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
                                 }}
-                                className="inline-flex items-center gap-1 text-[#85869A] hover:text-[#EF5B6B] transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF5B6B] hover:bg-[#EF5B6B]/10 transition-colors cursor-pointer"
                                 title="حذف نوبت از فهرست"
                               >
-                                <Trash2 size={14} />
-                                <span className="text-[10px]">حذف نوبت</span>
+                                <Trash2 size={15} />
                               </button>
                             )}
                           </div>
