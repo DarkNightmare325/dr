@@ -1242,7 +1242,7 @@ export const StaffPage: React.FC = () => {
                 </div>
               </div>
 
-              {!editingStaffId && (
+              {!editingStaffId && isManager && (
                 <div className="pt-3 border-t border-[#30323E] space-y-3">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
