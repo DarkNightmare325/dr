@@ -118,6 +118,8 @@ export interface Appointment {
   createdBy: string;
   createdAtJalali: string;
   cancelReason?: string;
+  /** Soft-deleted appointments stay in storage for referential and backup safety. */
+  isDeleted?: boolean;
 }
 
 export interface ToothSurfaceSelection {
