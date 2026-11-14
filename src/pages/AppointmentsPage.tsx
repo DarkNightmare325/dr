@@ -447,31 +447,25 @@ export const AppointmentsPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] table-fixed text-right text-xs">
+            <div className="w-full overflow-hidden">
+              <table className="w-full min-w-0 table-fixed text-right text-[11px]">
+                <colgroup>
+                  <col style={{ width: '6%' }} /><col style={{ width: '6%' }} /><col style={{ width: '12%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '10%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '7%' }} />
+                </colgroup>
                 <thead>
-                  <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
-                    <th className="w-[76px] py-2.5 font-medium">ساعت</th>
-                    <th className="w-[96px] py-2.5 font-medium">شماره پرونده</th>
-                    <th className="w-[150px] py-2.5 font-medium">نام و نام خانوادگی</th>
-                    <th className="w-[125px] py-2.5 font-medium">شماره تماس</th>
-                    <th className="w-[160px] py-2.5 font-medium">علت مراجعه</th>
-                    <th className="w-[118px] py-2.5 font-medium">وضعیت</th>
-                    <th className="w-[150px] py-2.5 font-medium">پیگیری</th>
-                    <th className="w-[120px] py-2.5 font-medium">ثبت‌کننده</th>
-                    <th className="w-[120px] py-2.5 font-medium">پیگیری‌کننده</th>
-                    <th className="w-[92px] py-2.5 font-medium text-center">عملیات</th>
+                  <tr className="text-[#85869A] border-b border-[#30323E]/80">
+                    <th className="py-2 px-1 font-medium">ساعت</th><th className="py-2 px-1 font-medium">شماره پرونده</th><th className="py-2 px-1 font-medium">نام و نام خانوادگی</th><th className="py-2 px-1 font-medium">شماره تماس</th><th className="py-2 px-1 font-medium">علت مراجعه</th><th className="py-2 px-1 font-medium">وضعیت</th><th className="py-2 px-1 font-medium">پیگیری</th><th className="py-2 px-1 font-medium">ثبت‌کننده</th><th className="py-2 px-1 font-medium">پیگیری‌کننده</th><th className="py-2 px-1 font-medium text-center">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
                   {filteredAppointments.map((apt) => {
                     return (
-                      <tr key={apt.id} className="hover:bg-[#2B2D39]/50 transition-colors">
-                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums whitespace-nowrap" dir="ltr">{toPersianDigits(apt.time || '—')}</td>
-                        <td className="py-3 px-2 font-semibold text-[#B9B8C8] tabular-nums"><div className="truncate" title={apt.fileNumber ? String(apt.fileNumber) : '—'}>{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</div></td>
-                        <td className="py-3 px-2 font-semibold text-[#F4F3F8]"><div className="w-full truncate" title={apt.patientName}>{apt.patientName}</div></td>
-                        <td className="py-3 px-2 font-mono text-[#B9B8C8]" dir="ltr"><div className="w-full truncate" title={apt.patientPhone || '—'}>{apt.patientPhone || '—'}</div></td>
-                        <td className="py-2">
+                      <tr key={apt.id} className="h-12 hover:bg-[#2B2D39]/50 transition-colors">
+                        <td className="py-2 px-1 font-bold text-[#8B5CF6] tabular-nums whitespace-nowrap" dir="ltr"><span className="block truncate" title={apt.time || '—'}>{toPersianDigits(apt.time || '—')}</span></td>
+                        <td className="py-2 px-1 font-semibold text-[#B9B8C8] tabular-nums"><div className="w-full truncate" title={apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}>{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</div></td>
+                        <td className="py-2 px-1 font-semibold text-[#F4F3F8]"><div className="w-full truncate" title={apt.patientName}>{apt.patientName}</div></td>
+                        <td className="py-2 px-1 font-mono text-[#B9B8C8]" dir="ltr"><div className="w-full truncate" title={apt.patientPhone || '—'}>{apt.patientPhone || '—'}</div></td>
+                        <td className="py-2 px-1">
                           <input
                             aria-label={`علت مراجعه ${apt.patientName}`}
                             value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
@@ -486,11 +480,11 @@ export const AppointmentsPage: React.FC = () => {
                               setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
                             }}
                             title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
-                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
+                            className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
                             placeholder="علت مراجعه"
                           />
                         </td>
-                        <td className="py-2">
+                        <td className="py-2 px-1">
                           <select
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
@@ -508,7 +502,7 @@ export const AppointmentsPage: React.FC = () => {
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
                             }}
                             title={{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
-                            className="h-8 w-full min-w-0 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8] truncate overflow-hidden"
+                            className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1 text-[10px] text-[#F4F3F8] truncate overflow-hidden"
                           >
                             <option value="registered">ثبت شده</option>
                             <option value="waiting">در انتظار نوبت</option>
@@ -517,7 +511,7 @@ export const AppointmentsPage: React.FC = () => {
                             <option value="cancelled">لغو شده</option>
                           </select>
                         </td>
-                        <td className="py-3">
+                        <td className="py-2 px-1">
                           <select
                             value={apt.followUp || ''}
                             disabled={apt.status === 'done' || apt.status === 'cancelled'}
@@ -526,7 +520,7 @@ export const AppointmentsPage: React.FC = () => {
                               if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
                             }}
                             title={apt.followUp || 'بدون پیگیری'}
-                            className="h-8 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-[11px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
+                            className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
                           >
                             <option value="">-- بدون پیگیری --</option>
                             {followUpOptions.map((opt) => (
@@ -534,10 +528,10 @@ export const AppointmentsPage: React.FC = () => {
                             ))}
                           </select>
                         </td>
-                        <td className="py-3 px-2 text-[11px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
+                        <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
                         <td className="py-3 px-2 text-[11px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>
-                        <td className="py-3">
-                          <div className="flex items-center justify-center gap-2">
+                        <td className="py-2 px-1">
+                          <div className="flex items-center justify-center gap-1">
                             {canEditAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
                               <button
                                 onClick={() => handleEditModal(apt)}
@@ -566,7 +560,7 @@ export const AppointmentsPage: React.FC = () => {
                                   if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
                                 }}
                                 className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF5B6B] hover:bg-[#EF5B6B]/10 transition-colors cursor-pointer"
-                                title="حذف نوبت از فهرست"
+                                 
                               >
                                 <Trash2 size={15} />
                               </button>
