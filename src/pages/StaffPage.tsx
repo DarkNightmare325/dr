@@ -1248,7 +1248,7 @@ export const StaffPage: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={createLoginUser}
-                      onChange={(e) => setCreateLoginUser(e.target.checked)}
+                      onChange={(e) => { const enabled = e.target.checked; setCreateLoginUser(enabled); if (!enabled) { setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm(''); setSelectedNewPermissions([]); } }}
                       className="w-4 h-4 rounded text-[#8B5CF6]"
                     />
                     <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
