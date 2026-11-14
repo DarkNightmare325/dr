@@ -41,6 +41,7 @@ export const AppointmentsPage: React.FC = () => {
     addAppointment,
     updateAppointment,
     cancelAppointment,
+    deleteAppointment,
     staffList,
     searchPatients,
     getOptionsFor,
