@@ -454,7 +454,7 @@ export const AppointmentsPage: React.FC = () => {
                 </colgroup>
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80">
-                    <th className="py-2 px-1 font-medium">ساعت</th><th className="py-2 px-1 font-medium">شماره پرونده</th><th className="py-2 px-1 font-medium">نام و نام خانوادگی</th><th className="py-2 px-1 font-medium">شماره تماس</th><th className="py-2 px-1 font-medium">علت مراجعه</th><th className="py-2 px-1 font-medium">وضعیت</th><th className="py-2 px-1 font-medium">پیگیری</th><th className="py-2 px-1 font-medium">ثبت‌کننده</th><th className="py-2 px-1 font-medium">پیگیری‌کننده</th><th className="py-2 px-1 font-medium text-center">عملیات</th>
+                    <th className="py-2 px-1 font-medium whitespace-nowrap overflow-hidden text-ellipsis">ساعت</th><th className="py-2 px-1 font-medium">شماره پرونده</th><th className="py-2 px-1 font-medium">نام و نام خانوادگی</th><th className="py-2 px-1 font-medium">شماره تماس</th><th className="py-2 px-1 font-medium">علت مراجعه</th><th className="py-2 px-1 font-medium">وضعیت</th><th className="py-2 px-1 font-medium">پیگیری</th><th className="py-2 px-1 font-medium">ثبت‌کننده</th><th className="py-2 px-1 font-medium">پیگیری‌کننده</th><th className="py-2 px-1 font-medium text-center">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -529,7 +529,7 @@ export const AppointmentsPage: React.FC = () => {
                           </select>
                         </td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
-                        <td className="py-3 px-2 text-[11px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>
+                        <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>
                         <td className="py-2 px-1">
                           <div className="flex items-center justify-center gap-1">
                             {canEditAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
