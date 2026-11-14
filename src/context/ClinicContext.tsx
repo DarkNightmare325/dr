@@ -1142,8 +1142,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد حذف نوبت', 'نوبت موردنظر پیدا نشد.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((previous) => previous.filter((item) => item.id !== id));
-    logAuditEvent('نوبت‌دهی', 'حذف کامل نوبت', `نوبت ${appointment.patientName} در تاریخ ${appointment.dateJalali} حذف شد.`, `شناسه ${id}`);
+    setAppointments((previous) => previous.map((item) => item.id === id ? { ...item, isDeleted: true } : item));
+    logAuditEvent('نوبت‌دهی', 'حذف نوبت از فهرست', `نوبت ${appointment.patientName} در تاریخ ${appointment.dateJalali} از فهرست حذف شد؛ سابقه در پایگاه داده حفظ شد.`, `شناسه ${id}`);
     return true;
   };
 
@@ -2702,7 +2702,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPatient,
         updatePatient,
         softDeletePatient,
-        appointments: exposeRecordsToClient(canExposeClinicData && canViewAppointments, appointments),
+        appointments: exposeRecordsToClient(canExposeClinicData && canViewAppointments, appointments.filter((appointment) => !appointment.isDeleted)),
         addAppointment,
         updateAppointment,
         cancelAppointment,
