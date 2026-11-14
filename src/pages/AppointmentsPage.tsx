@@ -10,7 +10,6 @@ import {
   Printer,
   ChevronLeft,
   ChevronRight,
-  Filter,
   Eye,
   Edit2,
   Trash2,
@@ -33,7 +32,6 @@ import {
   getDaysInJalaliMonth,
   getOfficialHoliday,
 } from '../utils/jalali';
-import { matchesAppointmentStatusFilter } from '../utils/appointmentConflict';
 
 export const AppointmentsPage: React.FC = () => {
   const {
@@ -60,7 +58,6 @@ export const AppointmentsPage: React.FC = () => {
 
   // Filters
   const [doctorFilter, setDoctorFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -105,7 +102,7 @@ export const AppointmentsPage: React.FC = () => {
   // Calendar days
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    if (appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
+    if (!appointment.isDeleted && appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
@@ -118,8 +115,7 @@ export const AppointmentsPage: React.FC = () => {
     const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     const matchesDate = normalizedAppointmentDate === selectedDate;
     const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
-    const matchesStatus = matchesAppointmentStatusFilter(a.status, statusFilter);
-    return matchesDate && matchesDoctor && matchesStatus;
+    return !a.isDeleted && matchesDate && matchesDoctor;
   }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time)));
 
   const selectAppointmentPatient = (patient: Patient) => {
@@ -340,21 +336,6 @@ export const AppointmentsPage: React.FC = () => {
             ))}
           </select>
 
-          {/* Status filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-          >
-            <option value="">نوبت‌های فعال</option>
-            <option value="all">همه وضعیت‌ها</option>
-            <option value="registered">ثبت شده</option>
-            <option value="waiting">در انتظار نوبت</option>
-            <option value="visiting">در حال مراجعه</option>
-            <option value="done">انجام شد</option>
-            <option value="cancelled">لغو شده</option>
-          </select>
-
           <button
             onClick={() => window.print()}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium flex items-center gap-2 border border-[#3D4050] transition-colors"
@@ -496,10 +477,10 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <Printer size={14} />
                             </button>
-                            {canCancelAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
+                            {canCancelAppointments && (
                               <button
                                 type="button"
-                                aria-label={`حذف کامل نوبت ${apt.patientName}`}
+                                aria-label={`حذف نوبت از فهرست ${apt.patientName}`}
                                 onClick={() => {
                                   const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} به‌طور کامل حذف شود؟ این عملیات قابل بازگشت نیست.`);
                                   if (!confirmed) return;
@@ -520,7 +501,7 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.length === 0 && (
                     <tr>
                       <td colSpan={10} className="py-12 text-center text-[#85869A]">
-                        هیچ نوبتی برای این روز و فیلترها ثبت نشده است.
+                        برای این پزشک در روز انتخاب‌شده نوبتی ثبت نشده است.
                       </td>
                     </tr>
                   )}
