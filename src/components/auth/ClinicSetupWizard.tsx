@@ -297,7 +297,7 @@ export const ClinicSetupWizard: React.FC = () => {
               </div>
               <div className="rounded-lg border border-[#3D4050] bg-[#1E202A] p-3 space-y-3">
                 <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-                  <input type="checkbox" checked={createLoginUser} onChange={e => setCreateLoginUser(e.target.checked)} className="accent-[#8B5CF6]" />
+                  <input type="checkbox" checked={createLoginUser} onChange={e => { const enabled = e.target.checked; setCreateLoginUser(enabled); if (!enabled) { setUsername(''); setPassword(''); setConfirmPassword(''); setPermissions(roleTemplates[role]); } }} className="accent-[#8B5CF6]" />
                   برای این پرسنل حساب ورود به نرم‌افزار هم ساخته شود (اختیاری)
                 </label>
                 {createLoginUser && <>
