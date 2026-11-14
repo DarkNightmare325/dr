@@ -450,7 +450,7 @@ export const AppointmentsPage: React.FC = () => {
             <div className="w-full overflow-hidden">
               <table className="w-full min-w-0 table-fixed text-right text-[11px]">
                 <colgroup>
-                  <col style={{ width: '6%' }} /><col style={{ width: '6%' }} /><col style={{ width: '12%' }} /><col style={{ width: '9%' }} /><col style={{ width: '14%' }} /><col style={{ width: '10%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '7%' }} />
+                  <col style={{ width: '6%' }} /><col style={{ width: '7%' }} /><col style={{ width: '14%' }} /><col style={{ width: '10%' }} /><col style={{ width: '15%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '9%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} />
                 </colgroup>
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E]/80">
