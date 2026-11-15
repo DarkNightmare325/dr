@@ -50,10 +50,9 @@ export const SettingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
 
-  type AppearanceTheme = 'midnight-lavender' | 'soft-slate' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
+  type AppearanceTheme = 'midnight-lavender' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
     { id: 'midnight-lavender', name: 'سرمه‌ای و یاسی سلطنتی', description: 'ظریف، حرفه‌ای و چشم‌نواز برای استفاده طولانی', colors: ['#E9E8F7', '#FCFBFF', '#6D54D9', '#DCD9F0'], sidebarColor: '#171D3B', topbarColor: '#24264B' },
-    { id: 'soft-slate', name: 'آبی‌خاکستری متعادل', description: 'متعادل، حرفه‌ای و مناسب استفاده روزانه', colors: ['#E9EDF4', '#F8FAFD', '#4779B8', '#D8DFEA'], sidebarColor: '#26344D' },
     { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
     { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#477FAF', '#C9D5DF'] },
@@ -514,7 +513,7 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
           <div>
             <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب ظاهر دلخواه نرم‌افزار</h3>
-            <p className="text-xs text-[#B9B8C8] mt-1">از بین هشت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
+            <p className="text-xs text-[#B9B8C8] mt-1">از بین هفت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {appearanceThemes.map((theme) => (

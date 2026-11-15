@@ -36,8 +36,10 @@ const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
-      const supportedThemes = ['midnight-lavender', 'soft-slate', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
-      document.documentElement.dataset.theme = saved === 'light' ? 'cream-silver' : (supportedThemes.includes(saved || '') ? saved! : 'midnight-lavender');
+      const migratedTheme = saved === 'soft-slate' ? 'midnight-lavender' : saved;
+      const supportedThemes = ['midnight-lavender', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
+      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'midnight-lavender');
     };
     applyTheme();
     window.addEventListener('saadat-theme-change', applyTheme);
