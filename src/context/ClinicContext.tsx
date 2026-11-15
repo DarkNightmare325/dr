@@ -1651,8 +1651,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     const outstanding = plan.installments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
     const shouldReverseTransferredBalance = plan.balanceTransferred === true;
+    const currentInstallmentBalance = patient?.installmentBalance ?? 0;
     if (!patient || !installmentsAreValid || !Number.isSafeInteger(outstanding) || outstanding <= 0 ||
-        (shouldReverseTransferredBalance && !Number.isSafeInteger(patient.balance + outstanding))) {
+        (shouldReverseTransferredBalance && (
+          !Number.isSafeInteger(patient.balance + outstanding) ||
+          !Number.isSafeInteger(currentInstallmentBalance) ||
+          currentInstallmentBalance < outstanding
+        ))) {
       logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'مانده طرح یا پرونده بیمار برای لغو معتبر نیست.', `طرح ${planId}`, 'failure');
       return false;
     }
