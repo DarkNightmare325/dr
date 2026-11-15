@@ -404,6 +404,7 @@ export const TreatmentsPage: React.FC = () => {
                 setSelectedTariffId('');
                 setSelectedInsuranceTariffId('');
                 setFranchisePercent('0');
+                setIsInsuranceOnly(false);
               }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
@@ -570,7 +571,7 @@ export const TreatmentsPage: React.FC = () => {
             <div><span className="text-[#85869A]">سهم قابل وصول بیمه:</span><div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div></div>
             <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
             <div><span className="text-[#85869A]">سهم نهایی بیمار:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div></div>
-            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ اگر خدمت معادل انتخاب نشود، خود خدمت واقعی مبنای سند بیمه خواهد بود.</p>}
+            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isInsuranceOnly ? 'این خدمت فقط در مطالبه بیمه منظور می‌شود؛ فرانشیز، تخفیف و بدهی بیمار برای آن صفر است.' : 'سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ اگر خدمت معادل انتخاب نشود، خود خدمت واقعی مبنای سند بیمه خواهد بود.'}</p>}
           </div>
         )}
 
