@@ -50,8 +50,9 @@ export const SettingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
 
-  type AppearanceTheme = 'soft-slate' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
-  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string }[] = [
+  type AppearanceTheme = 'midnight-lavender' | 'soft-slate' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
+  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
+    { id: 'midnight-lavender', name: 'سرمه‌ای و یاسی سلطنتی', description: 'ظریف، حرفه‌ای و چشم‌نواز برای استفاده طولانی', colors: ['#E9E8F7', '#FCFBFF', '#6D54D9', '#DCD9F0'], sidebarColor: '#171D3B', topbarColor: '#24264B' },
     { id: 'soft-slate', name: 'آبی‌خاکستری متعادل', description: 'متعادل، حرفه‌ای و مناسب استفاده روزانه', colors: ['#E9EDF4', '#F8FAFD', '#4779B8', '#D8DFEA'], sidebarColor: '#26344D' },
     { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
@@ -63,7 +64,7 @@ export const SettingsPage: React.FC = () => {
   const readAppearanceTheme = (): AppearanceTheme => {
     const saved = localStorage.getItem('saadat_ui_theme');
     if (saved === 'light') return 'cream-silver';
-    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'soft-slate';
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'midnight-lavender';
   };
   const [selectedTheme, setSelectedTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const applyTheme = (theme: AppearanceTheme) => {
@@ -513,18 +514,29 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
           <div>
             <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب ظاهر دلخواه نرم‌افزار</h3>
-            <p className="text-xs text-[#B9B8C8] mt-1">از بین هفت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
+            <p className="text-xs text-[#B9B8C8] mt-1">از بین هشت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {appearanceThemes.map((theme) => (
               <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
                 className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#8B5CF6] shadow-lg' : 'border-[#3D4050]'}`}>
-                <div className="h-24 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-2" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
-                  <div className="w-[25%] rounded-lg" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }} />
-                  <div className="flex-1 rounded-lg p-2 flex flex-col gap-2" style={{ backgroundColor: theme.colors[1] }}>
-                    <div className="h-2 w-2/3 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
-                    <div className="h-2 w-full rounded-full" style={{ backgroundColor: theme.colors[3] }} />
-                    <div className="h-2 w-4/5 rounded-full" style={{ backgroundColor: theme.colors[3] }} />
+                <div className="h-28 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-1.5 shadow-inner" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
+                  <div className="w-[22%] rounded-lg p-1.5 flex flex-col gap-1.5" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }}>
+                    <div className="h-2 w-3/4 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
+                    <div className="h-1 w-full rounded-full bg-white/35 mt-1" />
+                    <div className="h-1 w-4/5 rounded-full bg-white/20" />
+                    <div className="h-1 w-full rounded-full bg-white/20" />
+                    <div className="h-1 w-3/4 rounded-full bg-white/20" />
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                    <div className="h-3 rounded-md shadow-sm" style={{ backgroundColor: theme.topbarColor || theme.sidebarColor || theme.colors[1] }} />
+                    <div className="grid grid-cols-3 gap-1.5 flex-1">
+                      {[0, 1, 2].map((index) => <div key={index} className="rounded-lg border shadow-sm" style={{ background: `linear-gradient(145deg, ${theme.colors[1]}, ${theme.colors[0]})`, borderColor: theme.colors[3] }}>
+                        <div className="h-1.5 w-1/2 rounded-full m-1.5" style={{ backgroundColor: theme.colors[2] }} />
+                        <div className="h-1 w-3/4 rounded-full mx-1.5 opacity-70" style={{ backgroundColor: theme.colors[3] }} />
+                        <div className="h-1 w-1/2 rounded-full mx-1.5 mt-1 opacity-70" style={{ backgroundColor: theme.colors[3] }} />
+                      </div>)}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2">

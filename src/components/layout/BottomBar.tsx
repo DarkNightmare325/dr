@@ -18,7 +18,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({ onOpenWorkDayModal }) => {
   const currentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   return (
-    <footer className="h-10 bg-[#20212B] border-t border-[#30323E] px-6 flex items-center justify-between text-xs text-[#85869A] select-none shrink-0 z-30">
+    <footer className="app-footer h-10 bg-[#20212B] border-t border-[#30323E] px-6 flex items-center justify-between text-xs text-[#85869A] select-none shrink-0 z-30">
       {/* Right side in RTL: Working Year & WorkDay Status */}
       <div className="flex items-center gap-4">
         <span className="font-medium text-[#B9B8C8]">
