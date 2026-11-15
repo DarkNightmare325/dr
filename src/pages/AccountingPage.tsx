@@ -19,7 +19,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
+import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
+import { normalizeJalaliDateKey } from '../utils/financialValidation';
 import { getClaimInsuranceOutstanding } from '../utils/financialCalculations';
 import { canViewAllInstallments } from '../utils/authorization';
 
@@ -131,7 +132,7 @@ export const AccountingPage: React.FC = () => {
   const debtorPatients = patients.filter((p) => p.balance > 0);
 
   const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
-  const todayInstallmentDate = toEnglishDigits(getCurrentJalaliDate()).trim();
+  const todayInstallmentDate = normalizeJalaliDateKey(getCurrentJalaliDate());
   const activeInstallmentPlans = installmentPlans.filter((plan) => plan.status === 'active');
   const getPlanOutstanding = (plan: typeof installmentPlans[number]) => plan.installments.reduce(
     (sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0
@@ -141,7 +142,7 @@ export const AccountingPage: React.FC = () => {
   const overdueInstallments = activeInstallmentPlans.flatMap((plan) => {
     const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
     return plan.installments
-      .filter((item) => toEnglishDigits(item.dueDateJalali).trim() < todayInstallmentDate && item.amount > item.paidAmount)
+      .filter((item) => normalizeJalaliDateKey(item.dueDateJalali) < todayInstallmentDate && item.amount > item.paidAmount)
       .map((item) => ({
         ...item,
         planId: plan.id,
@@ -151,7 +152,7 @@ export const AccountingPage: React.FC = () => {
         organizationName: patient?.organizationName?.trim() || 'بدون سازمان',
         remaining: Math.max(0, item.amount - item.paidAmount),
       }));
-  }).sort((a, b) => toEnglishDigits(a.dueDateJalali).localeCompare(toEnglishDigits(b.dueDateJalali)));
+  }).sort((a, b) => normalizeJalaliDateKey(a.dueDateJalali).localeCompare(normalizeJalaliDateKey(b.dueDateJalali)));
   const totalOverdueInstallmentAmount = overdueInstallments.reduce((sum, item) => sum + item.remaining, 0);
   const organizationInstallmentStats = (() => {
     const groups = new Map<string, { organizationName: string; planCount: number; patientFiles: Set<number>; outstanding: number; overdueCount: number; overdueAmount: number }>();
@@ -163,7 +164,7 @@ export const AccountingPage: React.FC = () => {
       current.patientFiles.add(plan.fileNumber);
       current.outstanding += getPlanOutstanding(plan);
       plan.installments.forEach((item) => {
-        if (toEnglishDigits(item.dueDateJalali).trim() < todayInstallmentDate && item.amount > item.paidAmount) {
+        if (normalizeJalaliDateKey(item.dueDateJalali) < todayInstallmentDate && item.amount > item.paidAmount) {
           current.overdueCount += 1;
           current.overdueAmount += Math.max(0, item.amount - item.paidAmount);
         }
