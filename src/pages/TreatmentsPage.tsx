@@ -58,8 +58,7 @@ export const TreatmentsPage: React.FC = () => {
   const [selectedTariffId, setSelectedTariffId] = useState('');
   const [selectedInsuranceTariffId, setSelectedInsuranceTariffId] = useState('');
   const [franchisePercent, setFranchisePercent] = useState('0');
-  const [letterOfIntroNumber, setLetterOfIntroNumber] = useState('');
-  const [letterOfIntroDateJalali, setLetterOfIntroDateJalali] = useState('');
+  const [isInsuranceOnly, setIsInsuranceOnly] = useState(false);
   const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
@@ -79,9 +78,8 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
     setFranchisePercent('0');
-    setSelectedInsurerId('');
-    setLetterOfIntroNumber('');
-    setLetterOfIntroDateJalali('');
+    setSelectedInsurerId(patient.referralLetters?.[patient.referralLetters.length - 1]?.insurerId || '');
+    setIsInsuranceOnly(false);
     setIsHiddenFromReception(false);
     setAssistantId('');
     setPerformingDoctorId('');
@@ -130,13 +128,15 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedInsuranceTariffId('');
     setFranchisePercent('0');
     setSelectedInsurerId('');
+    setIsInsuranceOnly(false);
     setPerformingDoctorId('');
     setAssistantId('');
   };
 
   // The performed service can be selected from free tariffs or the selected insurer's tariffs.
   // The equivalent insurance service is optional; otherwise the performed service is the claim basis.
-  const activeInsurers = insurers.filter((insurer) => insurer.isActive);
+  const latestReferralLetter = activePatient?.referralLetters?.[activePatient.referralLetters.length - 1];
+  const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
     tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
   const availablePerformedTariffs = tariffs.filter((tariff) => {
@@ -156,15 +156,15 @@ export const TreatmentsPage: React.FC = () => {
   const actualServiceName = activeTariff?.serviceName || serviceCustomName || 'خدمت دندانپزشکی';
   const actualServiceCode = activeTariff?.serviceCode || normalizeTariffServiceCode('', actualServiceName);
   const actualTariffVersion = activeTariff?.version || 'ثبت دستی';
-  const franchisePercentValue = Number(franchisePercent);
+  const franchisePercentValue = isInsuranceOnly ? 0 : Number(franchisePercent);
   const insuranceBaseAmount = selectedInsurerId ? (activeInsuranceTariff?.contractPrice ?? gross) : 0;
   const insuranceSettlement = selectedInsurerId
-    ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue)
+    ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue, isInsuranceOnly)
     : null;
   const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
   const insShare = insuranceSettlement?.insuranceShare || 0;
   const initialPatientShare = selectedInsurerId ? (insuranceSettlement?.patientShare ?? 0) : gross;
-  const discount = parseCurrencyNumber(discountAmount);
+  const discount = isInsuranceOnly ? 0 : parseCurrencyNumber(discountAmount);
   const netPayable = Math.max(0, initialPatientShare - discount);
 
   // Save treatment record
@@ -176,8 +176,8 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
       return;
     }
-    if (selectedInsurerId && !letterOfIntroNumber.trim()) {
-      alert('برای ثبت خدمت بیمه‌ای، شماره معرفی‌نامه الزامی است.');
+    if (selectedInsurerId && (!latestReferralLetter || latestReferralLetter.insurerId !== selectedInsurerId)) {
+      alert('برای ثبت خدمت بیمه‌ای، ابتدا آخرین معرفی‌نامه بیمار را در پرونده او ثبت کنید.');
       return;
     }
     if (selectedInsurerId && !insuranceSettlement) {
@@ -264,8 +264,8 @@ export const TreatmentsPage: React.FC = () => {
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
       insurerId: selectedInsurerId || undefined,
-      letterOfIntroNumber: selectedInsurerId ? letterOfIntroNumber.trim() : undefined,
-      letterOfIntroDateJalali: selectedInsurerId ? letterOfIntroDateJalali.trim() : undefined,
+      referralLetterId: selectedInsurerId ? latestReferralLetter?.id : undefined,
+      isInsuranceOnly: selectedInsurerId ? isInsuranceOnly : false,
        insuranceClaimBaseAmount: selectedInsurerId ? insuranceBaseAmount : undefined,
        insuranceClaimServiceName: selectedInsurerId ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
        insuranceClaimServiceCode: selectedInsurerId ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
@@ -284,10 +284,9 @@ export const TreatmentsPage: React.FC = () => {
     alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
     setNotes('');
-    setLetterOfIntroNumber('');
-    setLetterOfIntroDateJalali('');
     setSelectedInsuranceTariffId('');
     setFranchisePercent('0');
+    setIsInsuranceOnly(false);
     setIsHiddenFromReception(false);
     setDiscountAmount('');
     setDiscountReason('');
@@ -410,22 +409,18 @@ export const TreatmentsPage: React.FC = () => {
             >
               <option value="">آزاد (بدون پوشش بیمه)</option>
               {activeInsurers.map((ins) => (
-                <option key={ins.id} value={ins.id}>{ins.name}</option>
+                <option key={ins.id} value={ins.id}>{ins.name} — معرفی‌نامه {toPersianDigits(latestReferralLetter?.number || '')}</option>
               ))}
             </select>
           </div>
 
-          {selectedInsurerId && (
-            <>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره معرفی‌نامه *</label>
-                <input type="text" value={letterOfIntroNumber} onChange={(e) => setLetterOfIntroNumber(e.target.value)} required className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+          {selectedInsurerId && latestReferralLetter && (
+            <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B5CF6]/30 bg-[#352746]/20 px-4 py-3">
+              <div className="text-xs text-[#F4F3F8]">
+                <span className="font-semibold">معرفی‌نامه فعال:</span> {latestReferralLetter.insurerName} · شماره {toPersianDigits(latestReferralLetter.number)} · تاریخ {toPersianDigits(latestReferralLetter.dateJalali)}
               </div>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ معرفی‌نامه</label>
-                <input type="text" value={letterOfIntroDateJalali} onChange={(e) => setLetterOfIntroDateJalali(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
-              </div>
-            </>
+              <span className="text-[10px] text-[#B79AFF]">خدمات جدید فقط به این معرفی‌نامه متصل می‌شوند</span>
+            </div>
           )}
 
           {/* Actual service tariff */}
@@ -463,8 +458,9 @@ export const TreatmentsPage: React.FC = () => {
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">درصد فرانشیز بیمه *</label>
                 <input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={franchisePercent}
+                  disabled={isInsuranceOnly}
                   onChange={(e) => setFranchisePercent(e.target.value)}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums" />
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40" />
               </div>
             </>
           )}
@@ -540,12 +536,12 @@ export const TreatmentsPage: React.FC = () => {
               type="text"
               inputMode="numeric"
               value={discountAmount}
-              disabled={!hasPermission(currentUser, 'manage_discounts')}
+              disabled={!hasPermission(currentUser, 'manage_discounts') || isInsuranceOnly}
               onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40 disabled:cursor-not-allowed"
             />
             {!hasPermission(currentUser, 'manage_discounts') && <p className="mt-1 text-[10px] text-[#85869A]">اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.</p>}
-            {hasPermission(currentUser, 'manage_discounts') && (
+            {hasPermission(currentUser, 'manage_discounts') && !isInsuranceOnly && (
               <input
                 type="text"
                 value={discountReason}
@@ -557,6 +553,13 @@ export const TreatmentsPage: React.FC = () => {
             )}
           </div>
         </div>
+
+        {selectedInsurerId && (
+          <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
+            <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => { setIsInsuranceOnly(e.target.checked); if (e.target.checked) { setFranchisePercent('0'); setDiscountAmount(''); setDiscountReason(''); } }} className="mt-0.5 h-4 w-4 accent-[#59A7F5]" />
+            <span><strong>مطالبه کامل از بیمه (بدون دریافت از بیمار)</strong><span className="mt-1 block text-[11px] text-[#85869A]">در این حالت فرانشیز صفر می‌شود، مبلغ مبنای بیمه به‌طور کامل مطالبه می‌شود و هیچ مبلغی به بدهی بیمار اضافه نخواهد شد.</span></span>
+          </label>
+        )}
 
         {canViewFinancialBalance && (
           <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
@@ -574,7 +577,7 @@ export const TreatmentsPage: React.FC = () => {
         {canManageHiddenTreatments(currentUser) && (
           <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isHiddenFromReception} onChange={(e) => setIsHiddenFromReception(e.target.checked)} className="h-4 w-4 accent-amber-500" />
-            خدمت بیمه‌ای خاص
+            مخفی از پذیرش
           </label>
         )}
 
