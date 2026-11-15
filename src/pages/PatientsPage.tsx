@@ -726,6 +726,7 @@ export const PatientsPage: React.FC = () => {
 
           {/* TAB 1: SUMMARY */}
           {activeTab === 'summary' && (
+            <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Medical Warnings Card */}
               {canViewTreatments && (
@@ -808,6 +809,7 @@ export const PatientsPage: React.FC = () => {
                 </div>
               </section>
             )}
+            </div>
           )}
 
           {/* TAB 2: APPOINTMENTS */}
