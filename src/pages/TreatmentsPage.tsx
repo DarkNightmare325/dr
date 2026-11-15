@@ -205,7 +205,7 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً یک پزشک فعال را به‌عنوان انجام‌دهنده درمان انتخاب کنید.');
       return;
     }
-    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isSafeInteger(insShare) || insShare < 0 || insShare > gross || !Number.isSafeInteger(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare !== gross) {
+    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isSafeInteger(insShare) || insShare < 0 || insShare > gross || !Number.isSafeInteger(initialPatientShare) || initialPatientShare < 0 || (!isInsuranceOnly && initialPatientShare + insShare !== gross) || (isInsuranceOnly && (initialPatientShare !== 0 || insShare !== insuranceBaseAmount))) {
       alert('مبالغ تعرفه یا سهم بیمه معتبر نیستند. لطفاً تعرفه را بررسی کنید.');
       return;
     }
