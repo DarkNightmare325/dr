@@ -334,7 +334,7 @@ function loadFromStorage<T>(key: string, fallback: T): T {
     }
 
     const saved = localStorage.getItem(`saadat_${key}`);
-    if (saved !== null) return parseStoredValue(saved, fallback);
+    if (saved !== null) return parseStoredValue(saved, fallback, key);
   } catch (e) {
     console.error(`Error loading ${key}`, e);
     hasStorageReadFailure = true;
