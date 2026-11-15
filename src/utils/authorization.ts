@@ -1,10 +1,43 @@
-import type { Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
+
+const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
+  'id',
+  'fileNumber',
+  'nationalId',
+  'firstName',
+  'lastName',
+  'fatherName',
+  'birthDateJalali',
+  'gender',
+  'phone',
+  'mobile',
+  'address',
+  'organizationName',
+  'job',
+  'education',
+  'maritalStatus',
+  'acquaintance',
+  'referrer',
+  'primaryDoctorId',
+  'primaryDoctorName',
+  'insuranceExpiry',
+  'referralLetters',
+  'drugAllergies',
+  'chronicDiseases',
+  'currentMedications',
+  'imagingHandedToReception',
+  'registrationDateJalali',
+  'lastVisitJalali',
+  'balance',
+  'isActive',
+  'notes',
+]);
 
 const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
@@ -21,12 +54,48 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
   return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
 }
 
+export function canManageHiddenTreatments(user: PermissionSubject): boolean {
+  return user?.role === 'manager' || (user?.role !== 'receptionist' && hasPermission(user, 'view_insurance'));
+}
+
 export function canManageInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments');
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'create_installment_plans');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
-  return canManageInstallments(user) || hasPermission(user, 'manage_installments_restricted');
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
+}
+
+export function canViewAllInstallments(user: PermissionSubject): boolean {
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_all_installments');
+}
+
+/** Restricted payment entry receives only the balances required to record a payment. */
+export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan): InstallmentPlan {
+  const payableInstallments = plan.installments
+    .filter((item) => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
+    .map((item) => ({
+      id: item.id,
+      installmentIndex: item.installmentIndex,
+      dueDateJalali: '',
+      amount: item.amount,
+      paidAmount: item.paidAmount,
+      status: 'unpaid' as const,
+    }));
+  return {
+    id: plan.id,
+    planNumber: 0,
+    fileNumber: plan.fileNumber,
+    patientName: plan.patientName,
+    totalAmount: 0,
+    downpayment: 0,
+    installmentCount: 0,
+    firstDueDateJalali: '',
+    status: 'active',
+    installments: payableInstallments,
+    createdBy: '',
+    createdAtJalali: '',
+  };
 }
 
 
@@ -63,9 +132,8 @@ export function filterPatientUpdatesByPermission(
 ): Partial<Patient> {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     nationalId: 'view_national_id',
-    insuranceType: 'view_insurance',
-    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
+    referralLetters: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
     currentMedications: 'view_treatments',
@@ -75,6 +143,7 @@ export function filterPatientUpdatesByPermission(
 
   return Object.fromEntries(
     Object.entries(updates).filter(([field]) => {
+      if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -88,8 +157,6 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   data: T,
 ): T {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
-    insuranceType: 'view_insurance',
-    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
@@ -100,6 +167,7 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
 
   return Object.fromEntries(
     Object.entries(data).filter(([field]) => {
+      if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -140,9 +208,8 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
-    insuranceType: canViewInsurance ? patient.insuranceType : undefined,
-    insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
+    referralLetters: canViewInsurance ? patient.referralLetters : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatments ? patient.currentMedications : undefined,
@@ -174,15 +241,18 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
   };
 }
 
-/** Staff directory access does not automatically grant access to payroll or bank details. */
+/** Payroll approval does not by itself grant access to staff bank details. */
 export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
   if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
+  const canViewPayroll = hasPermission(user, 'manage_payroll_adjustments');
   return {
     ...staff,
-    payModel: 'fixed',
-    baseRate: 0,
-    overtimeRate: undefined,
-    doctorCommissionRate: undefined,
+    payModel: canViewPayroll ? staff.payModel : 'fixed',
+    baseRate: canViewPayroll ? staff.baseRate : 0,
+    overtimeRate: canViewPayroll ? staff.overtimeRate : undefined,
+    doctorCommissionRate: canViewPayroll ? staff.doctorCommissionRate : undefined,
     bankInfo: undefined,
+    payrollAdjustments: canViewPayroll ? staff.payrollAdjustments : undefined,
+    payrollPayments: canViewPayroll ? staff.payrollPayments : undefined,
   };
 }

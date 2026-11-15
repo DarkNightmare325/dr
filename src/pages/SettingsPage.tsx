@@ -39,7 +39,6 @@ export const SettingsPage: React.FC = () => {
     toggleFeatureLock,
     users,
     updateUserPermissions,
-    addUser,
     updateUser,
     auditLogs,
     exportBackup,
@@ -93,16 +92,8 @@ export const SettingsPage: React.FC = () => {
   const [pendingFeatureToLock, setPendingFeatureToLock] = useState<FeatureFlag | null>(null);
   const [lockReason, setLockReason] = useState('');
 
-  // User administration
+  // User administration: existing accounts only
   const [selectedUserToEdit, setSelectedUserToEdit] = useState<string | null>(null);
-  const [showCreateUser, setShowCreateUser] = useState(false);
-  const [newUserName, setNewUserName] = useState('');
-  const [newUsername, setNewUsername] = useState('');
-  const [newUserRole, setNewUserRole] = useState<UserRole>('receptionist');
-  const [newUserPassword, setNewUserPassword] = useState('');
-  const [newUserPasswordConfirm, setNewUserPasswordConfirm] = useState('');
-  const [userFormError, setUserFormError] = useState('');
-  const [creatingUser, setCreatingUser] = useState(false);
 
   // Secure backup password dialog state
   const [backupDialogMode, setBackupDialogMode] = useState<'export' | 'restore' | null>(null);
@@ -257,9 +248,12 @@ export const SettingsPage: React.FC = () => {
     ]},
     { title: 'مالی و بیمه', items: [
       { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' }, { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
-      { key: 'manage_installments', label: 'مدیریت اقساط' }, { key: 'manage_installments_restricted', label: 'مدیریت محدود اقساط' },
+      { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
+      { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
+      { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
+      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
       { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
-      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
+      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'manage_payroll_adjustments', label: 'ثبت و تصمیم‌گیری درباره جزئیات فیش حقوقی' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
       { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
     ]},
     { title: 'عملیات مطب', items: [
@@ -274,65 +268,6 @@ export const SettingsPage: React.FC = () => {
     ]},
   ];
 
-  const defaultPermissions: Record<UserRole, Permission[]> = {
-    manager: permissionGroups.flatMap((group) => group.items.map((item) => item.key)),
-    receptionist: ['view_patients', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'view_payments', 'create_payments', 'view_insurance', 'print_documents'],
-    doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
-    accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
-    assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
-    tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
-    software_support: [],
-  };
-
-  const handleCreateUser = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setUserFormError('');
-    const username = newUsername.trim().toLowerCase();
-    if (!newUserName.trim() || !/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
-      setUserFormError('نام و نام کاربری معتبر وارد کنید؛ نام کاربری باید ۳ تا ۳۲ نویسه انگلیسی باشد.');
-      return;
-    }
-    if (users.some((user) => user.username.toLowerCase() === username)) {
-      setUserFormError('این نام کاربری قبلاً ثبت شده است.');
-      return;
-    }
-    if (newUserPassword.length < 5 || newUserPassword.length > 128) {
-      setUserFormError('رمز اولیه باید بین ۵ تا ۱۲۸ نویسه باشد.');
-      return;
-    }
-    if (newUserPassword !== newUserPasswordConfirm) {
-      setUserFormError('تکرار رمز اولیه با رمز اصلی یکسان نیست.');
-      return;
-    }
-
-    setCreatingUser(true);
-    try {
-      const created = await addUser({
-        username,
-        fullName: newUserName.trim(),
-        role: newUserRole,
-        roleTitle: roleLabels[newUserRole],
-        permissions: defaultPermissions[newUserRole],
-        isActive: true,
-        password: newUserPassword,
-        mustChangePassword: true,
-      });
-      if (!created) {
-        setUserFormError('ایجاد حساب انجام نشد. نام کاربری را بررسی کنید و مطمئن شوید با حساب مدیر وارد شده‌اید.');
-        return;
-      }
-      setShowCreateUser(false);
-      setNewUserName('');
-      setNewUsername('');
-      setNewUserPassword('');
-      setNewUserPasswordConfirm('');
-      alert('حساب ساخته شد. کاربر در اولین ورود باید رمز اختصاصی خودش را تعیین کند.');
-    } catch {
-      setUserFormError('ساخت رمز امن ناموفق بود. دوباره تلاش کنید.');
-    } finally {
-      setCreatingUser(false);
-    }
-  };
 
   const handleExportBackupClick = () => {
     setBackupPassword('');
@@ -714,11 +649,9 @@ export const SettingsPage: React.FC = () => {
               { key: 'maritalStatus', label: 'وضعیت تأهل' },
               { key: 'job', label: 'شغل و حرفه' },
               { key: 'acquaintance', label: 'نحوه آشنایی' },
-              { key: 'appointmentStatus', label: 'وضعیت‌های نوبت' },
               { key: 'expenseCategory', label: 'سرفصل‌های هزینه' },
               { key: 'paymentMethod', label: 'روش‌های پرداخت' },
               { key: 'followUp', label: 'پیگیری‌های درمان' },
-              { key: 'toothSurface', label: 'سطوح درگیر دندان (FDI)' },
             ].map((cat) => (
               <button
                 key={cat.key}
@@ -1000,45 +933,10 @@ export const SettingsPage: React.FC = () => {
       {/* ===================== TAB 4: USERS & PERMISSIONS ===================== */}
       {activeTab === 'users' && (
         <div className="space-y-4">
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold text-[#F4F3F8]">مدیریت کاربران و سطح دسترسی</h3>
-              <p className="text-xs text-[#85869A] mt-1">حساب جدید با رمز اولیه ساخته می‌شود و کاربر در اولین ورود مجبور به تغییر آن است.</p>
-            </div>
-            <button type="button" onClick={() => { setShowCreateUser((value) => !value); setUserFormError(''); }} className="h-10 px-4 rounded-xl bg-[#8B5CF6] text-white text-xs font-bold flex items-center justify-center gap-2">
-              <Plus size={15} /> افزودن کاربر
-            </button>
+          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">مدیریت کاربران و سطح دسترسی</h3>
+            <p className="text-xs text-[#85869A] mt-1">حساب ورود فقط هنگام ثبت پرسنل ساخته می‌شود. در این بخش می‌توانید حساب‌های موجود را مدیریت، غیرفعال و مجوزهای آن‌ها را ویرایش کنید.</p>
           </div>
-
-          {showCreateUser && (
-            <form onSubmit={handleCreateUser} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
-              <h4 className="text-sm font-bold text-[#F4F3F8]">تعریف حساب جدید</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <label className="text-xs text-[#B9B8C8]">نام و نام خانوادگی
-                  <input required maxLength={80} value={newUserName} onChange={(event) => setNewUserName(event.target.value)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white" />
-                </label>
-                <label className="text-xs text-[#B9B8C8]">نام کاربری (انگلیسی)
-                  <input required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" autoComplete="off" value={newUsername} onChange={(event) => setNewUsername(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
-                </label>
-                <label className="text-xs text-[#B9B8C8]">نقش
-                  <select value={newUserRole} onChange={(event) => setNewUserRole(event.target.value as UserRole)} className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white">
-                    {(Object.keys(roleLabels) as UserRole[]).filter((role) => role !== 'software_support').map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
-                  </select>
-                </label>
-                <label className="text-xs text-[#B9B8C8]">رمز اولیه (حداقل ۵ نویسه)
-                  <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPassword} onChange={(event) => setNewUserPassword(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
-                </label>
-                <label className="text-xs text-[#B9B8C8]">تکرار رمز اولیه
-                  <input required type="password" minLength={5} maxLength={128} autoComplete="new-password" value={newUserPasswordConfirm} onChange={(event) => setNewUserPasswordConfirm(event.target.value)} dir="ltr" className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-white text-left" />
-                </label>
-              </div>
-              {userFormError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{userFormError}</p>}
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowCreateUser(false)} className="h-9 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] text-xs">انصراف</button>
-                <button type="submit" disabled={creatingUser} className="h-9 px-5 rounded-xl bg-[#8B5CF6] text-white text-xs font-bold disabled:opacity-50">{creatingUser ? 'در حال ساخت…' : 'ایجاد حساب کاربری'}</button>
-              </div>
-            </form>
-          )}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {users.map((user) => {

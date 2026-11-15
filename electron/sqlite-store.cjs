@@ -25,7 +25,7 @@ const COLLECTIONS = Object.freeze({
 });
 const SETTINGS = new Set(['identity', 'workday']);
 const STORAGE_KEYS = new Set([...Object.keys(COLLECTIONS), ...SETTINGS]);
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -102,8 +102,30 @@ function applySchemaV1(db) {
   ].join(';'));
 }
 
+function applySchemaV2(db) {
+  // Free tariffs have no insurer. Rebuild the table without NOT NULL while preserving existing rows.
+  db.exec('ALTER TABLE tariffs RENAME TO tariffs_v1');
+  db.exec('CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)');
+  const rows = db.prepare('SELECT record_id, ordinal, insurer_id, version, service_code, payload_json FROM tariffs_v1 ORDER BY ordinal').all();
+  const insert = db.prepare('INSERT INTO tariffs VALUES (?, ?, ?, ?, ?, ?)');
+  for (const row of rows) {
+    const payload = JSON.parse(row.payload_json);
+    const isFree = payload.tariffType === 'free' || !row.insurer_id;
+    if (isFree) {
+      payload.tariffType = 'free';
+      delete payload.insuranceId;
+    } else {
+      payload.tariffType = 'insurance';
+      payload.insuranceId = row.insurer_id;
+    }
+    insert.run(row.record_id, row.ordinal, isFree ? null : row.insurer_id, row.version, row.service_code, JSON.stringify(payload));
+  }
+  db.exec('DROP TABLE tariffs_v1');
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
+  { version: 2, up: applySchemaV2 },
 ]);
 
 function createSchema(db) {
@@ -221,7 +243,17 @@ class ClinicSqliteStore {
     const table = COLLECTIONS[key].table;
     this.db.prepare('DELETE FROM ' + table).run();
     const insert = this.db.prepare(INSERT_SQL[key]);
-    data.forEach((record, ordinal) => insert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
+    const normalizedData = key === 'tariffs'
+      ? data.map((record) => {
+          const type = record.tariffType ?? (record.insuranceId ? 'insurance' : 'free');
+          if (type === 'free') {
+            const { insuranceId: _emptyInsurer, ...freeTariff } = record;
+            return { ...freeTariff, tariffType: 'free' };
+          }
+          return { ...record, tariffType: 'insurance' };
+        })
+      : data;
+    normalizedData.forEach((record, ordinal) => insert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
     this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
   }
 

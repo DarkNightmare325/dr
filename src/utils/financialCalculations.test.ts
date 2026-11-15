@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, calculateInsuranceSettlement, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
 import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
 
 const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
@@ -92,4 +92,45 @@ test('daily discount totals reject negative and overflowing ledger values', () =
     [treatment({ discount: Number.MAX_SAFE_INTEGER })],
     [paymentRecord({ discount: 1 })],
   ), null);
+});
+
+
+test('insurance settlement splits actual price, insurer document base, and franchise independently', () => {
+  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 10), {
+    franchiseAmount: 800,
+    insuranceShare: 7200,
+    patientShare: 2800,
+  });
+  // Without an equivalent tariff, the actual performed service is the insurance basis.
+  assert.deepEqual(calculateInsuranceSettlement(10000, 10000, 10), {
+    franchiseAmount: 1000,
+    insuranceShare: 9000,
+    patientShare: 1000,
+  });
+  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 0), {
+    franchiseAmount: 0,
+    insuranceShare: 8000,
+    patientShare: 2000,
+  });
+  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 10, true), {
+    franchiseAmount: 0,
+    insuranceShare: 8000,
+    patientShare: 0,
+  });
+  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 100), {
+    franchiseAmount: 8000,
+    insuranceShare: 0,
+    patientShare: 10000,
+  });
+  assert.equal(calculateInsuranceSettlement(10000, 10001, 10), null);
+  assert.equal(calculateInsuranceSettlement(10000, 8000, 100.001), null);
+});
+
+test('insurance-only billing lines do not affect patient commission or discount totals', () => {
+  const billingLine = treatment({
+    id: 'claim-line', serviceRole: 'insurance_claim', grossAmount: 0,
+    insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+  });
+  assert.equal(getPatientCommissionBase([treatment(), billingLine], 'doc1', '1405/08'), 700);
+  assert.equal(sumAppliedDiscounts([treatment(), billingLine], []), 100);
 });

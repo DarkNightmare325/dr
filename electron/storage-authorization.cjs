@@ -134,7 +134,8 @@ function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
+  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments');
+  const canViewBankInfo = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canManageStaff = manager || permissions.has('manage_staff');
   return JSON.stringify(staff.map(member => ({
@@ -145,7 +146,9 @@ function sanitizeStaffList(raw, session) {
     baseRate: canViewPayroll ? member.baseRate : 0,
     overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
     doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
-    bankInfo: canViewPayroll ? member.bankInfo : undefined,
+    bankInfo: canViewBankInfo ? member.bankInfo : undefined,
+    payrollAdjustments: canViewPayroll ? member.payrollAdjustments : undefined,
+    payrollPayments: canViewPayroll ? member.payrollPayments : undefined,
   })));
 }
 function sanitizeClaimList(raw, session) {
@@ -214,16 +217,228 @@ function mergePayments(existingRaw, incomingRaw, session) {
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
   const before = recordMap(existing, 'پرداخت');
   const after = recordMap(incoming, 'پرداخت');
+  const canManagePayroll = session.role === 'manager' || session.permissions.includes('manage_payroll_adjustments');
+
   for (const [id, previous] of before) {
-    const next = after.get(id);
-    if (!next) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
-    if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next))) throw new Error('ویرایش رسید ثبت‌شده مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+    const nextPayment = after.get(id);
+    if (!nextPayment) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+    if (JSON.stringify(stable(previous)) === JSON.stringify(stable(nextPayment))) continue;
+    const changed = new Set([...Object.keys(previous), ...Object.keys(nextPayment)].filter(key =>
+      JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(nextPayment[key]))
+    ));
+    const salaryDecisionOnly = previous.discountCategory === 'employee' &&
+      changed.size === 1 && changed.has('discountDeductFromSalary') &&
+      typeof nextPayment.discountDeductFromSalary === 'boolean';
+    if (!salaryDecisionOnly || !canManagePayroll || !previous.discountEmployeeId) {
+      throw new Error('ویرایش رسید ثبت‌شده مجاز نیست؛ فقط تصمیم مجاز درباره تخفیف کارکنان قابل تغییر است.');
+    }
   }
-  for (const id of after.keys()) if (!before.has(id) &&
-    !session.permissions.includes('create_payments') && session.role !== 'manager') {
-    throw new Error('برای ثبت دریافت وجه مجوز لازم را ندارید.');
+
+  for (const [id, payment] of after) {
+    if (before.has(id)) continue;
+    if (session.role !== 'manager' && !session.permissions.includes('create_payments')) {
+      throw new Error('برای ثبت دریافت وجه مجوز لازم را ندارید.');
+    }
+    const amounts = [payment.grossAmount, payment.discount, payment.netAmount, payment.cashAmount, payment.cardAmount];
+    if (!amounts.every(value => Number.isSafeInteger(value) && value >= 0) ||
+        payment.grossAmount <= 0 ||
+        payment.cashAmount + payment.cardAmount !== payment.netAmount ||
+        payment.grossAmount !== payment.netAmount + payment.discount) {
+      throw new Error('مبالغ رسید پرداخت با یکدیگر سازگار نیستند.');
+    }
+    if (typeof payment.paymentMethod !== 'string' || !payment.paymentMethod.trim()) {
+      throw new Error('روش پرداخت رسید معتبر نیست.');
+    }
+    if (payment.cardAmount > 0 && (typeof payment.trackingNumber !== 'string' || !payment.trackingNumber.trim())) {
+      throw new Error('برای پرداخت کارتخوان، شماره پیگیری الزامی است.');
+    }
+    if (payment.isFullDiscountZeroReceipt === true) {
+      if (payment.discount <= 0 || payment.netAmount !== 0 || payment.cashAmount !== 0 || payment.cardAmount !== 0) {
+        throw new Error('رسید تخفیف کامل باید بدون دریافت وجه و با تخفیف مثبت باشد.');
+      }
+    } else if (payment.netAmount <= 0) {
+      throw new Error('رسید عادی باید دارای مبلغ دریافتی مثبت باشد.');
+    }
+
+    if (payment.discount > 0) {
+      if (session.role !== 'manager' && !session.permissions.includes('manage_discounts')) {
+        throw new Error('برای ثبت تخفیف، مجوز مستقل اعطای تخفیف لازم است.');
+      }
+      if (typeof payment.discountReason !== 'string' || !payment.discountReason.trim() ||
+          payment.discountReason.length > 500 ||
+          !['doctor', 'clinic', 'employee'].includes(payment.discountCategory)) {
+        throw new Error('نوع یا دلیل تخفیف پرداخت معتبر نیست.');
+      }
+      if (payment.discountCategory === 'doctor' &&
+          (typeof payment.discountDoctorId !== 'string' || !payment.discountDoctorId.trim())) {
+        throw new Error('برای تخفیف پزشک، پزشک دریافت‌کننده سهم باید مشخص باشد.');
+      }
+      if (payment.discountCategory === 'employee') {
+        if (typeof payment.discountEmployeeId !== 'string' || !payment.discountEmployeeId.trim()) {
+          throw new Error('برای تخفیف کارکنان، کارمند دریافت‌کننده باید مشخص باشد.');
+        }
+        if (payment.discountDeductFromSalary === true) {
+          throw new Error('تخفیف جدید کارکنان ابتدا باید در وضعیت اطلاعاتی ثبت شود؛ کسر از حقوق نیازمند تصمیم جداگانه است.');
+        }
+      } else if (payment.discountDeductFromSalary !== undefined) {
+        throw new Error('پرچم کسر از حقوق فقط برای تخفیف کارکنان معتبر است.');
+      }
+    } else if (payment.discountDeductFromSalary === true) {
+      throw new Error('کسر از حقوق بدون تخفیف مثبت و کارمند مشخص مجاز نیست.');
+    }
   }
   return JSON.stringify(incoming);
+}
+
+function mergeStaffUpdates(existingRaw, incomingRaw, session) {
+  const existing = parseRecordArray(existingRaw, 'پرسنل ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'پرسنل ارسالی');
+  const before = recordMap(existing, 'پرسنل');
+  const after = recordMap(incoming, 'پرسنل');
+  const isManager = session.role === 'manager';
+  const canManageStaff = isManager || session.permissions.includes('manage_staff');
+  const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
+  const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments');
+  const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
+  const canViewNationalId = isManager || session.permissions.includes('view_national_id');
+
+  const validNewPayrollPayment = payment => {
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
+        typeof payment.id !== 'string' || !payment.id ||
+        typeof payment.periodKey !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(payment.periodKey) ||
+        !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+        typeof payment.paidAtJalali !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(payment.paidAtJalali) ||
+        typeof payment.paidBy !== 'string' || !payment.paidBy.trim() || payment.paidBy.length > 100 ||
+        typeof payment.method !== 'string' || !payment.method.trim() || payment.method.length > 100 ||
+        (payment.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300))) return false;
+    return true;
+  };
+
+  const validNewAdjustment = adjustment => {
+    if (!adjustment || typeof adjustment !== 'object' || Array.isArray(adjustment) ||
+        typeof adjustment.id !== 'string' || !adjustment.id ||
+        !['fine', 'personal_service', 'family_service', 'bonus', 'other'].includes(adjustment.category) ||
+        !['addition', 'deduction'].includes(adjustment.direction) ||
+        !Number.isSafeInteger(adjustment.amount) || adjustment.amount <= 0 ||
+        typeof adjustment.reason !== 'string' || !adjustment.reason.trim() || adjustment.reason.length > 500 ||
+        typeof adjustment.createdBy !== 'string' || !adjustment.createdBy.trim() ||
+        typeof adjustment.dateJalali !== 'string' ||
+        !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(adjustment.dateJalali)) return false;
+    if (adjustment.direction === 'deduction' && adjustment.deductFromSalary === true) return false;
+    if (adjustment.direction === 'addition' && adjustment.deductFromSalary !== undefined) return false;
+    return true;
+  };
+
+  for (const [id, incomingRaw] of after) {
+    const previous = before.get(id);
+    if (!previous) {
+      if (!canManageStaff) throw new Error('برای افزودن پرسنل مجوز مدیریت پرسنل لازم است.');
+      continue;
+    }
+    const next = { ...incomingRaw };
+    if (Object.prototype.hasOwnProperty.call(next, 'payrollAdjustments') &&
+        next.payrollAdjustments !== undefined && !Array.isArray(next.payrollAdjustments)) {
+      throw new Error('فهرست اقلام فیش حقوقی معتبر نیست.');
+    }
+    if (Object.prototype.hasOwnProperty.call(next, 'payrollPayments') &&
+        next.payrollPayments !== undefined && !Array.isArray(next.payrollPayments)) {
+      throw new Error('فهرست واریزی‌های حقوق معتبر نیست.');
+    }
+    const previousPayrollPayments = Array.isArray(previous.payrollPayments) ? previous.payrollPayments : [];
+    const explicitlySubmittedPayrollPayments = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollPayments') &&
+      incomingRaw.payrollPayments !== undefined;
+    if (!canManageStaff) {
+      next.payrollPayments = previous.payrollPayments;
+    } else if (!explicitlySubmittedPayrollPayments) {
+      if (previousPayrollPayments.length > 0) throw new Error('حذف سابقه واریز حقوق مجاز نیست.');
+      next.payrollPayments = previous.payrollPayments;
+    } else if (JSON.stringify(stable(previousPayrollPayments)) !== JSON.stringify(stable(next.payrollPayments))) {
+      const previousById = recordMap(previousPayrollPayments, 'واریزی حقوق');
+      const nextById = recordMap(next.payrollPayments, 'واریزی حقوق');
+      for (const [paymentId, oldPayment] of previousById) {
+        const updatedPayment = nextById.get(paymentId);
+        if (!updatedPayment) throw new Error('حذف سابقه واریز حقوق مجاز نیست.');
+        if (JSON.stringify(stable(oldPayment)) !== JSON.stringify(stable(updatedPayment))) {
+          throw new Error('سابقه واریز حقوق پس از ثبت قابل ویرایش نیست.');
+        }
+      }
+      for (const [paymentId, newPayment] of nextById) {
+        if (previousById.has(paymentId)) continue;
+        if (!validNewPayrollPayment(newPayment)) throw new Error('اطلاعات واریز حقوق معتبر نیست.');
+      }
+    }
+    const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
+    const explicitlySubmittedPayroll = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollAdjustments') &&
+      incomingRaw.payrollAdjustments !== undefined;
+    if (!canManagePayroll && explicitlySubmittedPayroll &&
+        JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(next.payrollAdjustments))) {
+      throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
+    }
+    if (!canViewPayroll) {
+      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments', 'payrollPayments']) {
+        next[key] = previous[key];
+      }
+    }
+    if (!canViewBankInfo) next.bankInfo = previous.bankInfo;
+    if (!canManageStaff) next.notes = previous.notes;
+    if (!canViewNationalId) next.nationalId = previous.nationalId;
+
+    const nextPayroll = Array.isArray(next.payrollAdjustments) ? next.payrollAdjustments : [];
+    const payrollChanged = JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(nextPayroll));
+    if (payrollChanged) {
+      if (!canManagePayroll) throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
+      const previousById = recordMap(previousPayroll, 'قلم فیش حقوقی');
+      const nextById = recordMap(nextPayroll, 'قلم فیش حقوقی');
+      for (const [adjustmentId, oldAdjustment] of previousById) {
+        const changedAdjustment = nextById.get(adjustmentId);
+        if (!changedAdjustment) throw new Error('حذف قلم ثبت‌شده فیش حقوقی مجاز نیست.');
+        if (JSON.stringify(stable(oldAdjustment)) === JSON.stringify(stable(changedAdjustment))) continue;
+        const changedKeys = new Set([...Object.keys(oldAdjustment), ...Object.keys(changedAdjustment)].filter(key =>
+          JSON.stringify(stable(oldAdjustment[key])) !== JSON.stringify(stable(changedAdjustment[key]))
+        ));
+        if (oldAdjustment.direction !== 'deduction' || changedKeys.size !== 1 ||
+            !changedKeys.has('deductFromSalary') || typeof changedAdjustment.deductFromSalary !== 'boolean') {
+          throw new Error('قلم فیش حقوقی پس از ثبت قابل ویرایش نیست؛ فقط تصمیم کسر از حقوق قابل تغییر است.');
+        }
+      }
+      for (const [adjustmentId, newAdjustment] of nextById) {
+        if (previousById.has(adjustmentId)) continue;
+        if (!validNewAdjustment(newAdjustment)) {
+          throw new Error('قلم جدید فیش حقوقی نامعتبر است؛ کسورات جدید باید ابتدا در انتظار تصمیم بمانند.');
+        }
+      }
+    }
+
+    const previousComparable = { ...previous };
+    const nextComparable = { ...next };
+    delete previousComparable.payrollAdjustments;
+    delete nextComparable.payrollAdjustments;
+    if (!canViewPayroll) {
+      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate']) {
+        delete previousComparable[key];
+        delete nextComparable[key];
+      }
+    }
+    if (!canViewBankInfo) {
+      delete previousComparable.bankInfo;
+      delete nextComparable.bankInfo;
+    }
+    if (!canManageStaff) {
+      delete previousComparable.notes;
+      delete nextComparable.notes;
+    }
+    if (!canViewNationalId) {
+      delete previousComparable.nationalId;
+      delete nextComparable.nationalId;
+    }
+    const profileChanged = JSON.stringify(stable(previousComparable)) !== JSON.stringify(stable(nextComparable));
+    if (profileChanged && !canManageStaff) throw new Error('برای ویرایش مشخصات پرسنل مجوز مدیریت پرسنل لازم است.');
+    after.set(id, next);
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id) && !canManageStaff) throw new Error('برای حذف یا غیرفعال‌سازی ساختاری پرسنل مجوز مدیریت پرسنل لازم است.');
+  }
+  return JSON.stringify(incoming.map(item => after.get(item.id)));
 }
 
 function mergeClaims(existingRaw, incomingRaw) {
@@ -260,4 +475,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };

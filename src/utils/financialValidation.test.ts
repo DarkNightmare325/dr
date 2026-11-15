@@ -5,6 +5,7 @@ import {
   isDuplicateSubmission,
   matchesConfiguredPaymentMethod,
   isValidJalaliDate,
+  normalizeJalaliDateKey,
   isValidTwentyFourHourTime,
   isValidFdiToothNumber,
   normalizeTariffServiceCode,
@@ -39,6 +40,14 @@ const plan = {
   ],
 };
 
+test('normalizes full Jalali date keys without dropping the day', () => {
+  assert.equal(normalizeJalaliDateKey('۱۴۰۵/۸/۲'), '1405/08/02');
+  assert.equal(normalizeJalaliDateKey('1405/08/03'), '1405/08/03');
+  assert.notEqual(normalizeJalaliDateKey('1405/08/02'), normalizeJalaliDateKey('1405/08/03'));
+  assert.equal(normalizeJalaliDateKey(' ۱۴۰۵/۰۸/۰۲ '), '1405/08/02');
+  assert.equal(normalizeJalaliDateKey('invalid'), 'invalid');
+});
+
 test('validates Jalali dates and 24-hour times including Persian digits', () => {
   assert.equal(isValidJalaliDate('۱۴۰۵/۰۸/۱۸'), true);
   assert.equal(isValidJalaliDate('1405/12/30'), false);
@@ -67,6 +76,17 @@ test('rejects inconsistent treatment shares, discounts and tooth numbers', () =>
   assert.ok(validateTreatmentAmounts({ ...treatment, netPayable: 800 }));
   assert.ok(validateTreatmentAmounts({ ...treatment, insuranceShare: 900 }));
   assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: 49 }));
+});
+
+test('insurance-only treatment is fully claimed from insurer without any patient charge', () => {
+  const insuranceOnly = {
+    ...treatment, insurerId: 'ins_iran', isInsuranceOnly: true,
+    insuranceShare: 800, patientShare: 0, discount: 0, netPayable: 0,
+    insuranceClaimBaseAmount: 800, franchisePercent: 0, franchiseAmount: 0,
+  };
+  assert.equal(validateTreatmentAmounts(insuranceOnly), null);
+  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, patientShare: 1 }));
+  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, insurerId: undefined }));
 });
 
 test('accepts a payment whose cash, card, discount and gross totals reconcile', () => {
@@ -269,4 +289,13 @@ test('inventory quantity inputs preserve zero and reject fractional or unsafe va
   assert.equal(parseInventoryCountInput('9007199254740992'), null);
   assert.equal(parseInventoryCountInput('0', { allowZero: false }), null);
   assert.equal(parseInventoryCountInput('1', { allowZero: false }), 1);
+});
+
+
+test('free and insurance tariffs validate independently of static insurance splits', () => {
+  const baseTariff = { freePrice: 1000, contractPrice: 800, insuranceShare: 0, patientShare: 0 };
+  assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'free', freePrice: 1000, contractPrice: 1000 }), null);
+  assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'insurance' }), null);
+  assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free' }));
+  assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free', contractPrice: 1000, insuranceShare: 1 }));
 });

@@ -18,14 +18,16 @@ import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, ma
 import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
-  const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments, currentUser } = useClinic();
+  const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
   const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_list' | 'appointment_card'>(() =>
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_list' | 'appointment_card'>(() =>
     canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
+  const [selectedInsurerId, setSelectedInsurerId] = useState('');
+  const selectedInsurer = insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
 
@@ -47,6 +49,11 @@ export const DocumentsPage: React.FC = () => {
 
   const patientTreatments = activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
+    : [];
+  const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
+  const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
+  const submittedInsurerClaims = selectedInsurer
+    ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
     : [];
 
   const patientAppointments = activePatient
@@ -104,6 +111,18 @@ export const DocumentsPage: React.FC = () => {
             )}
             {canPrintInsurance && (
               <button
+                onClick={() => setSelectedTemplate('insurance_service_sheet')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'insurance_service_sheet'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                ریز خدمات بیمه‌ای بیمار
+              </button>
+            )}
+            {canPrintInsurance && (
+              <button
                 onClick={() => setSelectedTemplate('insurance_list')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
                   selectedTemplate === 'insurance_list'
@@ -129,6 +148,14 @@ export const DocumentsPage: React.FC = () => {
           </div>
         </div>
 
+        {selectedTemplate === 'insurance_list' && canPrintInsurance && (
+          <label className="flex items-center gap-2 text-[#B9B8C8]">
+            شرکت بیمه برای چاپ
+            <select value={selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
+              {insurers.map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}{!insurer.isActive ? ' (غیرفعال / سوابق)' : ''}</option>)}
+            </select>
+          </label>
+        )}
         {selectedTemplate !== 'insurance_list' && (
           <div className="flex items-center gap-2">
             <input
@@ -213,12 +240,6 @@ export const DocumentsPage: React.FC = () => {
                   {canViewFullNationalId ? toPersianDigits(activePatient.nationalId) : toPersianDigits(maskIranianNationalId(activePatient.nationalId))}
                 </div>
               </div>
-              <div>
-                <span className="text-slate-500">پوشش بیمه:</span>
-                <div className="font-bold text-slate-900 mt-0.5">
-                  {activePatient.insuranceType || 'آزاد'}
-                </div>
-              </div>
             </div>
 
             {/* Treatments Table */}
@@ -229,7 +250,6 @@ export const DocumentsPage: React.FC = () => {
                     <th className="p-2 border border-slate-300">ردیف</th>
                     <th className="p-2 border border-slate-300">تاریخ درمان</th>
                     <th className="p-2 border border-slate-300">شماره دندان</th>
-                    <th className="p-2 border border-slate-300">سطوح</th>
                     <th className="p-2 border border-slate-300">شرح کامل درمان دندان‌پزشکی</th>
                     <th className="p-2 border border-slate-300">تعرفه مصوب</th>
                     <th className="p-2 border border-slate-300">سهم بیمه</th>
@@ -239,17 +259,16 @@ export const DocumentsPage: React.FC = () => {
                 <tbody>
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="p-6 border border-slate-300 text-center text-slate-500">
+                      <td colSpan={7} className="p-6 border border-slate-300 text-center text-slate-500">
                         برای این بیمار هنوز درمانی ثبت نشده است.
                       </td>
                     </tr>
                   )}
-                  {patientTreatments.map((t, index) => (
+                  {patientPerformedTreatments.map((t, index) => (
                     <tr key={t.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(index + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-center">{toPersianDigits(t.toothNumber)}</td>
-                      <td className="p-2 border border-slate-300 text-center">{t.surfaces ? t.surfaces.join('') : '—'}</td>
                       <td className="p-2 border border-slate-300 font-semibold">{t.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
                       <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatToman(t.insuranceShare)} ریال</td>
@@ -274,13 +293,61 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
 
+        {/* TEMPLATE 2A: INSURANCE-ONLY TREATMENT DETAILS */}
+        {selectedTemplate === 'insurance_service_sheet' && canPrintInsurance && activePatient && (
+          <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-5 font-sans">
+            <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
+              <div>
+                <h3 className="font-extrabold text-base">{clinicIdentity.name}</h3>
+                <p className="text-xs text-slate-600">ریز خدمات بیمه‌ای بیمار — ویژه مسئول بیمه</p>
+              </div>
+              <div className="text-left text-xs text-slate-600">تاریخ چاپ: {toPersianDigits(getCurrentJalaliDate())}</div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+              <div><span className="text-slate-500">بیمار</span><strong className="mt-1 block">{activePatient.firstName} {activePatient.lastName}</strong></div>
+              <div><span className="text-slate-500">شماره پرونده</span><strong className="mt-1 block tabular-nums">{toPersianDigits(activePatient.fileNumber)}</strong></div>
+            </div>
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full border-collapse text-right">
+                <thead><tr className="bg-slate-100 text-slate-700">
+                  <th className="border border-slate-300 p-2">ردیف</th>
+                  <th className="border border-slate-300 p-2">تاریخ خدمت</th>
+                  <th className="border border-slate-300 p-2">شرکت بیمه</th>
+                  <th className="border border-slate-300 p-2">شماره معرفی‌نامه</th>
+                  <th className="border border-slate-300 p-2">تاریخ معرفی‌نامه</th>
+                  <th className="border border-slate-300 p-2">شماره بیمه‌نامه</th>
+                  <th className="border border-slate-300 p-2">شرح خدمت بیمه‌ای</th>
+                  <th className="border border-slate-300 p-2">مبنای درج‌شده در سند بیمه (ریال)</th>
+                </tr></thead>
+                <tbody>
+                  {patientInsuranceTreatments.map((treatment, index) => (
+                    <tr key={treatment.id}>
+                      <td className="border border-slate-300 p-2 text-center tabular-nums">{toPersianDigits(index + 1)}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums">{toPersianDigits(treatment.dateJalali)}</td>
+                      <td className="border border-slate-300 p-2">{treatment.insuranceName || '—'}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums">{treatment.letterOfIntroNumber || '—'}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums">{toPersianDigits(treatment.letterOfIntroDateJalali || '—')}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums">{treatment.insurancePolicyNumber || '—'}</td>
+                      <td className="border border-slate-300 p-2 font-semibold">{treatment.serviceName}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatToman(treatment.insuranceClaimBaseAmount ?? treatment.insuranceShare)} ریال</td>
+                    </tr>
+                  ))}
+                  {patientInsuranceTreatments.length === 0 && <tr><td colSpan={8} className="border border-slate-300 p-6 text-center text-slate-500">برای این بیمار خدمت بیمه‌ای ثبت نشده است.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-between border-t border-slate-300 pt-4 text-xs"><span>مسئول تهیه فهرست: {currentUser?.fullName || '—'}</span><span>مهر و امضای مسئول بیمه</span></div>
+          </div>
+        )}
+
         {/* TEMPLATE 2: INSURANCE LIST */}
         {selectedTemplate === 'insurance_list' && canPrintInsurance && (
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
               <div>
                 <h3 className="font-extrabold text-base text-slate-900">{clinicIdentity.name}</h3>
-                <p className="text-xs text-slate-600">فهرست بیماران و خدمات ارسالی به بیمه درمان</p>
+                <p className="text-xs text-slate-600">فهرست خدمات ارسالی به {selectedInsurer?.name || 'شرکت بیمه انتخاب‌شده'}</p>
+                <p className="text-xs text-slate-600">شماره قرارداد: {selectedInsurer?.contractNumber || '—'}</p>
               </div>
               <div className="text-left text-xs text-slate-600">
                 <div>تاریخ صورتجلسه: <span className="font-bold tabular-nums">{getCurrentJalaliDate()}</span></div>
@@ -296,26 +363,30 @@ export const DocumentsPage: React.FC = () => {
                     <th className="p-2 border border-slate-300">شماره پرونده</th>
                     <th className="p-2 border border-slate-300">نام بیمار</th>
                     <th className="p-2 border border-slate-300">کد ملی</th>
-                    <th className="p-2 border border-slate-300">شرکت بیمه</th>
+                    <th className="p-2 border border-slate-300">شماره معرفی‌نامه</th>
+                    <th className="p-2 border border-slate-300">تاریخ معرفی‌نامه</th>
+                    <th className="p-2 border border-slate-300">شماره بیمه‌نامه</th>
                     <th className="p-2 border border-slate-300">شرح خدمت</th>
-                    <th className="p-2 border border-slate-300">سهم درخواستی بیمه</th>
+                    <th className="p-2 border border-slate-300">مبنای درج‌شده در سند بیمه</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {claims.filter((claim) => claim.submissionStatus === 'submitted').length === 0 && (
+                  {submittedInsurerClaims.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-6 border border-slate-300 text-center text-slate-500">
-                        پرونده‌ای برای ارسال به بیمه ثبت نشده است.
+                      <td colSpan={9} className="p-6 border border-slate-300 text-center text-slate-500">
+                        برای شرکت بیمه انتخاب‌شده پرونده ارسالی ثبت نشده است.
                       </td>
                     </tr>
                   )}
-                  {claims.filter((claim) => claim.submissionStatus === 'submitted').map((c, i) => (
+                  {submittedInsurerClaims.map((c, i) => (
                     <tr key={c.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(i + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold">{toPersianDigits(c.fileNumber)}</td>
                       <td className="p-2 border border-slate-300 font-bold">{c.patientName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{canViewFullNationalId ? toPersianDigits(c.patientNationalId || '—') : toPersianDigits(maskIranianNationalId(c.patientNationalId))}</td>
-                      <td className="p-2 border border-slate-300">{c.insurerName}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{c.letterOfIntroNumber || '—'}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(c.letterOfIntroDateJalali || '—')}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{c.insurancePolicyNumber || '—'}</td>
                       <td className="p-2 border border-slate-300">{c.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-emerald-800">{formatToman(c.claimedAmount)} ریال</td>
                     </tr>

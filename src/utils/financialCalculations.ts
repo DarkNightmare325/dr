@@ -20,7 +20,7 @@ export function sumAppliedDiscounts(
   payments: readonly PaymentRecord[],
 ): number | null {
   return sumSafeIntegerAmounts([
-    ...treatments.map((treatment) => treatment.discount),
+    ...treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim').map((treatment) => treatment.discount),
     ...payments.map((payment) => payment.discount),
   ]);
 }
@@ -37,10 +37,50 @@ export function sumSafeIntegerAmounts(values: readonly number[]): number | null 
 }
 
 export function getPatientCommissionBase(rows: TreatmentRecord[], doctorId: string, month: string): number {
-  const values = rows.filter((t) => t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
+  const values = rows.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
     .map((t) => t.isFullDiscount ? t.grossAmount : Math.max(0, t.patientShare - t.discount));
   return sumSafeIntegerAmounts(values) ?? 0;
 }
+export interface InsuranceSettlement {
+  franchiseAmount: number;
+  insuranceShare: number;
+  patientShare: number;
+}
+
+/**
+ * Split a performed service against an insurer-equivalent tariff.
+ * The insurer document keeps the full base; the franchise reduces only the
+ * amount expected from the insurer, and the patient covers the remaining
+ * balance between the performed price and that net insurer amount.
+ * Percentages may have up to two decimal places; amounts use the clinic's stored currency unit
+ * (the UI currently accepts and displays rials while the ledger stores tomans).
+ */
+export function calculateInsuranceSettlement(
+  performedAmount: number,
+  insuranceBaseAmount: number,
+  franchisePercent: number,
+  insuranceOnly = false,
+): InsuranceSettlement | null {
+  if (!Number.isSafeInteger(performedAmount) || performedAmount <= 0 ||
+      !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
+      insuranceBaseAmount > performedAmount ||
+      !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) return null;
+  if (insuranceOnly) {
+    return { franchiseAmount: 0, insuranceShare: insuranceBaseAmount, patientShare: 0 };
+  }
+  const percentBasisPoints = Math.round(franchisePercent * 100);
+  if (Math.abs(franchisePercent * 100 - percentBasisPoints) > 0.000001) return null;
+  const franchiseAmount = Number(
+    (BigInt(insuranceBaseAmount) * BigInt(percentBasisPoints) + 5000n) / 10000n
+  );
+  const insuranceShare = insuranceBaseAmount - franchiseAmount;
+  const patientShare = performedAmount - insuranceShare;
+  if (![franchiseAmount, insuranceShare, patientShare].every(Number.isSafeInteger) ||
+      franchiseAmount < 0 || insuranceShare < 0 || patientShare < 0 ||
+      insuranceShare + patientShare !== performedAmount) return null;
+  return { franchiseAmount, insuranceShare, patientShare };
+}
+
 export function getInsuranceCommissionBase(rows: InsuranceReceiptRecord[], doctorId: string, quarter: string): number {
   const values = rows.filter((r) => r.doctorId === doctorId && isJalaliQuarter(r.dateJalali, quarter))
     .map((r) => r.amount);

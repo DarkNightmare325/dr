@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import {
   CreditCard,
+  FolderOpen,
   Wallet,
   Receipt,
   Printer,
@@ -17,23 +18,26 @@ import {
   X,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
-import { InstallmentPlan, Patient } from '../types';
+import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 
 export const PaymentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
+    patients,
     searchPatients,
     payments,
     addPayment,
     installmentPlans,
+    organizationInstallmentDues,
     addInstallmentPlan,
     createInstallmentPlanWithDownpayment,
     payInstallment,
     getOptionsFor,
     currentUser,
+    staffList,
   } = useClinic();
 
   const [lookupQuery, setLookupQuery] = useState('');
@@ -45,6 +49,8 @@ export const PaymentsPage: React.FC = () => {
   const [cardAmount, setCardAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
+  const [discountCategory, setDiscountCategory] = useState<NonNullable<PaymentRecord['discountCategory']>>('doctor');
+  const [discountEmployeeId, setDiscountEmployeeId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
@@ -61,6 +67,13 @@ export const PaymentsPage: React.FC = () => {
   const [installmentAmounts, setInstallmentAmounts] = useState<Record<string, string>>({});
   const [installmentPaymentMethods, setInstallmentPaymentMethods] = useState<Record<string, 'cash' | 'card'>>({});
   const [installmentPaymentTerminals, setInstallmentPaymentTerminals] = useState<Record<string, string>>({});
+  const [installmentPaymentTrackingNumbers, setInstallmentPaymentTrackingNumbers] = useState<Record<string, string>>({});
+  const [selectedOrganizationDue, setSelectedOrganizationDue] = useState<(typeof organizationInstallmentDues)[number] | null>(null);
+  const [organizationDuePaymentMethod, setOrganizationDuePaymentMethod] = useState<'cash' | 'bank' | 'card'>('cash');
+  const [organizationDuePaymentChannel, setOrganizationDuePaymentChannel] = useState('');
+  const [organizationDueTrackingNumber, setOrganizationDueTrackingNumber] = useState('');
+  const [installmentStatusFilter, setInstallmentStatusFilter] = useState<'all' | 'unpaid' | 'partial' | 'paid'>('all');
+  const [installmentSortOrder, setInstallmentSortOrder] = useState<'due_asc' | 'due_desc' | 'status'>('due_asc');
 
   // Printable Receipt Modal State
   const [printedReceipt, setPrintedReceipt] = useState<any | null>(null);
@@ -69,8 +82,9 @@ export const PaymentsPage: React.FC = () => {
   const paymentChannelOptions = paymentMethodOptions.filter((option) => !/نقد|cash/i.test(option.label));
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
-  const canRecordRestrictedInstallments = currentUser?.permissions?.includes('manage_installments_restricted') || false;
+  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
+  const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -79,12 +93,15 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentMethod('');
     setTrackingNumber('');
     setPaymentNotes('');
     setInstallmentAmounts({});
     setInstallmentPaymentMethods({});
     setInstallmentPaymentTerminals({});
+    setInstallmentPaymentTrackingNumbers({});
     setActivePatient(patient);
     setLookupQuery('');
     setLookupResults([]);
@@ -122,10 +139,13 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentMethod('');
     setInstallmentAmounts({});
     setInstallmentPaymentMethods({});
     setInstallmentPaymentTerminals({});
+    setInstallmentPaymentTrackingNumbers({});
   };
 
   const parsedCash = parseCurrencyNumber(cashAmount);
@@ -163,6 +183,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای ثبت تخفیف، وارد کردن دلیل الزامی است.');
       return;
     }
+    if (parsedDiscount > 0 && discountCategory === 'employee' && !discountEmployeeId) {
+      alert('برای تخفیف کارکنان، کارمند موردنظر را انتخاب کنید.');
+      return;
+    }
 
     if (totalPaid <= 0 && parsedDiscount <= 0) {
       alert('لطفاً مبلغ پرداختی نقد، پوز یا مبلغ تخفیف کامل را مشخص کنید.');
@@ -170,6 +194,10 @@ export const PaymentsPage: React.FC = () => {
     }
     if (!isZeroReceipt && parsedCard > 0 && !paymentMethod.trim()) {
       alert('برای مبلغ کارتخوان، انتخاب دستگاه یا درگاه پرداخت الزامی است.');
+      return;
+    }
+    if (!isZeroReceipt && parsedCard > 0 && !trackingNumber.trim()) {
+      alert('برای پرداخت با کارتخوان، شماره پیگیری الزامی است.');
       return;
     }
     const resolvedPaymentMethod = isZeroReceipt
@@ -184,6 +212,10 @@ export const PaymentsPage: React.FC = () => {
       grossAmount: totalPaid + parsedDiscount,
       discount: parsedDiscount,
       discountReason: parsedDiscount > 0 ? discountReason.trim() : '',
+      discountCategory: parsedDiscount > 0 ? discountCategory : undefined,
+      discountDoctorId: parsedDiscount > 0 && discountCategory === 'doctor' ? activePatient.primaryDoctorId : undefined,
+      discountEmployeeId: parsedDiscount > 0 && discountCategory === 'employee' ? discountEmployeeId : undefined,
+      discountEmployeeName: parsedDiscount > 0 && discountCategory === 'employee' ? staffList.find((staff) => staff.id === discountEmployeeId)?.fullName : undefined,
       isFullDiscountZeroReceipt: isZeroReceipt,
       netAmount: totalPaid,
       cashAmount: parsedCash,
@@ -204,6 +236,8 @@ export const PaymentsPage: React.FC = () => {
     setCardAmount('');
     setDiscountAmount('');
     setDiscountReason('');
+    setDiscountCategory('doctor');
+    setDiscountEmployeeId('');
     setPaymentNotes('');
     setTrackingNumber('');
   };
@@ -234,6 +268,10 @@ export const PaymentsPage: React.FC = () => {
     const isValidDownpaymentChannel = paymentChannelOptions.some((option) => option.label === planDownpaymentMethod);
     if (down > 0 && !isDownpaymentCash && !isValidDownpaymentChannel) {
       alert('برای پیش‌پرداخت، یک روش پرداخت فعال و معتبر انتخاب کنید.');
+      return;
+    }
+    if (down > 0 && !isDownpaymentCash && !planDownpaymentTracking.trim()) {
+      alert('برای پیش‌پرداخت کارتخوان، شماره پیگیری الزامی است.');
       return;
     }
 
@@ -308,7 +346,69 @@ export const PaymentsPage: React.FC = () => {
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : installmentPlans;
+    : canViewAllInstallmentPlans ? installmentPlans : [];
+  const selectedDueItems = selectedOrganizationDue?.items ?? [];
+  const selectedDuePatientGroups = Array.from(selectedDueItems.reduce((groups, item) => {
+    const group = groups.get(item.fileNumber) || { fileNumber: item.fileNumber, patientName: item.patientName, patientNationalId: item.patientNationalId, patientPhone: item.patientPhone, items: [] as typeof selectedDueItems };
+    group.items.push(item);
+    groups.set(item.fileNumber, group);
+    return groups;
+  }, new Map<number, { fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; items: typeof selectedDueItems }>()).values());
+  const visiblePatientPlans = patientPlans.map((plan) => {
+    const installments = [...plan.installments].filter((item) => installmentStatusFilter === 'all' || item.status === installmentStatusFilter);
+    installments.sort((left, right) => {
+      if (installmentSortOrder === 'status') return left.status.localeCompare(right.status) || toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
+      const direction = installmentSortOrder === 'due_desc' ? -1 : 1;
+      return direction * toEnglishDigits(left.dueDateJalali).localeCompare(toEnglishDigits(right.dueDateJalali));
+    });
+    return { ...plan, installments };
+  }).filter((plan) => installmentStatusFilter === 'all' || plan.installments.length > 0);
+
+  const payOrganizationDueItem = (item: (typeof organizationInstallmentDues)[number]['items'][number]) => {
+    if (organizationDuePaymentMethod === 'cash') {
+      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash');
+    }
+    const channel = organizationDuePaymentMethod === 'bank'
+      ? paymentChannelOptions.find((option) => /بانک|انتقال/i.test(option.label))?.label
+      : organizationDuePaymentChannel;
+    if (!channel) {
+      alert(organizationDuePaymentMethod === 'bank'
+        ? 'ابتدا گزینه «انتقال بانکی» را در تنظیمات روش‌های پرداخت فعال کنید.'
+        : 'لطفاً دستگاه یا درگاه کارتخوان را انتخاب کنید.');
+      return false;
+    }
+    if (!organizationDueTrackingNumber.trim()) {
+      alert('برای پرداخت غیرنقدی، شماره پیگیری یا شماره مرجع الزامی است.');
+      return false;
+    }
+    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim());
+  };
+
+  const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
+    const amount = parseCurrencyNumber(installmentAmounts[installmentId] || '');
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
+      alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
+      return;
+    }
+    const selectedMethod = installmentPaymentMethods[installmentId] || 'cash';
+    const selectedChannel = installmentPaymentTerminals[installmentId];
+    const selectedTracking = installmentPaymentTrackingNumbers[installmentId] || '';
+    if (selectedMethod === 'card' && !selectedChannel) {
+      alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.');
+      return;
+    }
+    if (selectedMethod === 'card' && !selectedTracking.trim()) {
+      alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
+      return;
+    }
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking);
+    if (!success) {
+      alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
+      return;
+    }
+    setInstallmentAmounts((prev) => ({ ...prev, [installmentId]: '' }));
+    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [installmentId]: '' }));
+  };
 
   return (
     <div className="space-y-4">
@@ -484,6 +584,23 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
+              <label className="block text-[#B9B8C8] mb-1 font-medium">نوع تخفیف</label>
+              <select value={discountCategory} onChange={(e) => { setDiscountCategory(e.target.value as NonNullable<PaymentRecord['discountCategory']>); setDiscountEmployeeId(''); }} disabled={!canApplyDiscount || parseCurrencyNumber(discountAmount) <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
+                <option value="doctor">تخفیف پزشک (از سهم پزشک)</option>
+                <option value="clinic">تخفیف کلینیک / مطب</option>
+                <option value="employee">تخفیف کارکنان (ثبت در فیش حقوقی)</option>
+              </select>
+            </div>
+            {discountCategory === 'employee' && (
+              <div className="md:col-span-2">
+                <label className="block text-[#B9B8C8] mb-1 font-medium">کارمند دریافت‌کننده تخفیف *</label>
+                <select value={discountEmployeeId} onChange={(e) => setDiscountEmployeeId(e.target.value)} disabled={!canApplyDiscount || parsedDiscount <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
+                  <option value="">انتخاب کارمند</option>
+                  {staffList.filter((staff) => staff.status === 'active' && staff.role !== 'doctor').map((staff) => <option key={staff.id} value={staff.id}>{staff.fullName}</option>)}
+                </select>
+              </div>
+            )}
+            <div className="md:col-span-2">
               <label className="block text-[#B9B8C8] mb-1 font-medium">دلیل تخفیف (در صورت اعمال تخفیف یا تخفیف ۱۰۰٪)</label>
               <input
                 type="text"
@@ -497,10 +614,11 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان (اختیاری)</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان {parseCurrencyNumber(cardAmount) > 0 ? '*' : '(در صورت پرداخت کارتخوان)'}</label>
               <input
                 type="text"
                 value={trackingNumber}
+                required={parseCurrencyNumber(cardAmount) > 0}
                 onChange={(e) => setTrackingNumber(e.target.value)}
                 placeholder="مثلاً: POS-98432"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -539,12 +657,13 @@ export const PaymentsPage: React.FC = () => {
         </form>
       )}
 
-      {canRecordRestrictedInstallments && !canManageInstallments && patientPlans.length > 0 && (
+      {canRecordRestrictedInstallments && !canManageInstallments && activePatient && patientPlans.length > 0 && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت پرداخت قسط</h3>
           <p className="text-[11px] text-[#85869A]">نمای محدود پذیرش؛ فقط امکان ثبت مبلغ پرداختی هر قسط وجود دارد.</p>
-          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.status !== 'paid').map((inst) => (
+          {patientPlans.flatMap((plan) => plan.installments.filter((inst) => inst.amount > inst.paidAmount).map((inst) => (
             <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
+              <span className="text-xs text-[#F4F3F8] font-semibold">{plan.patientName} · پرونده {toPersianDigits(plan.fileNumber)}</span>
               <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
               <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} ریال</span>
               <input
@@ -559,7 +678,10 @@ export const PaymentsPage: React.FC = () => {
                 onChange={(e) => {
                   const nextMethod = e.target.value as 'cash' | 'card';
                   setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
-                  if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                  if (nextMethod === 'cash') {
+                    setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                    setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                  }
                 }}
                 aria-label="روش پرداخت قسط"
                 className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"
@@ -568,6 +690,7 @@ export const PaymentsPage: React.FC = () => {
                 <option value="card">غیرنقدی / کارتخوان</option>
               </select>
               {installmentPaymentMethods[inst.id] === 'card' && (
+                <>
                 <select
                   value={installmentPaymentTerminals[inst.id] || ''}
                   onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
@@ -577,24 +700,13 @@ export const PaymentsPage: React.FC = () => {
                   <option value="">انتخاب دستگاه / درگاه</option>
                   {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
                 </select>
+                <input type="text" value={installmentPaymentTrackingNumbers[inst.id] || ''} onChange={(event) => setInstallmentPaymentTrackingNumbers((previous) => ({ ...previous, [inst.id]: event.target.value }))} placeholder="شماره پیگیری کارتخوان *" aria-label="شماره پیگیری پرداخت قسط" dir="ltr" className="h-9 min-w-[150px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                </>
               )}
               <button
                 type="button"
                 onClick={() => {
-                  const amount = parseCurrencyNumber(installmentAmounts[inst.id] || '');
-                  if (amount <= 0 || amount > inst.amount - inst.paidAmount) {
-                    alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
-                    return;
-                  }
-                  const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
-                  const selectedChannel = installmentPaymentTerminals[inst.id];
-                  if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                  const success = payInstallment(plan.id, inst.id, amount, selectedMethod, selectedChannel);
-                  if (!success) {
-                    alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
-                    return;
-                  }
-                  setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: '' }));
+                  handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount);
                 }}
                 className="h-9 px-3 rounded-lg bg-[#8B5CF6] text-white text-xs font-semibold"
               >
@@ -605,23 +717,113 @@ export const PaymentsPage: React.FC = () => {
         </div>
       )}
 
+      {canViewAllInstallmentPlans && organizationInstallmentDues.length > 0 && (
+        <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">سررسید اقساط سازمان‌ها</h3>
+            <span className="text-[11px] text-[#85869A]">تجمیع بر اساس سازمان و تاریخ سررسید</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                <th className="py-2.5">سازمان</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th><th className="py-2.5">عملیات</th>
+              </tr></thead>
+              <tbody className="divide-y divide-[#30323E]/50">
+                {organizationInstallmentDues.map((due, index) => (
+                  <tr key={`${due.organizationName}-${due.dueDateJalali}-${index}`}>
+                    <td className="py-3 font-semibold text-[#F4F3F8]">{due.organizationName}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.dueDateJalali)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
+                    <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(due.totalDue)} ریال</td>
+                    <td className="py-3"><button type="button" onClick={() => setSelectedOrganizationDue(due)} className="rounded-lg bg-[#352746] px-3 py-1.5 text-[10px] font-semibold text-[#B79AFF] hover:bg-[#493260]">جزئیات و پرداخت</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {selectedOrganizationDue && (
+        <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
+              <div><h3 className="text-sm font-bold text-[#F4F3F8]">بیماران سررسید {toPersianDigits(selectedOrganizationDue.dueDateJalali)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{selectedOrganizationDue.organizationName}</p></div>
+              <button type="button" onClick={() => setSelectedOrganizationDue(null)} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8]">بستن</button>
+            </div>
+            <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#F4F3F8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatToman(selectedOrganizationDue.totalDue)} ریال</span>
+                {canRecordRestrictedInstallments && <button type="button" onClick={() => {
+                  if (!window.confirm('تمام اقساط این سررسید با روش پرداخت انتخاب‌شده ثبت شوند؟ هر قسط یک رسید مستقل خواهد داشت.')) return;
+                  const failed = selectedOrganizationDue.items.filter((item) => !payOrganizationDueItem(item));
+                  if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ روش پرداخت، شماره پیگیری، مجوز و باز بودن روز کاری را بررسی کنید.`);
+                  else { alert('پرداخت تمام اقساط این سررسید ثبت شد.'); setSelectedOrganizationDue(null); }
+                }} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-[#20B99A] to-[#2EC4A6] px-4 py-2.5 text-xs font-extrabold text-[#111820] shadow-lg shadow-[#2EC4A6]/10 hover:brightness-110 transition"><CreditCard size={15} /> پرداخت کل سررسید</button>}
+              </div>
+              {canRecordRestrictedInstallments && <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select value={organizationDuePaymentMethod} onChange={(event) => { setOrganizationDuePaymentMethod(event.target.value as 'cash' | 'bank' | 'card'); setOrganizationDuePaymentChannel(''); setOrganizationDueTrackingNumber(''); }} className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs font-semibold text-[#F4F3F8]">
+                  <option value="cash">پرداخت نقدی</option><option value="bank">انتقال بانکی</option><option value="card">کارتخوان</option>
+                </select>
+                {organizationDuePaymentMethod !== 'cash' && <>
+                  {organizationDuePaymentMethod === 'card' && <select value={organizationDuePaymentChannel} onChange={(event) => setOrganizationDuePaymentChannel(event.target.value)} className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs text-[#F4F3F8]"><option value="">انتخاب دستگاه کارتخوان</option>{paymentChannelOptions.filter((option) => !/بانک|انتقال/i.test(option.label)).map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}</select>}
+                  {organizationDuePaymentMethod === 'bank' && <div className="flex items-center rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs font-semibold text-[#B9B8C8]">انتقال بانکی</div>}
+                  <input value={organizationDueTrackingNumber} onChange={(event) => setOrganizationDueTrackingNumber(event.target.value)} placeholder="شماره پیگیری / مرجع" className="h-10 rounded-lg border border-[#4A4D5D] bg-[#343644] px-3 text-xs text-[#F4F3F8]" dir="ltr" />
+                </>}
+              </div>}
+            </div>
+            <div className="space-y-3">
+              {selectedDuePatientGroups.map((group) => <div key={group.fileNumber} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#B79AFF]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
+                  {canRecordRestrictedInstallments && <button type="button" onClick={() => {
+                    if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
+                    const failed = group.items.filter((item) => !payOrganizationDueItem(item));
+                    if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز و وضعیت روز کاری را بررسی کنید.`);
+                    else alert('اقساط سررسید این بیمار ثبت شد.');
+                  }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2EC4A6] px-3 py-2 text-[10px] font-extrabold text-[#111820] shadow-md hover:brightness-110 transition"><CreditCard size={13} /> پرداخت اقساط این بیمار</button>}
+                </div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-[11px]"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
+                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/40 bg-gradient-to-l from-[#493260] to-[#352746] px-3 py-2 text-[10px] font-bold text-[#E4D8FF] shadow-sm hover:border-[#B79AFF] hover:bg-[#493260] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+                </tbody></table></div>
+              </div>)}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
-      {canManageInstallments && patientPlans.length > 0 && (
+      {(canViewAllInstallmentPlans || (Boolean(activePatient) && canManageInstallments)) && patientPlans.length > 0 && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
-              مدیریت و پیگیری اقساط بیمار (نمای مجاز مدیر و حسابداری)
+              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
-            <span className="text-xs text-[#85869A]">محرمانه — غیرقابل رویت برای منشی</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={installmentStatusFilter} onChange={(event) => setInstallmentStatusFilter(event.target.value as typeof installmentStatusFilter)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
+                <option value="all">همه وضعیت‌ها</option><option value="unpaid">پرداخت‌نشده</option><option value="partial">پرداخت ناقص</option><option value="paid">تسویه‌شده</option>
+              </select>
+              <select value={installmentSortOrder} onChange={(event) => setInstallmentSortOrder(event.target.value as typeof installmentSortOrder)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
+                <option value="due_asc">سررسید: قدیمی به جدید</option><option value="due_desc">سررسید: جدید به قدیم</option><option value="status">مرتب‌سازی بر اساس وضعیت</option>
+              </select>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {patientPlans.map((plan) => (
+          <div className="grid grid-cols-1 gap-4">
+            {visiblePatientPlans.map((plan) => {
+              const patientRecord = patients.find((patient) => patient.fileNumber === plan.fileNumber);
+              return (
               <div key={plan.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
-                    <p className="text-[11px] text-[#85869A] mt-0.5">{plan.notes || 'طرح درمان تخصصی'}</p>
+                    <p className="text-sm font-extrabold text-white mt-1">بیمار: {plan.patientName} · شماره پرونده: <span className="text-[#D8C7FF]">{toPersianDigits(plan.fileNumber)}</span></p>
+                    {patientRecord && <p className="text-[11px] font-semibold text-[#D0D1DC] mt-1">سازمان: <span className="font-bold text-white">{patientRecord.organizationName || '—'}</span> · کد ملی: <span className="font-bold text-white">{patientRecord.nationalId || '—'}</span> · تماس: <span className="font-bold text-white">{patientRecord.mobile || patientRecord.phone || '—'}</span></p>}
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/50 bg-[#352746] px-3 py-1.5 text-[10px] font-bold text-[#D8C7FF] shadow-sm hover:bg-[#493260] hover:border-[#B79AFF] transition"><FolderOpen size={12} /> مشاهده پرونده</button>}
+                      <span className="text-[11px] text-[#85869A]">{plan.notes || 'طرح درمان تخصصی'}</span>
+                    </div>
                   </div>
                   <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
                     plan.status === 'completed' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#F5B544]/20 text-[#F5B544]'
@@ -630,7 +832,7 @@ export const PaymentsPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-[#85869A]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#C4C5D1] font-semibold">
                   <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ریال</strong></div>
                   <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ریال</strong></div>
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
@@ -651,14 +853,26 @@ export const PaymentsPage: React.FC = () => {
                             <CheckCircle size={12} />
                             <span>پرداخت شد</span>
                           </span>
-                        ) : (
-                          <div className="flex items-center gap-2">
+                        ) : canRecordRestrictedInstallments ? (
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={installmentAmounts[inst.id] ?? ''}
+                              onChange={(event) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(event.target.value) }))}
+                              placeholder={`مبلغ پرداختی تا ${formatToman(Math.max(0, inst.amount - inst.paidAmount))}`}
+                              aria-label={`مبلغ پرداخت قسط ${inst.installmentIndex}`}
+                              className="h-8 w-36 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                            />
                             <select
                               value={installmentPaymentMethods[inst.id] || 'cash'}
-                              onChange={(e) => {
-                                const nextMethod = e.target.value as 'cash' | 'card';
+                              onChange={(event) => {
+                                const nextMethod = event.target.value as 'cash' | 'card';
                                 setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
-                                if (nextMethod === 'cash') setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                                if (nextMethod === 'cash') {
+                                  setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                                  setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                                }
                               }}
                               aria-label="روش پرداخت قسط"
                               className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
@@ -667,36 +881,44 @@ export const PaymentsPage: React.FC = () => {
                               <option value="card">غیرنقدی / کارتخوان</option>
                             </select>
                             {installmentPaymentMethods[inst.id] === 'card' && (
-                              <select
-                                value={installmentPaymentTerminals[inst.id] || ''}
-                                onChange={(e) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: e.target.value }))}
-                                aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
-                                className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                              >
-                                <option value="">انتخاب دستگاه</option>
-                                {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
-                              </select>
+                              <>
+                                <select
+                                  value={installmentPaymentTerminals[inst.id] || ''}
+                                  onChange={(event) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                  aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
+                                  className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                >
+                                  <option value="">انتخاب دستگاه</option>
+                                  {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                                </select>
+                                <input
+                                  type="text"
+                                  value={installmentPaymentTrackingNumbers[inst.id] || ''}
+                                  onChange={(event) => setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                  placeholder="شماره پیگیری *"
+                                  aria-label="شماره پیگیری پرداخت قسط"
+                                  dir="ltr"
+                                  className="h-8 min-w-[120px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                />
+                              </>
                             )}
                             <button
-                            onClick={() => {
-                              const selectedMethod = installmentPaymentMethods[inst.id] || 'cash';
-                              const selectedChannel = installmentPaymentTerminals[inst.id];
-                              if (selectedMethod === 'card' && !selectedChannel) { alert('برای پرداخت غیرنقدی قسط، دستگاه یا درگاه را انتخاب کنید.'); return; }
-                              const success = payInstallment(plan.id, inst.id, inst.amount, selectedMethod, selectedChannel);
-                              if (!success) alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد.');
-                            }}
-                            className="px-2.5 py-1 rounded-md bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-[10px] font-bold cursor-pointer"
-                          >
-                            ثبت پرداخت
+                              type="button"
+                              onClick={() => handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-l from-[#9B70FA] to-[#7C3AED] hover:brightness-110 text-white text-[10px] font-extrabold shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition"
+                            >
+                              ثبت مبلغ
                             </button>
                           </div>
+                        ) : (
+                          <span className="text-[10px] text-[#85869A]">مجوز ثبت پرداخت قسط برای این حساب فعال نیست.</span>
                         )}
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
-            ))}
+            );})}
           </div>
         </div>
       )}
@@ -716,6 +938,7 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">نام بیمار</th>
                 <th className="py-2.5">مبلغ پرداختی</th>
                 <th className="py-2.5">روش پرداخت</th>
+                <th className="py-2.5">نوع و دلیل تخفیف</th>
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
                 <th className="py-2.5 text-center">چاپ مجدد</th>
@@ -729,6 +952,7 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
                   <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
                   <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
+                  <td className="py-3 text-[#B9B8C8]">{p.discount > 0 ? <><span className="font-semibold">{p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? `تخفیف کارکنان · ${p.discountEmployeeName || 'کارمند'}` : 'تخفیف پزشک'}</span><small className="block text-[10px] text-[#85869A]">{p.discountReason || '—'}</small></> : '—'}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                   <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
                   <td className="py-3 text-center">
@@ -820,11 +1044,13 @@ export const PaymentsPage: React.FC = () => {
                   </div>
                   {planDownpaymentMethod !== 'cash' && planDownpaymentMethod !== '' && (
                     <div>
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان</label>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان *</label>
                       <input
                         type="text"
                         value={planDownpaymentTracking}
+                        required={parseCurrencyNumber(planDownpayment) > 0}
                         onChange={(e) => setPlanDownpaymentTracking(e.target.value)}
+                        dir="ltr"
                         className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                       />
                     </div>

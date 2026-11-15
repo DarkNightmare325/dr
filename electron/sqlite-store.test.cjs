@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
   reopened.close();
 });
 
@@ -55,6 +55,49 @@ test('stores collection records in encrypted SQLite and preserves order', (t) =>
   assert.equal(f.store.integrityCheck(), true);
   const header = fs.readFileSync(f.databasePath).subarray(0, 16).toString('utf8');
   assert.notEqual(header, 'SQLite format 3\u0000');
+});
+
+
+test('stores free tariffs without an insurer and preserves insurer foreign keys', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    tariffs: [
+      { id: 'tar-free', tariffType: 'free', insuranceId: '', serviceCode: 'F-1', serviceName: 'خدمت آزاد', freePrice: 1200, contractPrice: 1200, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' },
+      { id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' },
+    ],
+  });
+  assert.deepEqual(f.store.db.prepare('SELECT record_id, insurer_id FROM tariffs ORDER BY ordinal').all(), [
+    { record_id: 'tar-free', insurer_id: null },
+    { record_id: 'tar-ins', insurer_id: 'ins-1' },
+  ]);
+  const stored = JSON.parse(f.store.getItem('tariffs'));
+  assert.equal(Object.hasOwn(stored[0], 'insuranceId'), false);
+  assert.equal(stored[0].tariffType, 'free');
+  assert.equal(f.store.integrityCheck(), true);
+});
+
+test('migrates a version-1 tariff table without losing existing insurer tariffs', (t) => {
+  const f = fixture();
+  f.store.setMany({
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    tariffs: [{ id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
+  });
+  f.store.db.exec([
+    'ALTER TABLE tariffs RENAME TO tariffs_v2',
+    'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'INSERT INTO tariffs SELECT * FROM tariffs_v2',
+    'DROP TABLE tariffs_v2',
+    'DELETE FROM schema_migrations WHERE version = 2',
+  ].join(';'));
+  f.store.close();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+  assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar-ins', insurer_id: 'ins-1' }]);
+  assert.equal(migrated.integrityCheck(), true);
+  migrated.close();
 });
 
 test('rejects orphaned payment records and rolls back the entire transaction', (t) => {

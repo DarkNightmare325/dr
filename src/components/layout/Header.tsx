@@ -6,14 +6,14 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { toPersianDigits } from '../../utils/jalali';
+import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatToman } from '../../utils/jalali';
 
 interface HeaderProps {
   onOpenWorkDayModal: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
-  const { clinicIdentity, currentUser, logout, workDay, inventory } = useClinic();
+  const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, setActiveModule } = useClinic();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
@@ -36,9 +36,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     return () => clearInterval(interval);
   }, []);
 
-  // Compute actual low-stock inventory alerts
+  // Build operational notifications from live clinic records.
   const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
-  const alertCount = lowStockItems.length;
+  const todayKey = toEnglishDigits(getCurrentJalaliDate());
+  const todaysAppointments = appointments
+    .filter((item) => toEnglishDigits(item.dateJalali) === todayKey && item.status !== 'cancelled' && item.status !== 'done')
+    .sort((a, b) => toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time)));
+  const overdueInstallments = installmentPlans.flatMap((plan) => plan.status === 'active'
+    ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
+      .map((item) => ({ id: item.id, patientName: plan.patientName, fileNumber: plan.fileNumber, dueDate: item.dueDateJalali, remaining: item.amount - item.paidAmount }))
+    : []);
+  const alertCount = lowStockItems.length + todaysAppointments.length + overdueInstallments.length;
 
   return (
     <header className="h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
@@ -94,32 +102,42 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
 
           {/* Notifications Dropdown */}
           {showNotifications && (
-            <div className="absolute left-0 mt-2 w-80 bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute left-0 mt-2 w-[min(26rem,calc(100vw-2rem))] bg-[#242631] border border-[#3D4050] rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
                 <span className="text-sm font-semibold text-[#F4F3F8]">اعلان‌ها و هشدارهای سیستم</span>
                 <span className="text-xs bg-[#EF5B6B]/20 text-[#EF5B6B] px-2 py-0.5 rounded-md">
                   {toPersianDigits(alertCount)} هشدار
                 </span>
               </div>
-              <div className="space-y-2 max-h-64 overflow-y-auto">
-                {lowStockItems.map((item) => (
-                  <div key={item.id} className="p-2.5 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-start gap-2.5">
-                    <AlertTriangle size={16} className="text-[#F5B544] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-xs font-semibold text-[#F4F3F8]">کسری موجودی در انبار</p>
-                      <p className="text-[11px] text-[#B9B8C8] mt-0.5">
-                        {item.name} به حداقل آستانه رسید ({toPersianDigits(item.quantity)} {item.unit} باقی‌مانده).
-                      </p>
-                    </div>
-                  </div>
-                ))}
-                <div className="p-2.5 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-start gap-2.5">
-                  <CheckCircle2 size={16} className="text-[#2EC4A6] shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-xs font-semibold text-[#F4F3F8]">ذخیره‌سازی رمزنگاری‌شده محلی</p>
-                    <p className="text-[11px] text-[#B9B8C8] mt-0.5">داده‌ها محلی و رمزنگاری‌شده ذخیره می‌شوند؛ تهیه فایل پشتیبان قابل‌انتقال به‌صورت دستی انجام می‌شود.</p>
-                  </div>
-                </div>
+              <div className="space-y-3 max-h-[min(70vh,30rem)] overflow-y-auto pr-0.5">
+                {lowStockItems.length > 0 && <section className="space-y-2">
+                  <h4 className="text-[11px] font-bold text-[#F5B544]">انبار · نیازمند رسیدگی ({toPersianDigits(lowStockItems.length)})</h4>
+                  {lowStockItems.map((item) => (
+                    <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('inventory'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#F5B544]/50 flex items-start gap-2.5">
+                      <AlertTriangle size={16} className="text-[#F5B544] shrink-0 mt-0.5" />
+                      <span><span className="block text-xs font-semibold text-[#F4F3F8]">کسری موجودی · {item.name}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">{toPersianDigits(item.quantity)} {item.unit} باقی‌مانده</span></span>
+                    </button>
+                  ))}
+                </section>}
+                {overdueInstallments.length > 0 && <section className="space-y-2">
+                  <h4 className="text-[11px] font-bold text-[#EF8B96]">اقساط · سررسید گذشته ({toPersianDigits(overdueInstallments.length)})</h4>
+                  {overdueInstallments.map((item) => (
+                    <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('payments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#EF5B6B]/50 flex items-start gap-2.5">
+                      <AlertTriangle size={16} className="text-[#EF8B96] shrink-0 mt-0.5" />
+                      <span><span className="block text-xs font-semibold text-[#F4F3F8]">{item.patientName} · پرونده {toPersianDigits(item.fileNumber)}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">سررسید {toPersianDigits(item.dueDate)} · مانده {formatToman(item.remaining)} ریال</span></span>
+                    </button>
+                  ))}
+                </section>}
+                {todaysAppointments.length > 0 && <section className="space-y-2">
+                  <h4 className="text-[11px] font-bold text-[#8B5CF6]">نوبت‌های امروز ({toPersianDigits(todaysAppointments.length)})</h4>
+                  {todaysAppointments.map((item) => (
+                    <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('appointments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#8B5CF6]/50 flex items-start gap-2.5">
+                      <Clock size={16} className="text-[#9B70FA] shrink-0 mt-0.5" />
+                      <span><span className="block text-xs font-semibold text-[#F4F3F8]">{item.patientName}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">ساعت {toPersianDigits(item.time)} · {item.doctorName}</span></span>
+                    </button>
+                  ))}
+                </section>}
+                {alertCount === 0 && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-5 text-center"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#2EC4A6]" /><p className="text-xs font-semibold text-[#F4F3F8]">اعلان فعالی وجود ندارد</p><p className="mt-1 text-[11px] text-[#85869A]">موجودی، نوبت‌های امروز و سررسید اقساط بررسی شدند.</p></div>}
               </div>
             </div>
           )}

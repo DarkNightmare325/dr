@@ -1,9 +1,33 @@
 import { isValidIranianNationalId, toEnglishDigits } from './jalali';
+import { isValidJalaliDate } from './financialValidation';
 
 type PatientIdentifier = {
   id: string;
   nationalId?: string;
 };
+
+type PatientRequiredFields = {
+  firstName: string;
+  lastName: string;
+  birthDateJalali?: string;
+  gender: string;
+  phone?: string;
+  mobile: string;
+  address?: string;
+  primaryDoctorId: string;
+};
+
+export function validatePatientRequiredFields(patient: PatientRequiredFields): string | null {
+  if (!patient.firstName?.trim()) return 'نام الزامی است.';
+  if (!patient.lastName?.trim()) return 'نام خانوادگی الزامی است.';
+  if (!isValidJalaliDate(patient.birthDateJalali || '')) return 'تاریخ تولد شمسی معتبر و الزامی است.';
+  if (!['مرد', 'زن'].includes(patient.gender)) return 'انتخاب جنسیت الزامی است.';
+  if (!patient.phone?.trim()) return 'شماره تلفن ثابت الزامی است.';
+  if (!patient.mobile?.trim()) return 'شماره تلفن همراه الزامی است.';
+  if (!patient.address?.trim()) return 'آدرس محل سکونت الزامی است.';
+  if (!patient.primaryDoctorId?.trim()) return 'انتخاب پزشک معالج الزامی است.';
+  return null;
+}
 
 type PatientNationalIdOptions = {
   existingPatientId?: string;

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -190,11 +190,25 @@ test('treatments cannot be created or edited with unrelated permissions or delet
   assert.throws(() => mergeTreatments(original, [{ id: 't-1', amount: 200 }], { role: 'assistant', permissions: ['create_treatments'] }), /ویرایش درمان/);
   assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['edit_treatments'] }), /حذف مستقیم/);
 });
-test('payment receipts are immutable and append-only', () => {
-  const original = [{ id: 'pay-1', amount: 100 }];
-  assert.equal(JSON.parse(mergePayments(original, [...original, { id: 'pay-2', amount: 50 }], { role: 'accountant', permissions: ['create_payments'] })).length, 2);
-  assert.throws(() => mergePayments(original, [{ id: 'pay-1', amount: 200 }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
+test('payment receipts are immutable except authorized employee salary decisions', () => {
+  const original = [{ id: 'pay-1', grossAmount: 1000, netAmount: 900, discount: 100, cashAmount: 900, cardAmount: 0, discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: false }];
+  const noDiscount = { id: 'pay-2', grossAmount: 50, netAmount: 50, discount: 0, cashAmount: 50, cardAmount: 0, paymentMethod: 'نقدی' };
+  assert.equal(JSON.parse(mergePayments(original, [...original, noDiscount], { role: 'accountant', permissions: ['create_payments'] })).length, 2);
+  assert.throws(() => mergePayments(original, [{ ...original[0], grossAmount: 2000 }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
   assert.throws(() => mergePayments(original, [], { role: 'accountant', permissions: ['create_payments'] }), /حذف رسید/);
+  assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }))[0].discountDeductFromSalary, true);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /ویرایش رسید/);
+});
+
+test('new discounts require manage_discounts and employee deductions must start pending', () => {
+  const noGrant = { role: 'receptionist', permissions: ['create_payments'] };
+  const clinicDiscount = { id: 'pay-2', grossAmount: 1000, netAmount: 900, discount: 100, cashAmount: 900, cardAmount: 0, paymentMethod: 'نقدی', discountReason: 'تخفیف مدیر', discountCategory: 'clinic' };
+  assert.throws(() => mergePayments([], [clinicDiscount], noGrant), /مجوز مستقل اعطای تخفیف/);
+  assert.equal(JSON.parse(mergePayments([], [clinicDiscount], { role: 'manager', permissions: [] })).length, 1);
+  assert.throws(() => mergePayments([], [{ ...clinicDiscount, discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: true }], { role: 'manager', permissions: [] }), /در وضعیت اطلاعاتی ثبت شود/);
+  assert.throws(() => mergePayments([], [{ ...clinicDiscount, discountCategory: 'employee', discountDeductFromSalary: false }], { role: 'manager', permissions: [] }), /کارمند دریافت‌کننده/);
+  assert.throws(() => mergePayments([], [{ ...clinicDiscount, cardAmount: 900, cashAmount: 0, trackingNumber: '' }], { role: 'manager', permissions: [] }), /شماره پیگیری/);
 });
 
 test('financial permissions may update only the patient ledger summary fields', () => {
@@ -317,6 +331,52 @@ test('treatment list hides financial amounts unless the user has financial visib
   assert.deepEqual(financial, treatment);
 });
 
+const staffMember = (overrides = {}) => ({
+  id: 's-payroll', fullName: 'Staff Member', nationalId: '1234567890', phone: '09120000000',
+  role: 'assistant', payModel: 'fixed', baseRate: 1000000, status: 'active',
+  startDateJalali: '1405/01/01', bankInfo: 'bank-secret', payrollAdjustments: [], ...overrides,
+});
+const payrollDeduction = (overrides = {}) => ({
+  id: 'adj-1', category: 'fine', direction: 'deduction', dateJalali: '1405/08/10',
+  amount: 100000, reason: 'جریمه ثبت‌شده', createdBy: 'مدیر', deductFromSalary: false, ...overrides,
+});
+
+test('payroll-only users can append a pending deduction and approve only its decision flag', () => {
+  const original = [staffMember()];
+  const appended = [staffMember({ payrollAdjustments: [payrollDeduction()] })];
+  const permissions = { role: 'accountant', permissions: ['manage_payroll_adjustments'] };
+  assert.equal(JSON.parse(mergeStaffUpdates(original, appended, permissions))[0].payrollAdjustments.length, 1);
+  const approved = [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })];
+  assert.equal(JSON.parse(mergeStaffUpdates(appended, approved, permissions))[0].payrollAdjustments[0].deductFromSalary, true);
+  assert.throws(() => mergeStaffUpdates(original, [staffMember({ baseRate: 9000000 })], permissions), /مدیریت پرسنل/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ amount: 999999 })] })], permissions), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], permissions), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+});
+
+test('new salary deductions remain pending and unauthorized payroll changes are rejected', () => {
+  assert.throws(() => mergeStaffUpdates([staffMember()], [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /کسورات جدید باید ابتدا در انتظار تصمیم بمانند/);
+  assert.throws(() => mergeStaffUpdates([staffMember()], [staffMember({ payrollAdjustments: [payrollDeduction()] })], { role: 'receptionist', permissions: ['view_staff'] }), /مجوز لازم را ندارید/);
+  assert.throws(() => mergeStaffUpdates([staffMember({ payrollAdjustments: [payrollDeduction()] })], [staffMember()], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /حذف قلم ثبت‌شده/);
+});
+
+const salaryPayment = (overrides = {}) => ({
+  id: 'salary-1', periodKey: '1405/08', amount: 250000, paidAtJalali: '1405/08/14',
+  paidBy: 'مدیر', method: 'انتقال بانکی', note: 'پرداخت حقوق ماهانه', ...overrides,
+});
+
+test('salary payment history is append-only and requires staff management permission', () => {
+  const original = [staffMember()];
+  const appended = [staffMember({ payrollPayments: [salaryPayment()] })];
+  const manager = { role: 'manager', permissions: [] };
+  assert.equal(JSON.parse(mergeStaffUpdates(original, appended, manager))[0].payrollPayments.length, 1);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember()], manager), /حذف سابقه واریز حقوق/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollPayments: [salaryPayment({ amount: 1 })] })], manager), /قابل ویرایش نیست/);
+  assert.throws(() => mergeStaffUpdates(original, [staffMember({ payrollPayments: [salaryPayment({ amount: 0 })] })], manager), /واریز حقوق معتبر نیست/);
+  const payrollViewer = { role: 'accountant', permissions: ['settle_doctors'] };
+  const ignored = JSON.parse(mergeStaffUpdates(original, appended, payrollViewer));
+  assert.equal(ignored[0].payrollPayments, undefined);
+});
+
 test('staff directory does not expose payroll, commission, or bank details by default', () => {
   const member = {
     id: 's-1',
@@ -327,6 +387,8 @@ test('staff directory does not expose payroll, commission, or bank details by de
     overtimeRate: 400000,
     doctorCommissionRate: 35,
     bankInfo: 'private-bank-account',
+    payrollAdjustments: [payrollDeduction()],
+    payrollPayments: [salaryPayment()],
   };
   const [restricted] = JSON.parse(sanitizeStaffList([member], {
     role: 'receptionist',
@@ -338,6 +400,15 @@ test('staff directory does not expose payroll, commission, or bank details by de
   assert.equal(restricted.overtimeRate, undefined);
   assert.equal(restricted.doctorCommissionRate, undefined);
   assert.equal(restricted.bankInfo, undefined);
+  assert.equal(restricted.payrollAdjustments, undefined);
+  assert.equal(restricted.payrollPayments, undefined);
+
+  const [payrollAuthorized] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+  }));
+  assert.equal(payrollAuthorized.baseRate, 250000);
+  assert.deepEqual(payrollAuthorized.payrollAdjustments, member.payrollAdjustments);
+  assert.deepEqual(payrollAuthorized.payrollPayments, member.payrollPayments);
 
   const [managerAccess] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
@@ -361,6 +432,12 @@ test('staff payroll visibility requires staff management or doctor settlement pe
     permissions: ['settle_doctors'],
   }));
   assert.deepEqual(settlement, { ...member, nationalId: '' });
+  const [payrollOnly] = JSON.parse(sanitizeStaffList([member], {
+    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+  }));
+  assert.equal(payrollOnly.baseRate, 300000);
+  assert.equal(payrollOnly.bankInfo, undefined);
+  assert.equal(payrollOnly.nationalId, '');
   const [management] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
     permissions: [],

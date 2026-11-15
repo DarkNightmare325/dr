@@ -38,13 +38,17 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
   }
   const tariffKeys = new Set<string>();
   for (const x of v.contents.tariffs as unknown[]) {
-    if (!isRecord(x) || typeof x.id !== 'string' || !x.id.trim() || typeof x.insuranceId !== 'string' || !ids.has(x.insuranceId) ||
+    if (!isRecord(x)) throw new Error('یکی از تعرفه‌ها ناقص یا نامعتبر است؛ ارتباط بیمه، تاریخ و مبالغ را بررسی کنید.');
+    const hasInsurance = typeof x.insuranceId === 'string' && x.insuranceId.length > 0;
+    if (typeof x.id !== 'string' || !x.id.trim() ||
+        (hasInsurance ? !ids.has(x.insuranceId as string) : x.insuranceId !== undefined && x.insuranceId !== '') ||
+        (x.tariffType !== undefined && x.tariffType !== (hasInsurance ? 'insurance' : 'free')) ||
         typeof x.serviceCode !== 'string' || !x.serviceCode.trim() || typeof x.serviceName !== 'string' || !x.serviceName.trim() ||
         typeof x.version !== 'string' || !x.version.trim() || typeof x.validFromJalali !== 'string' || !/^\d{4}\/\d{2}\/\d{2}$/.test(x.validFromJalali) ||
         !['freePrice','contractPrice','insuranceShare','patientShare'].every(k => Number.isSafeInteger(x[k]) && Number(x[k]) >= 0) ||
         Number(x.insuranceShare) + Number(x.patientShare) !== Number(x.contractPrice) ||
         (x.isActive !== undefined && typeof x.isActive !== 'boolean')) throw new Error('یکی از تعرفه‌ها ناقص یا نامعتبر است؛ ارتباط بیمه، تاریخ و مبالغ را بررسی کنید.');
-    const key = [x.insuranceId,norm(x.serviceCode),norm(x.version)].join('|');
+    const key = [hasInsurance ? x.insuranceId : 'free',norm(x.serviceCode),norm(x.version)].join('|');
     if (tariffKeys.has(key)) throw new Error('در بسته، کد خدمت و نسخه تعرفه برای یک بیمه تکراری است.');
     tariffKeys.add(key);
   }
@@ -82,16 +86,16 @@ export function applyBaseDataPackage(current: BaseDataCollections, pack: BaseDat
   }
   const usedTariffIds = new Set(current.tariffs.map(x => x.id));
   const importedTariffs = pack.contents.tariffs.map((x, i) => {
-    const insuranceId = idMap.get(x.insuranceId);
-    if (!insuranceId) throw new Error('بیمه مرجع یکی از تعرفه‌ها در بسته پیدا نشد.');
+    const insuranceId = x.insuranceId ? idMap.get(x.insuranceId) : undefined;
+    if (x.insuranceId && !insuranceId) throw new Error('بیمه مرجع یکی از تعرفه‌ها در بسته پیدا نشد.');
     const same = current.tariffs.find(t => t.insuranceId === insuranceId && norm(t.serviceCode) === norm(x.serviceCode) && norm(t.version) === norm(x.version));
-    return { ...x, insuranceId, id: same?.id ?? uniqueId(x.id, usedTariffIds, 'import' + i) };
+    return { ...x, insuranceId, tariffType: insuranceId ? 'insurance' as const : 'free' as const, id: same?.id ?? uniqueId(x.id, usedTariffIds, 'import' + i) };
   });
   let tariffs: TariffItem[];
   if (mode === 'replace') tariffs = importedTariffs;
   else {
-    const map = new Map(current.tariffs.map(x => [[x.insuranceId,norm(x.serviceCode),norm(x.version)].join('|'),x]));
-    for (const x of importedTariffs) map.set([x.insuranceId,norm(x.serviceCode),norm(x.version)].join('|'),x);
+    const map = new Map(current.tariffs.map(x => [[x.insuranceId ?? 'free',norm(x.serviceCode),norm(x.version)].join('|'),x]));
+    for (const x of importedTariffs) map.set([x.insuranceId ?? 'free',norm(x.serviceCode),norm(x.version)].join('|'),x);
     tariffs = [...map.values()];
   }
   const optionMap = new Map(current.options.map(x => [[x.categoryKey,norm(x.label)].join('|'),x]));

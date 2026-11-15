@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Search,
   UserPlus,
@@ -25,6 +25,8 @@ import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
+import { isValidJalaliDate } from '../utils/financialValidation';
+import { createRecordId } from '../utils/ids';
 
 const normalizePatientSearchText = (value: string) =>
   toEnglishDigits(value)
@@ -62,6 +64,17 @@ export const PatientsPage: React.FC = () => {
   const [tableFilter, setTableFilter] = useState('');
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
+  const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
+  const [newReferralNumber, setNewReferralNumber] = useState('');
+  const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
+  const [referralError, setReferralError] = useState('');
+
+  useEffect(() => {
+    setNewReferralInsurerId('');
+    setNewReferralNumber('');
+    setNewReferralDate(getCurrentJalaliDate());
+    setReferralError('');
+  }, [activePatient?.id]);
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
@@ -85,6 +98,7 @@ export const PatientsPage: React.FC = () => {
     phone: '',
     mobile: '',
     address: '',
+    organizationName: '',
     job: '',
     education: '',
     maritalStatus: '',
@@ -92,8 +106,6 @@ export const PatientsPage: React.FC = () => {
     referrer: '',
     primaryDoctorId: '',
     primaryDoctorName: '',
-    insuranceType: '',
-    insuranceNumber: '',
     insuranceExpiry: '',
     drugAllergies: '',
     chronicDiseases: '',
@@ -112,6 +124,35 @@ export const PatientsPage: React.FC = () => {
   const maritalOptions = getOptionsFor('maritalStatus');
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
+
+  const handleAddReferralLetter = () => {
+    if (!activePatient || !hasPermission(currentUser, 'edit_patients') || !canViewInsurance) return;
+    const insurer = insurers.find((item) => item.id === newReferralInsurerId && item.isActive);
+    const number = newReferralNumber.trim();
+    const dateJalali = toEnglishDigits(newReferralDate.trim());
+    if (!insurer || !number || !isValidJalaliDate(dateJalali)) {
+      setReferralError('بیمه فعال، شماره معرفی‌نامه و تاریخ شمسی معتبر را وارد کنید.');
+      return;
+    }
+    const existingLetters = activePatient.referralLetters ?? [];
+    const newLetter = {
+      id: createRecordId('ref'),
+      insurerId: insurer.id,
+      insurerName: insurer.name,
+      number,
+      dateJalali,
+      createdAtJalali: getCurrentJalaliDate(),
+    };
+    const saved = updatePatient(activePatient.id, { referralLetters: [...existingLetters, newLetter] });
+    if (!saved) {
+      setReferralError('ثبت معرفی‌نامه انجام نشد؛ مجوزها و اطلاعات واردشده را بررسی کنید.');
+      return;
+    }
+    setNewReferralInsurerId('');
+    setNewReferralNumber('');
+    setNewReferralDate(getCurrentJalaliDate());
+    setReferralError('');
+  };
 
   // Search handler (Section 12.2 & 14.2)
   const handleSearch = () => {
@@ -152,6 +193,7 @@ export const PatientsPage: React.FC = () => {
       phone: p.phone || '',
       mobile: p.mobile,
       address: p.address || '',
+      organizationName: p.organizationName || '',
       job: p.job || '',
       education: p.education || '',
       maritalStatus: p.maritalStatus || '',
@@ -159,8 +201,6 @@ export const PatientsPage: React.FC = () => {
       referrer: p.referrer || '',
       primaryDoctorId: p.primaryDoctorId,
       primaryDoctorName: p.primaryDoctorName,
-      insuranceType: p.insuranceType || '',
-      insuranceNumber: p.insuranceNumber || '',
       insuranceExpiry: p.insuranceExpiry || '',
       drugAllergies: p.drugAllergies || '',
       chronicDiseases: p.chronicDiseases || '',
@@ -189,6 +229,7 @@ export const PatientsPage: React.FC = () => {
       phone: '',
       mobile: '',
       address: '',
+      organizationName: '',
       job: '',
       education: '',
       maritalStatus: '',
@@ -196,8 +237,6 @@ export const PatientsPage: React.FC = () => {
       referrer: '',
       primaryDoctorId: '',
       primaryDoctorName: '',
-      insuranceType: '',
-      insuranceNumber: '',
       insuranceExpiry: '',
       drugAllergies: '',
       chronicDiseases: '',
@@ -226,7 +265,11 @@ export const PatientsPage: React.FC = () => {
 
     if (!formData.firstName.trim()) errors.firstName = 'نام الزامی است';
     if (!formData.lastName.trim()) errors.lastName = 'نام خانوادگی الزامی است';
+    if (!formData.birthDateJalali.trim()) errors.birthDateJalali = 'تاریخ تولد الزامی است';
+    if (!formData.gender) errors.gender = 'انتخاب جنسیت الزامی است';
     if (!formData.mobile.trim()) errors.mobile = 'شماره تلفن همراه الزامی است';
+    if (!formData.phone.trim()) errors.phone = 'شماره تلفن ثابت الزامی است';
+    if (!formData.address.trim()) errors.address = 'آدرس محل سکونت الزامی است';
     if (!formData.primaryDoctorId) errors.primaryDoctorId = 'انتخاب پزشک معالج الزامی است';
 
     const normalizedNationalId = toEnglishDigits(formData.nationalId.trim());
@@ -492,7 +535,6 @@ export const PatientsPage: React.FC = () => {
                         <th className="py-2.5">کد ملی</th>
                         <th className="py-2.5">تلفن همراه</th>
                         <th className="py-2.5">پزشک اصلی</th>
-                        <th className="py-2.5">بیمه پایه / تکمیلی</th>
                         <th className="py-2.5">آخرین مراجعه</th>
                         {canViewFinance && <th className="py-2.5">مانده حساب</th>}
                         <th className="py-2.5 text-center">عملیات</th>
@@ -506,7 +548,6 @@ export const PatientsPage: React.FC = () => {
                           <td className="py-3 tabular-nums text-[#B9B8C8]">{maskNationalId(p.nationalId)}</td>
                           <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                           <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
-                          <td className="py-3 text-[#85869A]">{p.insuranceType || 'آزاد'}</td>
                           <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
                           {canViewFinance && (
                             <td className="py-3 tabular-nums font-bold">
@@ -616,7 +657,7 @@ export const PatientsPage: React.FC = () => {
                 <span>کد ملی: <span className="text-[#F4F3F8] tabular-nums">{maskNationalId(activePatient.nationalId)}</span></span>
                 <span>تلفن همراه: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.mobile)}</span></span>
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
-                {canViewInsurance && <span>بیمه: <span className="text-[#F4F3F8]">{activePatient.insuranceType || 'آزاد'}</span></span>}
+                {activePatient.organizationName && <span>سازمان: <span className="text-[#F4F3F8]">{activePatient.organizationName}</span></span>}
                 {canViewFinance && (
                   <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                     {formatToman(activePatient.balance)} ریال
@@ -692,6 +733,7 @@ export const PatientsPage: React.FC = () => {
 
           {/* TAB 1: SUMMARY */}
           {activeTab === 'summary' && (
+            <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Medical Warnings Card */}
               {canViewTreatments && (
@@ -724,6 +766,56 @@ export const PatientsPage: React.FC = () => {
                   <p>تلفن ثابت: <span className="font-semibold text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.phone) || '—'}</span></p>
                 </div>
               </div>
+            </div>
+            {canViewInsurance && (
+              <section className="mt-4 rounded-xl border border-[#3D4050] bg-[#20212B] p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#F4F3F8]">معرفی‌نامه‌های بیمه</h3>
+                    <p className="mt-1 text-[11px] text-[#85869A]">هر بیمار می‌تواند چند معرفی‌نامه داشته باشد؛ خدمات جدید فقط به آخرین معرفی‌نامه متصل می‌شوند.</p>
+                  </div>
+                  <span className="rounded-lg bg-[#352746] px-3 py-1.5 text-[11px] font-semibold text-[#B79AFF]">{toPersianDigits((activePatient.referralLetters ?? []).length)} معرفی‌نامه</span>
+                </div>
+                {hasPermission(currentUser, 'edit_patients') && (
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#3D4050] bg-[#171821] p-3 md:grid-cols-4">
+                    <label className="block text-[11px] text-[#B9B8C8]">
+                      شرکت بیمه *
+                      <select value={newReferralInsurerId} onChange={(e) => setNewReferralInsurerId(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
+                        <option value="">انتخاب بیمه</option>
+                        {insurers.filter((insurer) => insurer.isActive).map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-[11px] text-[#B9B8C8]">
+                      شماره معرفی‌نامه *
+                      <input value={newReferralNumber} onChange={(e) => setNewReferralNumber(e.target.value)} maxLength={80} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]" placeholder="شماره معرفی‌نامه" />
+                    </label>
+                    <label className="block text-[11px] text-[#B9B8C8]">
+                      تاریخ معرفی‌نامه *
+                      <input value={newReferralDate} onChange={(e) => setNewReferralDate(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] tabular-nums" />
+                    </label>
+                    <div className="flex items-end">
+                      <button type="button" onClick={handleAddReferralLetter} className="h-10 w-full rounded-xl bg-[#8B5CF6] px-4 text-xs font-bold text-white hover:bg-[#9B70FA]">ثبت معرفی‌نامه جدید</button>
+                    </div>
+                    {referralError && <p className="text-[11px] text-[#EF5B6B] md:col-span-4">{referralError}</p>}
+                  </div>
+                )}
+                <div className="space-y-2">
+                  {[...(activePatient.referralLetters ?? [])].reverse().map((letter, index) => {
+                    const isLatest = index === 0;
+                    return (
+                      <div key={letter.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${isLatest ? 'border-[#8B5CF6]/50 bg-[#352746]/30' : 'border-[#3D4050] bg-[#171821]'}`}>
+                        <div className="space-y-1 text-xs">
+                          <div className="font-semibold text-[#F4F3F8]">{letter.insurerName} <span className="text-[#85869A]">· شماره {toPersianDigits(letter.number)}</span></div>
+                          <div className="text-[#A6A5B5]">تاریخ: {toPersianDigits(letter.dateJalali)}</div>
+                        </div>
+                        <span className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${isLatest ? 'bg-[#8B5CF6]/20 text-[#C4A8FF]' : 'bg-[#343644] text-[#85869A]'}`}>{isLatest ? 'فعال برای ثبت خدمات جدید' : 'سوابق معرفی‌نامه'}</span>
+                      </div>
+                    );
+                  })}
+                  {(activePatient.referralLetters ?? []).length === 0 && <p className="rounded-lg border border-dashed border-[#3D4050] py-5 text-center text-xs text-[#85869A]">برای این بیمار هنوز معرفی‌نامه‌ای ثبت نشده است.</p>}
+                </div>
+              </section>
+            )}
             </div>
           )}
 
@@ -767,26 +859,44 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">شرح خدمت</th>
                     <th className="py-2">شماره دندان</th>
                     <th className="py-2">پزشک</th>
-                    {canViewFinance && <th className="py-2">مبلغ کل</th>}
-                    {canViewFinance && <th className="py-2">سهم بیمه</th>}
+                    {canViewInsurance && (
+                      <>
+                        <th className="py-2">نوع خدمت</th>
+                        <th className="py-2">شرکت بیمه</th>
+                      </>
+                    )}
+                    {canViewFinance && <th className="py-2">مبلغ خدمت واقعی</th>}
+                    {canViewFinance && <th className="py-2">سهم خالص بیمه</th>}
                     {canViewFinance && <th className="py-2">پرداختی بیمار</th>}
+                    {canViewFinance && <th className="py-2">مبنای سند بیمه</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {patientTreatments.map((t) => (
+                  {patientTreatments.map((t) => {
+                    const isInsuranceService = Boolean(t.insurerId || t.insuranceShare > 0 || (t.insuranceName && t.insuranceName !== 'آزاد'));
+                    const serviceRoleLabel = t.serviceRole === 'insurance_claim' ? 'خدمت معادل بیمه (فقط سند)' : t.isInsuranceOnly ? 'خدمت بیمه‌ای خاص (بدون سهم بیمار)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
+                    return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(t.toothNumber)}</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
-                      {canViewFinance && <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>}
+                      {canViewInsurance && (
+                        <>
+                          <td className="py-2.5">{serviceRoleLabel}</td>
+                          <td className="py-2.5">{isInsuranceService ? (t.insuranceName || '—') : '—'}</td>
+                        </>
+                      )}
+                      {canViewFinance && <td className="py-2.5 tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.grossAmount)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.insuranceShare)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.netPayable)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatToman(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
                     </tr>
-                  ))}
+                    );
+                  })}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={canViewFinance ? 7 : 4} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -903,27 +1013,31 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ تولد شمسی</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ تولد شمسی *</label>
                 <input
                   type="text"
                   value={formData.birthDateJalali}
                   onChange={(e) => setFormData({ ...formData, birthDateJalali: e.target.value })}
                   placeholder="مثال: ۱۳۶۸/۰۴/۱۵"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 />
+                {formErrors.birthDateJalali && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.birthDateJalali}</p>}
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">جنسیت *</label>
                 <select
                   value={formData.gender}
                   onChange={(e) => setFormData({ ...formData, gender: e.target.value as any })}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 >
                   <option value="">-- انتخاب جنسیت --</option>
                   <option value="مرد">مرد</option>
                   <option value="زن">زن</option>
                 </select>
+                {formErrors.gender && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.gender}</p>}
               </div>
             </div>
           </div>
@@ -946,7 +1060,7 @@ export const PatientsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">تلفن ثابت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تلفن ثابت *</label>
                 <input
                   type="text"
                   value={formData.phone}
@@ -954,18 +1068,33 @@ export const PatientsPage: React.FC = () => {
                   placeholder="۰۲۱۰۰۰۰۰۰۰۰"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   dir="ltr"
+                  required
                 />
+                {formErrors.phone && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.phone}</p>}
               </div>
 
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">آدرس محل سکونت</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">آدرس محل سکونت *</label>
                 <input
                   type="text"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   placeholder="شهر، خیابان، پلاک"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                  required
                 />
+                {formErrors.address && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.address}</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Organization hierarchy */}
+          <div>
+            <h4 className="text-xs font-bold text-[#8B5CF6] mb-3">سازمان</h4>
+            <div className="grid grid-cols-1 gap-4 text-xs">
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">سازمان بالادستی</label>
+                <input type="text" value={formData.organizationName} onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })} placeholder="مثلاً: وزارت آموزش و پرورش" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
               </div>
             </div>
           </div>
@@ -1051,42 +1180,6 @@ export const PatientsPage: React.FC = () => {
                 {formErrors.primaryDoctorId && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.primaryDoctorId}</p>}
               </div>
 
-              {canViewInsurance && (
-                <>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">نوع بیمه طرف قرارداد</label>
-                <select
-                  value={formData.insuranceType}
-                  onChange={(e) => setFormData({ ...formData, insuranceType: e.target.value })}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                >
-                  <option value="">-- انتخاب بیمه (آزاد / تکمیلی) --</option>
-                  {formData.insuranceType && !insurers.some((insurer) => insurer.isActive && insurer.name === formData.insuranceType) && (
-                    <option value={formData.insuranceType}>{formData.insuranceType} (قرارداد غیرفعال / سابق)</option>
-                  )}
-                  {insurers.filter((insurer) => insurer.isActive).map((insurer) => (
-                    <option key={insurer.id} value={insurer.name}>{insurer.name}</option>
-                  ))}
-                </select>
-                {insurers.every((insurer) => !insurer.isActive) && (
-                  <p className="mt-1.5 text-[10px] leading-5 text-[#D6A85A]">
-                    هنوز شرکت بیمه فعالی ثبت نشده است. ابتدا از بخش «بیمه و تعرفه‌ها» شرکت بیمه و قرارداد فعال را اضافه کنید.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره بیمه‌نامه</label>
-                <input
-                  type="text"
-                  value={formData.insuranceNumber}
-                  onChange={(e) => setFormData({ ...formData, insuranceNumber: e.target.value })}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  dir="ltr"
-                />
-              </div>
-                </>
-              )}
             </div>
           </div>
 

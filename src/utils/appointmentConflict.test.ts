@@ -32,6 +32,7 @@ test('normalizes Persian digits and ignores cancelled or edited appointment itse
 
 test('validates persisted Jalali dates, time ranges and durations', () => {
   assert.equal(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 30 }), null);
+  assert.equal(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۰۹:۰۰', durationMinutes: 1 }), null);
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۱۲/۳۰', time: '۰۹:۰۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۳:۵۰', durationMinutes: 30 }));
   assert.ok(validateAppointmentSlot({ dateJalali: '۱۴۰۵/۰۸/۲۰', time: '۲۵:۰۰', durationMinutes: 30 }));
@@ -43,6 +44,8 @@ test('appointment status transitions move forward and keep terminal states close
   assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
   assert.equal(canTransitionAppointmentStatus('waiting', 'done'), true);
   assert.equal(canTransitionAppointmentStatus('visiting', 'done'), true);
+  assert.equal(canTransitionAppointmentStatus('registered', 'cancelled'), false);
+  assert.equal(canTransitionAppointmentStatus('waiting', 'cancelled'), false);
   assert.equal(canTransitionAppointmentStatus('done', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('cancelled', 'registered'), false);
   assert.equal(canTransitionAppointmentStatus('registered', 'visiting'), true);
@@ -65,8 +68,12 @@ test('prevents overlapping appointments for the same patient across different do
 
 test('hides cancelled appointments from the active list but keeps them explicitly filterable', () => {
   assert.equal(matchesAppointmentStatusFilter('registered', ''), true);
+  assert.equal(matchesAppointmentStatusFilter('visiting', ''), true);
+  assert.equal(matchesAppointmentStatusFilter('done', ''), false);
   assert.equal(matchesAppointmentStatusFilter('cancelled', ''), false);
+  assert.equal(matchesAppointmentStatusFilter('done', 'all'), true);
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'all'), true);
+  assert.equal(matchesAppointmentStatusFilter('done', 'done'), true);
   assert.equal(matchesAppointmentStatusFilter('cancelled', 'cancelled'), true);
   assert.equal(matchesAppointmentStatusFilter('registered', 'cancelled'), false);
 });

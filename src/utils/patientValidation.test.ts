@@ -1,9 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePatientNationalId } from './patientValidation';
+import { validatePatientNationalId, validatePatientRequiredFields } from './patientValidation';
 
 const validId = '1234567891';
 const patient = { id: 'patient-1', nationalId: validId };
+
+test('requires every clinic-mandated patient identity and contact field', () => {
+  const complete = {
+    firstName: 'علی', lastName: 'نمونه', birthDateJalali: '۱۳۷۹/۰۵/۱۲', gender: 'مرد',
+    phone: '02112345678', mobile: '09121234567', address: 'تهران، خیابان نمونه', primaryDoctorId: 'doctor-1',
+  };
+  assert.equal(validatePatientRequiredFields(complete), null);
+  for (const [field, value] of Object.entries({
+    firstName: '', lastName: '', birthDateJalali: '', gender: '', phone: '', mobile: '', address: '', primaryDoctorId: '',
+  })) {
+    assert.notEqual(validatePatientRequiredFields({ ...complete, [field]: value }), null, `${field} must be required`);
+  }
+  assert.notEqual(validatePatientRequiredFields({ ...complete, birthDateJalali: '۱۴۰۵/۱۲/۳۰' }), null, 'invalid Jalali date must be rejected');
+  assert.notEqual(validatePatientRequiredFields({ ...complete, gender: 'نامعتبر' }), null, 'gender must be one of the supported values');
+});
 
 test('allows editing an existing patient when national ID is redacted by permission', () => {
   assert.equal(validatePatientNationalId('', {

@@ -72,7 +72,7 @@ export const DashboardPage: React.FC = () => {
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
   const monthPrefix = String(todayParts[0]) + '/' + String(todayParts[1]).padStart(2, '0') + '/';
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const todayTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === todayKey);
+  const todayTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
   const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
   const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
   const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);

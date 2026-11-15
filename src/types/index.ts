@@ -26,6 +26,10 @@ export type Permission =
   | 'manage_discounts'
   | 'manage_installments'
   | 'manage_installments_restricted'
+  | 'create_installment_plans'
+  | 'pay_installments'
+  | 'view_all_installments'
+  | 'manage_payroll_adjustments'
   | 'view_accounting'
   | 'manage_expenses'
   | 'settle_doctors'
@@ -59,6 +63,15 @@ export interface User {
   mustChangePassword?: boolean;
 }
 
+export interface PatientReferralLetter {
+  id: string;
+  insurerId: string;
+  insurerName: string;
+  number: string;
+  dateJalali: string;
+  createdAtJalali: string;
+}
+
 export interface Patient {
   id: string;
   fileNumber: number; // sequential, never recycled
@@ -71,6 +84,7 @@ export interface Patient {
   phone?: string;
   mobile: string;
   address?: string;
+  organizationName?: string;
   job?: string;
   education?: string;
   maritalStatus?: string;
@@ -78,9 +92,8 @@ export interface Patient {
   referrer?: string;
   primaryDoctorId: string;
   primaryDoctorName: string;
-  insuranceType?: string;
-  insuranceNumber?: string;
   insuranceExpiry?: string;
+  referralLetters?: PatientReferralLetter[];
   drugAllergies?: string;
   chronicDiseases?: string;
   currentMedications?: string;
@@ -103,14 +116,17 @@ export interface Appointment {
   doctorName: string;
   dateJalali: string; // e.g. 1404/06/25
   time: string; // e.g. 09:00
-  durationMinutes: number; // default 30
+  durationMinutes: number; // default 1
   reason: string;
   amount?: number;
   status: AppointmentStatus;
   followUp?: string;
+  followUpBy?: string;
   createdBy: string;
   createdAtJalali: string;
   cancelReason?: string;
+  /** Soft-deleted appointments stay in storage for referential and backup safety. */
+  isDeleted?: boolean;
 }
 
 export interface ToothSurfaceSelection {
@@ -143,6 +159,23 @@ export interface TreatmentRecord {
   isFullySettled?: boolean;
   insuranceName?: string;
   insurerId?: string;
+  referralLetterId?: string;
+  isInsuranceOnly?: boolean;
+  /** performed is a real clinical service; insurance_claim is a non-financial billing line. */
+  serviceRole?: 'performed' | 'insurance_claim';
+  parentTreatmentId?: string;
+  /** Exact tariff version used for the performed clinical service. */
+  performedTariffId?: string;
+  insuranceClaimBaseAmount?: number;
+  insuranceClaimServiceName?: string;
+  insuranceClaimServiceCode?: string;
+  insuranceClaimTariffVersion?: string;
+  franchisePercent?: number;
+  franchiseAmount?: number;
+  letterOfIntroNumber?: string;
+  letterOfIntroDateJalali?: string;
+  insurancePolicyNumber?: string;
+  isHiddenFromReception?: boolean;
   tariffVersion: string;
   notes?: string;
   createdBy: string; // User who recorded this (independent from performing doctor)
@@ -157,6 +190,11 @@ export interface PaymentRecord {
   grossAmount: number;
   discount: number;
   discountReason?: string;
+  discountCategory?: 'doctor' | 'clinic' | 'employee';
+  discountDoctorId?: string;
+  discountEmployeeId?: string;
+  discountEmployeeName?: string;
+  discountDeductFromSalary?: boolean;
   isFullDiscountZeroReceipt?: boolean; // Section 14.7: 100% discount, zero receipt, not added to cash register
   netAmount: number;
   cashAmount: number;
@@ -207,7 +245,9 @@ export interface InsuranceCompany {
 
 export interface TariffItem {
   id: string;
-  insuranceId: string;
+  /** Required for insurance tariffs; omitted for independent free tariffs. */
+  insuranceId?: string;
+  tariffType?: 'free' | 'insurance';
   serviceCode: string;
   serviceName: string;
   freePrice: number;
@@ -227,10 +267,14 @@ export interface InsuranceClaim {
   patientPhone?: string;
   insurerId: string;
   insurerName: string;
+  referralLetterId?: string;
+  isInsuranceOnly?: boolean;
   treatmentId: string;
   serviceName: string;
   isImplant?: boolean; // Section 14.9
   letterOfIntroDateJalali?: string; // تاریخ معرفی‌نامه
+  letterOfIntroNumber?: string;
+  insurancePolicyNumber?: string;
   preOpPhotoReceived?: boolean; // عکس قبل از درمان دریافت شد
   postOpPhotoReceived: boolean; // عکس پایان کار دریافت شد
   cbctPhotoReceived?: boolean; // برای بیمار ایمپلنت: عکس CBCT دریافت شد
@@ -238,6 +282,8 @@ export interface InsuranceClaim {
   submissionDateJalali?: string;
   submittedBy?: string;
   submissionBatchNo?: string;
+  /** Amount shown to the insurer as the equivalent service base; distinct from the net payable insurer share. */
+  expectedInsuranceAmount?: number;
   claimedAmount: number;
   acceptedAmount: number;
   rejectedAmount: number;
@@ -276,6 +322,28 @@ export interface ExpenseRecord {
   createdBy: string;
 }
 
+export interface StaffPayrollAdjustment {
+  id: string;
+  category: 'fine' | 'personal_service' | 'family_service' | 'bonus' | 'other';
+  direction: 'addition' | 'deduction';
+  dateJalali: string;
+  amount: number;
+  reason: string;
+  createdBy: string;
+  sourcePaymentId?: string;
+  deductFromSalary?: boolean;
+}
+
+export interface StaffPayrollPayment {
+  id: string;
+  periodKey: string;
+  amount: number;
+  paidAtJalali: string;
+  paidBy: string;
+  method: string;
+  note?: string;
+}
+
 export interface Staff {
   id: string;
   fullName: string;
@@ -290,6 +358,8 @@ export interface Staff {
   startDateJalali: string;
   bankInfo?: string;
   notes?: string;
+  payrollAdjustments?: StaffPayrollAdjustment[];
+  payrollPayments?: StaffPayrollPayment[];
 }
 
 export interface StaffShift {
@@ -350,14 +420,9 @@ export interface ConfigurableOption {
     | 'maritalStatus'
     | 'job'
     | 'acquaintance'
-    | 'referrer'
-    | 'insuranceType'
-    | 'appointmentStatus'
     | 'expenseCategory'
-    | 'itemCategory'
     | 'paymentMethod'
-    | 'followUp'
-    | 'toothSurface';
+    | 'followUp';
   label: string;
   sortOrder: number;
   isActive: boolean;

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, hasPermission, canManageInstallments, canRecordInstallmentPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
-import type { User } from '../types';
+import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import type { InstallmentPlan, User } from '../types';
+
+test('hidden treatments require manager or insurance permission and are never visible to receptionists', () => {
+  assert.equal(canManageHiddenTreatments({ role: 'manager', permissions: [] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'receptionist', permissions: ['view_insurance'] }), false);
+  assert.equal(canManageHiddenTreatments({ role: 'accountant', permissions: ['view_insurance'] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: [] }), false);
+});
 
 test('manager retains full operational access', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
@@ -22,6 +29,44 @@ test('restricted reception access can record installment payments but cannot man
   const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] };
   assert.equal(canRecordInstallmentPayment(receptionist), true);
   assert.equal(canManageInstallments(receptionist), false);
+});
+
+test('restricted payment view exposes only unpaid balances and hides schedule and plan metadata', () => {
+  const plan: InstallmentPlan = {
+    id: 'plan-1', planNumber: 321, fileNumber: 17, patientName: 'بیمار نمونه',
+    totalAmount: 9000, downpayment: 1000, installmentCount: 3,
+    firstDueDateJalali: '1405/08/01', status: 'active', notes: 'یادداشت محرمانه',
+    createdBy: 'مدیر', createdAtJalali: '1405/07/01',
+    installments: [
+      { id: 'i1', installmentIndex: 1, dueDateJalali: '1405/08/01', amount: 3000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/01' },
+      { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/09/01', amount: 3000, paidAmount: 0, status: 'unpaid' },
+      { id: 'i3', installmentIndex: 3, dueDateJalali: '1405/10/01', amount: 3000, paidAmount: 3000, status: 'paid', paidDateJalali: '1405/10/01' },
+    ],
+  };
+  const projected = redactInstallmentPlanForRestrictedPayment(plan);
+  assert.equal(projected.id, 'plan-1');
+  assert.equal(projected.fileNumber, 17);
+  assert.equal(projected.patientName, 'بیمار نمونه');
+  assert.equal(projected.totalAmount, 0);
+  assert.equal(projected.planNumber, 0);
+  assert.equal(projected.firstDueDateJalali, '');
+  assert.equal(projected.createdBy, '');
+  assert.equal(projected.notes, undefined);
+  assert.equal(projected.installments.length, 2);
+  assert.deepEqual(projected.installments.map((item) => ({
+    id: item.id, amount: item.amount, paidAmount: item.paidAmount,
+    status: item.status, dueDate: item.dueDateJalali,
+  })), [
+    { id: 'i1', amount: 3000, paidAmount: 1000, status: 'unpaid', dueDate: '' },
+    { id: 'i2', amount: 3000, paidAmount: 0, status: 'unpaid', dueDate: '' },
+  ]);
+});
+
+test('creating installment plans does not grant permission to pay installments', () => {
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['create_installment_plans', 'create_payments'] }), false);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['pay_installments', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'manager', permissions: [] }), true);
 });
 
 test('installment management follows explicit permissions regardless of job title', () => {
@@ -117,8 +162,6 @@ test('patient edits cannot change protected fields without their dedicated permi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
-    insuranceType: 'بیمه نمونه',
-    insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
     chronicDiseases: 'بیماری زمینه‌ای',
@@ -132,6 +175,12 @@ test('patient edits cannot change protected fields without their dedicated permi
   );
 });
 
+test('organization payer is retained while the removed unit field is ignored', () => {
+  const user: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_patients'] };
+  const requested = { organizationName: 'وزارت نمونه', organizationUnitName: 'منطقه ۲' };
+  assert.deepEqual(filterPatientUpdatesByPermission(user, requested), { organizationName: 'وزارت نمونه' });
+});
+
 test('field-level patient edits are allowed only with the matching data permissions', () => {
   const clinicalAndInsuranceUser: Pick<User, 'role' | 'permissions'> = {
     role: 'doctor',
@@ -140,7 +189,6 @@ test('field-level patient edits are allowed only with the matching data permissi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
-    insuranceType: 'بیمه نمونه',
     insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
@@ -181,7 +229,6 @@ test('patient creation excludes clinical and insurance details without their per
     primaryDoctorId: 'doctor-1',
     primaryDoctorName: 'پزشک',
     imagingHandedToReception: true,
-    insuranceType: 'بیمه نمونه',
     insuranceNumber: 'POL-100',
     drugAllergies: 'حساسیت',
     notes: 'یادداشت پزشکی',
@@ -236,8 +283,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
     referrer: 'معرف',
     primaryDoctorId: 'doctor-1',
     primaryDoctorName: 'دکتر',
-    insuranceType: 'بیمه',
-    insuranceNumber: 'POL-10',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت',
     chronicDiseases: 'بیماری',
@@ -256,7 +301,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(receptionist.nationalId, '**********');
   assert.equal(receptionist.mobile, '09120000000');
   assert.equal(receptionist.address, undefined);
-  assert.equal(receptionist.insuranceNumber, undefined);
   assert.equal(receptionist.drugAllergies, undefined);
   assert.equal(receptionist.balance, 0);
 
@@ -266,7 +310,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
   );
   assert.equal(doctor.nationalId, '0012345678');
   assert.equal(doctor.drugAllergies, 'حساسیت');
-  assert.equal(doctor.insuranceNumber, undefined);
   assert.equal(doctor.balance, 0);
 
   const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);
@@ -301,13 +344,20 @@ test('staff directory access does not reveal payroll or bank details', () => {
     id: 's1', fullName: 'پرسنل', nationalId: '0012345678', phone: '09120000000',
     role: 'assistant' as const, payModel: 'hourly' as const, baseRate: 250000,
     overtimeRate: 350000, status: 'active' as const, startDateJalali: '1405/01/01',
-    doctorCommissionRate: undefined, bankInfo: 'شماره حساب محرمانه',
+    doctorCommissionRate: undefined, bankInfo: 'شماره حساب محرمانه', payrollAdjustments: [],
   };
   const receptionist = redactStaffForPermission({ role: 'receptionist', permissions: ['view_staff'] }, staff);
   assert.equal(receptionist.baseRate, 0);
   assert.equal(receptionist.bankInfo, undefined);
   assert.equal(receptionist.overtimeRate, undefined);
+  const payrollOnly = redactStaffForPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, staff);
+  assert.equal(payrollOnly.baseRate, 250000);
+  assert.equal(payrollOnly.bankInfo, undefined);
+  assert.deepEqual(payrollOnly.payrollAdjustments, staff.payrollAdjustments);
   assert.equal(redactStaffForPermission({ role: 'manager', permissions: [] }, staff).baseRate, 250000);
+  const payrollAuthorized = redactStaffForPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, staff);
+  assert.equal(payrollAuthorized.baseRate, 250000);
+  assert.deepEqual(payrollAuthorized.payrollAdjustments, []);
 });
 
 
