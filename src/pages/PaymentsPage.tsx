@@ -821,7 +821,7 @@ export const PaymentsPage: React.FC = () => {
                     <p className="text-sm font-extrabold text-white mt-1">بیمار: {plan.patientName} · شماره پرونده: <span className="text-[#D8C7FF]">{toPersianDigits(plan.fileNumber)}</span></p>
                     {patientRecord && <p className="text-[11px] font-semibold text-[#D0D1DC] mt-1">سازمان: <span className="font-bold text-white">{patientRecord.organizationName || '—'}</span> · کد ملی: <span className="font-bold text-white">{patientRecord.nationalId || '—'}</span> · تماس: <span className="font-bold text-white">{patientRecord.mobile || patientRecord.phone || '—'}</span></p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/50 bg-[#352746] px-3 py-1.5 text-[10px] font-bold text-[#D8C7FF] shadow-sm hover:bg-[#493260] hover:border-[#B79AFF] transition"><FolderOpen size={12} /> مشاهده پرونده</button>}
+                      {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 shadow-sm transition-colors"><FolderOpen size={14} /> مشاهده پرونده</button>}
                       <span className="text-[11px] text-[#85869A]">{plan.notes || 'طرح درمان تخصصی'}</span>
                     </div>
                   </div>
@@ -838,84 +838,110 @@ export const PaymentsPage: React.FC = () => {
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
                 </div>
 
-                {/* Installments table */}
-                <div className="space-y-1.5 pt-2 border-t border-[#30323E]">
-                  {plan.installments.map((inst) => (
-                    <div key={inst.id} className="flex items-center justify-between p-2 rounded-lg bg-[#171821] text-[11px]">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}:</span>
-                        <span className="text-[#85869A] tabular-nums">سررسید {toPersianDigits(inst.dueDateJalali)}</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold text-[#F4F3F8] tabular-nums">{formatToman(inst.amount)} ریال</span>
-                        {inst.status === 'paid' ? (
-                          <span className="text-[#2EC4A6] font-semibold flex items-center gap-1">
-                            <CheckCircle size={12} />
-                            <span>پرداخت شد</span>
-                          </span>
-                        ) : canRecordRestrictedInstallments ? (
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={installmentAmounts[inst.id] ?? ''}
-                              onChange={(event) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(event.target.value) }))}
-                              placeholder={`مبلغ پرداختی تا ${formatToman(Math.max(0, inst.amount - inst.paidAmount))}`}
-                              aria-label={`مبلغ پرداخت قسط ${inst.installmentIndex}`}
-                              className="h-8 w-36 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                            />
-                            <select
-                              value={installmentPaymentMethods[inst.id] || 'cash'}
-                              onChange={(event) => {
-                                const nextMethod = event.target.value as 'cash' | 'card';
-                                setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
-                                if (nextMethod === 'cash') {
-                                  setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
-                                  setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
-                                }
-                              }}
-                              aria-label="روش پرداخت قسط"
-                              className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                            >
-                              <option value="cash">نقدی</option>
-                              <option value="card">غیرنقدی / کارتخوان</option>
-                            </select>
-                            {installmentPaymentMethods[inst.id] === 'card' && (
-                              <>
-                                <select
-                                  value={installmentPaymentTerminals[inst.id] || ''}
-                                  onChange={(event) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: event.target.value }))}
-                                  aria-label="انتخاب درگاه یا دستگاه پرداخت قسط"
-                                  className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                                >
-                                  <option value="">انتخاب دستگاه</option>
-                                  {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
-                                </select>
-                                <input
-                                  type="text"
-                                  value={installmentPaymentTrackingNumbers[inst.id] || ''}
-                                  onChange={(event) => setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: event.target.value }))}
-                                  placeholder="شماره پیگیری *"
-                                  aria-label="شماره پیگیری پرداخت قسط"
-                                  dir="ltr"
-                                  className="h-8 min-w-[120px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
-                                />
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleInstallmentPayment(plan.id, inst.id, inst.amount - inst.paidAmount)}
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-l from-[#9B70FA] to-[#7C3AED] hover:brightness-110 text-white text-[10px] font-extrabold shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition"
-                            >
-                              ثبت مبلغ
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-[#85869A]">مجوز ثبت پرداخت قسط برای این حساب فعال نیست.</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                {/* Installments table: stable column layout keeps every installment easy to scan. */}
+                <div className="overflow-x-auto pt-2 border-t border-[#30323E]">
+                  <table className="w-full min-w-[760px] text-right text-[11px]">
+                    <thead>
+                      <tr className="border-b border-[#30323E] text-[#85869A]">
+                        <th className="px-3 py-3 font-semibold">شماره قسط</th>
+                        <th className="px-3 py-3 font-semibold">تاریخ سررسید</th>
+                        <th className="px-3 py-3 font-semibold">مبلغ قسط (ریال)</th>
+                        <th className="px-3 py-3 font-semibold">پرداخت‌شده (ریال)</th>
+                        <th className="px-3 py-3 font-semibold">مانده (ریال)</th>
+                        <th className="px-3 py-3 font-semibold">وضعیت</th>
+                        <th className="px-3 py-3 font-semibold">عملیات</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#30323E]/60">
+                      {plan.installments.map((inst) => {
+                        const remaining = Math.max(0, inst.amount - inst.paidAmount);
+                        return (
+                          <tr key={inst.id} className="align-middle hover:bg-[#171821]/40">
+                            <td className="px-3 py-3 font-semibold text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</td>
+                            <td className="px-3 py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(inst.dueDateJalali)}</td>
+                            <td className="px-3 py-3 font-bold text-[#F4F3F8] tabular-nums whitespace-nowrap">{formatToman(inst.amount)}</td>
+                            <td className="px-3 py-3 font-semibold text-[#2EC4A6] tabular-nums whitespace-nowrap">{formatToman(inst.paidAmount)}</td>
+                            <td className="px-3 py-3 font-semibold text-[#F5B544] tabular-nums whitespace-nowrap">{formatToman(remaining)}</td>
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              {inst.status === 'paid' ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#2EC4A6]/15 px-2.5 py-1 text-[#2EC4A6] font-semibold">
+                                  <CheckCircle size={12} /> تسویه‌شده
+                                </span>
+                              ) : inst.status === 'partial' ? (
+                                <span className="inline-flex rounded-full bg-[#59A7F5]/15 px-2.5 py-1 text-[#59A7F5] font-semibold">پرداخت ناقص</span>
+                              ) : (
+                                <span className="inline-flex rounded-full bg-[#F5B544]/15 px-2.5 py-1 text-[#F5B544] font-semibold">پرداخت‌نشده</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              {inst.status === 'paid' ? (
+                                <span className="text-[#85869A]">—</span>
+                              ) : canRecordRestrictedInstallments ? (
+                                <div className="flex min-w-[360px] items-center gap-2">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={installmentAmounts[inst.id] ?? ''}
+                                    onChange={(event) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(event.target.value) }))}
+                                    placeholder={`مبلغ تا ${formatToman(remaining)}`}
+                                    aria-label={`مبلغ پرداخت قسط ${inst.installmentIndex}`}
+                                    className="h-8 w-32 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                  />
+                                  <select
+                                    value={installmentPaymentMethods[inst.id] || 'cash'}
+                                    onChange={(event) => {
+                                      const nextMethod = event.target.value as 'cash' | 'card';
+                                      setInstallmentPaymentMethods((prev) => ({ ...prev, [inst.id]: nextMethod }));
+                                      if (nextMethod === 'cash') {
+                                        setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: '' }));
+                                        setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: '' }));
+                                      }
+                                    }}
+                                    aria-label="روش پرداخت قسط"
+                                    className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                  >
+                                    <option value="cash">نقدی</option>
+                                    <option value="card">غیرنقدی / کارتخوان</option>
+                                  </select>
+                                  {installmentPaymentMethods[inst.id] === 'card' && (
+                                    <>
+                                      <select
+                                        value={installmentPaymentTerminals[inst.id] || ''}
+                                        onChange={(event) => setInstallmentPaymentTerminals((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                        aria-label="انتخاب دستگاه یا درگاه پرداخت قسط"
+                                        className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                      >
+                                        <option value="">انتخاب دستگاه</option>
+                                        {paymentChannelOptions.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+                                      </select>
+                                      <input
+                                        type="text"
+                                        value={installmentPaymentTrackingNumbers[inst.id] || ''}
+                                        onChange={(event) => setInstallmentPaymentTrackingNumbers((prev) => ({ ...prev, [inst.id]: event.target.value }))}
+                                        placeholder="شماره پیگیری"
+                                        aria-label="شماره پیگیری پرداخت قسط"
+                                        dir="ltr"
+                                        className="h-8 min-w-[110px] rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
+                                      />
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInstallmentPayment(plan.id, inst.id, remaining)}
+                                    className="inline-flex h-8 items-center justify-center rounded-lg bg-gradient-to-l from-[#9B70FA] to-[#7C3AED] px-3 text-[10px] font-extrabold text-white shadow-sm hover:brightness-110 transition"
+                                  >
+                                    ثبت پرداخت
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-[10px] text-[#85869A]">بدون مجوز ثبت پرداخت</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             );})}
