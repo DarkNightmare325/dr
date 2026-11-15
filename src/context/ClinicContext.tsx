@@ -21,6 +21,7 @@ import {
   Staff,
   StaffShift,
   DoctorCommissionPayment,
+  DoctorPayrollPayment,
   InsuranceReceiptRecord,
   InventoryItem,
   InventoryTransaction,
@@ -166,6 +167,8 @@ interface ClinicContextType {
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
   updateShiftDate: (id: string, dateJalali: string) => boolean;
   doctorCommissionPayments: DoctorCommissionPayment[];
+  doctorPayrollPayments: DoctorPayrollPayment[];
+  addDoctorPayrollPayment: (doctorId: string, periodKey: string, allocations: DoctorPayrollPayment['allocations'], method: string, purpose: string) => boolean;
   addDoctorCommissionPayment: (doctorId: string, periodType: DoctorCommissionPayment['periodType'], periodKey: string, amount: number, method: string, note?: string) => boolean;
 
   // Inventory (Section 4.11)
@@ -209,7 +212,7 @@ let initialStorageReadError: string | null = null;
 const LEGACY_STORAGE_KEYS = [
   'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
   'installment_plans', 'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
-  'shifts', 'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday',
+  'shifts', 'doctor_commission_payments', 'doctor_payroll_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit', 'workday',
 ];
 
 let hasStorageReadFailure = false;
@@ -267,8 +270,13 @@ function normalizeAndValidateStaffRecord(
   const commissionRate = input.role === 'doctor'
     ? input.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE
     : undefined;
-  if (input.role === 'doctor' &&
-      (!Number.isSafeInteger(commissionRate) || (commissionRate ?? -1) < 0 || (commissionRate ?? 101) > 100)) {
+  const rates = input.doctorCommissionRates;
+  const validRates = !rates || [rates.free, rates.franchise, rates.insurance].every((value) => Number.isSafeInteger(value) && value >= 0 && value <= 100);
+  const validBasis = input.insuranceCommissionBasis === undefined || ['receipts', 'services'].includes(input.insuranceCommissionBasis);
+  const schedules = input.doctorCommissionSchedules;
+  const validSchedules = !schedules || ['monthly', 'quarterly'].includes(schedules.free) && ['monthly', 'quarterly'].includes(schedules.franchise) && ['monthly', 'quarterly'].includes(schedules.insurance);
+  if (!validRates || !validBasis || !validSchedules || (input.role === 'doctor' &&
+      (!Number.isSafeInteger(commissionRate) || (commissionRate ?? -1) < 0 || (commissionRate ?? 101) > 100))) {
     return null;
   }
   return {
@@ -460,6 +468,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
   const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
   const [doctorCommissionPayments, setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
+  const [doctorPayrollPayments, setDoctorPayrollPayments] = useState<DoctorPayrollPayment[]>(() => loadFromStorage<DoctorPayrollPayment[]>('doctor_payroll_payments', []));
 
   // Inventory
   const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
@@ -555,6 +564,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       staff: staffList,
       shifts,
       doctor_commission_payments: doctorCommissionPayments,
+      doctor_payroll_payments: doctorPayrollPayments,
       inventory,
       inventory_tx: inventoryTransactions,
       options: configurableOptions,
@@ -580,6 +590,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       insurance_receipts: ['patients', 'treatments', 'insurers', 'claims'],
       shifts: ['staff'],
       doctor_commission_payments: ['staff'],
+      doctor_payroll_payments: ['staff'],
       inventory_tx: ['inventory'],
     };
     for (const key of Object.keys(changed)) {
@@ -594,7 +605,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     saveManyToStorage(orderedChanges);
   }, [
     canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
-    insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, inventory, inventoryTransactions,
+    insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
 
@@ -2099,6 +2110,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
     const { id: _staffId, ...mergedData } = { ...existing, ...updates };
+    if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
+      const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
+      const priorRates = existing.doctorCommissionRates || { free: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, franchise: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE, insurance: existing.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE };
+      const nextRates = mergedData.doctorCommissionRates || priorRates;
+      const history = [...(existing.doctorCommissionRateHistory || [])];
+      if (history.length === 0) {
+        history.push({
+          effectiveFrom: toEnglishDigits(existing.startDateJalali).slice(0, 7),
+          rates: { ...priorRates },
+          insuranceBasis: existing.insuranceCommissionBasis || 'receipts',
+          schedules: existing.doctorCommissionSchedules || { free: 'monthly', franchise: 'monthly', insurance: 'quarterly' },
+        });
+      }
+      const withoutCurrentMonth = history.filter((entry) => entry.effectiveFrom !== effectiveFrom);
+      withoutCurrentMonth.push({
+        effectiveFrom,
+        rates: { ...nextRates },
+        insuranceBasis: mergedData.insuranceCommissionBasis || existing.insuranceCommissionBasis || 'receipts',
+        schedules: mergedData.doctorCommissionSchedules || existing.doctorCommissionSchedules || { free: 'monthly', franchise: 'monthly', insurance: 'quarterly' },
+      });
+      const orderedHistory = withoutCurrentMonth.sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom));
+      mergedData.doctorCommissionRateHistory = orderedHistory;
+    }
     const normalizedStaff = normalizeAndValidateStaffRecord(mergedData, staffList, id);
     if (!normalizedStaff) {
       logAuditEvent('مدیریت پرسنل', 'رد ویرایش اطلاعات پرسنل نامعتبر', 'نام، شناسه، تاریخ شروع، مدل حقوق، مبلغ پایه، نقش یا درصد کارانه معتبر نیست.', id, 'failure');
@@ -2151,9 +2185,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedPeriod = toEnglishDigits(periodKey || '').trim();
     const safeMethod = typeof method === 'string' ? method.trim() : '';
     const activeMethods = configurableOptions.filter((option) => option.categoryKey === 'paymentMethod' && option.isActive).map((option) => option.label);
+    const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
+    const previouslyPaidMonths = (staff?.payrollPayments || [])
+      .map((payment) => toEnglishDigits(payment.periodKey || '').trim())
+      .filter((month) => /^\d{4}\/(0[1-9]|1[0-2])$/.test(month))
+      .sort();
+    const latestPaidMonth = previouslyPaidMonths[previouslyPaidMonths.length - 1];
+    const firstAllowedMonth = latestPaidMonth || toEnglishDigits(staff?.startDateJalali || currentPayrollMonth).slice(0, 7);
+    const [firstYear, firstMonth] = firstAllowedMonth.split('/').map(Number);
+    const nextAllowedMonth = firstMonth === 12 ? (firstYear + 1) + '/01' : firstYear + '/' + String(firstMonth + 1).padStart(2, '0');
+    const lastAllowedMonth = nextAllowedMonth > currentPayrollMonth ? currentPayrollMonth : nextAllowedMonth;
     if (!staff || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedPeriod) ||
+        normalizedPeriod < firstAllowedMonth || normalizedPeriod > lastAllowedMonth ||
         !Number.isSafeInteger(amount) || amount <= 0 || !activeMethods.includes(safeMethod)) {
-      logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق نامعتبر', 'پرسنل، دوره، مبلغ یا روش پرداخت معتبر نیست.', staffId, 'failure');
+      logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق نامعتبر', 'پرداخت فقط برای آخرین ماه دارای پرداخت یا ماه بلافاصله بعد از آن مجاز است؛ ثبت ماه‌های جلوتر باعث قفل شدن ماه‌های عقب‌مانده می‌شود.', staffId, 'failure');
       return false;
     }
     const safeNote = typeof note === 'string' ? note.trim().slice(0, 300) : '';
@@ -2282,6 +2327,75 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setShifts((prev) => prev.map((shift) => shift.id === id ? { ...shift, dateJalali: normalized } : shift));
     logAuditEvent('مدیریت پرسنل', 'اصلاح تاریخ شیفت', `تاریخ از ${existing.dateJalali} به ${normalized} تغییر کرد.`, id);
+    return true;
+  };
+
+  const addDoctorPayrollPayment = (
+    doctorId: string,
+    periodKey: string,
+    allocations: DoctorPayrollPayment['allocations'],
+    method: string,
+    purpose: string,
+  ): boolean => {
+    if (!requirePermission('settle_doctors', 'حقوق و دستمزد', 'ثبت پرداخت کارانه پزشک')) return false;
+    if (!isCurrentWorkDayOpen) {
+      logAuditEvent('حقوق و دستمزد', 'رد پرداخت کارانه', 'روز کاری بسته است؛ ثبت پرداخت جدید مجاز نیست.', doctorId, 'failure');
+      return false;
+    }
+    const doctor = staffList.find((person) => person.id === doctorId && person.role === 'doctor' && person.status === 'active');
+    const normalizedPeriod = toEnglishDigits(periodKey || '').trim();
+    const currentMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
+    const previousPeriods = [
+      ...doctorPayrollPayments.filter((payment) => payment.doctorId === doctorId).map((payment) => toEnglishDigits(payment.periodKey || '').trim()),
+      ...doctorCommissionPayments.filter((payment) => payment.doctorId === doctorId).map((payment) => {
+        if (payment.periodType === 'patient_month') return toEnglishDigits(payment.periodKey || '').trim();
+        const [legacyYear, legacyQuarter] = payment.periodKey.split('-Q').map(Number);
+        return legacyYear && legacyQuarter ? legacyYear + '/' + String(legacyQuarter * 3).padStart(2, '0') : '';
+      }),
+    ]
+      .filter((month) => /^\d{4}\/(0[1-9]|1[0-2])$/.test(month))
+      .sort();
+    const latestPaidMonth = previousPeriods[previousPeriods.length - 1];
+    const firstAllowedMonth = latestPaidMonth || toEnglishDigits(doctor?.startDateJalali || currentMonth).slice(0, 7);
+    const [firstYear, firstMonth] = firstAllowedMonth.split('/').map(Number);
+    const nextAllowedMonth = firstMonth === 12 ? (firstYear + 1) + '/01' : firstYear + '/' + String(firstMonth + 1).padStart(2, '0');
+    const lastAllowedMonth = nextAllowedMonth > currentMonth ? currentMonth : nextAllowedMonth;
+    const activeMethods = configurableOptions.filter((option) => option.categoryKey === 'paymentMethod' && option.isActive).map((option) => option.label);
+    const safeMethod = typeof method === 'string' ? method.trim() : '';
+    const safePurpose = typeof purpose === 'string' ? purpose.trim().slice(0, 300) : '';
+    const validAllocations = Array.isArray(allocations) && allocations.length > 0 &&
+      allocations.every((item) => item && ['free', 'franchise', 'insurance'].includes(item.bucket) &&
+        Number.isSafeInteger(item.amount) && item.amount > 0);
+    const allocationTotal = validAllocations ? sumSafeIntegerAmounts(allocations.map((item) => item.amount)) : null;
+    if (!doctor || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedPeriod) ||
+        normalizedPeriod > currentMonth || (normalizedPeriod < firstAllowedMonth || normalizedPeriod > lastAllowedMonth) ||
+        !validAllocations || allocationTotal === null || !safeMethod || !activeMethods.includes(safeMethod) || !safePurpose) {
+      logAuditEvent('حقوق و دستمزد', 'رد پرداخت کارانه نامعتبر', 'پزشک، ماه، مبالغ تفکیک‌شده، روش یا شرح پرداخت معتبر نیست؛ ماه‌های قبل از آخرین پرداخت و ماه‌های آینده مجاز نیستند.', doctorId, 'failure');
+      return false;
+    }
+    const safeAllocations = allocations.map((item) => ({ bucket: item.bucket, amount: item.amount }));
+    const payment: DoctorPayrollPayment = {
+      id: createRecordId('doctor-payroll'),
+      doctorId,
+      doctorName: doctor.fullName,
+      periodKey: normalizedPeriod,
+      paidAtJalali: toEnglishDigits(getCurrentJalaliDate()),
+      paidBy: currentUser?.fullName || 'مدیر مطب',
+      method: safeMethod,
+      purpose: safePurpose,
+      allocations: safeAllocations,
+    };
+    setDoctorPayrollPayments((previous) => [payment, ...previous]);
+    setExpenses((previous) => [{
+      id: 'exp_doctor_payroll_' + payment.id,
+      dateJalali: payment.paidAtJalali,
+      category: 'پرداخت حقوق و کارانه پزشکان',
+      amount: allocationTotal,
+      method: safeMethod,
+      description: 'پرداخت به ' + doctor.fullName + ' بابت فیش ' + normalizedPeriod + ' · ' + safePurpose,
+      createdBy: payment.paidBy,
+    }, ...previous]);
+    logAuditEvent('حقوق و دستمزد', 'ثبت پرداخت کارانه پزشک', 'پرداخت ' + allocationTotal + ' ریال برای ' + doctor.fullName + ' در فیش ' + normalizedPeriod + ' ثبت شد.', payment.id);
     return true;
   };
 
@@ -2675,7 +2789,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       exportedAt: new Date().toISOString(),
       data: {
         clinicIdentity, users, patients, appointments, treatments, payments,
-        installmentPlans, insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments,
+        installmentPlans, insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments,
         inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
       },
     };
@@ -2739,6 +2853,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const restoredStaff = data.staffList as Staff[];
     const restoredShifts = data.shifts as StaffShift[];
     const restoredDoctorCommissionPayments = (data.doctorCommissionPayments ?? []) as DoctorCommissionPayment[];
+    const restoredDoctorPayrollPayments = (data.doctorPayrollPayments ?? []) as DoctorPayrollPayment[];
     const restoredInventory = data.inventory as InventoryItem[];
     const restoredInventoryTransactions = data.inventoryTransactions as InventoryTransaction[];
     const restoredOptions = data.configurableOptions as ConfigurableOption[];
@@ -2752,6 +2867,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       installment_plans: restoredPlans, insurers: restoredInsurers, tariffs: restoredTariffs,
       claims: restoredClaims, insurance_receipts: restoredInsuranceReceipts, expenses: restoredExpenses,
       staff: restoredStaff, shifts: restoredShifts, doctor_commission_payments: restoredDoctorCommissionPayments,
+      doctor_payroll_payments: restoredDoctorPayrollPayments,
       inventory: restoredInventory, inventory_tx: restoredInventoryTransactions,
       options: restoredOptions, features: restoredFeatures, audit: restoredAudit, workday: restoredWorkDay,
     };
@@ -2796,6 +2912,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setStaffList(restoredStaff);
     setShifts(restoredShifts);
     setDoctorCommissionPayments(restoredDoctorCommissionPayments);
+    setDoctorPayrollPayments(restoredDoctorPayrollPayments);
     setInventory(restoredInventory);
     setInventoryTransactions(restoredInventoryTransactions);
     setConfigurableOptions(restoredOptions);
@@ -2918,6 +3035,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addShift,
         updateShiftPresence,
         updateShiftDate,
+        doctorPayrollPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorPayrollPayments),
+        addDoctorPayrollPayment,
         doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorCommissionPayments),
         addDoctorCommissionPayment,
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),

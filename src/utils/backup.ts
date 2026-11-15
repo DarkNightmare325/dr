@@ -19,6 +19,7 @@ export interface ClinicBackupData {
   staffList: unknown[];
   shifts: unknown[];
   doctorCommissionPayments?: unknown[];
+  doctorPayrollPayments?: unknown[];
   insuranceReceipts?: unknown[];
   inventory: unknown[];
   inventoryTransactions: unknown[];
@@ -77,6 +78,7 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
     if (identity !== undefined && !isRecord(identity)) return null;
     if (data.users !== undefined && (!Array.isArray(data.users) || !data.users.every(isRecord))) return null;
     if (data.doctorCommissionPayments !== undefined && (!Array.isArray(data.doctorCommissionPayments) || !data.doctorCommissionPayments.every(isRecord))) return null;
+    if (data.doctorPayrollPayments !== undefined && (!Array.isArray(data.doctorPayrollPayments) || !data.doctorPayrollPayments.every(isRecord))) return null;
     if (data.insuranceReceipts !== undefined && (!Array.isArray(data.insuranceReceipts) || !data.insuranceReceipts.every(isRecord))) return null;
 
     return data as unknown as ClinicBackupData;

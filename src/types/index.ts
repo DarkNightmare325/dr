@@ -314,6 +314,18 @@ export interface DoctorCommissionPayment {
   note?: string;
 }
 
+export interface DoctorPayrollPayment {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  periodKey: string;
+  paidAtJalali: string;
+  paidBy: string;
+  method: string;
+  purpose: string;
+  allocations: { bucket: 'free' | 'franchise' | 'insurance'; amount: number }[];
+}
+
 export interface ExpenseRecord {
   id: string;
   dateJalali: string;
@@ -346,6 +358,13 @@ export interface StaffPayrollPayment {
   note?: string;
 }
 
+export interface DoctorCommissionRateHistory {
+  effectiveFrom: string;
+  rates: { free: number; franchise: number; insurance: number };
+  insuranceBasis: 'receipts' | 'services';
+  schedules: { free: 'monthly' | 'quarterly'; franchise: 'monthly' | 'quarterly'; insurance: 'monthly' | 'quarterly' };
+}
+
 export interface Staff {
   id: string;
   fullName: string;
@@ -355,7 +374,11 @@ export interface Staff {
   payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime';
   baseRate: number; // Monthly fixed or per shift rate or hourly rate
   overtimeRate?: number;
-  doctorCommissionRate?: number; // percentage e.g. 40% for doctors
+  doctorCommissionRate?: number; // legacy single commission rate
+  doctorCommissionRates?: { free: number; franchise: number; insurance: number };
+  insuranceCommissionBasis?: 'receipts' | 'services';
+  doctorCommissionSchedules?: { free: 'monthly' | 'quarterly'; franchise: 'monthly' | 'quarterly'; insurance: 'monthly' | 'quarterly' };
+  doctorCommissionRateHistory?: DoctorCommissionRateHistory[];
   status: 'active' | 'inactive';
   startDateJalali: string;
   bankInfo?: string;

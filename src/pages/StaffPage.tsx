@@ -196,6 +196,25 @@ export const StaffPage: React.FC = () => {
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
+  const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
+  const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
+    .map((payment) => toEnglishDigits(payment.periodKey || '').trim())
+    .filter((month) => /^\d{4}\/(0[1-9]|1[0-2])$/.test(month))
+    .sort();
+  const latestPayrollPaidMonth = payrollPaidMonths[payrollPaidMonths.length - 1];
+  const monthOrdinal = (month: string) => {
+    const [year, monthNumber] = month.split('/').map(Number);
+    return year * 12 + monthNumber - 1;
+  };
+  const firstAllowedPayrollOrdinal = monthOrdinal(latestPayrollPaidMonth || toEnglishDigits(payrollSlipStaff?.startDateJalali || currentPayrollMonth).slice(0, 7));
+  const currentPayrollOrdinal = monthOrdinal(currentPayrollMonth);
+  const payrollPaymentMonthOptions = Array.from(
+    { length: Math.max(1, Math.min(2, currentPayrollOrdinal - firstAllowedPayrollOrdinal + 1)) },
+    (_, index) => {
+      const ordinal = firstAllowedPayrollOrdinal + index;
+      return Math.floor(ordinal / 12) + '/' + String((ordinal % 12) + 1).padStart(2, '0');
+    },
+  );
   const payrollSlipShifts = payrollSlipStaff ? shifts.filter((shift) => shift.staffId === payrollSlipStaff.id && shift.presence === 'present' && toEnglishDigits(shift.dateJalali).startsWith(payrollMonth)) : [];
   const payrollSlipWorkedHours = payrollSlipShifts.reduce((sum, shift) => {
     const parseTime = (value: string) => { const [hours, minutes] = toEnglishDigits(value).split(':').map(Number); return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : 0; };
@@ -594,7 +613,7 @@ export const StaffPage: React.FC = () => {
               activeTab === 'payroll' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
             }`}
           >
-            محاسبه کارکرد و حقوق دستیاران
+            فیش و سوابق حقوق کارکنان (نمایش)
           </button>
         )}
       </div>
@@ -915,7 +934,7 @@ export const StaffPage: React.FC = () => {
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
-                        <button type="button" onClick={() => { setPayrollSlipStaffId(ast.id); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                        <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
                       </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
@@ -952,7 +971,7 @@ export const StaffPage: React.FC = () => {
           <div id="staff-payroll-slip" className="w-full max-w-3xl max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4 shadow-2xl">
             <style>{`@media print { body * { visibility: hidden !important; } #staff-payroll-slip, #staff-payroll-slip * { visibility: visible !important; } #staff-payroll-slip { position: absolute; inset: 0; width: 100%; max-height: none; overflow: visible; background: #fff !important; color: #111 !important; border: 0; box-shadow: none; } #staff-payroll-slip .no-print { display: none !important; } }`}</style>
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
-              <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><p className="text-xs text-[#85869A] mt-1">دوره {toPersianDigits(payrollMonth)} · تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</p></div>
+              <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
                 <button type="button" onClick={() => window.print()} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>
                 <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
@@ -968,12 +987,7 @@ export const StaffPage: React.FC = () => {
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ثبت واریز حقوق</h4><span className="text-[11px] text-[#85869A]">دوره {toPersianDigits(payrollMonth)}</span></div>
-              {canManageStaff && <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-                <input value={payrollPaymentAmount} onChange={(event) => setPayrollPaymentAmount(formatCurrencyWithCommas(event.target.value))} placeholder="مبلغ واریز (ریال)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]" />
-                <select value={payrollPaymentMethod} onChange={(event) => setPayrollPaymentMethod(event.target.value)} className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"><option value="">روش پرداخت</option>{payrollPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}</select>
-                <input value={payrollPaymentNote} onChange={(event) => setPayrollPaymentNote(event.target.value)} placeholder="شرح واریز (اختیاری)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] sm:col-span-2" />
-                <button type="button" disabled={payrollSlipRemaining <= 0} onClick={handlePayStaffSalary} className="h-10 rounded-lg bg-[#2EC4A6] px-4 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت واریز</button>
-              </div>}
+              <p className="rounded-lg border border-[#8B5CF6]/25 bg-[#8B5CF6]/5 px-3 py-2 text-xs text-[#B9B8C8]">ثبت تمام واریزهای حقوق کارکنان از مسیر حسابداری ← حقوق و دستمزد انجام می‌شود تا مانده‌های انتقالی و ترتیب ماه‌ها یکپارچه کنترل شوند.</p>
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ واریز</th><th>روش</th><th>مبلغ (ریال)</th><th>واریزکننده</th><th>شرح</th></tr></thead><tbody className="divide-y divide-[#30323E]">
                 {payrollSlipPayments.map((payment) => <tr key={payment.id}><td className="py-2">{toPersianDigits(payment.paidAtJalali)}</td><td>{payment.method}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td><td>{payment.paidBy}</td><td>{payment.note || '—'}</td></tr>)}
                 {payrollSlipPayments.length === 0 && <tr><td colSpan={5} className="py-4 text-center text-[#85869A]">برای این ماه واریزی ثبت نشده است.</td></tr>}
