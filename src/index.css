@@ -552,3 +552,30 @@
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb { background: #C5C0E4; border-radius: 999px; }
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
 :root[data-theme='midnight-lavender'] ::selection { background: #D9D1FF; color: #25234E; }
+
+
+/* Final contrast polish for legacy accent utilities and the dark status footer. */
+:root[data-theme='midnight-lavender'] [class~="bg-[#9B70FA]"] { background-color: var(--primary-hover) !important; }
+:root[data-theme='midnight-lavender'] [class~="bg-[#3D4050]"] { background-color: var(--surface-3) !important; }
+:root[data-theme='midnight-lavender'] [class~="bg-[#1F212C]"],
+:root[data-theme='midnight-lavender'] [class~="bg-[#20222C]"] { background-color: var(--surface-2) !important; }
+:root[data-theme='midnight-lavender'] [class~="bg-[#303342]"] { background-color: var(--surface-3) !important; }
+:root[data-theme='midnight-lavender'] [class~="bg-[#493260]"] { background-color: var(--primary-soft) !important; }
+:root[data-theme='midnight-lavender'] [class~="border-[#4A4D5D]"],
+:root[data-theme='midnight-lavender'] [class~="border-[#55586A]"] { border-color: var(--border) !important; }
+
+:root[data-theme='midnight-lavender'] [class~="text-[#C4A8FF]"],
+:root[data-theme='midnight-lavender'] [class~="text-[#CFC3F4]"],
+:root[data-theme='midnight-lavender'] [class~="text-[#E4D8FF]"],
+:root[data-theme='midnight-lavender'] [class~="text-[#B99BFF]"],
+:root[data-theme='midnight-lavender'] [class~="text-[#A78BFA]"],
+:root[data-theme='midnight-lavender'] [class~="text-[#D8C8FF]"] { color: #5842B9 !important; }
+:root[data-theme='midnight-lavender'] [class~="text-[#9CCBFA]"] { color: #2F66BA !important; }
+:root[data-theme='midnight-lavender'] [class~="text-[#F4B3BA]"] { color: #B52F48 !important; }
+:root[data-theme='midnight-lavender'] [class~="text-[#D2D0DD]"] { color: var(--text-secondary) !important; }
+:root[data-theme='midnight-lavender'] [class~="text-[#77798B]"] { color: var(--text-muted) !important; }
+
+:root[data-theme='midnight-lavender'] .app-footer [class~="text-[#2EC4A6]"] { color: #80E5C6 !important; }
+:root[data-theme='midnight-lavender'] .app-footer [class~="text-[#EF5B6B]"] { color: #FFA2AF !important; }
+:root[data-theme='midnight-lavender'] .app-footer [class~="bg-[#2EC4A6]/10"] { background: rgba(67, 202, 164, .15) !important; }
+:root[data-theme='midnight-lavender'] .app-footer [class~="bg-[#EF5B6B]/10"] { background: rgba(255, 122, 144, .14) !important; }
