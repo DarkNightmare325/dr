@@ -148,6 +148,7 @@ interface ClinicContextType {
   updateClaimDecision: (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string) => boolean;
   updateClaimAmounts: (claimId: string, acceptedAmount: number, rejectedAmount: number) => boolean;
   updateClaimReview: (claimId: string, acceptedAmount: number, rejectedAmount: number, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string, receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }) => boolean;
+  closeInsuranceClaim: (claimId: string) => boolean;
   updateClaimPhotos: (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
   submitClaimBatch: (claimIds: string[], batchNo: string) => boolean;
 
@@ -2012,6 +2013,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+
+
+  const closeInsuranceClaim = (claimId: string): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'بستن پرونده مطالبه بیمه')) return false;
+    const claim = claims.find((item) => item.id === claimId);
+    if (!claim || claim.isClosed) return false;
+    const closedAtJalali = getCurrentJalaliDate();
+    setClaims((previous) => previous.map((item) => item.id === claimId
+      ? { ...item, isClosed: true, closedAtJalali, closedBy: currentUser?.fullName || 'کاربر سیستم' }
+      : item));
+    logAuditEvent('بیمه و حسابداری', 'بستن پرونده مطالبه بیمه', 'پرونده از کارتابل بیمه خارج شد و سوابق و مانده مالی آن در حسابداری حفظ شد.', 'سند ' + claimId);
+    return true;
+  };
+
   // Update claim photo persistent checkboxes (Section 14.9)
   const updateClaimPhotos = (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
@@ -3022,6 +3037,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateClaimDecision,
         updateClaimAmounts,
         updateClaimReview,
+        closeInsuranceClaim,
         updateClaimPhotos,
         submitClaimBatch,
         expenses: exposeRecordsToClient(canExposeClinicData && canViewExpenses, expenses),

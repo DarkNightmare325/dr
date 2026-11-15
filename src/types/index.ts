@@ -293,6 +293,10 @@ export interface InsuranceClaim {
   managerDecision?: 'transfer_to_patient' | 'discount' | 'remain_receivable';
   decisionAppliedToPatient?: boolean;
   decisionNotes?: string;
+  /** Closed in the insurance workflow; retained in accounting history. */
+  isClosed?: boolean;
+  closedAtJalali?: string;
+  closedBy?: string;
 }
 
 export interface InsuranceReceiptRecord {
