@@ -95,6 +95,7 @@ export const PatientsPage: React.FC = () => {
     insuranceType: '',
     insuranceNumber: '',
     insuranceExpiry: '',
+    insuranceFranchiseOverrides: {} as Record<string, number>,
     drugAllergies: '',
     chronicDiseases: '',
     currentMedications: '',
@@ -162,6 +163,7 @@ export const PatientsPage: React.FC = () => {
       insuranceType: p.insuranceType || '',
       insuranceNumber: p.insuranceNumber || '',
       insuranceExpiry: p.insuranceExpiry || '',
+      insuranceFranchiseOverrides: { ...(p.insuranceFranchiseOverrides || {}) },
       drugAllergies: p.drugAllergies || '',
       chronicDiseases: p.chronicDiseases || '',
       currentMedications: p.currentMedications || '',
@@ -1084,6 +1086,42 @@ export const PatientsPage: React.FC = () => {
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   dir="ltr"
                 />
+              </div>
+              <div className="md:col-span-3 rounded-xl border border-[#3D4050] bg-[#20212B] p-3 space-y-3">
+                <div>
+                  <div className="font-semibold text-[#F4F3F8]">فرانشیز اختصاصی بیمار برای هر بیمه</div>
+                  <p className="mt-1 text-[10px] text-[#85869A]">درصد سهم بیمار را برای بیمه‌های مربوط وارد کنید. خالی گذاشتن یعنی استفاده از درصد پیش‌فرض تعرفه؛ تغییر این مقدار فقط روی درمان‌های بعدی اثر دارد.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {insurers.map((insurer) => (
+                    <label key={insurer.id} className="block text-[#B9B8C8]">
+                      <span className="block mb-1">{insurer.name}</span>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={formData.insuranceFranchiseOverrides[insurer.id] ?? ''}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const next = { ...formData.insuranceFranchiseOverrides };
+                            if (raw === '') delete next[insurer.id];
+                            else {
+                              const value = Number(raw);
+                              if (!Number.isFinite(value) || value < 0 || value > 100) return;
+                              next[insurer.id] = value;
+                            }
+                            setFormData({ ...formData, insuranceFranchiseOverrides: next });
+                          }}
+                          placeholder="پیش‌فرض تعرفه"
+                          className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 pl-8 text-xs text-[#F4F3F8] tabular-nums"
+                        />
+                        <span className="absolute left-3 top-2 text-[#85869A]">٪</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
               </div>
                 </>
               )}
