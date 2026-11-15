@@ -845,7 +845,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (franchiseOverrides !== undefined && (
       !franchiseOverrides || typeof franchiseOverrides !== 'object' || Array.isArray(franchiseOverrides) ||
       Object.entries(franchiseOverrides).some(([insurerId, percent]) =>
-        !insurerId.trim() || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
+        !insurerId.trim() || !insurers.some((insurer) => insurer.id === insurerId) || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
       )
     )) {
       logAuditEvent('پرونده بیماران', 'رد درصد فرانشیز نامعتبر', 'درصد فرانشیز هر بیمه باید عددی بین صفر تا ۱۰۰ باشد.', undefined, 'failure');
@@ -927,7 +927,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       typeof normalizedUpdates.insuranceFranchiseOverrides !== 'object' ||
       Array.isArray(normalizedUpdates.insuranceFranchiseOverrides) ||
       Object.entries(normalizedUpdates.insuranceFranchiseOverrides).some(([insurerId, percent]) =>
-        !insurerId.trim() || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
+        !insurerId.trim() || !insurers.some((insurer) => insurer.id === insurerId) || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
       )
     )) return false;
     if (normalizedUpdates.primaryDoctorId !== undefined) {
@@ -1110,9 +1110,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const selectedInsurer = tData.insurerId
       ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
       : undefined;
+    const selectedTariff = tData.insurerId
+      ? tariffs.find((item) =>
+          item.insuranceId === tData.insurerId &&
+          item.serviceCode === tData.serviceCode &&
+          item.version === tData.tariffVersion
+        )
+      : undefined;
+    const expectedFranchisePercent = tData.insurerId
+      ? patient?.insuranceFranchiseOverrides?.[tData.insurerId] ?? selectedTariff?.patientFranchisePercent
+      : undefined;
+    const franchisePercentValid = expectedFranchisePercent === undefined
+      ? tData.patientFranchisePercent === undefined
+      : tData.patientFranchisePercent === expectedFranchisePercent &&
+        tData.patientShare === Math.round(tData.grossAmount * expectedFranchisePercent / 100) &&
+        tData.insuranceShare === tData.grossAmount - tData.patientShare;
     const validationError = validateTreatmentAmounts(tData);
-    const franchisePercentValid = tData.patientFranchisePercent === undefined ||
-      (typeof tData.patientFranchisePercent === 'number' && Number.isFinite(tData.patientFranchisePercent) && tData.patientFranchisePercent >= 0 && tData.patientFranchisePercent <= 100);
     if (!patient || !performingDoctor || !franchisePercentValid ||
         (tData.assistantId && !assistant) ||
         (tData.insurerId && !selectedInsurer) ||
