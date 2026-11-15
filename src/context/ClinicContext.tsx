@@ -1205,7 +1205,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const latestReferralLetter = patient?.referralLetters?.[patient.referralLetters.length - 1];
     const referralLetterIsCurrent = !tData.insurerId || Boolean(
       latestReferralLetter && latestReferralLetter.id === tData.referralLetterId &&
-      latestReferralLetter.insurerId === tData.insurerId
+      latestReferralLetter.insurerId === tData.insurerId &&
+      Boolean(latestReferralLetter.number?.trim()) && isValidJalaliDate(latestReferralLetter.dateJalali)
     );
     const validationError = validateTreatmentAmounts(tData);
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
