@@ -50,8 +50,9 @@ export const SettingsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
 
-  type AppearanceTheme = 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
-  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string] }[] = [
+  type AppearanceTheme = 'soft-slate' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
+  const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string }[] = [
+    { id: 'soft-slate', name: 'آبی‌خاکستری متعادل', description: 'متعادل، حرفه‌ای و مناسب استفاده روزانه', colors: ['#E9EDF4', '#F8FAFD', '#4779B8', '#D8DFEA'], sidebarColor: '#26344D' },
     { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
     { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#477FAF', '#C9D5DF'] },
@@ -62,7 +63,7 @@ export const SettingsPage: React.FC = () => {
   const readAppearanceTheme = (): AppearanceTheme => {
     const saved = localStorage.getItem('saadat_ui_theme');
     if (saved === 'light') return 'cream-silver';
-    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'dark';
+    return appearanceThemes.some((theme) => theme.id === saved) ? saved as AppearanceTheme : 'soft-slate';
   };
   const [selectedTheme, setSelectedTheme] = useState<AppearanceTheme>(readAppearanceTheme);
   const applyTheme = (theme: AppearanceTheme) => {
@@ -512,14 +513,14 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5">
           <div>
             <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب ظاهر دلخواه نرم‌افزار</h3>
-            <p className="text-xs text-[#B9B8C8] mt-1">از بین شش ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
+            <p className="text-xs text-[#B9B8C8] mt-1">از بین هفت ترکیب رنگی انتخاب کنید. تغییر پوسته فوراً اعمال می‌شود و برای دفعات بعدی نیز ذخیره خواهد شد.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {appearanceThemes.map((theme) => (
               <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
                 className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#8B5CF6] shadow-lg' : 'border-[#3D4050]'}`}>
                 <div className="h-24 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-2" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
-                  <div className="w-[25%] rounded-lg" style={{ backgroundColor: theme.colors[1] }} />
+                  <div className="w-[25%] rounded-lg" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }} />
                   <div className="flex-1 rounded-lg p-2 flex flex-col gap-2" style={{ backgroundColor: theme.colors[1] }}>
                     <div className="h-2 w-2/3 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
                     <div className="h-2 w-full rounded-full" style={{ backgroundColor: theme.colors[3] }} />
