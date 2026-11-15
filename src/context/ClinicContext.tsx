@@ -132,6 +132,7 @@ interface ClinicContextType {
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
   payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string) => boolean;
+  voidInstallmentPlan: (planId: string) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
   insurers: InsuranceCompany[];
@@ -1632,6 +1633,37 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const voidInstallmentPlan = (planId: string): boolean => {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_installments'))) {
+      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'لغو طرح فقط با مجوز مدیریت کامل اقساط امکان‌پذیر است.', `طرح ${planId}`, 'failure');
+      return false;
+    }
+    const plan = installmentPlans.find((item) => item.id === planId);
+    if (!plan || plan.status !== 'active') {
+      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'طرح پیدا نشد یا قبلاً بسته شده است.', `طرح ${planId}`, 'failure');
+      return false;
+    }
+    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+    const outstanding = plan.installments.reduce((sum, item) => {
+      const remaining = item.amount - item.paidAmount;
+      return Number.isSafeInteger(remaining) && remaining > 0 ? sum + remaining : sum;
+    }, 0);
+    if (!patient || !Number.isSafeInteger(outstanding) || outstanding <= 0 ||
+        !Number.isSafeInteger(patient.balance + outstanding)) {
+      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'مانده طرح یا پرونده بیمار برای برگشت مانده معتبر نیست.', `طرح ${planId}`, 'failure');
+      return false;
+    }
+    setInstallmentPlans((previous) => previous.map((item) => item.id === planId ? { ...item, status: 'voided' } : item));
+    setPatients((previous) => previous.map((item) => item.id === patient.id
+      ? { ...item, balance: item.balance + outstanding, installmentBalance: Math.max(0, (item.installmentBalance || 0) - outstanding) }
+      : item));
+    setActivePatient((previous) => previous?.id === patient.id
+      ? { ...previous, balance: previous.balance + outstanding, installmentBalance: Math.max(0, (previous.installmentBalance || 0) - outstanding) }
+      : previous);
+    logAuditEvent('اقساط', 'لغو طرح اقساط', `مانده پرداخت‌نشده به بدهی جاری بیمار برگشت داده شد؛ پرداخت‌های قبلی حفظ شدند. مبلغ برگشتی: ${outstanding}`, `طرح ${plan.planNumber}`);
+    return true;
+  };
+
   // Insurance
   const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
@@ -2831,6 +2863,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,
         payInstallment,
+        voidInstallmentPlan,
         insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insurers),
         tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
         claims: exposeRecordsToClient(canExposeClinicData && canViewInsurance, claims.filter((claim) => {
