@@ -19,8 +19,9 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
+import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { getClaimInsuranceOutstanding } from '../utils/financialCalculations';
+import { canViewAllInstallments } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -36,12 +37,14 @@ export const AccountingPage: React.FC = () => {
     claims,
     insuranceReceipts,
     doctorCommissionPayments,
+    installmentPlans,
+    voidInstallmentPlan,
     setActiveModule,
     getOptionsFor,
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims'>('summary');
+  const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>('summary');
   const [patientLookupQuery, setPatientLookupQuery] = useState('');
   const [patientLookupError, setPatientLookupError] = useState('');
 
@@ -126,6 +129,51 @@ export const AccountingPage: React.FC = () => {
 
   // Debtor patients
   const debtorPatients = patients.filter((p) => p.balance > 0);
+
+  const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
+  const todayInstallmentDate = toEnglishDigits(getCurrentJalaliDate()).trim();
+  const activeInstallmentPlans = installmentPlans.filter((plan) => plan.status === 'active');
+  const getPlanOutstanding = (plan: typeof installmentPlans[number]) => plan.installments.reduce(
+    (sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0
+  );
+  const totalInstallmentOutstanding = activeInstallmentPlans.reduce((sum, plan) => sum + getPlanOutstanding(plan), 0);
+  const totalActiveInstallmentPrincipal = activeInstallmentPlans.reduce((sum, plan) => sum + plan.totalAmount, 0);
+  const overdueInstallments = activeInstallmentPlans.flatMap((plan) => {
+    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+    return plan.installments
+      .filter((item) => toEnglishDigits(item.dueDateJalali).trim() < todayInstallmentDate && item.amount > item.paidAmount)
+      .map((item) => ({
+        ...item,
+        planId: plan.id,
+        planNumber: plan.planNumber,
+        fileNumber: plan.fileNumber,
+        patientName: plan.patientName,
+        organizationName: patient?.organizationName?.trim() || 'بدون سازمان',
+        remaining: Math.max(0, item.amount - item.paidAmount),
+      }));
+  }).sort((a, b) => toEnglishDigits(a.dueDateJalali).localeCompare(toEnglishDigits(b.dueDateJalali)));
+  const totalOverdueInstallmentAmount = overdueInstallments.reduce((sum, item) => sum + item.remaining, 0);
+  const organizationInstallmentStats = (() => {
+    const groups = new Map<string, { organizationName: string; planCount: number; patientFiles: Set<number>; outstanding: number; overdueCount: number; overdueAmount: number }>();
+    activeInstallmentPlans.forEach((plan) => {
+      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+      const organizationName = patient?.organizationName?.trim() || 'بدون سازمان';
+      const current = groups.get(organizationName) || { organizationName, planCount: 0, patientFiles: new Set<number>(), outstanding: 0, overdueCount: 0, overdueAmount: 0 };
+      current.planCount += 1;
+      current.patientFiles.add(plan.fileNumber);
+      current.outstanding += getPlanOutstanding(plan);
+      plan.installments.forEach((item) => {
+        if (toEnglishDigits(item.dueDateJalali).trim() < todayInstallmentDate && item.amount > item.paidAmount) {
+          current.overdueCount += 1;
+          current.overdueAmount += Math.max(0, item.amount - item.paidAmount);
+        }
+      });
+      groups.set(organizationName, current);
+    });
+    return [...groups.values()].map(({ patientFiles, ...item }) => ({ ...item, patientCount: patientFiles.size }))
+      .sort((a, b) => b.outstanding - a.outstanding);
+  })();
+
 
   return (
     <div className="space-y-4">
@@ -239,6 +287,17 @@ export const AccountingPage: React.FC = () => {
         >
           مطالبات شرکت‌های بیمه
         </button>
+
+        {canSeeInstallmentDashboard && (
+          <button
+            onClick={() => setActiveTab('installments')}
+            className={`px-4 py-2 rounded-xl transition-colors ${
+              activeTab === 'installments' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+            }`}
+          >
+            طرح‌ها و اقساط
+          </button>
+        )}
       </div>
 
       {/* TAB 1: SUMMARY */}
@@ -506,7 +565,132 @@ export const AccountingPage: React.FC = () => {
           </div>
         </div>
       )}
-{/* TAB 6: INSURANCE CLAIMS */}
+{/* TAB: INSTALLMENT PLANS AND OVERDUE INSTALLMENTS */}
+      {activeTab === 'installments' && canSeeInstallmentDashboard && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+              <span className="text-xs text-[#85869A]">تعداد طرح‌های فعال</span>
+              <div className="text-xl font-bold text-[#F4F3F8] mt-1">{toPersianDigits(activeInstallmentPlans.length)}</div>
+            </div>
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+              <span className="text-xs text-[#85869A]">مجموع مبلغ طرح‌های فعال</span>
+              <div className="text-lg font-bold text-[#F4F3F8] mt-1">{formatToman(totalActiveInstallmentPrincipal)} ریال</div>
+            </div>
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+              <span className="text-xs text-[#85869A]">مانده کل اقساط</span>
+              <div className="text-lg font-bold text-[#59A7F5] mt-1">{formatToman(totalInstallmentOutstanding)} ریال</div>
+            </div>
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+              <span className="text-xs text-[#85869A]">اقساط سررسیدگذشته پرداخت‌نشده</span>
+              <div className="text-lg font-bold text-[#EF5B6B] mt-1">{toPersianDigits(overdueInstallments.length)} مورد</div>
+              <div className="text-xs text-[#EF5B6B] mt-1">{formatToman(totalOverdueInstallmentAmount)} ریال</div>
+            </div>
+          </div>
+
+          <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">فهرست تمام طرح‌های اقساط</h3>
+              <span className="text-xs text-[#85869A]">{toPersianDigits(installmentPlans.length)} طرح، شامل طرح‌های تکمیل‌شده و لغوشده</span>
+            </div>
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right min-w-[900px]">
+                <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                  <th className="py-2.5">شماره طرح</th><th>بیمار / پرونده</th><th>سازمان</th><th>مبلغ طرح</th><th>مانده اقساط</th><th>تعداد اقساط</th><th>وضعیت</th><th>تاریخ ایجاد</th><th>عملیات</th>
+                </tr></thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {installmentPlans.map((plan) => {
+                    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+                    const outstanding = getPlanOutstanding(plan);
+                    const statusLabel = plan.status === 'active' ? 'فعال' : plan.status === 'completed' ? 'تکمیل‌شده' : 'لغوشده';
+                    return (
+                      <tr key={plan.id} className="hover:bg-[#2B2D39]/40">
+                        <td className="py-3 font-bold text-[#8B5CF6]">{toPersianDigits(plan.planNumber)}</td>
+                        <td className="py-3 text-[#F4F3F8]">{plan.patientName} <span className="text-[#85869A]">({toPersianDigits(plan.fileNumber)})</span></td>
+                        <td className="py-3 text-[#B9B8C8]">{patient?.organizationName || '—'}</td>
+                        <td className="py-3 tabular-nums">{formatToman(plan.totalAmount)} ریال</td>
+                        <td className="py-3 tabular-nums font-bold text-[#59A7F5]">{formatToman(outstanding)} ریال</td>
+                        <td className="py-3">{toPersianDigits(plan.installments.length)}</td>
+                        <td className="py-3"><span className={plan.status === 'active' ? 'text-[#2EC4A6]' : plan.status === 'completed' ? 'text-[#59A7F5]' : 'text-[#85869A]'}>{statusLabel}</span></td>
+                        <td className="py-3 text-[#85869A]">{toPersianDigits(plan.createdAtJalali)}</td>
+                        <td className="py-3">
+                          {plan.status === 'active' && currentUser?.role === 'manager' && (
+                            <button
+                              onClick={() => {
+                                if (!window.confirm(`طرح شماره ${toPersianDigits(plan.planNumber)} لغو شود؟ فقط مانده پرداخت‌نشده به بدهی بیمار برمی‌گردد و پرداخت‌های قبلی حفظ می‌شوند.`)) return;
+                                if (!voidInstallmentPlan(plan.id)) alert('لغو طرح انجام نشد؛ وضعیت طرح و مانده پرونده را بررسی کنید.');
+                              }}
+                              className="px-2.5 py-1 rounded-md bg-[#EF5B6B]/15 text-[#EF5B6B] hover:bg-[#EF5B6B]/25"
+                            >
+                              لغو طرح
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {installmentPlans.length === 0 && <tr><td colSpan={9} className="py-6 text-center text-[#85869A]">هنوز طرح اقساطی ثبت نشده است.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#F4F3F8]">اقساط سررسیدگذشته و پرداخت‌نشده</h3>
+              <span className="text-xs font-bold text-[#EF5B6B]">{formatToman(totalOverdueInstallmentAmount)} ریال مانده معوق</span>
+            </div>
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right min-w-[760px]">
+                <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                  <th className="py-2.5">سررسید</th><th>شماره طرح</th><th>بیمار / پرونده</th><th>سازمان</th><th>شماره قسط</th><th>مبلغ قسط</th><th>پرداخت‌شده</th><th>مانده معوق</th>
+                </tr></thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {overdueInstallments.map((item) => (
+                    <tr key={item.id} className="hover:bg-[#2B2D39]/40">
+                      <td className="py-3 text-[#EF5B6B]">{toPersianDigits(item.dueDateJalali)}</td>
+                      <td>{toPersianDigits(item.planNumber)}</td>
+                      <td className="text-[#F4F3F8]">{item.patientName} ({toPersianDigits(item.fileNumber)})</td>
+                      <td>{item.organizationName}</td>
+                      <td>{toPersianDigits(item.installmentIndex)}</td>
+                      <td>{formatToman(item.amount)} ریال</td>
+                      <td>{formatToman(item.paidAmount)} ریال</td>
+                      <td className="font-bold text-[#EF5B6B]">{formatToman(item.remaining)} ریال</td>
+                    </tr>
+                  ))}
+                  {overdueInstallments.length === 0 && <tr><td colSpan={8} className="py-6 text-center text-[#85869A]">قسط سررسیدگذشته پرداخت‌نشده‌ای وجود ندارد.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">آمار طرح‌ها به تفکیک سازمان</h3>
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right min-w-[650px]">
+                <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                  <th className="py-2.5">سازمان</th><th>تعداد طرح فعال</th><th>تعداد بیماران</th><th>مانده کل اقساط</th><th>تعداد اقساط معوق</th><th>مبلغ معوق</th>
+                </tr></thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {organizationInstallmentStats.map((item) => (
+                    <tr key={item.organizationName}>
+                      <td className="py-3 font-semibold text-[#F4F3F8]">{item.organizationName}</td>
+                      <td>{toPersianDigits(item.planCount)}</td>
+                      <td>{toPersianDigits(item.patientCount)}</td>
+                      <td className="font-bold text-[#59A7F5]">{formatToman(item.outstanding)} ریال</td>
+                      <td>{toPersianDigits(item.overdueCount)}</td>
+                      <td className="font-bold text-[#EF5B6B]">{formatToman(item.overdueAmount)} ریال</td>
+                    </tr>
+                  ))}
+                  {organizationInstallmentStats.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">آماری برای سازمان‌ها ثبت نشده است.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 6: INSURANCE CLAIMS */}
       {activeTab === 'claims' && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
