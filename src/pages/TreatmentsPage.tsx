@@ -519,7 +519,6 @@ export const TreatmentsPage: React.FC = () => {
         )}
 
 
-        )}
         {canViewInsurance && !canViewFinancialBalance && hasPercentageFranchise && (
           <div className="rounded-xl border border-[#3D4050] bg-[#20212B] px-4 py-3 text-xs text-[#B9B8C8]">
             درصد فرانشیز اعمال‌شده برای این خدمت: <strong className="text-[#F5B544]">{toPersianDigits(appliedFranchisePercent)}٪</strong>
