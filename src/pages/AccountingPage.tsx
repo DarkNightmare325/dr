@@ -633,7 +633,7 @@ export const AccountingPage: React.FC = () => {
               const startKey=toEnglishDigits(person.startDateJalali).slice(0,7);
               const monthOrdinal=(key:string)=>{const [y,m]=key.split('/').map(Number);return y*12+m-1;};
               const monthFromOrdinal=(ordinal:number)=>Math.floor(ordinal/12)+'/'+String(ordinal%12+1).padStart(2,'0');
-              const startOrdinal=/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(startKey)?monthOrdinal(startKey):monthOrdinal(commissionMonth);
+              const startOrdinal=/^\d{4}\/(0[1-9]|1[0-2])$/.test(startKey)?monthOrdinal(startKey):monthOrdinal(commissionMonth);
               const endOrdinal=monthOrdinal(commissionMonth);
               let earnedToDate=0;
               for(let ordinal=startOrdinal;ordinal<=endOrdinal;ordinal++){
