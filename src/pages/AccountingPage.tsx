@@ -593,8 +593,8 @@ export const AccountingPage: React.FC = () => {
               { type: 'insurance_quarter' as const, title: 'کارانه فصلی سهم بیمه', key: commissionQuarter, baseLabel: 'مبلغ وصول‌شده از بیمه' },
             ]).map((period) => {
               const validPeriod = period.type === 'patient_month'
-                ? /^\\d{4}\\/(0[1-9]|1[0-2])$/.test(period.key)
-                : /^\\d{4}-Q[1-4]$/.test(period.key);
+                ? /^\d{4}\/(0[1-9]|1[0-2])$/.test(period.key)
+                : /^\d{4}-Q[1-4]$/.test(period.key);
               return (
                 <section key={period.type} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
                   <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
