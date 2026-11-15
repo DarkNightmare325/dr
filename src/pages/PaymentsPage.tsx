@@ -818,9 +818,29 @@ export const PaymentsPage: React.FC = () => {
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
                   <div>
                     <span className="font-bold text-[#F4F3F8]">طرح اقساط شماره {toPersianDigits(plan.planNumber)}</span>
-                    <p className="text-sm font-extrabold text-white mt-1">بیمار: {plan.patientName} · شماره پرونده: <span className="text-[#D8C7FF]">{toPersianDigits(plan.fileNumber)}</span></p>
-                    {patientRecord && <p className="text-[11px] font-semibold text-[#D0D1DC] mt-1">سازمان: <span className="font-bold text-white">{patientRecord.organizationName || '—'}</span> · کد ملی: <span className="font-bold text-white">{patientRecord.nationalId || '—'}</span> · تماس: <span className="font-bold text-white">{patientRecord.mobile || patientRecord.phone || '—'}</span></p>}
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2 w-full">
+                      <div className="min-w-0 rounded-lg border border-[#3D4050] bg-[#242631]/70 px-3 py-2">
+                        <span className="block text-[10px] text-[#85869A] mb-1">نام بیمار</span>
+                        <span className="block truncate font-bold text-[#F4F3F8]" title={plan.patientName}>{plan.patientName || '—'}</span>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-[#3D4050] bg-[#242631]/70 px-3 py-2">
+                        <span className="block text-[10px] text-[#85869A] mb-1">شماره پرونده</span>
+                        <span className="block truncate font-bold text-[#D8C7FF] tabular-nums">{toPersianDigits(plan.fileNumber)}</span>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-[#3D4050] bg-[#242631]/70 px-3 py-2">
+                        <span className="block text-[10px] text-[#85869A] mb-1">کد ملی</span>
+                        <span className="block truncate font-bold text-[#F4F3F8] tabular-nums" title={patientRecord?.nationalId || '—'}>{patientRecord?.nationalId || '—'}</span>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-[#3D4050] bg-[#242631]/70 px-3 py-2">
+                        <span className="block text-[10px] text-[#85869A] mb-1">شماره تماس</span>
+                        <span className="block truncate font-bold text-[#F4F3F8] tabular-nums" title={patientRecord?.mobile || patientRecord?.phone || '—'}>{patientRecord?.mobile || patientRecord?.phone || '—'}</span>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-[#3D4050] bg-[#242631]/70 px-3 py-2">
+                        <span className="block text-[10px] text-[#85869A] mb-1">سازمان</span>
+                        <span className="block truncate font-bold text-[#F4F3F8]" title={patientRecord?.organizationName || '—'}>{patientRecord?.organizationName || '—'}</span>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
                       {patientRecord && <button type="button" onClick={() => setActivePatient(patientRecord)} className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 shadow-sm transition-colors"><FolderOpen size={14} /> مشاهده پرونده</button>}
                       <span className="text-[11px] text-[#85869A]">{plan.notes || 'طرح درمان تخصصی'}</span>
                     </div>
