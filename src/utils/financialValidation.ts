@@ -63,9 +63,19 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   if (!amounts.every(isSafeNonNegativeInteger) || data.grossAmount <= 0) {
     return 'مبالغ درمان باید اعداد صحیح و غیرمنفی و مبلغ کل بزرگ‌تر از صفر باشد.';
   }
-  const split = data.insuranceShare + data.patientShare;
-  if (!Number.isSafeInteger(split) || split !== data.grossAmount) {
-    return 'مجموع سهم بیمه و بیمار باید دقیقاً برابر مبلغ کل درمان باشد.';
+  if (data.isInsuranceOnly) {
+    if (!data.insurerId || data.patientShare !== 0 || data.discount !== 0 || data.netPayable !== 0 ||
+        !Number.isSafeInteger(data.insuranceClaimBaseAmount) ||
+        data.insuranceShare !== data.insuranceClaimBaseAmount ||
+        data.insuranceShare <= 0 || data.insuranceShare > data.grossAmount ||
+        data.franchiseAmount !== 0 || data.franchisePercent !== 0) {
+      return 'خدمت بیمه‌ای خاص باید فقط از بیمه مطالبه شود و هیچ سهم یا فرانشیزی برای بیمار نداشته باشد.';
+    }
+  } else {
+    const split = data.insuranceShare + data.patientShare;
+    if (!Number.isSafeInteger(split) || split !== data.grossAmount) {
+      return 'مجموع سهم بیمه و بیمار باید دقیقاً برابر مبلغ کل درمان باشد.';
+    }
   }
   if (data.discount > data.patientShare || data.netPayable !== data.patientShare - data.discount) {
     return 'تخفیف یا مبلغ نهایی قابل پرداخت با سهم بیمار سازگار نیست.';
