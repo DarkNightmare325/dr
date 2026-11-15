@@ -88,6 +88,8 @@ export const AccountingPage: React.FC = () => {
   const netProfit = totalRevenue - totalExpenses;
   const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
   const totalInsuranceReceivable = claims.reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
+  const activeInsuranceReceivable = claims.filter((claim) => !claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
+  const closedInsuranceReceivable = claims.filter((claim) => claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
 
   // Doctors
   const doctors = staffList.filter((s) => s.role === 'doctor');
@@ -796,29 +798,39 @@ export const AccountingPage: React.FC = () => {
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h3 className="text-sm font-bold text-[#F4F3F8]">دفتر جامع مطالبات بیمه</h3><p className="mt-1 text-xs text-[#85869A]">تمام پرونده‌های باز و بسته‌شده، حتی پرونده‌های دارای کسری، در این بخش نگهداری می‌شوند.</p></div>
-              <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 text-xs font-bold text-[#59A7F5]">مانده قابل پیگیری: {formatToman(totalInsuranceReceivable)} ریال</span>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 font-bold text-[#59A7F5]">مطالبات فعال: {formatToman(activeInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#F5B544]/10 px-3 py-2 font-bold text-[#F5B544]">مختومه با مانده: {formatToman(closedInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#85869A]/10 px-3 py-2 font-bold text-[#B9B8C8]">کل مانده بیمه: {formatToman(totalInsuranceReceivable)} ریال</span>
+              </div>
             </div>
             <div className="overflow-x-auto text-xs"><table className="w-full min-w-[1250px] text-right">
-              <thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-3">تاریخ مطالبه</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ کل</th><th>مبلغ قابل پرداخت</th><th>مبلغ تأییدشده</th><th>کسری</th><th>مبلغ پرداخت‌شده</th><th>مانده بیمه</th><th>وضعیت پرونده</th></tr></thead>
+              <thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-3">تاریخ درمان</th><th>تاریخ ارسال</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ کل</th><th>مبلغ قابل پرداخت</th><th>مبلغ تأییدشده</th><th>کسری</th><th>مبلغ وصول‌شده</th><th>مانده بیمه</th><th>وضعیت پرونده</th></tr></thead>
               <tbody className="divide-y divide-[#30323E]/60">
                 {[...claims].sort((a,b)=>toEnglishDigits(b.submissionDateJalali || b.letterOfIntroDateJalali || '').localeCompare(toEnglishDigits(a.submissionDateJalali || a.letterOfIntroDateJalali || ''))).map((claim)=>{
                   const received=insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0);
                   const outstanding=getClaimInsuranceOutstanding(claim,insuranceReceipts);
+                  const treatment=treatments.find((item)=>item.id===claim.treatmentId);
+                  const claimStatus=claim.isClosed
+                    ? (outstanding>0?'مختومه با مانده وصول‌نشده':'مختومه و تسویه‌شده')
+                    : claim.submissionStatus!=='submitted'?'ارسال‌نشده'
+                      : claim.acceptedAmount+claim.rejectedAmount===0?'در انتظار رسیدگی'
+                        : outstanding===0?'تسویه‌شده':'طلب تأییدشده/در انتظار وصول';
                   return <tr key={claim.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(claim.submissionDateJalali || claim.letterOfIntroDateJalali || '—')}</td><td className="font-semibold text-[#F4F3F8]">{claim.insurerName}</td><td>{claim.patientName} <span className="text-[#85869A]">({toPersianDigits(claim.fileNumber)})</span></td><td>{claim.serviceName}</td>
+                    <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(treatment?.dateJalali || '—')}</td><td className="tabular-nums text-[#B9B8C8]">{toPersianDigits(claim.submissionDateJalali || '—')}</td><td className="font-semibold text-[#F4F3F8]">{claim.insurerName}</td><td>{claim.patientName} <span className="text-[#85869A]">({toPersianDigits(claim.fileNumber)})</span></td><td>{claim.serviceName}</td>
                     <td className="font-semibold tabular-nums">{formatToman(claim.claimedAmount)} ریال</td><td className="font-bold text-[#59A7F5] tabular-nums">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td><td className="font-bold text-[#2EC4A6] tabular-nums">{formatToman(claim.acceptedAmount)} ریال</td><td className="font-bold text-[#EF5B6B] tabular-nums">{formatToman(claim.rejectedAmount)} ریال</td><td className="font-semibold text-[#2EC4A6] tabular-nums">{formatToman(received)} ریال</td><td className="font-bold text-[#F5B544] tabular-nums">{formatToman(outstanding)} ریال</td>
-                    <td><span className={claim.isClosed?'rounded-md bg-[#85869A]/15 px-2 py-1 text-[#B9B8C8]':outstanding===0?'rounded-md bg-[#2EC4A6]/15 px-2 py-1 text-[#2EC4A6]':'rounded-md bg-[#59A7F5]/15 px-2 py-1 text-[#59A7F5]'}>{claim.isClosed?'بسته‌شده':claim.submissionStatus!=='submitted'?'ارسال‌نشده':claim.acceptedAmount+claim.rejectedAmount===0?'در انتظار رسیدگی':outstanding===0?'تسویه‌شده':'باز'}</span></td>
+                    <td><span className={claim.isClosed?'rounded-md bg-[#85869A]/15 px-2 py-1 text-[#B9B8C8]':outstanding===0?'rounded-md bg-[#2EC4A6]/15 px-2 py-1 text-[#2EC4A6]':'rounded-md bg-[#59A7F5]/15 px-2 py-1 text-[#59A7F5]'}>{claimStatus}</span></td>
                   </tr>;
                 })}
-                {claims.length===0&&<tr><td colSpan={11} className="py-8 text-center text-[#85869A]">هنوز مطالبه‌ای ثبت نشده است.</td></tr>}
+                {claims.length===0&&<tr><td colSpan={12} className="py-8 text-center text-[#85869A]">هنوز مطالبه‌ای ثبت نشده است.</td></tr>}
               </tbody>
             </table></div>
           </section>
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <h4 className="text-sm font-bold text-[#F4F3F8]">ریز وصول‌های بیمه</h4>
-            <div className="overflow-x-auto text-xs"><table className="w-full min-w-[850px] text-right"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2.5">تاریخ وصول</th><th>بیمه</th><th>بیمار</th><th>مبلغ وصول</th><th>روش</th><th>شماره پیگیری</th><th>ثبت‌کننده</th></tr></thead><tbody className="divide-y divide-[#30323E]/50">
-              {insuranceReceipts.map((receipt)=><tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td>{receipt.insurerName}</td><td>{receipt.patientName}</td><td className="font-bold text-[#2EC4A6]">{formatToman(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>)}
-              {insuranceReceipts.length===0&&<tr><td colSpan={7} className="py-6 text-center text-[#85869A]">هنوز وصولی بیمه ثبت نشده است.</td></tr>}
+            <div className="overflow-x-auto text-xs"><table className="w-full min-w-[850px] text-right"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2.5">تاریخ وصول</th><th>شناسه مطالبه</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ وصول</th><th>روش</th><th>شماره پیگیری</th><th>ثبت‌کننده</th></tr></thead><tbody className="divide-y divide-[#30323E]/50">
+              {insuranceReceipts.map((receipt)=>{const claim=claims.find((item)=>item.id===receipt.claimId);return <tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td className="font-mono text-[#8B5CF6]">{receipt.claimId}</td><td>{receipt.insurerName}</td><td>{receipt.patientName} ({toPersianDigits(receipt.fileNumber)})</td><td>{claim?.serviceName || '—'}</td><td className="font-bold text-[#2EC4A6]">{formatToman(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>;})}
+              {insuranceReceipts.length===0&&<tr><td colSpan={9} className="py-6 text-center text-[#85869A]">هنوز وصولی بیمه ثبت نشده است.</td></tr>}
             </tbody></table></div>
           </section>
         </div>

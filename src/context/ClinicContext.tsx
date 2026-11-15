@@ -1877,15 +1877,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از سهم خالص قابل وصول بیمه بیشترند.', claimId, 'failure');
       return false;
     }
-    if (claim.decisionAppliedToPatient) {
+    const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
+    const nextPatientCharge = claim.isInsuranceOnly ? 0 : (claim.decisionAppliedToPatient ? rejectedAmount : 0);
+    const balanceDelta = nextPatientCharge - previousPatientCharge;
+    if (balanceDelta !== 0) {
       const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
-      const delta = rejectedAmount - claim.rejectedAmount;
-      if (!patient || !Number.isSafeInteger(patient.balance + delta)) return false;
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + delta } : item));
-      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + delta } : prev);
+      if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
       ...item, acceptedAmount, rejectedAmount,
+      ...(item.isInsuranceOnly ? { managerDecision: 'remain_receivable' as const, decisionAppliedToPatient: false } : {}),
       status: acceptedAmount > 0 && rejectedAmount === 0 ? 'accepted' : rejectedAmount > 0 ? 'rejected' : item.status,
     } : item));
     logAuditEvent('بیمه و تعرفه', 'ثبت مبالغ رسیدگی بیمه', `مبلغ تأیید: ${acceptedAmount}؛ مبلغ ردشده: ${rejectedAmount}`, claimId);
@@ -1899,7 +1902,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const acceptedAndRejected = claim.acceptedAmount + claim.rejectedAmount;
     const insurerPayableLimit = claim.expectedInsuranceAmount ?? claim.claimedAmount;
-    const nextInsurerDue = claim.acceptedAmount + (decision === 'remain_receivable' ? claim.rejectedAmount : 0);
+    const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : decision;
+    const nextInsurerDue = claim.acceptedAmount + (effectiveDecision === 'remain_receivable' ? claim.rejectedAmount : 0);
     if (!['transfer_to_patient', 'discount', 'remain_receivable'].includes(decision) ||
         !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
@@ -1912,7 +1916,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
-    const nextPatientCharge = decision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
+    const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
     const balanceDelta = nextPatientCharge - previousPatientCharge;
     if (balanceDelta !== 0) {
       if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) {
@@ -1923,10 +1927,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
-      ...item, managerDecision: decision, decisionNotes: notes, decisionAppliedToPatient: decision === 'transfer_to_patient',
+      ...item, managerDecision: effectiveDecision, decisionNotes: notes, decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient',
     } : item));
     logAuditEvent('بیمه و تعرفه', 'تصمیم مدیر در مورد کسورات بیمه',
-      decision === 'transfer_to_patient' ? `کسورات ${claim.rejectedAmount} به بدهی بیمار منتقل شد.` : decision === 'discount' ? 'کسورات به‌عنوان تخفیف مطب ثبت شد و به بدهی بیمار منتقل نشد.' : 'مبلغ ردشده در مطالبات بیمه برای پیگیری باقی ماند.',
+      claim.isInsuranceOnly ? 'خدمت فقط وصول از بیمه است؛ کسورات به بیمار منتقل نشد و برای پیگیری بیمه باقی ماند.' : effectiveDecision === 'transfer_to_patient' ? `کسورات ${claim.rejectedAmount} به بدهی بیمار منتقل شد.` : effectiveDecision === 'discount' ? 'کسورات به‌عنوان تخفیف مطب ثبت شد و به بدهی بیمار منتقل نشد.' : 'مبلغ ردشده در مطالبات بیمه برای پیگیری باقی ماند.',
       `سند ${claimId}`);
     return true;
   };
@@ -1952,7 +1956,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const receiptAmount = receipt?.amount ?? 0;
-    const insurerDue = acceptedAmount + (decision === 'remain_receivable' ? rejectedAmount : 0);
+    const effectiveDecision = claim?.isInsuranceOnly ? 'remain_receivable' : decision;
+    const insurerDue = acceptedAmount + (effectiveDecision === 'remain_receivable' ? rejectedAmount : 0);
     if (alreadyReceived === null || !Number.isSafeInteger(receiptAmount) || receiptAmount < 0 || !Number.isSafeInteger(alreadyReceived + receiptAmount) || alreadyReceived + receiptAmount > insurerDue) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت وصول بیمه', 'مبلغ وصولی نمی‌تواند از مانده مبلغ تأییدشده بیشتر باشد.', claimId, 'failure');
       return false;
@@ -1972,7 +1977,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
-    const nextPatientCharge = decision === 'transfer_to_patient' ? rejectedAmount : 0;
+    const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? rejectedAmount : 0;
     const balanceDelta = nextPatientCharge - previousPatientCharge;
     if (balanceDelta !== 0 && (!patient || !Number.isSafeInteger(patient.balance + balanceDelta))) {
       logAuditEvent('بیمه و تعرفه', 'رد اعمال کسورات روی بیمار', 'پرونده بیمار یافت نشد یا مانده حساب قابل محاسبه نیست.', claimId, 'failure');
@@ -2000,15 +2005,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const nextStatus: InsuranceClaim['status'] = insurerDue > 0 && receivedAfter >= insurerDue
       ? 'paid' : rejectedAmount > 0 ? 'rejected' : acceptedAmount > 0 ? 'accepted' : 'submitted';
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
-      ...item, acceptedAmount, rejectedAmount, status: nextStatus, managerDecision: decision,
-      decisionAppliedToPatient: decision === 'transfer_to_patient', decisionNotes: notes,
+      ...item, acceptedAmount, rejectedAmount, status: nextStatus, managerDecision: effectiveDecision,
+      decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient', decisionNotes: notes,
     } : item));
     logAuditEvent('بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه',
-      decision === 'transfer_to_patient'
-        ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به بدهی بیمار منتقل شد؛ وصول جدید: ${receiptAmount}.`
-        : decision === 'discount'
-          ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} بخشوده شد؛ وصول جدید: ${receiptAmount}.`
-          : `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} در مطالبات بیمه باقی ماند؛ وصول جدید: ${receiptAmount}.`,
+      claim.isInsuranceOnly
+        ? `خدمت فقط وصول از بیمه: تأیید ${acceptedAmount}؛ کسورات ${rejectedAmount} نزد بیمه باقی ماند و به بدهی بیمار منتقل نشد؛ وصول جدید: ${receiptAmount}.`
+        : effectiveDecision === 'transfer_to_patient'
+          ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به بدهی بیمار منتقل شد؛ وصول جدید: ${receiptAmount}.`
+          : effectiveDecision === 'discount'
+            ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} بخشوده شد؛ وصول جدید: ${receiptAmount}.`
+            : `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} در مطالبات بیمه باقی ماند؛ وصول جدید: ${receiptAmount}.`,
       claimId);
     return true;
   };
