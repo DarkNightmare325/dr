@@ -21,7 +21,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
-import { getClaimInsuranceOutstanding } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, isJalaliMonth, isJalaliQuarter, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { canViewAllInstallments } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
@@ -38,15 +38,22 @@ export const AccountingPage: React.FC = () => {
     claims,
     insuranceReceipts,
     doctorCommissionPayments,
+    addDoctorCommissionPayment,
     installmentPlans,
     voidInstallmentPlan,
-    setActiveModule,
     getOptionsFor,
     currentUser,
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>('summary');
   const [patientLookupQuery, setPatientLookupQuery] = useState('');
+  const [commissionMonth, setCommissionMonth] = useState(() => getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).slice(0, 7));
+  const [commissionQuarter, setCommissionQuarter] = useState(() => {
+    const [year, month] = getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).split('/').map(Number);
+    return year + '-Q' + Math.ceil(month / 3);
+  });
+  const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
+  const [commissionMethodDrafts, setCommissionMethodDrafts] = useState<Record<string, string>>({});
   const [patientLookupError, setPatientLookupError] = useState('');
 
   // New Expense form state
@@ -59,6 +66,8 @@ export const AccountingPage: React.FC = () => {
 
   const expenseCategoryOptions = getOptionsFor('expenseCategory');
   const paymentMethodOptions = getOptionsFor('paymentMethod');
+  const commissionPaymentMethods = paymentMethodOptions.map((option) => option.label);
+  const canSettleDoctorCommissions = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('settle_doctors'));
 
   // KPI Calculations
   const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
@@ -96,6 +105,31 @@ export const AccountingPage: React.FC = () => {
     setPatientLookupQuery('');
     setPatientLookupError('');
     setActiveTab('summary');
+  };
+
+  const handlePayDoctorCommission = (doctorId: string, periodType: 'patient_month' | 'insurance_quarter', periodKey: string, remaining: number) => {
+    if (!canSettleDoctorCommissions) {
+      alert('مجوز ثبت پرداخت کارانه برای این حساب فعال نیست.');
+      return;
+    }
+    const draftKey = doctorId + ':' + periodType + ':' + periodKey;
+    const amount = parseCurrencyNumber(commissionDrafts[draftKey] || '');
+    const method = commissionMethodDrafts[draftKey] || commissionPaymentMethods[0];
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
+      alert('مبلغ پرداخت باید مثبت و حداکثر برابر مانده قابل‌تسویه باشد.');
+      return;
+    }
+    if (!commissionPaymentMethods.length || !method || !commissionPaymentMethods.includes(method)) {
+      alert('ابتدا یک روش پرداخت فعال را از تنظیمات انتخاب کنید.');
+      return;
+    }
+    const saved = addDoctorCommissionPayment(doctorId, periodType, periodKey, amount, method);
+    if (!saved) {
+      alert('ثبت پرداخت انجام نشد؛ مانده کارانه، مجوز دسترسی و باز بودن روز کاری را بررسی کنید.');
+      return;
+    }
+    setCommissionDrafts((previous) => ({ ...previous, [draftKey]: '' }));
+    alert('پرداخت کارانه ثبت شد و در هزینه‌های حسابداری و سوابق تسویه قرار گرفت.');
   };
 
   const handleAddExpenseSubmit = (e: React.FormEvent) => {
@@ -519,51 +553,134 @@ export const AccountingPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 5: DOCTOR COMMISSION SETTLEMENT */}
+      {/* TAB 5: UNIFIED DOCTOR COMMISSION AND SETTLEMENT */}
       {activeTab === 'settlements' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#30323E]">
-            <div>
-              <h3 className="text-sm font-bold text-[#F4F3F8]">دفتر واقعی پرداخت کارانه پزشکان</h3>
-              <p className="text-xs text-[#85869A] mt-1">پرداخت فقط زمانی ثبت می‌شود که سند آن در دفتر کارانه مدیریت پرسنل ایجاد شده باشد.</p>
+        <div className="space-y-4">
+          <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">کارانه و تسویه پزشکان</h3>
+                <p className="text-xs text-[#85869A] mt-1">محاسبه سهم پزشک، مشاهده پرداخت‌های قبلی و ثبت تسویه مرحله‌ای در همین بخش انجام می‌شود.</p>
+              </div>
+              <div className="flex flex-wrap gap-3 text-xs">
+                <span className="text-[#B9B8C8]">کل پرداخت‌های ثبت‌شده: <b className="text-[#2EC4A6]">{formatToman(paidDoctorCommissions)} ریال</b></span>
+                <span className="text-[#85869A]">تعداد اسناد: {toPersianDigits(doctorCommissionPayments.length)}</span>
+              </div>
             </div>
-            <button onClick={() => setActiveModule('staff')} className="h-9 px-4 rounded-lg bg-[#8B5CF6] text-white text-xs font-bold">رفتن به مدیریت کارانه</button>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="text-xs text-[#B9B8C8]">ماه فرانشیز بیمار و درمان رایگان
+                <input value={commissionMonth} onChange={(e) => setCommissionMonth(e.target.value.replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))))} placeholder="1405/08" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" dir="ltr" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">فصل وصول سهم بیمه
+                <select value={commissionQuarter} onChange={(e) => setCommissionQuarter(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]">
+                  {Array.from({ length: 16 }, (_, index) => {
+                    const currentYear = Number(getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).slice(0, 4));
+                    const year = currentYear - 2 + Math.floor(index / 4);
+                    const quarter = index % 4 + 1;
+                    return <option key={year + '-Q' + quarter} value={year + '-Q' + quarter}>{toPersianDigits(year)} · {['بهار', 'تابستان', 'پاییز', 'زمستان'][quarter - 1]}</option>;
+                  })}
+                </select>
+              </label>
+            </div>
+            {!canSettleDoctorCommissions && (
+              <p className="rounded-lg border border-[#F5B544]/30 bg-[#F5B544]/10 px-3 py-2 text-xs text-[#F5B544]">این حساب فقط امکان مشاهده محاسبات و سوابق را دارد؛ برای ثبت پرداخت، مجوز «تسویه‌حساب و کارانه پزشکان» لازم است.</p>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {([
+              { type: 'patient_month' as const, title: 'کارانه ماهانه فرانشیز و درمان رایگان', key: commissionMonth, baseLabel: 'مبنای سهم بیمار / درمان رایگان' },
+              { type: 'insurance_quarter' as const, title: 'کارانه فصلی سهم بیمه', key: commissionQuarter, baseLabel: 'مبلغ وصول‌شده از بیمه' },
+            ]).map((period) => {
+              const validPeriod = period.type === 'patient_month'
+                ? /^\\d{4}\\/(0[1-9]|1[0-2])$/.test(period.key)
+                : /^\\d{4}-Q[1-4]$/.test(period.key);
+              return (
+                <section key={period.type} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
+                  <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
+                  {!validPeriod && <p className="text-xs text-[#EF5B6B]">دوره انتخاب‌شده معتبر نیست؛ ماه را با قالب ۱۴۰۵/۰۸ و فصل را از فهرست انتخاب کنید.</p>}
+                  {doctors.map((doctor) => {
+                    const periodActivityCount = period.type === 'patient_month'
+                      ? treatments.filter((treatment) => treatment.doctorId === doctor.id && treatment.serviceRole !== 'insurance_claim' && isJalaliMonth(treatment.dateJalali, period.key)).length
+                      : insuranceReceipts.filter((receipt) => receipt.doctorId === doctor.id && isJalaliQuarter(receipt.dateJalali, period.key)).length;
+                    const base = period.type === 'patient_month'
+                      ? getPatientCommissionBase(treatments, doctor.id, period.key)
+                      : getInsuranceCommissionBase(insuranceReceipts, doctor.id, period.key);
+                    const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
+                    const doctorDiscountValues = period.type === 'patient_month'
+                      ? payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === doctor.id && isJalaliMonth(payment.dateJalali, period.key)).map((payment) => payment.discount)
+                      : [];
+                    const doctorDiscountResult = sumSafeIntegerAmounts(doctorDiscountValues);
+                    const doctorDiscountTotal = doctorDiscountResult ?? 0;
+                    const accrued = doctorDiscountResult === null ? 0 : Math.max(0, calculateCommissionAccrual(base, commissionRate) - doctorDiscountTotal);
+                    const paidResult = sumSafeIntegerAmounts(doctorCommissionPayments.filter((payment) => payment.doctorId === doctor.id && payment.periodType === period.type && payment.periodKey === period.key).map((payment) => payment.amount));
+                    const paid = paidResult ?? 0;
+                    const remaining = Math.max(0, accrued - paid);
+                    const draftKey = doctor.id + ':' + period.type + ':' + period.key;
+                    return (
+                      <div key={doctor.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#F4F3F8]">{doctor.fullName}{doctor.status === 'inactive' ? ' (غیرفعال)' : ''}</span>
+                          <span className="text-[10px] text-[#85869A]">{toPersianDigits(periodActivityCount)} {period.type === 'patient_month' ? 'درمان' : 'وصول بیمه'}</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-[10px]">
+                          <div><span className="text-[#85869A] block">{period.baseLabel}</span><b className="text-[#B9B8C8]">{formatToman(base)} ریال</b></div>
+                          <div><span className="text-[#85869A] block">سهم پزشک ({toPersianDigits(commissionRate)}٪)</span><b className="text-[#2EC4A6]">{formatToman(accrued)} ریال</b>{doctorDiscountTotal > 0 && <small className="block text-[#F5B544]">کسر تخفیف سهم پزشک: {formatToman(doctorDiscountTotal)} ریال</small>}</div>
+                          <div><span className="text-[#85869A] block">پرداخت‌شده / مانده</span><b className="text-[#F5B544]">{formatToman(paid)} / {formatToman(remaining)} ریال</b></div>
+                        </div>
+                        {doctorDiscountResult === null || paidResult === null
+                          ? <p className="text-xs text-[#EF5B6B]">به دلیل نامعتبر بودن مبالغ ثبت‌شده، محاسبه یا تسویه این دوره متوقف شده است.</p>
+                          : canSettleDoctorCommissions && validPeriod && remaining > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              <input value={commissionDrafts[draftKey] || ''} onChange={(e) => setCommissionDrafts((previous) => ({ ...previous, [draftKey]: formatCurrencyWithCommas(e.target.value) }))} placeholder="مبلغ پرداختی (ریال)" className="h-9 min-w-0 flex-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                              <select value={commissionMethodDrafts[draftKey] || commissionPaymentMethods[0] || ''} disabled={!commissionPaymentMethods.length} onChange={(e) => setCommissionMethodDrafts((previous) => ({ ...previous, [draftKey]: e.target.value }))} aria-label="روش پرداخت کارانه" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50">
+                                {!commissionPaymentMethods.length && <option value="">روش پرداخت تعریف نشده است</option>}
+                                {commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
+                              </select>
+                              <button type="button" disabled={!commissionPaymentMethods.length} onClick={() => handlePayDoctorCommission(doctor.id, period.type, period.key, remaining)} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button>
+                            </div>
+                          )}
+                      </div>
+                    );
+                  })}
+                  {doctors.length === 0 && <p className="py-8 text-center text-xs text-[#85869A]">پزشکی در فهرست پرسنل ثبت نشده است.</p>}
+                </section>
+              );
+            })}
           </div>
-          <div className="flex flex-wrap gap-4 text-xs">
-            <span className="text-[#B9B8C8]">کل پرداخت ثبت‌شده: <b className="text-[#2EC4A6]">{formatToman(paidDoctorCommissions)} ریال</b></span>
-            <span className="text-[#85869A]">تعداد اسناد پرداخت: {toPersianDigits(doctorCommissionPayments.length)}</span>
-          </div>
-          <div className="overflow-x-auto text-xs">
-            <table className="w-full text-right">
-              <thead><tr className="text-[#85869A] border-b border-[#30323E]">
-                <th className="py-2.5">پزشک</th><th className="py-2.5">دوره</th><th className="py-2.5">مبلغ پرداخت</th><th className="py-2.5">روش پرداخت</th><th className="py-2.5">تاریخ</th><th className="py-2.5">ثبت‌کننده</th><th className="py-2.5">توضیح</th>
-              </tr></thead>
-              <tbody className="divide-y divide-[#30323E]/50">
-                {doctorCommissionPayments.map((payment) => (
-                  <tr key={payment.id}>
-                    <td className="py-3 font-bold text-[#F4F3F8]">{payment.doctorName}</td>
-                    <td className="py-3 text-[#B9B8C8]">
-                      {payment.periodType === 'patient_month'
-                        ? `ماهانه · ${toPersianDigits(payment.periodKey)}`
-                        : (() => {
-                            const [year, quarterText] = payment.periodKey.split('-Q');
-                            const season = ['بهار', 'تابستان', 'پاییز', 'زمستان'][Number(quarterText) - 1];
-                            return season
-                              ? `فصلی · ${toPersianDigits(year)} · ${season}`
-                              : `فصلی · ${toPersianDigits(payment.periodKey)}`;
-                          })()}
-                    </td>
-                    <td className="py-3 font-bold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td>
-                    <td className="py-3">{payment.method || '—'}</td>
-                    <td className="py-3">{toPersianDigits(payment.paidAtJalali)}</td>
-                    <td className="py-3">{payment.paidBy}</td>
-                    <td className="py-3 text-[#85869A]">{payment.note || '—'}</td>
-                  </tr>
-                ))}
-                {doctorCommissionPayments.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-[#85869A]">هنوز پرداخت کارانه‌ای ثبت نشده است.</td></tr>}
-              </tbody>
-            </table>
-          </div>
+
+          <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            <h4 className="text-sm font-bold text-[#F4F3F8]">دفتر سوابق پرداخت و تسویه پزشکان</h4>
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full min-w-[800px] text-right">
+                <thead><tr className="text-[#85869A] border-b border-[#30323E]">
+                  <th className="py-2.5">پزشک</th><th>دوره</th><th>مبلغ پرداخت (ریال)</th><th>روش پرداخت</th><th>تاریخ</th><th>ثبت‌کننده</th><th>توضیح</th>
+                </tr></thead>
+                <tbody className="divide-y divide-[#30323E]/50">
+                  {doctorCommissionPayments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td className="py-3 font-bold text-[#F4F3F8]">{payment.doctorName}</td>
+                      <td className="py-3 text-[#B9B8C8]">
+                        {payment.periodType === 'patient_month'
+                          ? 'ماهانه · ' + toPersianDigits(payment.periodKey)
+                          : (() => {
+                              const [year, quarterText] = payment.periodKey.split('-Q');
+                              const season = ['بهار', 'تابستان', 'پاییز', 'زمستان'][Number(quarterText) - 1];
+                              return season ? 'فصلی · ' + toPersianDigits(year) + ' · ' + season : 'فصلی · ' + toPersianDigits(payment.periodKey);
+                            })()}
+                      </td>
+                      <td className="py-3 font-bold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td>
+                      <td className="py-3">{payment.method || '—'}</td>
+                      <td className="py-3">{toPersianDigits(payment.paidAtJalali)}</td>
+                      <td className="py-3">{payment.paidBy}</td>
+                      <td className="py-3 text-[#85869A]">{payment.note || '—'}</td>
+                    </tr>
+                  ))}
+                  {doctorCommissionPayments.length === 0 && <tr><td colSpan={7} className="py-10 text-center text-[#85869A]">هنوز پرداخت کارانه‌ای ثبت نشده است.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 {/* TAB: INSTALLMENT PLANS AND OVERDUE INSTALLMENTS */}
