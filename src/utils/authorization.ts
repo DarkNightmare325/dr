@@ -26,7 +26,6 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'referrer',
   'primaryDoctorId',
   'primaryDoctorName',
-  'insuranceNumber',
   'insuranceExpiry',
   'drugAllergies',
   'chronicDiseases',
@@ -132,7 +131,6 @@ export function filterPatientUpdatesByPermission(
 ): Partial<Patient> {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     nationalId: 'view_national_id',
-    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
@@ -209,7 +207,6 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
-    insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,

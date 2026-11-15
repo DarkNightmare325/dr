@@ -134,26 +134,33 @@ export const TreatmentsPage: React.FC = () => {
     setAssistantId('');
   };
 
-  // The performed service and insurer-equivalent service are selected independently.
+  // The performed service can be selected from free tariffs or the selected insurer's tariffs.
+  // The equivalent insurance service is optional; otherwise the performed service is the claim basis.
   const activeInsurers = insurers.filter((insurer) => insurer.isActive);
-  const availablePerformedTariffs = tariffs.filter((tariff) =>
-    tariff.isActive !== false && (tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free')) === 'free'
-  );
+  const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
+    tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
+  const availablePerformedTariffs = tariffs.filter((tariff) => {
+    if (tariff.isActive === false) return false;
+    const type = tariffTypeOf(tariff);
+    return type === 'free' || (Boolean(selectedInsurerId) && type === 'insurance' && tariff.insuranceId === selectedInsurerId);
+  });
   const availableInsuranceTariffs = selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
-    ? tariffs.filter((tariff) => tariff.isActive !== false &&
-      (tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free')) === 'insurance' &&
-      tariff.insuranceId === selectedInsurerId)
+    ? tariffs.filter((tariff) => tariff.isActive !== false && tariffTypeOf(tariff) === 'insurance' && tariff.insuranceId === selectedInsurerId)
     : [];
   const activeTariff = availablePerformedTariffs.find((tariff) => tariff.id === selectedTariffId);
   const activeInsuranceTariff = availableInsuranceTariffs.find((tariff) => tariff.id === selectedInsuranceTariffId);
-
-  // Franchise applies to the insurer-equivalent base; the patient covers the gap to the real service price.
-  const gross = activeTariff ? activeTariff.freePrice : parseCurrencyNumber(serviceCustomPrice);
+  const actualTariffType = activeTariff ? tariffTypeOf(activeTariff) : null;
+  const gross = activeTariff
+    ? (actualTariffType === 'insurance' ? activeTariff.contractPrice : activeTariff.freePrice)
+    : parseCurrencyNumber(serviceCustomPrice);
+  const actualServiceName = activeTariff?.serviceName || serviceCustomName || 'خدمت دندانپزشکی';
+  const actualServiceCode = activeTariff?.serviceCode || normalizeTariffServiceCode('', actualServiceName);
+  const actualTariffVersion = activeTariff?.version || 'ثبت دستی';
   const franchisePercentValue = Number(franchisePercent);
-  const insuranceSettlement = selectedInsurerId && activeInsuranceTariff
-    ? calculateInsuranceSettlement(gross, activeInsuranceTariff.contractPrice, franchisePercentValue)
+  const insuranceBaseAmount = selectedInsurerId ? (activeInsuranceTariff?.contractPrice ?? gross) : 0;
+  const insuranceSettlement = selectedInsurerId
+    ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue)
     : null;
-  const insuranceBaseAmount = selectedInsurerId ? (activeInsuranceTariff?.contractPrice || 0) : 0;
   const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
   const insShare = insuranceSettlement?.insuranceShare || 0;
   const initialPatientShare = selectedInsurerId ? (insuranceSettlement?.patientShare ?? 0) : gross;
@@ -173,16 +180,8 @@ export const TreatmentsPage: React.FC = () => {
       alert('برای ثبت خدمت بیمه‌ای، شماره معرفی‌نامه الزامی است.');
       return;
     }
-    if (selectedInsurerId && !activePatient.insuranceNumber?.trim()) {
-      alert('شماره بیمه‌نامه را ابتدا در پرونده بیمار ثبت کنید.');
-      return;
-    }
-    if (selectedInsurerId && !activeInsuranceTariff) {
-      alert('خدمت معادل را از تعرفه بیمه انتخاب کنید.');
-      return;
-    }
     if (selectedInsurerId && !insuranceSettlement) {
-      alert('مبنای تعرفه بیمه نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
+      alert('مبنای تعرفه بیمه (خدمت معادل در صورت انتخاب) نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
       return;
     }
     if (isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
@@ -250,8 +249,9 @@ export const TreatmentsPage: React.FC = () => {
       doctorName,
       assistantId,
       assistantName,
-      serviceCode: activeTariff ? activeTariff.serviceCode : normalizeTariffServiceCode('', serviceCustomName),
-      serviceName: activeTariff ? activeTariff.serviceName : serviceCustomName || 'خدمت دندانپزشکی',
+      serviceCode: actualServiceCode,
+      serviceName: actualServiceName,
+      performedTariffId: activeTariff?.id,
       toothNumber: selectedTooth,
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
@@ -267,9 +267,9 @@ export const TreatmentsPage: React.FC = () => {
       letterOfIntroNumber: selectedInsurerId ? letterOfIntroNumber.trim() : undefined,
       letterOfIntroDateJalali: selectedInsurerId ? letterOfIntroDateJalali.trim() : undefined,
        insuranceClaimBaseAmount: selectedInsurerId ? insuranceBaseAmount : undefined,
-       insuranceClaimServiceName: selectedInsurerId ? activeInsuranceTariff?.serviceName : undefined,
-       insuranceClaimServiceCode: selectedInsurerId ? activeInsuranceTariff?.serviceCode : undefined,
-       insuranceClaimTariffVersion: selectedInsurerId ? activeInsuranceTariff?.version : undefined,
+       insuranceClaimServiceName: selectedInsurerId ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
+       insuranceClaimServiceCode: selectedInsurerId ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
+       insuranceClaimTariffVersion: selectedInsurerId ? (activeInsuranceTariff?.version || actualTariffVersion) : undefined,
        franchisePercent: selectedInsurerId ? franchisePercentValue : undefined,
        franchiseAmount: selectedInsurerId ? franchiseAmount : undefined,
       isHiddenFromReception,
@@ -360,7 +360,6 @@ export const TreatmentsPage: React.FC = () => {
               </div>
               <div className="text-[#85869A] mt-0.5 flex gap-3">
                 <span>پزشک معالج اصلی: <strong className="text-[#B9B8C8]">{activePatient.primaryDoctorName}</strong></span>
-                {activePatient.insuranceNumber && <span>شماره بیمه‌نامه: <strong className="text-[#B9B8C8]">{activePatient.insuranceNumber}</strong></span>}
                 {activePatient.drugAllergies && (
                   <span className="text-[#EF5B6B] font-semibold">حساسیت: {activePatient.drugAllergies}</span>
                 )}
@@ -403,6 +402,7 @@ export const TreatmentsPage: React.FC = () => {
               value={selectedInsurerId}
               onChange={(e) => {
                 setSelectedInsurerId(e.target.value);
+                setSelectedTariffId('');
                 setSelectedInsuranceTariffId('');
                 setFranchisePercent('0');
               }}
@@ -430,27 +430,29 @@ export const TreatmentsPage: React.FC = () => {
 
           {/* Actual service tariff */}
           <div className="md:col-span-2">
-            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت واقعی انجام‌شده (تعرفه آزاد)</label>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت واقعی انجام‌شده (تعرفه آزاد یا بیمه)</label>
             <select
               value={selectedTariffId}
               onChange={(e) => { setSelectedTariffId(e.target.value); if (e.target.value) { setServiceCustomName(''); setServiceCustomPrice(''); } }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
-              <option value="">-- انتخاب خدمت از تعرفه‌های آزاد --</option>
-              {availablePerformedTariffs.map((tar) => (
-                <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — قیمت: ${formatToman(tar.freePrice)} ریال` : ''}
-                </option>
-              ))}
+              <option value="">-- انتخاب خدمت از تعرفه‌های آزاد یا بیمه --</option>
+              {availablePerformedTariffs.map((tar) => {
+                const type = tariffTypeOf(tar);
+                const price = type === 'insurance' ? tar.contractPrice : tar.freePrice;
+                return <option key={tar.id} value={tar.id}>
+                  {tar.serviceName} ({tar.serviceCode}) — {type === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} — نسخه {tar.version}{canViewFinancialBalance ? ` — مبلغ: ${formatToman(price)} ریال` : ''}
+                </option>;
+              })}
             </select>
           </div>
           {selectedInsurerId && (
             <>
               <div className="md:col-span-2">
-                <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه *</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه (اختیاری)</label>
                 <select value={selectedInsuranceTariffId} onChange={(e) => setSelectedInsuranceTariffId(e.target.value)}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]">
-                  <option value="">-- انتخاب تعرفه بیمه انتخاب‌شده --</option>
+                  <option value="">بدون خدمت معادل — محاسبه بر اساس خدمت واقعی</option>
                   {availableInsuranceTariffs.map((tar) => (
                     <option key={tar.id} value={tar.id}>
                       {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
@@ -471,10 +473,10 @@ export const TreatmentsPage: React.FC = () => {
             <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-[#3D4050] bg-[#20212B] p-3">
               <div className="md:col-span-2">
                 <div className="text-xs font-semibold text-[#F4F3F8]">ثبت خدمت واقعی با قیمت دستی</div>
-                <p className="mt-1 text-[11px] text-[#85869A]">در صورت نبود تعرفه آزاد ثبت‌شده، نام و مبلغ واقعی خدمت انجام‌شده را وارد کنید.</p>
+                <p className="mt-1 text-[11px] text-[#85869A]">اگر خدمت واقعی در فهرست تعرفه‌ها نیست، عنوان و مبلغ آن را دستی وارد کنید.</p>
               </div>
               <label className="block text-xs text-[#B9B8C8]">
-                عنوان خدمت آزاد *
+                عنوان خدمت واقعی *
                 <input
                   type="text"
                   value={serviceCustomName}
@@ -564,7 +566,7 @@ export const TreatmentsPage: React.FC = () => {
             <div><span className="text-[#85869A]">سهم قابل وصول بیمه:</span><div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div></div>
             <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
             <div><span className="text-[#85869A]">سهم نهایی بیمار:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div></div>
-            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ در سند بیمه فقط مبلغ مبنا درج می‌شود.</p>}
+            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ اگر خدمت معادل انتخاب نشود، خود خدمت واقعی مبنای سند بیمه خواهد بود.</p>}
           </div>
         )}
 

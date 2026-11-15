@@ -83,7 +83,6 @@ export interface Patient {
   referrer?: string;
   primaryDoctorId: string;
   primaryDoctorName: string;
-  insuranceNumber?: string;
   insuranceExpiry?: string;
   drugAllergies?: string;
   chronicDiseases?: string;
@@ -153,6 +152,8 @@ export interface TreatmentRecord {
   /** performed is a real clinical service; insurance_claim is a non-financial billing line. */
   serviceRole?: 'performed' | 'insurance_claim';
   parentTreatmentId?: string;
+  /** Exact tariff version used for the performed clinical service. */
+  performedTariffId?: string;
   insuranceClaimBaseAmount?: number;
   insuranceClaimServiceName?: string;
   insuranceClaimServiceCode?: string;
@@ -232,8 +233,8 @@ export interface InsuranceCompany {
 
 export interface TariffItem {
   id: string;
-  /** Empty only for an independent free tariff. Legacy records infer type from insuranceId. */
-  insuranceId: string;
+  /** Required for insurance tariffs; omitted for independent free tariffs. */
+  insuranceId?: string;
   tariffType?: 'free' | 'insurance';
   serviceCode: string;
   serviceName: string;

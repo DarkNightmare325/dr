@@ -282,7 +282,7 @@ function isStoredRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function parseStoredValue<T>(serialized: string, fallback: T): T {
+function parseStoredValue<T>(serialized: string, fallback: T, key?: string): T {
   const parsed: unknown = JSON.parse(serialized);
   if (Array.isArray(fallback)) {
     if (!Array.isArray(parsed) || !parsed.every(isStoredRecord)) {
@@ -291,7 +291,13 @@ function parseStoredValue<T>(serialized: string, fallback: T): T {
   } else if (fallback !== null && typeof fallback === 'object' && !isStoredRecord(parsed)) {
     throw new Error('ساختار رکورد ذخیره‌شده معتبر نیست.');
   }
-  return parsed as T;
+  const sanitized = key === 'patients' && Array.isArray(parsed)
+    ? parsed.map((record) => {
+        const { insuranceNumber: _legacyInsuranceNumber, ...patient } = record as Record<string, unknown>;
+        return patient;
+      })
+    : parsed;
+  return sanitized as T;
 }
 
 function isPackagedDesktopRuntime(): boolean {
@@ -310,7 +316,7 @@ function loadFromStorage<T>(key: string, fallback: T): T {
       if (encryptedValue !== null) {
         // A previous migration may have committed to SQLite and crashed before removing its plaintext localStorage source.
         if (isPackagedDesktopRuntime()) localStorage.removeItem(`saadat_${key}`);
-        return parseStoredValue(encryptedValue, fallback);
+        return parseStoredValue(encryptedValue, fallback, key);
       }
 
       // One-time migration: copy legacy browser data into encrypted app storage,
@@ -319,7 +325,7 @@ function loadFromStorage<T>(key: string, fallback: T): T {
       if (isPackagedDesktopRuntime()) return fallback;
       const legacyValue = localStorage.getItem(`saadat_${key}`);
       if (legacyValue !== null) {
-        const migratedValue = parseStoredValue<T>(legacyValue, fallback);
+        const migratedValue = parseStoredValue<T>(legacyValue, fallback, key);
         window.clinicStorage.setItem(key, legacyValue);
         localStorage.removeItem(`saadat_${key}`);
         return migratedValue;
@@ -941,7 +947,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const editableFields: (keyof Patient)[] = [
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
       'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
-      'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceNumber',
+      'referrer', 'primaryDoctorId', 'primaryDoctorName',
       'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
@@ -1176,7 +1182,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
     const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
-      !patient?.insuranceNumber?.trim() ||
       !insuranceSettlement ||
       !tData.insuranceClaimServiceName?.trim() ||
       !tData.insuranceClaimServiceCode?.trim() ||
@@ -1217,7 +1222,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
-      insurancePolicyNumber: selectedInsurer ? patient.insuranceNumber?.trim() || undefined : undefined,
       serviceRole: 'performed',
       id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
@@ -1241,6 +1245,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       franchisePercent: undefined,
       franchiseAmount: undefined,
       tariffVersion: tData.insuranceClaimTariffVersion || newTreatment.tariffVersion,
+      performedTariffId: undefined,
     } : null;
     setTreatments((prev) => insuranceBillingTreatment
       ? [newTreatment, insuranceBillingTreatment, ...prev]
@@ -1269,7 +1274,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         insurerName: selectedInsurer.name,
         letterOfIntroNumber: newTreatment.letterOfIntroNumber,
         letterOfIntroDateJalali: newTreatment.letterOfIntroDateJalali,
-        insurancePolicyNumber: patient.insuranceNumber?.trim() || undefined,
         treatmentId: insuranceBillingTreatment.id,
         serviceName: insuranceBillingTreatment.serviceName,
         postOpPhotoReceived: false,
@@ -1638,10 +1642,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    const resolvedTariffType = tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const);
     const normalized = {
       ...tData,
-      insuranceId: typeof tData.insuranceId === 'string' ? tData.insuranceId.trim() : '',
-      tariffType: tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const),
+      tariffType: resolvedTariffType,
+      insuranceId: resolvedTariffType === 'free' ? undefined : (typeof tData.insuranceId === 'string' ? tData.insuranceId.trim() : ''),
       serviceCode: typeof tData.serviceCode === 'string' ? tData.serviceCode.trim() : '',
       serviceName: typeof tData.serviceName === 'string' ? tData.serviceName.trim() : '',
       version: typeof tData.version === 'string' ? tData.version.trim() : '',
@@ -1653,7 +1658,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? !normalized.insuranceId
       : insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
     const duplicate = tariffs.some((item) =>
-      item.insuranceId === normalized.insuranceId &&
+      (item.insuranceId ?? '') === (normalized.insuranceId ?? '') &&
       (item.tariffType ?? (item.insuranceId ? 'insurance' : 'free')) === normalized.tariffType &&
       item.serviceCode.toLowerCase() === normalized.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === normalized.version.toLowerCase()
@@ -1684,6 +1689,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
+    const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
     const updated = {
       ...target,
       ...updates,
@@ -1693,16 +1699,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       validFromJalali: typeof updates.validFromJalali === 'string'
         ? updates.validFromJalali.trim()
         : target.validFromJalali,
-      insuranceId: typeof updates.insuranceId === 'string' ? updates.insuranceId.trim() : target.insuranceId,
-      tariffType: updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free'),
+      tariffType: resolvedTariffType,
+      insuranceId: resolvedTariffType === 'free' ? undefined : (typeof updates.insuranceId === 'string' ? updates.insuranceId.trim() : target.insuranceId),
       id,
     };
     const targetTariffType = target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
-    const usedByTreatment = treatments.some((treatment) => targetTariffType === 'free'
-      ? treatment.serviceRole !== 'insurance_claim' && treatment.serviceCode === target.serviceCode &&
-        treatment.tariffVersion === target.version && !treatment.insurerId
-      : ((treatment.serviceRole === 'insurance_claim' || !treatment.serviceRole) && treatment.serviceCode === target.serviceCode &&
-        treatment.tariffVersion === target.version && (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name)))
+    const usedByTreatment = treatments.some((treatment) =>
+      treatment.serviceRole !== 'insurance_claim' && (
+        treatment.performedTariffId === id || (!treatment.performedTariffId && (
+          targetTariffType === 'free'
+            ? treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version && !treatment.insurerId
+            : treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version &&
+              (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
+        ))
+      )
     );
     const protectedFields: (keyof TariffItem)[] = [
       'insuranceId', 'tariffType', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
@@ -1716,7 +1726,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       : insurers.some((item) => item.id === updated.insuranceId);
     const duplicate = tariffs.some((item) =>
       item.id !== id &&
-      item.insuranceId === updated.insuranceId &&
+      (item.insuranceId ?? '') === (updated.insuranceId ?? '') &&
       (item.tariffType ?? (item.insuranceId ? 'insurance' : 'free')) === updated.tariffType &&
       item.serviceCode.toLowerCase() === updated.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === updated.version.toLowerCase()

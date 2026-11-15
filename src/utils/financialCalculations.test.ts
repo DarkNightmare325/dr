@@ -101,6 +101,12 @@ test('insurance settlement splits actual price, insurer document base, and franc
     insuranceShare: 7200,
     patientShare: 2800,
   });
+  // Without an equivalent tariff, the actual performed service is the insurance basis.
+  assert.deepEqual(calculateInsuranceSettlement(10000, 10000, 10), {
+    franchiseAmount: 1000,
+    insuranceShare: 9000,
+    patientShare: 1000,
+  });
   assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 0), {
     franchiseAmount: 0,
     insuranceShare: 8000,

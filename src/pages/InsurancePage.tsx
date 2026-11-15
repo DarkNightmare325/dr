@@ -257,7 +257,7 @@ export const InsurancePage: React.FC = () => {
       existingTariff.contractPrice === contract);
     const tariffData = {
       tariffType,
-      insuranceId: tariffType === 'insurance' ? selectedInsurerIdForTariff : '',
+      insuranceId: tariffType === 'insurance' ? selectedInsurerIdForTariff : undefined,
       serviceCode: normalizeTariffServiceCode(serviceCode, serviceName),
       serviceName,
       freePrice: free,

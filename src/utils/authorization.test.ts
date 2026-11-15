@@ -162,7 +162,6 @@ test('patient edits cannot change protected fields without their dedicated permi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
-    insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
     chronicDiseases: 'بیماری زمینه‌ای',
@@ -284,7 +283,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
     referrer: 'معرف',
     primaryDoctorId: 'doctor-1',
     primaryDoctorName: 'دکتر',
-    insuranceNumber: 'POL-10',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت',
     chronicDiseases: 'بیماری',
@@ -303,7 +301,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(receptionist.nationalId, '**********');
   assert.equal(receptionist.mobile, '09120000000');
   assert.equal(receptionist.address, undefined);
-  assert.equal(receptionist.insuranceNumber, undefined);
   assert.equal(receptionist.drugAllergies, undefined);
   assert.equal(receptionist.balance, 0);
 
@@ -313,7 +310,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
   );
   assert.equal(doctor.nationalId, '0012345678');
   assert.equal(doctor.drugAllergies, 'حساسیت');
-  assert.equal(doctor.insuranceNumber, undefined);
   assert.equal(doctor.balance, 0);
 
   const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);

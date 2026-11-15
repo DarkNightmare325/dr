@@ -240,12 +240,6 @@ export const DocumentsPage: React.FC = () => {
                   {canViewFullNationalId ? toPersianDigits(activePatient.nationalId) : toPersianDigits(maskIranianNationalId(activePatient.nationalId))}
                 </div>
               </div>
-              <div>
-                <span className="text-slate-500">شماره بیمه‌نامه:</span>
-                <div className="font-bold text-slate-900 mt-0.5">
-                  {activePatient.insuranceNumber || 'بیمه بر اساس خدمت ثبت‌شده'}
-                </div>
-              </div>
             </div>
 
             {/* Treatments Table */}
@@ -312,7 +306,6 @@ export const DocumentsPage: React.FC = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
               <div><span className="text-slate-500">بیمار</span><strong className="mt-1 block">{activePatient.firstName} {activePatient.lastName}</strong></div>
               <div><span className="text-slate-500">شماره پرونده</span><strong className="mt-1 block tabular-nums">{toPersianDigits(activePatient.fileNumber)}</strong></div>
-              <div><span className="text-slate-500">شماره بیمه‌نامه پرونده</span><strong className="mt-1 block tabular-nums">{activePatient.insuranceNumber || '—'}</strong></div>
             </div>
             <div className="overflow-x-auto text-xs">
               <table className="w-full border-collapse text-right">
@@ -334,7 +327,7 @@ export const DocumentsPage: React.FC = () => {
                       <td className="border border-slate-300 p-2">{treatment.insuranceName || '—'}</td>
                       <td className="border border-slate-300 p-2 tabular-nums">{treatment.letterOfIntroNumber || '—'}</td>
                       <td className="border border-slate-300 p-2 tabular-nums">{toPersianDigits(treatment.letterOfIntroDateJalali || '—')}</td>
-                      <td className="border border-slate-300 p-2 tabular-nums">{treatment.insurancePolicyNumber || activePatient.insuranceNumber || '—'}</td>
+                      <td className="border border-slate-300 p-2 tabular-nums">{treatment.insurancePolicyNumber || '—'}</td>
                       <td className="border border-slate-300 p-2 font-semibold">{treatment.serviceName}</td>
                       <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatToman(treatment.insuranceClaimBaseAmount ?? treatment.insuranceShare)} ریال</td>
                     </tr>

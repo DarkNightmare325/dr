@@ -93,7 +93,6 @@ export const PatientsPage: React.FC = () => {
     referrer: '',
     primaryDoctorId: '',
     primaryDoctorName: '',
-    insuranceNumber: '',
     insuranceExpiry: '',
     drugAllergies: '',
     chronicDiseases: '',
@@ -160,7 +159,6 @@ export const PatientsPage: React.FC = () => {
       referrer: p.referrer || '',
       primaryDoctorId: p.primaryDoctorId,
       primaryDoctorName: p.primaryDoctorName,
-      insuranceNumber: p.insuranceNumber || '',
       insuranceExpiry: p.insuranceExpiry || '',
       drugAllergies: p.drugAllergies || '',
       chronicDiseases: p.chronicDiseases || '',
@@ -773,7 +771,6 @@ export const PatientsPage: React.FC = () => {
                       <>
                         <th className="py-2">نوع خدمت</th>
                         <th className="py-2">شرکت بیمه</th>
-                        <th className="py-2">شماره بیمه‌نامه</th>
                       </>
                     )}
                     {canViewFinance && <th className="py-2">مبلغ خدمت واقعی</th>}
@@ -796,7 +793,6 @@ export const PatientsPage: React.FC = () => {
                         <>
                           <td className="py-2.5">{serviceRoleLabel}</td>
                           <td className="py-2.5">{isInsuranceService ? (t.insuranceName || '—') : '—'}</td>
-                          <td className="py-2.5 tabular-nums">{isInsuranceService ? (activePatient.insuranceNumber || '—') : '—'}</td>
                         </>
                       )}
                       {canViewFinance && <td className="py-2.5 tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.grossAmount)} ریال`}</td>}
@@ -808,7 +804,7 @@ export const PatientsPage: React.FC = () => {
                   })}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={4 + (canViewInsurance ? 3 : 0) + (canViewFinance ? 4 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -1092,20 +1088,6 @@ export const PatientsPage: React.FC = () => {
                 {formErrors.primaryDoctorId && <p className="text-[11px] text-[#EF5B6B] mt-1">{formErrors.primaryDoctorId}</p>}
               </div>
 
-              {canViewInsurance && (
-                <>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره بیمه‌نامه</label>
-                <input
-                  type="text"
-                  value={formData.insuranceNumber}
-                  onChange={(e) => setFormData({ ...formData, insuranceNumber: e.target.value })}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  dir="ltr"
-                />
-              </div>
-                </>
-              )}
             </div>
           </div>
 
