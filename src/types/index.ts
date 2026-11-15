@@ -81,6 +81,8 @@ export interface Patient {
   insuranceType?: string;
   insuranceNumber?: string;
   insuranceExpiry?: string;
+  /** Patient-specific patient-share percentage per insurer ID. */
+  insuranceFranchiseOverrides?: Record<string, number>;
   drugAllergies?: string;
   chronicDiseases?: string;
   currentMedications?: string;
@@ -143,6 +145,8 @@ export interface TreatmentRecord {
   isFullySettled?: boolean;
   insuranceName?: string;
   insurerId?: string;
+  /** Patient franchise percentage applied when this treatment was recorded. Historical snapshot. */
+  patientFranchisePercent?: number;
   tariffVersion: string;
   notes?: string;
   createdBy: string; // User who recorded this (independent from performing doctor)
@@ -214,6 +218,8 @@ export interface TariffItem {
   contractPrice: number;
   insuranceShare: number;
   patientShare: number;
+  /** Default patient franchise percentage for this insurer/service; absent keeps legacy fixed shares. */
+  patientFranchisePercent?: number;
   version: string;
   validFromJalali: string;
   isActive?: boolean;
