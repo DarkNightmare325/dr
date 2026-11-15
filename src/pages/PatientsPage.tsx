@@ -26,6 +26,7 @@ import { Patient } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
+import { createRecordId } from '../utils/ids';
 
 const normalizePatientSearchText = (value: string) =>
   toEnglishDigits(value)
@@ -128,7 +129,7 @@ export const PatientsPage: React.FC = () => {
     }
     const existingLetters = activePatient.referralLetters ?? [];
     const newLetter = {
-      id: globalThis.crypto?.randomUUID?.() || `ref-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      id: createRecordId('ref'),
       insurerId: insurer.id,
       insurerName: insurer.name,
       number,
@@ -864,7 +865,7 @@ export const PatientsPage: React.FC = () => {
                 <tbody className="divide-y divide-[#30323E]/50">
                   {patientTreatments.map((t) => {
                     const isInsuranceService = Boolean(t.insurerId || t.insuranceShare > 0 || (t.insuranceName && t.insuranceName !== 'آزاد'));
-                    const serviceRoleLabel = t.serviceRole === 'insurance_claim' ? 'خدمت معادل بیمه (فقط سند)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
+                    const serviceRoleLabel = t.serviceRole === 'insurance_claim' ? 'خدمت معادل بیمه (فقط سند)' : t.isInsuranceOnly ? 'خدمت بیمه‌ای خاص (بدون سهم بیمار)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
                     return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
