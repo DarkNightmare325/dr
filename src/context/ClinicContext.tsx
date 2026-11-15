@@ -897,7 +897,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
       'phone', 'mobile', 'address', 'job', 'education', 'maritalStatus', 'acquaintance',
       'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceType', 'insuranceNumber',
-      'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
+      'insuranceExpiry', 'insuranceFranchiseOverrides', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
     // Enforce field-level permissions even when a caller bypasses the visible form.
@@ -912,6 +912,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (normalizedUpdates.mobile !== undefined && !normalizedUpdates.mobile.trim()) return false;
     if (normalizedUpdates.gender !== undefined && !['', 'مرد', 'زن'].includes(normalizedUpdates.gender)) return false;
     if (normalizedUpdates.imagingHandedToReception !== undefined && typeof normalizedUpdates.imagingHandedToReception !== 'boolean') return false;
+    if (normalizedUpdates.insuranceFranchiseOverrides !== undefined && (
+      !normalizedUpdates.insuranceFranchiseOverrides ||
+      typeof normalizedUpdates.insuranceFranchiseOverrides !== 'object' ||
+      Array.isArray(normalizedUpdates.insuranceFranchiseOverrides) ||
+      Object.entries(normalizedUpdates.insuranceFranchiseOverrides).some(([insurerId, percent]) =>
+        !insurerId.trim() || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
+      )
+    )) return false;
     if (normalizedUpdates.primaryDoctorId !== undefined) {
       const doctor = staffList.find((member) => member.id === normalizedUpdates.primaryDoctorId && member.role === 'doctor' && member.status === 'active');
       if (!doctor) return false;
@@ -1093,7 +1101,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
       : undefined;
     const validationError = validateTreatmentAmounts(tData);
-    if (!patient || !performingDoctor ||
+    const franchisePercentValid = tData.patientFranchisePercent === undefined ||
+      (typeof tData.patientFranchisePercent === 'number' && Number.isFinite(tData.patientFranchisePercent) && tData.patientFranchisePercent >= 0 && tData.patientFranchisePercent <= 100);
+    if (!patient || !performingDoctor || !franchisePercentValid ||
         (tData.assistantId && !assistant) ||
         (tData.insurerId && !selectedInsurer) ||
         (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
@@ -1493,6 +1503,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       validFromJalali: toEnglishDigits(String(tData.validFromJalali || '')).trim(),
     };
     const validationError = validateTariffAmounts(normalized);
+    const franchisePercentValid = normalized.patientFranchisePercent === undefined ||
+      (typeof normalized.patientFranchisePercent === 'number' && Number.isFinite(normalized.patientFranchisePercent) && normalized.patientFranchisePercent >= 0 && normalized.patientFranchisePercent <= 100);
     const validEffectiveDate = isValidJalaliDate(normalized.validFromJalali);
     const insurerExists = insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
     const duplicate = tariffs.some((item) =>
@@ -1500,7 +1512,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       item.serviceCode.toLowerCase() === normalized.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === normalized.version.toLowerCase()
     );
-    if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || !validEffectiveDate || validationError || duplicate) {
+    if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || !validEffectiveDate || validationError || !franchisePercentValid || duplicate) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.'), normalized.serviceName || undefined, 'failure');
       return false;
     }
@@ -1545,10 +1557,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     const protectedFields: (keyof TariffItem)[] = [
       'insuranceId', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
-      'insuranceShare', 'patientShare', 'version', 'validFromJalali',
+      'insuranceShare', 'patientShare', 'patientFranchisePercent', 'version', 'validFromJalali',
     ];
     const changesHistoricalData = protectedFields.some((field) => updated[field] !== target[field]);
     const validationError = validateTariffAmounts(updated);
+    const franchisePercentValid = updated.patientFranchisePercent === undefined ||
+      (typeof updated.patientFranchisePercent === 'number' && Number.isFinite(updated.patientFranchisePercent) && updated.patientFranchisePercent >= 0 && updated.patientFranchisePercent <= 100);
     const validEffectiveDate = isValidJalaliDate(updated.validFromJalali);
     const insurerExists = insurers.some((item) => item.id === updated.insuranceId);
     const duplicate = tariffs.some((item) =>
@@ -1558,7 +1572,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       item.version.toLowerCase() === updated.version.toLowerCase()
     );
     if ((usedByTreatment && changesHistoricalData) || !insurerExists || !updated.serviceCode || !updated.serviceName ||
-        !updated.version || !validEffectiveDate || validationError || duplicate) {
+        !updated.version || !validEffectiveDate || validationError || !franchisePercentValid || duplicate) {
       const reason = usedByTreatment && changesHistoricalData
         ? 'این نسخه در درمان ثبت‌شده استفاده شده است؛ برای تغییر مبلغ یا مشخصات، نسخه جدید بسازید.'
         : validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر، مشخصات یا یکتایی نسخه تعرفه معتبر نیست.');
