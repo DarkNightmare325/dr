@@ -201,6 +201,7 @@ export const PatientsPage: React.FC = () => {
       insuranceType: '',
       insuranceNumber: '',
       insuranceExpiry: '',
+      insuranceFranchiseOverrides: {},
       drugAllergies: '',
       chronicDiseases: '',
       currentMedications: '',
