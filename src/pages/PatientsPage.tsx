@@ -726,6 +726,25 @@ export const PatientsPage: React.FC = () => {
                   <p>تلفن ثابت: <span className="font-semibold text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.phone) || '—'}</span></p>
                 </div>
               </div>
+              {canViewInsurance && (
+                <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
+                    <Shield size={16} className="text-[#8B5CF6]" />
+                    <span>درصد فرانشیز اختصاصی بیمار</span>
+                  </div>
+                  <div className="space-y-2 text-[#B9B8C8]">
+                    {Object.entries(activePatient.insuranceFranchiseOverrides || {}).length > 0
+                      ? Object.entries(activePatient.insuranceFranchiseOverrides || {}).map(([insurerId, percent]) => (
+                        <p key={insurerId}>
+                          {insurers.find((insurer) => insurer.id === insurerId)?.name || 'بیمه ثبت‌شده'}:
+                          <strong className="mr-1 text-[#F5B544] tabular-nums">{toPersianDigits(percent)}٪</strong>
+                        </p>
+                      ))
+                      : <p>برای این بیمار درصد اختصاصی ثبت نشده است؛ درصد پیش‌فرض تعرفه اعمال می‌شود.</p>}
+                  </div>
+                  <button type="button" onClick={() => { populateForm(activePatient); setFormErrors({}); setActiveTab('edit'); }} className="text-[11px] font-semibold text-[#9B70FA] hover:text-[#B79AFF]">ویرایش درصدهای فرانشیز</button>
+                </div>
+              )}
             </div>
           )}
 
