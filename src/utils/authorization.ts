@@ -66,6 +66,7 @@ export function filterPatientUpdatesByPermission(
     insuranceType: 'view_insurance',
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
+    insuranceFranchiseOverrides: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
     currentMedications: 'view_treatments',
