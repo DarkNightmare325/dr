@@ -803,12 +803,11 @@ export const AccountingPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/60">
                 {[...claims].sort((a,b)=>toEnglishDigits(b.submissionDateJalali || b.letterOfIntroDateJalali || '').localeCompare(toEnglishDigits(a.submissionDateJalali || a.letterOfIntroDateJalali || ''))).map((claim)=>{
                   const received=insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0);
-                  const insurerDue=claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0);
-                  const outstanding=Math.max(0,insurerDue-received);
+                  const outstanding=getClaimInsuranceOutstanding(claim,insuranceReceipts);
                   return <tr key={claim.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(claim.submissionDateJalali || claim.letterOfIntroDateJalali || '—')}</td><td className="font-semibold text-[#F4F3F8]">{claim.insurerName}</td><td>{claim.patientName} <span className="text-[#85869A]">({toPersianDigits(claim.fileNumber)})</span></td><td>{claim.serviceName}</td>
                     <td className="font-semibold tabular-nums">{formatToman(claim.claimedAmount)} ریال</td><td className="font-bold text-[#59A7F5] tabular-nums">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td><td className="font-bold text-[#2EC4A6] tabular-nums">{formatToman(claim.acceptedAmount)} ریال</td><td className="font-bold text-[#EF5B6B] tabular-nums">{formatToman(claim.rejectedAmount)} ریال</td><td className="font-semibold text-[#2EC4A6] tabular-nums">{formatToman(received)} ریال</td><td className="font-bold text-[#F5B544] tabular-nums">{formatToman(outstanding)} ریال</td>
-                    <td><span className={claim.isClosed?'rounded-md bg-[#85869A]/15 px-2 py-1 text-[#B9B8C8]':outstanding===0?'rounded-md bg-[#2EC4A6]/15 px-2 py-1 text-[#2EC4A6]':'rounded-md bg-[#59A7F5]/15 px-2 py-1 text-[#59A7F5]'}>{claim.isClosed?'بسته‌شده':outstanding===0?'تسویه‌شده':'باز'}</span></td>
+                    <td><span className={claim.isClosed?'rounded-md bg-[#85869A]/15 px-2 py-1 text-[#B9B8C8]':outstanding===0?'rounded-md bg-[#2EC4A6]/15 px-2 py-1 text-[#2EC4A6]':'rounded-md bg-[#59A7F5]/15 px-2 py-1 text-[#59A7F5]'}>{claim.isClosed?'بسته‌شده':claim.submissionStatus!=='submitted'?'ارسال‌نشده':claim.acceptedAmount+claim.rejectedAmount===0?'در انتظار رسیدگی':outstanding===0?'تسویه‌شده':'باز'}</span></td>
                   </tr>;
                 })}
                 {claims.length===0&&<tr><td colSpan={11} className="py-8 text-center text-[#85869A]">هنوز مطالبه‌ای ثبت نشده است.</td></tr>}

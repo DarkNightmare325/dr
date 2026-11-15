@@ -750,7 +750,7 @@ export const InsurancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.filter((c) => !c.isClosed && c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0)).map((c) => (
+                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
