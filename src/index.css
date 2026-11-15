@@ -375,11 +375,11 @@
 :root[data-theme='soft-slate'] [class~="hover:bg-[#2B2D39]/40"]:hover { background-color: color-mix(in srgb, var(--surface-2) 40%, transparent) !important; }
 :root[data-theme='soft-slate'] [class~="hover:bg-[#2B2D39]/50"]:hover { background-color: color-mix(in srgb, var(--surface-2) 50%, transparent) !important; }
 :root[data-theme='soft-slate'] [class~="hover:bg-[#2B2D39]/60"]:hover { background-color: color-mix(in srgb, var(--surface-2) 60%, transparent) !important; }
-:root[data-theme='soft-slate'] [class~="bg-[#352746]/20"],
-:root[data-theme='soft-slate'] [class~="bg-[#352746]/30"],
-:root[data-theme='soft-slate'] [class~="bg-[#352746]/35"],
-:root[data-theme='soft-slate'] [class~="bg-[#352746]/70"] { background-color: color-mix(in srgb, var(--primary-soft) 30%, transparent) !important; }
-:root[data-theme='soft-slate'] [class~="bg-[#352746]/80"]:hover { background-color: color-mix(in srgb, var(--primary-soft) 80%, transparent) !important; }
+:root[data-theme='soft-slate'] [class~="bg-[#352746]/20"] { background-color: color-mix(in srgb, var(--primary-soft) 20%, transparent) !important; }
+:root[data-theme='soft-slate'] [class~="bg-[#352746]/30"] { background-color: color-mix(in srgb, var(--primary-soft) 30%, transparent) !important; }
+:root[data-theme='soft-slate'] [class~="bg-[#352746]/35"] { background-color: color-mix(in srgb, var(--primary-soft) 35%, transparent) !important; }
+:root[data-theme='soft-slate'] [class~="bg-[#352746]/70"] { background-color: color-mix(in srgb, var(--primary-soft) 70%, transparent) !important; }
+:root[data-theme='soft-slate'] [class~="bg-[#352746]/80"] { background-color: color-mix(in srgb, var(--primary-soft) 80%, transparent) !important; }
 :root[data-theme='soft-slate'] [class~="hover:bg-[#352746]/80"]:hover { background-color: color-mix(in srgb, var(--primary-soft) 80%, transparent) !important; }
 :root[data-theme='soft-slate'] [class~="bg-[#8B5CF6]/5"] { background-color: color-mix(in srgb, var(--primary) 5%, transparent) !important; }
 :root[data-theme='soft-slate'] [class~="bg-[#8B5CF6]/15"] { background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important; }
@@ -418,6 +418,7 @@
 :root[data-theme='soft-slate'] aside [class~="hover:bg-[#2B2D39]/60"]:hover,
 :root[data-theme='soft-slate'] aside [class~="hover:bg-[#2B2D39]"]:hover { background-color: #31415C !important; }
 :root[data-theme='soft-slate'] aside [class~="border-[#30323E]/50"] { border-color: color-mix(in srgb, #40516B 50%, transparent) !important; }
+:root[data-theme='soft-slate'] aside [class~="border-[#3D4050]/40"],
 :root[data-theme='soft-slate'] aside [class~="border-[#3D4050]/50"],
 :root[data-theme='soft-slate'] aside [class~="border-[#3D4050]/60"],
 :root[data-theme='soft-slate'] aside [class~="border-[#3D4050]/70"] { border-color: color-mix(in srgb, #4B5D77 60%, transparent) !important; }
