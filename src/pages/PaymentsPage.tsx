@@ -58,9 +58,6 @@ export const PaymentsPage: React.FC = () => {
   // Installment Plan Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [planTotal, setPlanTotal] = useState('');
-  const [planDownpayment, setPlanDownpayment] = useState('');
-  const [planDownpaymentMethod, setPlanDownpaymentMethod] = useState('');
-  const [planDownpaymentTracking, setPlanDownpaymentTracking] = useState('');
   const [planCount, setPlanCount] = useState('');
   const [firstDueDate, setFirstDueDate] = useState('');
   const [planNotes, setPlanNotes] = useState('');
@@ -250,32 +247,20 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
     const total = parseCurrencyNumber(planTotal);
-    const down = parseCurrencyNumber(planDownpayment);
     const countText = toEnglishDigits(planCount).replace(/[^0-9]/g, '');
     const count = countText ? Number.parseInt(countText, 10) : 0;
 
-    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(down) || total <= 0 || down < 0 || total <= down) {
-      alert('مبلغ کل و پیش‌پرداخت باید عدد صحیح و معتبر باشند و مبلغ کل از پیش‌پرداخت بیشتر باشد.');
+    if (!Number.isSafeInteger(total) || total <= 0) {
+      alert('مبلغ کل اقساط باید عدد صحیح و بزرگ‌تر از صفر باشد.');
       return;
     }
 
-    if (!Number.isInteger(count) || count < 1 || count > 60 || count > total - down) {
+    if (!Number.isInteger(count) || count < 1 || count > 60 || count > total) {
       alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
       return;
     }
 
-    const isDownpaymentCash = planDownpaymentMethod === 'cash';
-    const isValidDownpaymentChannel = paymentChannelOptions.some((option) => option.label === planDownpaymentMethod);
-    if (down > 0 && !isDownpaymentCash && !isValidDownpaymentChannel) {
-      alert('برای پیش‌پرداخت، یک روش پرداخت فعال و معتبر انتخاب کنید.');
-      return;
-    }
-    if (down > 0 && !isDownpaymentCash && !planDownpaymentTracking.trim()) {
-      alert('برای پیش‌پرداخت کارتخوان، شماره پیگیری الزامی است.');
-      return;
-    }
-
-    const remaining = total - down;
+    const remaining = total;
     const basePerInstallment = Math.floor(remaining / count);
     const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
     const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -309,34 +294,20 @@ export const PaymentsPage: React.FC = () => {
       fileNumber: activePatient.fileNumber,
       patientName: `${activePatient.firstName} ${activePatient.lastName}`,
       totalAmount: total,
-      downpayment: down,
+      downpayment: 0,
       installmentCount: count,
       firstDueDateJalali: firstDueDate,
       status: 'active',
       notes: planNotes,
       installments,
-    }, down > 0 ? {
-      fileNumber: activePatient.fileNumber,
-      patientName: `${activePatient.firstName} ${activePatient.lastName}`,
-      grossAmount: down,
-      discount: 0,
-      isFullDiscountZeroReceipt: false,
-      netAmount: down,
-      cashAmount: isDownpaymentCash ? down : 0,
-      cardAmount: isDownpaymentCash ? 0 : down,
-      paymentMethod: isDownpaymentCash ? 'نقدی - پیش‌پرداخت اقساط' : `${planDownpaymentMethod} - پیش‌پرداخت اقساط`,
-      trackingNumber: isDownpaymentCash ? '' : planDownpaymentTracking.trim(),
-      dateJalali: getCurrentJalaliDate(),
-      time: getCurrentTehranTime(),
-      notes: `پیش‌پرداخت طرح اقساط ${planNotes.trim()}`.trim(),
-    } : null);
+    }, null);
 
     if (!result) {
-      alert('ایجاد طرح یا ثبت پیش‌پرداخت انجام نشد. هیچ بخشی از طرح ثبت نشد؛ مانده حساب و وضعیت روز کاری را بررسی کنید.');
+      alert('ایجاد طرح اقساط انجام نشد؛ مانده حساب و وضعیت روز کاری را بررسی کنید.');
       return;
     }
     if (result.receipt) setPrintedReceipt(result.receipt);
-    alert('برنامه اقساط و پیش‌پرداخت با موفقیت ثبت شدند.');
+    alert('برنامه اقساط با موفقیت ثبت شد.');
     setIsPlanModalOpen(false);
   };
 
@@ -491,9 +462,6 @@ export const PaymentsPage: React.FC = () => {
             <button
               onClick={() => {
                 setPlanTotal('');
-                setPlanDownpayment('');
-                setPlanDownpaymentMethod('');
-                setPlanDownpaymentTracking('');
                 setPlanCount('');
                 setFirstDueDate('');
                 setPlanNotes('');
@@ -632,7 +600,7 @@ export const PaymentsPage: React.FC = () => {
                 type="text"
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
-                placeholder="مثال: تسویه قسط اول کامپوزیت زیبایی یا پیش‌پرداخت روکش"
+                placeholder="مثال: توضیحات مربوط به طرح اقساط"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
               />
             </div>
@@ -854,7 +822,7 @@ export const PaymentsPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#C4C5D1] font-semibold">
                   <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ریال</strong></div>
-                  <div>پیش‌پرداخت: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.downpayment)} ریال</strong></div>
+                  <div>مانده اقساط: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.installments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))} ریال</strong></div>
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
                 </div>
 
@@ -1042,67 +1010,21 @@ export const PaymentsPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ پیش‌پرداخت (ریال)</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={planDownpayment}
-                    onChange={(e) => setPlanDownpayment(formatCurrencyWithCommas(e.target.value))}
-                    placeholder="۰"
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">تعداد اقساط ماهانه</label>
-                  <select
-                    value={planCount}
-                    onChange={(e) => setPlanCount(e.target.value)}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  >
-                    <option value="">-- انتخاب تعداد اقساط --</option>
-                    <option value="2">۲ قسط (۲ ماهه)</option>
-                    <option value="3">۳ قسط (۳ ماهه)</option>
-                    <option value="4">۴ قسط (۴ ماهه)</option>
-                    <option value="6">۶ قسط (۶ ماهه)</option>
-                    <option value="10">۱۰ قسط (۱۰ ماهه)</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">تعداد اقساط ماهانه</label>
+                <select
+                  value={planCount}
+                  onChange={(e) => setPlanCount(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                >
+                  <option value="">-- انتخاب تعداد اقساط --</option>
+                  <option value="2">۲ قسط (۲ ماهه)</option>
+                  <option value="3">۳ قسط (۳ ماهه)</option>
+                  <option value="4">۴ قسط (۴ ماهه)</option>
+                  <option value="6">۶ قسط (۶ ماهه)</option>
+                  <option value="10">۱۰ قسط (۱۰ ماهه)</option>
+                </select>
               </div>
-
-              {parseCurrencyNumber(planDownpayment) > 0 && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[#B9B8C8] mb-1 font-medium">روش دریافت پیش‌پرداخت</label>
-                    <select
-                      value={planDownpaymentMethod}
-                      onChange={(e) => setPlanDownpaymentMethod(e.target.value)}
-                      className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                    >
-                      <option value="">-- انتخاب روش پرداخت --</option>
-                      <option value="cash">نقدی</option>
-                      {paymentChannelOptions.map((option) => (
-                        <option key={option.id} value={option.label}>{option.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  {planDownpaymentMethod !== 'cash' && planDownpaymentMethod !== '' && (
-                    <div>
-                      <label className="block text-[#B9B8C8] mb-1 font-medium">کد پیگیری کارتخوان *</label>
-                      <input
-                        type="text"
-                        value={planDownpaymentTracking}
-                        required={parseCurrencyNumber(planDownpayment) > 0}
-                        onChange={(e) => setPlanDownpaymentTracking(e.target.value)}
-                        dir="ltr"
-                        className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ سررسید اولین قسط (شمسی)</label>
