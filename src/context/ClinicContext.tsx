@@ -2322,7 +2322,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('کارانه پزشکان', 'رد محاسبه کارانه', 'درصد کارانه ثبت‌شده برای پزشک معتبر نیست؛ ابتدا اطلاعات پرسنل را اصلاح کنید.', doctor.fullName, 'failure');
       return false;
     }
-    const accrued = calculateCommissionAccrual(commissionBase, commissionRate);
+    const doctorDiscountTotal = periodType === 'patient_month'
+      ? sumSafeIntegerAmounts(payments
+          .filter((payment) => payment.discount > 0 &&
+            (payment.discountCategory === 'doctor' || !payment.discountCategory) &&
+            payment.discountDoctorId === doctorId &&
+            toEnglishDigits(payment.dateJalali).startsWith(normalizedKey))
+          .map((payment) => payment.discount))
+      : 0;
+    if (doctorDiscountTotal === null) {
+      logAuditEvent('کارانه پزشکان', 'رد محاسبه به دلیل تخفیف نامعتبر', 'مجموع تخفیف‌های سهم پزشک معتبر نیست؛ ابتدا سوابق پرداخت را بررسی کنید.', doctor.fullName, 'failure');
+      return false;
+    }
+    const accrued = Math.max(0, calculateCommissionAccrual(commissionBase, commissionRate) - doctorDiscountTotal);
     const alreadyPaid = sumSafeIntegerAmounts(doctorCommissionPayments
       .filter((payment) => payment.doctorId === doctorId && payment.periodType === periodType && payment.periodKey === normalizedKey)
       .map((payment) => payment.amount));
