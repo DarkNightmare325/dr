@@ -371,7 +371,7 @@ export interface Staff {
   nationalId: string;
   phone: string;
   role: 'doctor' | 'assistant' | 'receptionist' | 'accountant' | 'manager' | 'tech_admin';
-  payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime';
+  payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime' | 'percentage';
   baseRate: number; // Monthly fixed or per shift rate or hourly rate
   overtimeRate?: number;
   doctorCommissionRate?: number; // legacy single commission rate

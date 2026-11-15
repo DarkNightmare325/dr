@@ -380,29 +380,29 @@ export const StaffPage: React.FC = () => {
       alert('لطفاً نقش پرسنل و مدل پرداخت را صریحاً انتخاب کنید.');
       return;
     }
-    if (!staffBaseRate.trim()) {
+    const selectedRole: Staff['role'] = staffRole;
+    const selectedPayModel: Staff['payModel'] = staffPayModel;
+    if (!toEnglishDigits(staffNationalId).trim()) { alert('کد ملی پرسنل الزامی است.'); return; }
+    if (selectedPayModel !== 'percentage' && !staffBaseRate.trim()) {
       alert('مبلغ پایه را وارد کنید؛ برای حقوق صفر، عدد صفر را وارد کنید.');
       return;
     }
-    const selectedRole: Staff['role'] = staffRole;
-    const selectedPayModel: Staff['payModel'] = staffPayModel;
+    if (selectedPayModel === 'percentage' && selectedRole !== 'doctor') { alert('مدل پرداخت درصدی فقط برای پزشکان قابل انتخاب است.'); return; }
 
     const commissionText = toEnglishDigits(staffCommission).trim();
     const parsedCommission = commissionText === '' ? Number.NaN : Number(commissionText);
-    if (selectedRole === 'doctor' &&
+    if (selectedPayModel === 'percentage' &&
         (!/^\d+$/.test(commissionText) || !Number.isSafeInteger(parsedCommission) || parsedCommission < 0 || parsedCommission > 100)) {
       alert('درصد کارانه پزشک باید عدد صحیحی بین صفر تا صد باشد.');
       return;
     }
 
     if (editingStaffId) {
-      const overtimeRate = parseStaffRate(staffOvertimeRate);
-      if (selectedPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
       const saved = updateStaff(editingStaffId, {
-        fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
-        role: selectedRole, payModel: selectedPayModel, baseRate: parseStaffRate(staffBaseRate),
-        overtimeRate: selectedPayModel === 'fixed_overtime' ? overtimeRate : undefined,
-        doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
+        fullName: staffFullName.trim(), nationalId: toEnglishDigits(staffNationalId).trim(), phone: staffPhone.trim(),
+        role: selectedRole, payModel: selectedPayModel, baseRate: selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate),
+        overtimeRate: undefined,
+        doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
       if (!saved) { alert('ویرایش انجام نشد؛ مجوز، کد ملی، تاریخ شروع و اطلاعات حقوق و کارانه را بررسی کنید.'); return; }
@@ -430,9 +430,7 @@ export const StaffPage: React.FC = () => {
       }
     }
 
-    const parsedRate = parseStaffRate(staffBaseRate);
-    const parsedOvertimeRate = parseStaffRate(staffOvertimeRate);
-    if (selectedPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
+    const parsedRate = selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate);
 
     const roleTitles: Record<UserRole, string> = {
       manager: 'مدیر کلینیک',
@@ -464,13 +462,13 @@ export const StaffPage: React.FC = () => {
 
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
-      nationalId: staffNationalId.trim(),
+      nationalId: toEnglishDigits(staffNationalId).trim(),
       phone: staffPhone.trim(),
       role: selectedRole,
       payModel: selectedPayModel,
       baseRate: parsedRate,
-      overtimeRate: selectedPayModel === 'fixed_overtime' ? parsedOvertimeRate : undefined,
-      doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
+      overtimeRate: undefined,
+      doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
       bankInfo: staffBankInfo.trim() || undefined,
@@ -1042,11 +1040,11 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی *</label>
                   <input
-                    type="text"
+                    type="text" required maxLength={10} inputMode="numeric"
                     value={staffNationalId}
-                    onChange={(e) => setStaffNationalId(e.target.value)}
+                    onChange={(e) => setStaffNationalId(toEnglishDigits(e.target.value).replace(/[^0-9]/g, '').slice(0,10))}
                     placeholder="۱۰ رقم بدون خط تیره"
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   />
@@ -1091,32 +1089,24 @@ export const StaffPage: React.FC = () => {
                     <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
                     <option value="fixed">ثابت ماهیانه</option>
                     <option value="hourly">ساعتی</option>
-                    <option value="fixed_overtime">ثابت به همراه اضافه‌کاری</option>
+                    {staffRole === 'doctor' && <option value="percentage">درصدی (ویژه پزشک)</option>}
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال)' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال)' : 'نرخ هر واحد شیفت (ریال)'}</label>
+                {staffPayModel !== 'percentage' && <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال) *' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال) *' : 'نرخ هر واحد شیفت (ریال) *'}</label>
                   <input
-                    type="text"
+                    type="text" required
                     value={staffBaseRate}
                     onChange={(e) => setStaffBaseRate(formatCurrencyWithCommas(e.target.value))}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
                   />
-                </div>
-
-                {staffPayModel === 'fixed_overtime' && (
-                  <div>
-                    <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ هر ساعت اضافه‌کاری (ریال) *</label>
-                    <input type="text" inputMode="numeric" value={staffOvertimeRate} onChange={(e) => setStaffOvertimeRate(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono" />
-                  </div>
-                )}
-                {staffRole === 'doctor' && (
+                </div>}
+                {staffRole === 'doctor' && staffPayModel === 'percentage' && (
                   <div>
                     <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
                     <input
-                      type="number"
-                      min={0}
+                      type="number" required min={0}
                       max={100}
                       step={1}
                       inputMode="numeric"

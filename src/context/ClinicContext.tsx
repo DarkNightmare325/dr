@@ -250,20 +250,21 @@ function normalizeAndValidateStaffRecord(
   const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
   const nationalId = toEnglishDigits(String(input.nationalId || '')).trim();
   const validRoles = ['doctor', 'assistant', 'receptionist', 'accountant', 'manager', 'tech_admin'];
-  const validPayModels = ['fixed', 'shift', 'hourly', 'fixed_overtime'];
+  const validPayModels = ['fixed', 'shift', 'hourly', 'fixed_overtime', 'percentage'];
   const validStatuses = ['active', 'inactive'];
   const startDateJalali = toEnglishDigits(String(input.startDateJalali || '')).trim();
   const [year, month, day] = startDateJalali.split('/').map(Number);
   try { jalaliToGregorian(year, month, day); } catch { return null; }
   if (!fullName || !validRoles.includes(input.role) ||
       !validPayModels.includes(input.payModel) || !validStatuses.includes(input.status) ||
-      !Number.isSafeInteger(input.baseRate) || input.baseRate < 0 ||
+      (input.payModel !== 'percentage' && (!Number.isSafeInteger(input.baseRate) || input.baseRate < 0)) ||
       (input.overtimeRate !== undefined &&
         (!Number.isSafeInteger(input.overtimeRate) || input.overtimeRate < 0)) ||
       (input.payModel === 'fixed_overtime' &&
         (!Number.isSafeInteger(input.overtimeRate) || (input.overtimeRate ?? 0) <= 0)) ||
-      (nationalId && !isValidIranianNationalId(nationalId)) ||
-      (nationalId && existing.some((member) =>
+      (input.payModel === 'percentage' && (input.role !== 'doctor' || !Number.isSafeInteger(input.doctorCommissionRate) || (input.doctorCommissionRate ?? -1) < 0 || (input.doctorCommissionRate ?? 101) > 100)) ||
+      !isValidIranianNationalId(nationalId) ||
+      existing.some((member) =>
         member.id !== excludeId && toEnglishDigits(String(member.nationalId || '')).trim() === nationalId
       ))) return null;
 
