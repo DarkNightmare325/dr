@@ -228,6 +228,7 @@ export interface InstallmentPlan {
   installmentCount: number;
   firstDueDateJalali: string;
   status: 'active' | 'completed' | 'voided';
+  balanceTransferred?: boolean; // true when this plan moved debt into the separate installment balance
   notes?: string;
   installments: InstallmentItem[];
   createdBy: string;
