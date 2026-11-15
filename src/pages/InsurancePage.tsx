@@ -70,6 +70,7 @@ export const InsurancePage: React.FC = () => {
   const [contractPrice, setContractPrice] = useState('');
   const [insShare, setInsShare] = useState('');
   const [patientShare, setPatientShare] = useState('');
+  const [franchisePercent, setFranchisePercent] = useState('');
   const [tariffVersion, setTariffVersion] = useState('');
 
   // Claim Decision Modal
@@ -235,6 +236,7 @@ export const InsurancePage: React.FC = () => {
     setContractPrice(formatCurrencyWithCommas(tariff.contractPrice));
     setInsShare(formatCurrencyWithCommas(tariff.insuranceShare));
     setPatientShare(formatCurrencyWithCommas(tariff.patientShare));
+    setFranchisePercent(tariff.patientFranchisePercent === undefined ? '' : String(tariff.patientFranchisePercent));
     setTariffVersion(tariff.version);
     setIsTariffModalOpen(true);
   };
@@ -248,7 +250,15 @@ export const InsurancePage: React.FC = () => {
     const free = freePrice.trim() ? parseCurrencyNumber(freePrice) : 0;
     const contract = contractPrice.trim() ? parseCurrencyNumber(contractPrice) : free;
     const ishare = insShare.trim() ? parseCurrencyNumber(insShare) : 0;
-    const pshare = patientShare.trim() ? parseCurrencyNumber(patientShare) : contract - ishare;
+    const rawFranchisePercent = franchisePercent.trim() ? Number(franchisePercent) : undefined;
+    if (rawFranchisePercent !== undefined && (!Number.isFinite(rawFranchisePercent) || rawFranchisePercent < 0 || rawFranchisePercent > 100)) {
+      alert('درصد فرانشیز باید بین صفر تا ۱۰۰ باشد.');
+      return;
+    }
+    const pshare = rawFranchisePercent !== undefined
+      ? Math.round(contract * rawFranchisePercent / 100)
+      : (patientShare.trim() ? parseCurrencyNumber(patientShare) : contract - ishare);
+    const effectiveInsuranceShare = rawFranchisePercent !== undefined ? contract - pshare : ishare;
 
     const tariffData = {
       insuranceId: selectedInsurerIdForTariff,
@@ -256,8 +266,9 @@ export const InsurancePage: React.FC = () => {
       serviceName,
       freePrice: free,
       contractPrice: contract,
-      insuranceShare: ishare,
+      insuranceShare: effectiveInsuranceShare,
       patientShare: pshare,
+      patientFranchisePercent: rawFranchisePercent,
       version: tariffVersion.trim(),
       validFromJalali: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.validFromJalali || getCurrentJalaliDate() : getCurrentJalaliDate(),
       isActive: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.isActive !== false : true,
@@ -275,7 +286,7 @@ export const InsurancePage: React.FC = () => {
       alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
     }
     setEditingTariffId(null);
-    setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion('');
+    setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setFranchisePercent(''); setTariffVersion('');
     setIsTariffModalOpen(false);
   };
 
@@ -314,7 +325,7 @@ export const InsurancePage: React.FC = () => {
             <span>افزودن شرکت بیمه جدید</span>
           </button>
           <button
-            onClick={() => { setEditingTariffId(null); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
+            onClick={() => { setEditingTariffId(null); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setFranchisePercent(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
           >
             <Plus size={15} />
@@ -899,6 +910,20 @@ export const InsurancePage: React.FC = () => {
                     onChange={(e) => setPatientShare(formatCurrencyWithCommas(e.target.value))}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
                   />
+                </div>
+                <div className="col-span-2 rounded-xl border border-[#3D4050] bg-[#20212B] p-3">
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">درصد فرانشیز پیش‌فرض بیمار برای این خدمت (٪)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={franchisePercent}
+                    onChange={(e) => setFranchisePercent(e.target.value)}
+                    placeholder="خالی = استفاده از سهم‌های ریالی بالا (روش قدیمی)"
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
+                  />
+                  <p className="mt-1 text-[10px] text-[#85869A]">اگر درصد ثبت شود، سهم بیمار و بیمه از مبلغ قرارداد به‌صورت خودکار محاسبه می‌شود. درصد اختصاصی ثبت‌شده در پرونده بیمار در زمان درمان اولویت دارد.</p>
                 </div>
               </div>
 
