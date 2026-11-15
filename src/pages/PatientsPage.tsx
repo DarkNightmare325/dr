@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Search,
   UserPlus,
@@ -68,6 +68,13 @@ export const PatientsPage: React.FC = () => {
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
   const [referralError, setReferralError] = useState('');
+
+  useEffect(() => {
+    setNewReferralInsurerId('');
+    setNewReferralNumber('');
+    setNewReferralDate(getCurrentJalaliDate());
+    setReferralError('');
+  }, [activePatient?.id]);
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
