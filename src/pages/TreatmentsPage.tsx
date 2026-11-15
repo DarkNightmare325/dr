@@ -39,6 +39,7 @@ export const TreatmentsPage: React.FC = () => {
   } = useClinic();
 
   const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance');
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   const [lookupQuery, setLookupQuery] = useState('');
@@ -517,6 +518,14 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         )}
 
+
+        )}
+        {canViewInsurance && !canViewFinancialBalance && hasPercentageFranchise && (
+          <div className="rounded-xl border border-[#3D4050] bg-[#20212B] px-4 py-3 text-xs text-[#B9B8C8]">
+            درصد فرانشیز اعمال‌شده برای این خدمت: <strong className="text-[#F5B544]">{toPersianDigits(appliedFranchisePercent)}٪</strong>
+            <span className="mr-2 text-[10px] text-[#85869A]">{patientFranchiseOverride !== undefined ? '(درصد اختصاصی پرونده بیمار)' : '(درصد پیش‌فرض تعرفه)'}</span>
+          </div>
+        )}
 
         {/* Notes */}
         <div>
