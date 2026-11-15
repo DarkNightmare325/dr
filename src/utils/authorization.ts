@@ -155,7 +155,6 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   data: T,
 ): T {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
-    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
