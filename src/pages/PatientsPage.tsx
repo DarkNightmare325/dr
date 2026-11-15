@@ -195,7 +195,6 @@ export const PatientsPage: React.FC = () => {
       referrer: '',
       primaryDoctorId: '',
       primaryDoctorName: '',
-      insuranceNumber: '',
       insuranceExpiry: '',
       drugAllergies: '',
       chronicDiseases: '',
