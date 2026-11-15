@@ -841,6 +841,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
       return null;
     }
+    const franchiseOverrides = patientData.insuranceFranchiseOverrides;
+    if (franchiseOverrides !== undefined && (
+      !franchiseOverrides || typeof franchiseOverrides !== 'object' || Array.isArray(franchiseOverrides) ||
+      Object.entries(franchiseOverrides).some(([insurerId, percent]) =>
+        !insurerId.trim() || typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0 || percent > 100
+      )
+    )) {
+      logAuditEvent('پرونده بیماران', 'رد درصد فرانشیز نامعتبر', 'درصد فرانشیز هر بیمه باید عددی بین صفر تا ۱۰۰ باشد.', undefined, 'failure');
+      return null;
+    }
     const duplicateNationalId = patients.some((patient) =>
       toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
     );
