@@ -78,7 +78,8 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
     setFranchisePercent('0');
-    const patientLatestReferral = patient.referralLetters?.[patient.referralLetters.length - 1];
+    const patientReferralLetters = patient.referralLetters ?? [];
+    const patientLatestReferral = patientReferralLetters[patientReferralLetters.length - 1];
     const patientLatestInsurer = insurers.find((insurer) => insurer.id === patientLatestReferral?.insurerId && insurer.isActive);
     setSelectedInsurerId(patientLatestInsurer?.id || '');
     setIsInsuranceOnly(false);
@@ -137,7 +138,8 @@ export const TreatmentsPage: React.FC = () => {
 
   // The performed service can be selected from free tariffs or the selected insurer's tariffs.
   // The equivalent insurance service is optional; otherwise the performed service is the claim basis.
-  const latestReferralLetter = activePatient?.referralLetters?.[activePatient.referralLetters.length - 1];
+  const activePatientReferralLetters = activePatient?.referralLetters ?? [];
+  const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
     tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
