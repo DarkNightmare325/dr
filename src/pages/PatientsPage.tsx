@@ -791,7 +791,7 @@ export const PatientsPage: React.FC = () => {
                   </div>
                 )}
                 <div className="space-y-2">
-                  {[...(activePatient.referralLetters ?? [])].reverse().map((letter, index, reversed) => {
+                  {[...(activePatient.referralLetters ?? [])].reverse().map((letter, index) => {
                     const isLatest = index === 0;
                     return (
                       <div key={letter.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${isLatest ? 'border-[#8B5CF6]/50 bg-[#352746]/30' : 'border-[#3D4050] bg-[#171821]'}`}>
