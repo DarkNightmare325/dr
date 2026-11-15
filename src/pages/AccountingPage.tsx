@@ -338,7 +338,7 @@ export const AccountingPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {treatments
-                  .filter((t) => t.fileNumber === activePatient.fileNumber)
+                  .filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim')
                   .map((t) => (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
@@ -524,7 +524,7 @@ export const AccountingPage: React.FC = () => {
                   <th className="py-2.5">نام بیمار</th>
                   <th className="py-2.5">شرکت بیمه</th>
                   <th className="py-2.5">شرح خدمت</th>
-                  <th className="py-2.5">مبلغ ادعایی</th>
+                  <th className="py-2.5">مبلغ سند / سهم خالص بیمه</th>
                   <th className="py-2.5">مبلغ تأیید شده</th>
                   <th className="py-2.5">وصول‌شده</th>
                   <th className="py-2.5">مانده مطالبه</th>
@@ -538,7 +538,7 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
-                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums"><div>{formatToman(c.claimedAmount)} ریال</div><div className="text-[10px] font-normal text-[#85869A]">سهم خالص بیمه: {formatToman(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</div></td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
                     <td className="py-3 tabular-nums">{formatToman(insuranceReceipts.filter((receipt) => receipt.claimId === c.id).reduce((sum, receipt) => sum + receipt.amount, 0))} ریال</td>
                     <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(getClaimInsuranceOutstanding(c, insuranceReceipts))} ریال</td>

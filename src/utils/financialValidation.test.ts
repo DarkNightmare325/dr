@@ -279,3 +279,12 @@ test('inventory quantity inputs preserve zero and reject fractional or unsafe va
   assert.equal(parseInventoryCountInput('0', { allowZero: false }), null);
   assert.equal(parseInventoryCountInput('1', { allowZero: false }), 1);
 });
+
+
+test('free and insurance tariffs validate independently of static insurance splits', () => {
+  const baseTariff = { freePrice: 1000, contractPrice: 800, insuranceShare: 0, patientShare: 0 };
+  assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'free', freePrice: 1000, contractPrice: 1000 }), null);
+  assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'insurance' }), null);
+  assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free' }));
+  assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free', contractPrice: 1000, insuranceShare: 1 }));
+});

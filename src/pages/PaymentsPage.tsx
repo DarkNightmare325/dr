@@ -721,18 +721,17 @@ export const PaymentsPage: React.FC = () => {
         <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[#F4F3F8]">سررسید اقساط سازمان‌ها</h3>
-            <span className="text-[11px] text-[#85869A]">تجمیع بر اساس سازمان، زیرمجموعه و تاریخ سررسید</span>
+            <span className="text-[11px] text-[#85869A]">تجمیع بر اساس سازمان و تاریخ سررسید</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead><tr className="text-[#85869A] border-b border-[#30323E]">
-                <th className="py-2.5">سازمان</th><th className="py-2.5">واحد / منطقه</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th><th className="py-2.5">عملیات</th>
+                <th className="py-2.5">سازمان</th><th className="py-2.5">سررسید</th><th className="py-2.5">تعداد بیمار</th><th className="py-2.5">تعداد قسط</th><th className="py-2.5">مبلغ قابل دریافت (ریال)</th><th className="py-2.5">عملیات</th>
               </tr></thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {organizationInstallmentDues.map((due, index) => (
-                  <tr key={`${due.organizationName}-${due.organizationUnitName || ''}-${due.dueDateJalali}-${index}`}>
+                  <tr key={`${due.organizationName}-${due.dueDateJalali}-${index}`}>
                     <td className="py-3 font-semibold text-[#F4F3F8]">{due.organizationName}</td>
-                    <td className="py-3 text-[#B9B8C8]">{due.organizationUnitName || '—'}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.dueDateJalali)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
@@ -750,7 +749,7 @@ export const PaymentsPage: React.FC = () => {
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
-              <div><h3 className="text-sm font-bold text-[#F4F3F8]">بیماران سررسید {toPersianDigits(selectedOrganizationDue.dueDateJalali)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{selectedOrganizationDue.organizationName} · {selectedOrganizationDue.organizationUnitName || 'همه واحدها'}</p></div>
+              <div><h3 className="text-sm font-bold text-[#F4F3F8]">بیماران سررسید {toPersianDigits(selectedOrganizationDue.dueDateJalali)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{selectedOrganizationDue.organizationName}</p></div>
               <button type="button" onClick={() => setSelectedOrganizationDue(null)} className="rounded-lg bg-[#343644] px-3 py-2 text-xs text-[#F4F3F8]">بستن</button>
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-3">

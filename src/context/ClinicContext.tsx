@@ -39,7 +39,7 @@ import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstall
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -127,7 +127,7 @@ interface ClinicContextType {
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   setEmployeeDiscountDeduction: (paymentId: string, deductFromSalary: boolean) => boolean;
   installmentPlans: InstallmentPlan[];
-  organizationInstallmentDues: { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
+  organizationInstallmentDues: { organizationName: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
   payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string) => boolean;
@@ -477,7 +477,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!patient?.organizationName?.trim()) return [];
       return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
         organizationName: patient.organizationName!.trim(),
-        organizationUnitName: patient.organizationUnitName?.trim() || '',
         dueDateJalali: toEnglishDigits(item.dueDateJalali),
         patientKey: String(patient.fileNumber),
         planId: plan.id,
@@ -492,10 +491,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         remaining: Math.max(0, item.amount - item.paidAmount),
       }));
     });
-    const grouped = new Map<string, { organizationName: string; organizationUnitName?: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number; items: typeof rows }>();
+    const grouped = new Map<string, { organizationName: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number; items: typeof rows }>();
     rows.forEach((row) => {
-      const key = `${row.organizationName}::${row.organizationUnitName}::${row.dueDateJalali}`;
-      const current = grouped.get(key) || { organizationName: row.organizationName, organizationUnitName: row.organizationUnitName || undefined, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0, items: [] as typeof rows };
+      const key = `${row.organizationName}::${row.dueDateJalali}`;
+      const current = grouped.get(key) || { organizationName: row.organizationName, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0, items: [] as typeof rows };
       current.patients.add(row.patientKey);
       current.installmentCount += 1;
       current.totalDue += row.remaining;
@@ -941,8 +940,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
-      'phone', 'mobile', 'address', 'organizationName', 'organizationUnitName', 'job', 'education', 'maritalStatus', 'acquaintance',
-      'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceType', 'insuranceNumber',
+      'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
+      'referrer', 'primaryDoctorId', 'primaryDoctorName', 'insuranceNumber',
       'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
@@ -1154,8 +1153,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز بیمه یا مدیریت برای مخفی‌کردن درمان وجود ندارد.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
-    if (tData.insurerId && (!tData.letterOfIntroNumber?.trim() || !tData.insurancePolicyNumber?.trim())) {
-      logAuditEvent('ثبت درمان', 'رد اطلاعات معرفی‌نامه ناقص', 'شماره معرفی‌نامه و شماره بیمه‌نامه برای خدمت بیمه‌ای الزامی است.', `پرونده ${tData.fileNumber}`, 'failure');
+    if (tData.insurerId && !tData.letterOfIntroNumber?.trim()) {
+      logAuditEvent('ثبت درمان', 'رد اطلاعات معرفی‌نامه ناقص', 'شماره معرفی‌نامه برای خدمت بیمه‌ای الزامی است.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
     if (!isCurrentWorkDayOpen) {
@@ -1173,9 +1172,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
       : undefined;
     const validationError = validateTreatmentAmounts(tData);
+    const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
+      ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
+      : null;
+    const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
+      !patient?.insuranceNumber?.trim() ||
+      !insuranceSettlement ||
+      !tData.insuranceClaimServiceName?.trim() ||
+      !tData.insuranceClaimServiceCode?.trim() ||
+      tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
+      tData.insuranceShare !== insuranceSettlement?.insuranceShare ||
+      tData.patientShare !== insuranceSettlement?.patientShare
+    );
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
-        (tData.insurerId && !selectedInsurer) ||
+        (tData.insurerId && !selectedInsurer) || invalidInsuranceMetadata ||
         (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
@@ -1195,7 +1206,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه فعال انتخاب شود.', undefined, 'failure');
       return null;
     }
-    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.assistantId || '', tData.serviceCode, tData.toothNumber, tData.surfaces || [], tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount, discountReason]))) {
+    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.assistantId || '', tData.serviceCode, tData.insuranceClaimServiceCode || '', tData.insuranceClaimBaseAmount || 0, tData.franchisePercent ?? 0, tData.toothNumber, tData.surfaces || [], tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount, discountReason]))) {
       logAuditEvent('ثبت درمان', 'رد ثبت تکراری درمان', 'درخواست ثبت یکسان درمان در فاصله کوتاه دوباره ارسال شد.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
@@ -1206,11 +1217,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
+      insurancePolicyNumber: selectedInsurer ? patient.insuranceNumber?.trim() || undefined : undefined,
+      serviceRole: 'performed',
       id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
       createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
     };
-    setTreatments((prev) => [newTreatment, ...prev]);
+    const insuranceBillingTreatment: TreatmentRecord | null = selectedInsurer && tData.insuranceClaimBaseAmount ? {
+      ...newTreatment,
+      id: createRecordId('t'),
+      serviceRole: 'insurance_claim',
+      parentTreatmentId: newTreatment.id,
+      serviceCode: tData.insuranceClaimServiceCode!.trim(),
+      serviceName: tData.insuranceClaimServiceName!.trim(),
+      grossAmount: 0,
+      insuranceShare: 0,
+      patientShare: 0,
+      discount: 0,
+      discountReason: undefined,
+      isFullDiscount: false,
+      netPayable: 0,
+      insuranceClaimBaseAmount: tData.insuranceClaimBaseAmount,
+      franchisePercent: undefined,
+      franchiseAmount: undefined,
+      tariffVersion: tData.insuranceClaimTariffVersion || newTreatment.tariffVersion,
+    } : null;
+    setTreatments((prev) => insuranceBillingTreatment
+      ? [newTreatment, insuranceBillingTreatment, ...prev]
+      : [newTreatment, ...prev]);
 
     // Update patient balance & last visit
     const treatmentDate = getCurrentJalaliDate();
@@ -1226,7 +1260,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } : prev);
 
     // If insurance covered, add claim
-    if (tData.insuranceShare > 0 && selectedInsurer) {
+    if (insuranceBillingTreatment && selectedInsurer) {
       const newClaim: InsuranceClaim = {
         id: createRecordId('clm'),
         fileNumber: patient.fileNumber,
@@ -1235,12 +1269,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         insurerName: selectedInsurer.name,
         letterOfIntroNumber: newTreatment.letterOfIntroNumber,
         letterOfIntroDateJalali: newTreatment.letterOfIntroDateJalali,
-        insurancePolicyNumber: newTreatment.insurancePolicyNumber,
-        treatmentId: newTreatment.id,
-        serviceName: newTreatment.serviceName,
+        insurancePolicyNumber: patient.insuranceNumber?.trim() || undefined,
+        treatmentId: insuranceBillingTreatment.id,
+        serviceName: insuranceBillingTreatment.serviceName,
         postOpPhotoReceived: false,
         submissionStatus: 'unsubmitted',
-        claimedAmount: tData.insuranceShare,
+        claimedAmount: tData.insuranceClaimBaseAmount!,
+        expectedInsuranceAmount: tData.insuranceShare,
         acceptedAmount: 0,
         rejectedAmount: 0,
         status: 'submitted',
@@ -1605,6 +1640,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
     const normalized = {
       ...tData,
+      insuranceId: typeof tData.insuranceId === 'string' ? tData.insuranceId.trim() : '',
+      tariffType: tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const),
       serviceCode: typeof tData.serviceCode === 'string' ? tData.serviceCode.trim() : '',
       serviceName: typeof tData.serviceName === 'string' ? tData.serviceName.trim() : '',
       version: typeof tData.version === 'string' ? tData.version.trim() : '',
@@ -1612,18 +1649,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     const validationError = validateTariffAmounts(normalized);
     const validEffectiveDate = isValidJalaliDate(normalized.validFromJalali);
-    const insurerExists = insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
+    const insurerExists = normalized.tariffType === 'free'
+      ? !normalized.insuranceId
+      : insurers.some((item) => item.id === normalized.insuranceId && item.isActive);
     const duplicate = tariffs.some((item) =>
       item.insuranceId === normalized.insuranceId &&
+      (item.tariffType ?? (item.insuranceId ? 'insurance' : 'free')) === normalized.tariffType &&
       item.serviceCode.toLowerCase() === normalized.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === normalized.version.toLowerCase()
     );
     if (!insurerExists || !normalized.serviceCode || !normalized.serviceName || !normalized.version || !validEffectiveDate || validationError || duplicate) {
-      logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر فعال، کد خدمت و نسخه یکتای تعرفه الزامی است.'), normalized.serviceName || undefined, 'failure');
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت تعرفه نامعتبر', validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'نوع تعرفه، بیمه‌گر موردنیاز، کد خدمت و نسخه یکتا را بررسی کنید.'), normalized.serviceName || undefined, 'failure');
       return false;
     }
     const duplicateSubmissionKey = JSON.stringify([
-      'tariff', normalized.insuranceId, normalized.serviceCode.toLowerCase(),
+      'tariff', normalized.tariffType, normalized.insuranceId, normalized.serviceCode.toLowerCase(),
       normalized.version.toLowerCase(), normalized.serviceName,
       normalized.freePrice, normalized.contractPrice, normalized.insuranceShare, normalized.patientShare,
     ]);
@@ -1653,25 +1693,31 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       validFromJalali: typeof updates.validFromJalali === 'string'
         ? updates.validFromJalali.trim()
         : target.validFromJalali,
+      insuranceId: typeof updates.insuranceId === 'string' ? updates.insuranceId.trim() : target.insuranceId,
+      tariffType: updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free'),
       id,
     };
-    const usedByTreatment = treatments.some((treatment) =>
-      treatment.serviceCode === target.serviceCode &&
-      treatment.tariffVersion === target.version &&
-      (treatment.insurerId === target.insuranceId ||
-        (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
+    const targetTariffType = target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
+    const usedByTreatment = treatments.some((treatment) => targetTariffType === 'free'
+      ? treatment.serviceRole !== 'insurance_claim' && treatment.serviceCode === target.serviceCode &&
+        treatment.tariffVersion === target.version && !treatment.insurerId
+      : ((treatment.serviceRole === 'insurance_claim' || !treatment.serviceRole) && treatment.serviceCode === target.serviceCode &&
+        treatment.tariffVersion === target.version && (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name)))
     );
     const protectedFields: (keyof TariffItem)[] = [
-      'insuranceId', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
+      'insuranceId', 'tariffType', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
       'insuranceShare', 'patientShare', 'version', 'validFromJalali',
     ];
     const changesHistoricalData = protectedFields.some((field) => updated[field] !== target[field]);
     const validationError = validateTariffAmounts(updated);
     const validEffectiveDate = isValidJalaliDate(updated.validFromJalali);
-    const insurerExists = insurers.some((item) => item.id === updated.insuranceId);
+    const insurerExists = updated.tariffType === 'free'
+      ? !updated.insuranceId
+      : insurers.some((item) => item.id === updated.insuranceId);
     const duplicate = tariffs.some((item) =>
       item.id !== id &&
       item.insuranceId === updated.insuranceId &&
+      (item.tariffType ?? (item.insuranceId ? 'insurance' : 'free')) === updated.tariffType &&
       item.serviceCode.toLowerCase() === updated.serviceCode.toLowerCase() &&
       item.version.toLowerCase() === updated.version.toLowerCase()
     );
@@ -1679,7 +1725,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !updated.version || !validEffectiveDate || validationError || duplicate) {
       const reason = usedByTreatment && changesHistoricalData
         ? 'این نسخه در درمان ثبت‌شده استفاده شده است؛ برای تغییر مبلغ یا مشخصات، نسخه جدید بسازید.'
-        : validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'بیمه‌گر، مشخصات یا یکتایی نسخه تعرفه معتبر نیست.');
+        : validationError || (!validEffectiveDate ? 'تاریخ شروع اعتبار تعرفه معتبر نیست.' : 'نوع تعرفه، بیمه‌گر، مشخصات یا یکتایی نسخه معتبر نیست.');
       logAuditEvent('بیمه و تعرفه', 'رد ویرایش تعرفه نامعتبر', reason, id, 'failure');
       return false;
     }
@@ -1701,14 +1747,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
-    if (!claim || !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
+    const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
+    if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
         !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0 ||
         !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
         acceptedAmount < 0 || rejectedAmount < 0 ||
-        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > claim.claimedAmount ||
+        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > insurerPayableLimit ||
         alreadyReceived === null || alreadyReceived > (claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? acceptedAmount : acceptedAmount + rejectedAmount)) {
-      logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت مبالغ بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از سهم خالص قابل وصول بیمه بیشترند.', claimId, 'failure');
       return false;
     }
     if (claim.decisionAppliedToPatient) {
@@ -1732,12 +1779,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!claim) return false;
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const acceptedAndRejected = claim.acceptedAmount + claim.rejectedAmount;
+    const insurerPayableLimit = claim.expectedInsuranceAmount ?? claim.claimedAmount;
     const nextInsurerDue = claim.acceptedAmount + (decision === 'remain_receivable' ? claim.rejectedAmount : 0);
     if (!['transfer_to_patient', 'discount', 'remain_receivable'].includes(decision) ||
-        !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
+        !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
         !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0 ||
-        !Number.isSafeInteger(acceptedAndRejected) || acceptedAndRejected > claim.claimedAmount ||
+        !Number.isSafeInteger(acceptedAndRejected) || acceptedAndRejected > insurerPayableLimit ||
         !Number.isSafeInteger(nextInsurerDue) || nextInsurerDue < 0 ||
         alreadyReceived === null || alreadyReceived > nextInsurerDue) {
       logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
@@ -1774,10 +1822,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
-    if (!claim || !Number.isSafeInteger(claim.claimedAmount) || claim.claimedAmount < 0 ||
+    const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
+    if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
         acceptedAmount < 0 || rejectedAmount < 0 ||
-        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > claim.claimedAmount ||
+        !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > insurerPayableLimit ||
         !['transfer_to_patient', 'discount', 'remain_receivable'].includes(decision)) {
       logAuditEvent('بیمه و تعرفه', 'رد ثبت نتیجه رسیدگی بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
@@ -2452,7 +2501,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const snapshot = {
       appointmentsCount: appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
-      treatmentsCount: treatments.filter((treatment) => toEnglishDigits(treatment.dateJalali) === todayKey).length,
+      treatmentsCount: treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
       grossRevenue: grossRevenue!,
       insuranceCollected: insuranceCollected!,
       cashCollected: cashCollected!,

@@ -18,7 +18,8 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
-import { Patient, TariffItem } from '../types';
+import { Patient } from '../types';
+import { calculateInsuranceSettlement } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
@@ -55,9 +56,10 @@ export const TreatmentsPage: React.FC = () => {
   // Treatment Form state (starts blank per Rule 12.1)
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const [selectedTariffId, setSelectedTariffId] = useState('');
+  const [selectedInsuranceTariffId, setSelectedInsuranceTariffId] = useState('');
+  const [franchisePercent, setFranchisePercent] = useState('0');
   const [letterOfIntroNumber, setLetterOfIntroNumber] = useState('');
   const [letterOfIntroDateJalali, setLetterOfIntroDateJalali] = useState('');
-  const [insurancePolicyNumber, setInsurancePolicyNumber] = useState('');
   const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
@@ -75,10 +77,11 @@ export const TreatmentsPage: React.FC = () => {
     setServiceCustomName('');
     setServiceCustomPrice('');
     setSelectedTariffId('');
+    setSelectedInsuranceTariffId('');
+    setFranchisePercent('0');
     setSelectedInsurerId('');
     setLetterOfIntroNumber('');
     setLetterOfIntroDateJalali('');
-    setInsurancePolicyNumber('');
     setIsHiddenFromReception(false);
     setAssistantId('');
     setPerformingDoctorId('');
@@ -124,22 +127,36 @@ export const TreatmentsPage: React.FC = () => {
     setServiceCustomName('');
     setServiceCustomPrice('');
     setSelectedTariffId('');
+    setSelectedInsuranceTariffId('');
+    setFranchisePercent('0');
     setSelectedInsurerId('');
     setPerformingDoctorId('');
     setAssistantId('');
   };
 
-  // Show only active tariffs belonging to the insurer explicitly selected for this treatment.
+  // The performed service and insurer-equivalent service are selected independently.
   const activeInsurers = insurers.filter((insurer) => insurer.isActive);
-  const availableTariffs = selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
-    ? tariffs.filter((tariff) => tariff.isActive !== false && tariff.insuranceId === selectedInsurerId)
+  const availablePerformedTariffs = tariffs.filter((tariff) =>
+    tariff.isActive !== false && (tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free')) === 'free'
+  );
+  const availableInsuranceTariffs = selectedInsurerId && activeInsurers.some((insurer) => insurer.id === selectedInsurerId)
+    ? tariffs.filter((tariff) => tariff.isActive !== false &&
+      (tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free')) === 'insurance' &&
+      tariff.insuranceId === selectedInsurerId)
     : [];
-  const activeTariff = availableTariffs.find((tariff) => tariff.id === selectedTariffId);
+  const activeTariff = availablePerformedTariffs.find((tariff) => tariff.id === selectedTariffId);
+  const activeInsuranceTariff = availableInsuranceTariffs.find((tariff) => tariff.id === selectedInsuranceTariffId);
 
-  // Computations
-  const gross = activeTariff ? activeTariff.contractPrice : parseCurrencyNumber(serviceCustomPrice);
-  const insShare = activeTariff ? activeTariff.insuranceShare : 0;
-  const initialPatientShare = activeTariff ? activeTariff.patientShare : gross;
+  // Franchise applies to the insurer-equivalent base; the patient covers the gap to the real service price.
+  const gross = activeTariff ? activeTariff.freePrice : parseCurrencyNumber(serviceCustomPrice);
+  const franchisePercentValue = Number(franchisePercent);
+  const insuranceSettlement = selectedInsurerId && activeInsuranceTariff
+    ? calculateInsuranceSettlement(gross, activeInsuranceTariff.contractPrice, franchisePercentValue)
+    : null;
+  const insuranceBaseAmount = selectedInsurerId ? (activeInsuranceTariff?.contractPrice || 0) : 0;
+  const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
+  const insShare = insuranceSettlement?.insuranceShare || 0;
+  const initialPatientShare = selectedInsurerId ? (insuranceSettlement?.patientShare ?? 0) : gross;
   const discount = parseCurrencyNumber(discountAmount);
   const netPayable = Math.max(0, initialPatientShare - discount);
 
@@ -152,8 +169,20 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً ابتدا پرونده بیمار را با شماره پرونده یا نام جست‌وجو و بارگذاری کنید.');
       return;
     }
-    if (selectedInsurerId && (!letterOfIntroNumber.trim() || !insurancePolicyNumber.trim())) {
-      alert('برای ثبت خدمت بیمه‌ای، شماره معرفی‌نامه و شماره بیمه‌نامه الزامی است.');
+    if (selectedInsurerId && !letterOfIntroNumber.trim()) {
+      alert('برای ثبت خدمت بیمه‌ای، شماره معرفی‌نامه الزامی است.');
+      return;
+    }
+    if (selectedInsurerId && !activePatient.insuranceNumber?.trim()) {
+      alert('شماره بیمه‌نامه را ابتدا در پرونده بیمار ثبت کنید.');
+      return;
+    }
+    if (selectedInsurerId && !activeInsuranceTariff) {
+      alert('خدمت معادل را از تعرفه بیمه انتخاب کنید.');
+      return;
+    }
+    if (selectedInsurerId && !insuranceSettlement) {
+      alert('مبنای تعرفه بیمه نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
       return;
     }
     if (isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
@@ -177,7 +206,7 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً یک پزشک فعال را به‌عنوان انجام‌دهنده درمان انتخاب کنید.');
       return;
     }
-    if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(insShare) || insShare < 0 || insShare > gross || !Number.isFinite(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare > gross) {
+    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isSafeInteger(insShare) || insShare < 0 || insShare > gross || !Number.isSafeInteger(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare !== gross) {
       alert('مبالغ تعرفه یا سهم بیمه معتبر نیستند. لطفاً تعرفه را بررسی کنید.');
       return;
     }
@@ -237,9 +266,14 @@ export const TreatmentsPage: React.FC = () => {
       insurerId: selectedInsurerId || undefined,
       letterOfIntroNumber: selectedInsurerId ? letterOfIntroNumber.trim() : undefined,
       letterOfIntroDateJalali: selectedInsurerId ? letterOfIntroDateJalali.trim() : undefined,
-      insurancePolicyNumber: selectedInsurerId ? insurancePolicyNumber.trim() : undefined,
+       insuranceClaimBaseAmount: selectedInsurerId ? insuranceBaseAmount : undefined,
+       insuranceClaimServiceName: selectedInsurerId ? activeInsuranceTariff?.serviceName : undefined,
+       insuranceClaimServiceCode: selectedInsurerId ? activeInsuranceTariff?.serviceCode : undefined,
+       insuranceClaimTariffVersion: selectedInsurerId ? activeInsuranceTariff?.version : undefined,
+       franchisePercent: selectedInsurerId ? franchisePercentValue : undefined,
+       franchiseAmount: selectedInsurerId ? franchiseAmount : undefined,
       isHiddenFromReception,
-      tariffVersion: activeTariff ? activeTariff.version : 'بدون تعرفه ثبت‌شده',
+      tariffVersion: activeTariff ? activeTariff.version : 'ثبت دستی',
       notes,
     });
 
@@ -252,7 +286,8 @@ export const TreatmentsPage: React.FC = () => {
     setNotes('');
     setLetterOfIntroNumber('');
     setLetterOfIntroDateJalali('');
-    setInsurancePolicyNumber('');
+    setSelectedInsuranceTariffId('');
+    setFranchisePercent('0');
     setIsHiddenFromReception(false);
     setDiscountAmount('');
     setDiscountReason('');
@@ -262,7 +297,7 @@ export const TreatmentsPage: React.FC = () => {
   const patientTreatments = activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
     : treatments;
-  const teethHistory = patientTreatments.map((t) => t.toothNumber);
+  const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
 
   return (
     <div className="space-y-4">
@@ -325,7 +360,7 @@ export const TreatmentsPage: React.FC = () => {
               </div>
               <div className="text-[#85869A] mt-0.5 flex gap-3">
                 <span>پزشک معالج اصلی: <strong className="text-[#B9B8C8]">{activePatient.primaryDoctorName}</strong></span>
-                <span>بیمه: <strong className="text-[#B9B8C8]">{activePatient.insuranceType || 'آزاد'}</strong></span>
+                {activePatient.insuranceNumber && <span>شماره بیمه‌نامه: <strong className="text-[#B9B8C8]">{activePatient.insuranceNumber}</strong></span>}
                 {activePatient.drugAllergies && (
                   <span className="text-[#EF5B6B] font-semibold">حساسیت: {activePatient.drugAllergies}</span>
                 )}
@@ -368,9 +403,8 @@ export const TreatmentsPage: React.FC = () => {
               value={selectedInsurerId}
               onChange={(e) => {
                 setSelectedInsurerId(e.target.value);
-                setSelectedTariffId('');
-                setServiceCustomName('');
-                setServiceCustomPrice('');
+                setSelectedInsuranceTariffId('');
+                setFranchisePercent('0');
               }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
@@ -391,35 +425,53 @@ export const TreatmentsPage: React.FC = () => {
                 <label className="block text-[#B9B8C8] mb-1 font-medium">تاریخ معرفی‌نامه</label>
                 <input type="text" value={letterOfIntroDateJalali} onChange={(e) => setLetterOfIntroDateJalali(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
               </div>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">شماره بیمه‌نامه *</label>
-                <input type="text" value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} required className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" dir="ltr" />
-              </div>
             </>
           )}
 
-          {/* Service Tariff selection */}
+          {/* Actual service tariff */}
           <div className="md:col-span-2">
-            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت دندان‌پزشکی و تعرفه مصوب</label>
+            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت واقعی انجام‌شده (تعرفه آزاد)</label>
             <select
               value={selectedTariffId}
               onChange={(e) => { setSelectedTariffId(e.target.value); if (e.target.value) { setServiceCustomName(''); setServiceCustomPrice(''); } }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             >
-              <option value="">{selectedInsurerId ? '-- انتخاب خدمت از تعرفه بیمه انتخاب‌شده --' : '-- ابتدا بیمه طرف قرارداد را انتخاب کنید --'}</option>
-              {availableTariffs.map((tar) => (
+              <option value="">-- انتخاب خدمت از تعرفه‌های آزاد --</option>
+              {availablePerformedTariffs.map((tar) => (
                 <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — قیمت مصوب: ${formatToman(tar.contractPrice)} ریال (سهم بیمه: ${formatToman(tar.insuranceShare)} ریال)` : ''}
+                  {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — قیمت: ${formatToman(tar.freePrice)} ریال` : ''}
                 </option>
               ))}
             </select>
           </div>
+          {selectedInsurerId && (
+            <>
+              <div className="md:col-span-2">
+                <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه *</label>
+                <select value={selectedInsuranceTariffId} onChange={(e) => setSelectedInsuranceTariffId(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]">
+                  <option value="">-- انتخاب تعرفه بیمه انتخاب‌شده --</option>
+                  {availableInsuranceTariffs.map((tar) => (
+                    <option key={tar.id} value={tar.id}>
+                      {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">درصد فرانشیز بیمه *</label>
+                <input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={franchisePercent}
+                  onChange={(e) => setFranchisePercent(e.target.value)}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums" />
+              </div>
+            </>
+          )}
 
           {!selectedTariffId && (
             <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl border border-[#3D4050] bg-[#20212B] p-3">
               <div className="md:col-span-2">
-                <div className="text-xs font-semibold text-[#F4F3F8]">ثبت خدمت آزاد بدون تعرفه مصوب</div>
-                <p className="mt-1 text-[11px] text-[#85869A]">برای درمانی که در تعرفه بیمه انتخاب‌شده وجود ندارد، نام و مبلغ را وارد کنید.</p>
+                <div className="text-xs font-semibold text-[#F4F3F8]">ثبت خدمت واقعی با قیمت دستی</div>
+                <p className="mt-1 text-[11px] text-[#85869A]">در صورت نبود تعرفه آزاد ثبت‌شده، نام و مبلغ واقعی خدمت انجام‌شده را وارد کنید.</p>
               </div>
               <label className="block text-xs text-[#B9B8C8]">
                 عنوان خدمت آزاد *
@@ -434,7 +486,7 @@ export const TreatmentsPage: React.FC = () => {
                 />
               </label>
               <label className="block text-xs text-[#B9B8C8]">
-                مبلغ خدمت آزاد (ریال) *
+                مبلغ واقعی خدمت (ریال) *
                 <input
                   type="text"
                   inputMode="numeric"
@@ -505,23 +557,14 @@ export const TreatmentsPage: React.FC = () => {
         </div>
 
         {canViewFinancialBalance && (
-          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
-              <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div>
-            </div>
-            <div>
-              <span className="text-[#85869A]">سهم تعهد بیمه:</span>
-              <div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div>
-            </div>
-            <div>
-              <span className="text-[#85869A]">تخفیف پزشک:</span>
-              <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div>
-            </div>
-            <div>
-              <span className="text-[#85869A]">سهم خالص بیمار (قابل پرداخت):</span>
-              <div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div>
-            </div>
+          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <div><span className="text-[#85869A]">قیمت خدمت واقعی:</span><div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div></div>
+            <div><span className="text-[#85869A]">مبنای سند بیمه:</span><div className="text-sm font-bold text-[#B9B8C8] mt-0.5 tabular-nums">{formatToman(insuranceBaseAmount)} ریال</div></div>
+            <div><span className="text-[#85869A]">فرانشیز ({franchisePercentValue || 0}٪):</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(franchiseAmount)} ریال</div></div>
+            <div><span className="text-[#85869A]">سهم قابل وصول بیمه:</span><div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div></div>
+            <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
+            <div><span className="text-[#85869A]">سهم نهایی بیمار:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div></div>
+            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ در سند بیمه فقط مبلغ مبنا درج می‌شود.</p>}
           </div>
         )}
 
@@ -529,7 +572,7 @@ export const TreatmentsPage: React.FC = () => {
         {canManageHiddenTreatments(currentUser) && (
           <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isHiddenFromReception} onChange={(e) => setIsHiddenFromReception(e.target.checked)} className="h-4 w-4 accent-amber-500" />
-            مخفی از منشی و کاربران فاقد دسترسی بیمه
+            خدمت بیمه‌ای خاص
           </label>
         )}
 
@@ -591,7 +634,7 @@ export const TreatmentsPage: React.FC = () => {
                       {toPersianDigits(t.toothNumber)}
                     </span>
                   </td>
-                  <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
+                  <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName} <span className="mr-1 text-[10px] text-[#85869A]">{t.serviceRole === 'insurance_claim' ? '· ردیف سند بیمه' : '· خدمت واقعی'}</span></td>
                   <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
                   <td className="py-3 text-[11px] text-[#9B70FA] font-medium">
                     {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}

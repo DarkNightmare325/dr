@@ -205,14 +205,24 @@ export function normalizeTariffServiceCode(serviceCode: string, serviceName: str
   return slug ? `GEN-${slug}` : '';
 }
 
-export function validateTariffAmounts(data: Pick<TariffItem, 'freePrice' | 'contractPrice' | 'insuranceShare' | 'patientShare'>): string | null {
+export function validateTariffAmounts(data: Pick<TariffItem, 'freePrice' | 'contractPrice' | 'insuranceShare' | 'patientShare' | 'tariffType'>): string | null {
   const amounts = [data.freePrice, data.contractPrice, data.insuranceShare, data.patientShare];
   if (!amounts.every(isSafeNonNegativeInteger)) {
     return 'مبالغ تعرفه باید اعداد صحیح و غیرمنفی باشند.';
   }
+  if (data.tariffType === 'free') {
+    if (data.freePrice <= 0 || data.contractPrice !== data.freePrice ||
+        data.insuranceShare !== 0 || data.patientShare !== 0) {
+      return 'تعرفه آزاد باید مبلغ مثبت داشته باشد و هیچ سهم بیمه‌ای برای آن تعریف نشود.';
+    }
+    return null;
+  }
+  if (data.contractPrice <= 0) return 'مبنای تعرفه بیمه باید بزرگ‌تر از صفر باشد.';
   const allocated = data.insuranceShare + data.patientShare;
-  if (!Number.isSafeInteger(allocated) || allocated !== data.contractPrice) {
-    return 'مجموع سهم بیمه و بیمار باید دقیقاً برابر مبلغ قرارداد باشد.';
+  // New insurance tariffs calculate both shares at treatment time from the entered franchise.
+  // Existing tariff versions with a configured historical split remain valid.
+  if (!Number.isSafeInteger(allocated) || (allocated !== 0 && allocated !== data.contractPrice)) {
+    return 'تقسیم سهم قدیمی تعرفه باید صفر یا دقیقاً برابر مبلغ قرارداد باشد.';
   }
   return null;
 }

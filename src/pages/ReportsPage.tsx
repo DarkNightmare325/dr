@@ -71,7 +71,7 @@ export const ReportsPage: React.FC = () => {
   const normalizeDate = normalizeJalaliDateKey;
   const reportDateKey = normalizeDate(reportDate);
   const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
-  const dailyTreatments = treatments.filter((t) => normalizeDate(t.dateJalali) === reportDateKey);
+  const dailyTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
   
   // Real payments (excluding 100% full discount zero receipts)
   const dailyRealPayments = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
@@ -96,7 +96,7 @@ export const ReportsPage: React.FC = () => {
     return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
   const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeTreatments = treatments.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeTreatments = treatments.filter((item) => item.serviceRole !== 'insurance_claim' && isWithinReportRange(item.dateJalali));
   const rangePayments = payments.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
@@ -125,7 +125,7 @@ export const ReportsPage: React.FC = () => {
 
   // 2. Doctor Performance Data (Section 14.15)
   const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
-  const doctorTreatments = selectedDoctorId ? treatments.filter((t) => t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
+  const doctorTreatments = selectedDoctorId ? treatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
   const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
@@ -708,13 +708,12 @@ export const ReportsPage: React.FC = () => {
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead><tr className="border-b border-[#30323E] text-[#85869A]">
-                <th className="py-2">سازمان</th><th className="py-2">واحد</th><th className="py-2">سررسید</th><th className="py-2">تعداد بیمار</th><th className="py-2">تعداد قسط</th><th className="py-2">مبلغ باقیمانده (ریال)</th>
+                <th className="py-2">سازمان</th><th className="py-2">سررسید</th><th className="py-2">تعداد بیمار</th><th className="py-2">تعداد قسط</th><th className="py-2">مبلغ باقیمانده (ریال)</th>
               </tr></thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {organizationInstallmentDues.map((row, index) => (
                   <tr key={index}>
                     <td className="py-3 font-semibold text-[#F4F3F8]">{row.organizationName}</td>
-                    <td className="py-3 text-[#B9B8C8]">{row.organizationUnitName || '—'}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(row.dueDateJalali)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(row.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(row.installmentCount)}</td>

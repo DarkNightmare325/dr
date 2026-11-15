@@ -63,17 +63,17 @@ export const InsurancePage: React.FC = () => {
   // New Tariff Modal
   const [isTariffModalOpen, setIsTariffModalOpen] = useState(false);
   const [editingTariffId, setEditingTariffId] = useState<string | null>(null);
+  const [tariffType, setTariffType] = useState<'free' | 'insurance'>('insurance');
   const [selectedInsurerIdForTariff, setSelectedInsurerIdForTariff] = useState('');
   const [serviceCode, setServiceCode] = useState('');
   const [serviceName, setServiceName] = useState('');
   const [freePrice, setFreePrice] = useState('');
   const [contractPrice, setContractPrice] = useState('');
-  const [insShare, setInsShare] = useState('');
-  const [patientShare, setPatientShare] = useState('');
   const [tariffVersion, setTariffVersion] = useState('');
 
   // Claim Decision Modal
   const [activeClaimId, setActiveClaimId] = useState<string | null>(null);
+  const activeClaim = claims.find((claim) => claim.id === activeClaimId) || null;
   const [claimDecision, setClaimDecision] = useState<'transfer_to_patient' | 'discount' | 'remain_receivable'>('remain_receivable');
   const [decisionNotes, setDecisionNotes] = useState('');
   const [claimAcceptedAmount, setClaimAcceptedAmount] = useState('');
@@ -228,13 +228,13 @@ export const InsurancePage: React.FC = () => {
   const handleOpenEditTariff = (tariff: TariffItem) => {
     if (!canManageInsurance) return;
     setEditingTariffId(tariff.id);
-    setSelectedInsurerIdForTariff(tariff.insuranceId);
+    const resolvedTariffType = tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
+    setTariffType(resolvedTariffType);
+    setSelectedInsurerIdForTariff(tariff.insuranceId || '');
     setServiceCode(tariff.serviceCode);
     setServiceName(tariff.serviceName);
     setFreePrice(formatCurrencyWithCommas(tariff.freePrice));
     setContractPrice(formatCurrencyWithCommas(tariff.contractPrice));
-    setInsShare(formatCurrencyWithCommas(tariff.insuranceShare));
-    setPatientShare(formatCurrencyWithCommas(tariff.patientShare));
     setTariffVersion(tariff.version);
     setIsTariffModalOpen(true);
   };
@@ -242,40 +242,58 @@ export const InsurancePage: React.FC = () => {
   const handleAddTariffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
-    if (!selectedInsurerIdForTariff || !serviceName.trim() || !tariffVersion.trim()) { alert('لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'); return; }
-
+    if ((tariffType === 'insurance' && !selectedInsurerIdForTariff) || !serviceName.trim() || !tariffVersion.trim()) {
+      alert(tariffType === 'insurance'
+        ? 'لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'
+        : 'لطفاً عنوان خدمت و نسخه تعرفه آزاد را مشخص کنید.');
+      return;
+    }
 
     const free = freePrice.trim() ? parseCurrencyNumber(freePrice) : 0;
-    const contract = contractPrice.trim() ? parseCurrencyNumber(contractPrice) : free;
-    const ishare = insShare.trim() ? parseCurrencyNumber(insShare) : 0;
-    const pshare = patientShare.trim() ? parseCurrencyNumber(patientShare) : contract - ishare;
-
+    const contract = tariffType === 'free' ? free : (contractPrice.trim() ? parseCurrencyNumber(contractPrice) : 0);
+    const existingTariff = editingTariffId ? tariffs.find((item) => item.id === editingTariffId) : undefined;
+    const keepLegacySplit = Boolean(existingTariff && tariffType === 'insurance' &&
+      (existingTariff.tariffType ?? (existingTariff.insuranceId ? 'insurance' : 'free')) === 'insurance' &&
+      existingTariff.contractPrice === contract);
     const tariffData = {
-      insuranceId: selectedInsurerIdForTariff,
+      tariffType,
+      insuranceId: tariffType === 'insurance' ? selectedInsurerIdForTariff : '',
       serviceCode: normalizeTariffServiceCode(serviceCode, serviceName),
       serviceName,
       freePrice: free,
       contractPrice: contract,
-      insuranceShare: ishare,
-      patientShare: pshare,
+      // Keep an old split only when its contract base is unchanged. New treatment entries
+      // calculate the actual split from the selected franchise percentage.
+      insuranceShare: keepLegacySplit ? existingTariff!.insuranceShare : 0,
+      patientShare: keepLegacySplit ? existingTariff!.patientShare : 0,
       version: tariffVersion.trim(),
-      validFromJalali: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.validFromJalali || getCurrentJalaliDate() : getCurrentJalaliDate(),
-      isActive: editingTariffId ? tariffs.find((item) => item.id === editingTariffId)?.isActive !== false : true,
+      validFromJalali: existingTariff?.validFromJalali || getCurrentJalaliDate(),
+      isActive: existingTariff?.isActive !== false,
     };
+    if (tariffType === 'free' && (!Number.isSafeInteger(free) || free <= 0)) {
+      alert('مبلغ تعرفه آزاد باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      return;
+    }
+    if (tariffType === 'insurance' && (!Number.isSafeInteger(contract) || contract <= 0)) {
+      alert('مبنای تعرفه بیمه باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      return;
+    }
     if (editingTariffId) {
       const saved = updateTariff(editingTariffId, tariffData);
-      if (!saved) { alert('ویرایش انجام نشد. اگر این نسخه در درمان قبلی استفاده شده، برای حفظ سوابق باید نسخه جدید بسازید؛ همچنین سهم‌ها و مجوز را بررسی کنید.'); return; }
+      if (!saved) { alert('ویرایش انجام نشد. اگر این نسخه در درمان قبلی استفاده شده، برای حفظ سوابق باید نسخه جدید بسازید؛ همچنین مبلغ، تاریخ و مجوز را بررسی کنید.'); return; }
       alert('نسخه تعرفه ویرایش شد؛ سوابق درمان قبلی تغییر نمی‌کنند.');
     } else {
       const saved = addTariff(tariffData);
       if (!saved) {
-        alert('ثبت تعرفه انجام نشد. بیمه‌گر فعال، کد و نسخه یکتا و تطابق مجموع سهم بیمه و بیمار با مبلغ قرارداد را بررسی کنید.');
+        alert('ثبت تعرفه انجام نشد. نوع تعرفه، بیمه‌گر، کد و نسخه یکتا و مبلغ را بررسی کنید.');
         return;
       }
       alert('نسخه جدید تعرفه با موفقیت ثبت شد (سوابق تعرفه‌های قبلی دست‌نخورده حفظ گردید).');
     }
     setEditingTariffId(null);
-    setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion('');
+    setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion('');
+    setSelectedInsurerIdForTariff('');
+    setTariffType('insurance');
     setIsTariffModalOpen(false);
   };
 
@@ -314,7 +332,7 @@ export const InsurancePage: React.FC = () => {
             <span>افزودن شرکت بیمه جدید</span>
           </button>
           <button
-            onClick={() => { setEditingTariffId(null); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setInsShare(''); setPatientShare(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
+            onClick={() => { setEditingTariffId(null); setTariffType('insurance'); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
           >
             <Plus size={15} />
@@ -617,24 +635,21 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">شرکت بیمه</th>
                   <th className="py-2.5">تعرفه آزاد</th>
                   <th className="py-2.5">تعرفه قرارداد</th>
-                  <th className="py-2.5">سهم بیمه</th>
-                  <th className="py-2.5">سهم بیمار</th>
                   <th className="py-2.5">نسخه تعرفه</th>
                   <th className="py-2.5">وضعیت و عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
                 {tariffs.map((t) => {
+                  const isFreeTariff = (t.tariffType ?? (t.insuranceId ? 'insurance' : 'free')) === 'free';
                   const ins = insurers.find((i) => i.id === t.insuranceId);
                   return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-mono text-[#8B5CF6] font-bold">{t.serviceCode}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
-                      <td className="py-3 text-[#B9B8C8]">{ins ? ins.name : 'آزاد'}</td>
-                      <td className="py-3 tabular-nums text-[#85869A]">{formatToman(t.freePrice)} ریال</td>
-                      <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{formatToman(t.contractPrice)} ریال</td>
-                      <td className="py-3 tabular-nums text-[#59A7F5] font-semibold">{formatToman(t.insuranceShare)} ریال</td>
-                      <td className="py-3 tabular-nums text-[#2EC4A6] font-semibold">{formatToman(t.patientShare)} ریال</td>
+                      <td className="py-3 text-[#B9B8C8]">{isFreeTariff ? 'تعرفه آزاد' : (ins?.name || 'بیمه غیرفعال/نامشخص')}</td>
+                      <td className="py-3 tabular-nums text-[#85869A]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
+                      <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatToman(t.contractPrice)} ریال`}</td>
                       <td className="py-3">
                         <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold text-[10px]">
                           {t.version}
@@ -672,7 +687,7 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">نام بیمار</th>
                   <th className="py-2.5">بیمه</th>
                   <th className="py-2.5">خدمت</th>
-                  <th className="py-2.5">مبلغ مطالبه</th>
+                  <th className="py-2.5">مبلغ سند بیمه / سهم قابل وصول</th>
                   <th className="py-2.5">مبلغ پذیرفته</th>
                   <th className="py-2.5">کسورات (رد شده)</th>
                   <th className="py-2.5">وضعیت</th>
@@ -686,7 +701,7 @@ export const InsurancePage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
-                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums"><div>{formatToman(c.claimedAmount)} ریال</div><div className="mt-1 text-[10px] font-normal text-[#85869A]">سهم خالص پس از فرانشیز: {formatToman(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</div></td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
                     <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ریال</td>
                     <td className="py-3">
@@ -822,19 +837,32 @@ export const InsurancePage: React.FC = () => {
 
             <form onSubmit={handleAddTariffSubmit} className="space-y-4">
               <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">شرکت بیمه طرف قرارداد *</label>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">نوع تعرفه</label>
                 <select
-                  value={selectedInsurerIdForTariff}
-                  onChange={(e) => setSelectedInsurerIdForTariff(e.target.value)}
+                  value={tariffType}
+                  onChange={(e) => { setTariffType(e.target.value as 'free' | 'insurance'); setSelectedInsurerIdForTariff(''); }}
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  required
                 >
-                  <option value="">-- انتخاب شرکت بیمه --</option>
-                  {insurers.map((i) => (
-                    <option key={i.id} value={i.id}>{i.name}</option>
-                  ))}
+                  <option value="insurance">تعرفه بیمه</option>
+                  <option value="free">تعرفه آزاد</option>
                 </select>
               </div>
+              {tariffType === 'insurance' && (
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">شرکت بیمه طرف قرارداد *</label>
+                  <select
+                    value={selectedInsurerIdForTariff}
+                    onChange={(e) => setSelectedInsurerIdForTariff(e.target.value)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                    required
+                  >
+                    <option value="">-- انتخاب شرکت بیمه --</option>
+                    {insurers.map((i) => (
+                      <option key={i.id} value={i.id}>{i.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -864,43 +892,30 @@ export const InsurancePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-[#B9B8C8] mb-1 font-medium">نسخه تعرفه *</label><input type="text" value={tariffVersion} onChange={(e) => setTariffVersion(e.target.value)} placeholder="مثلاً ۱۴۰۵-V1" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" required dir="ltr" /></div>
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">تعرفه آزاد (ریال)</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">قیمت خدمت آزاد (ریال){tariffType === 'free' ? ' *' : ' — اختیاری'}</label>
                   <input
                     type="text"
                     inputMode="numeric"
                     value={freePrice}
                     onChange={(e) => setFreePrice(formatCurrencyWithCommas(e.target.value))}
+                    required={tariffType === 'free'}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
                   />
                 </div>
+                {tariffType === 'insurance' && (
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبلغ قرارداد (ریال)</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">مبنای درج خدمت در سند بیمه (ریال) *</label>
                   <input
                     type="text"
                     value={contractPrice}
                     onChange={(e) => setContractPrice(formatCurrencyWithCommas(e.target.value))}
+                    required
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">سهم بیمه (ریال)</label>
-                  <input
-                    type="text"
-                    value={insShare}
-                    onChange={(e) => setInsShare(formatCurrencyWithCommas(e.target.value))}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">سهم بیمار (ریال)</label>
-                  <input
-                    type="text"
-                    value={patientShare}
-                    onChange={(e) => setPatientShare(formatCurrencyWithCommas(e.target.value))}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
-                  />
-                </div>
+                )}
               </div>
+              {tariffType === 'insurance' && <p className="text-[10px] leading-5 text-[#85869A]">این مبلغ فقط مبنای ثبت خدمت در اسناد ارسالی به بیمه است. سهم نهایی بیمه و بیمار هنگام ثبت درمان و بر اساس درصد فرانشیز محاسبه می‌شود.</p>}
 
               <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
                 <button
@@ -934,6 +949,7 @@ export const InsurancePage: React.FC = () => {
             </div>
 
             <div className="space-y-3">
+              {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#85869A]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatToman(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#85869A]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatToman(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
@@ -944,7 +960,7 @@ export const InsurancePage: React.FC = () => {
                   <input type="text" inputMode="numeric" value={claimRejectedAmount} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
                 </div>
               </div>
-              <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از مبلغ مطالبه‌شده بیشتر باشد؛ باقی‌مانده می‌تواند تا اعلام نهایی بیمه باز بماند.</p>
+              <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>

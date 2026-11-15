@@ -1008,7 +1008,7 @@ export const StaffPage: React.FC = () => {
                 <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
                 {staffList.filter((person) => person.role === 'doctor').map((doctor) => {
                   const periodTreatments = treatments.filter((treatment) => {
-                    if (treatment.doctorId !== doctor.id) return false;
+                    if (treatment.doctorId !== doctor.id || treatment.serviceRole === 'insurance_claim') return false;
                     const date = toEnglishDigits(treatment.dateJalali);
                     if (period.type === 'patient_month') return date.startsWith(period.key);
                     const [year, quarterText] = period.key.split('-Q');

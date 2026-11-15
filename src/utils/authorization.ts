@@ -99,7 +99,6 @@ export function filterPatientUpdatesByPermission(
 ): Partial<Patient> {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     nationalId: 'view_national_id',
-    insuranceType: 'view_insurance',
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
@@ -124,7 +123,6 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   data: T,
 ): T {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
-    insuranceType: 'view_insurance',
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
@@ -176,7 +174,6 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
-    insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,

@@ -162,7 +162,6 @@ test('patient edits cannot change protected fields without their dedicated permi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
-    insuranceType: 'بیمه نمونه',
     insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
@@ -177,10 +176,10 @@ test('patient edits cannot change protected fields without their dedicated permi
   );
 });
 
-test('organization payer and subunit fields are retained for patient edits', () => {
+test('organization payer is retained while the removed unit field is ignored', () => {
   const user: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_patients'] };
   const requested = { organizationName: 'وزارت نمونه', organizationUnitName: 'منطقه ۲' };
-  assert.deepEqual(filterPatientUpdatesByPermission(user, requested), requested);
+  assert.deepEqual(filterPatientUpdatesByPermission(user, requested), { organizationName: 'وزارت نمونه' });
 });
 
 test('field-level patient edits are allowed only with the matching data permissions', () => {
@@ -191,7 +190,6 @@ test('field-level patient edits are allowed only with the matching data permissi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
-    insuranceType: 'بیمه نمونه',
     insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
@@ -232,7 +230,6 @@ test('patient creation excludes clinical and insurance details without their per
     primaryDoctorId: 'doctor-1',
     primaryDoctorName: 'پزشک',
     imagingHandedToReception: true,
-    insuranceType: 'بیمه نمونه',
     insuranceNumber: 'POL-100',
     drugAllergies: 'حساسیت',
     notes: 'یادداشت پزشکی',
@@ -287,7 +284,6 @@ test('patient projections hide national ID, insurance, clinical and financial de
     referrer: 'معرف',
     primaryDoctorId: 'doctor-1',
     primaryDoctorName: 'دکتر',
-    insuranceType: 'بیمه',
     insuranceNumber: 'POL-10',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت',

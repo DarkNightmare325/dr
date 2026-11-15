@@ -50,7 +50,8 @@ export const DocumentsPage: React.FC = () => {
   const patientTreatments = activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
     : [];
-  const patientInsuranceTreatments = patientTreatments.filter((treatment) => Boolean(treatment.insurerId) || treatment.insuranceShare > 0);
+  const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
+  const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
   const submittedInsurerClaims = selectedInsurer
     ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
     : [];
@@ -240,9 +241,9 @@ export const DocumentsPage: React.FC = () => {
                 </div>
               </div>
               <div>
-                <span className="text-slate-500">پوشش بیمه:</span>
+                <span className="text-slate-500">شماره بیمه‌نامه:</span>
                 <div className="font-bold text-slate-900 mt-0.5">
-                  {activePatient.insuranceType || 'آزاد'}
+                  {activePatient.insuranceNumber || 'بیمه بر اساس خدمت ثبت‌شده'}
                 </div>
               </div>
             </div>
@@ -269,7 +270,7 @@ export const DocumentsPage: React.FC = () => {
                       </td>
                     </tr>
                   )}
-                  {patientTreatments.map((t, index) => (
+                  {patientPerformedTreatments.map((t, index) => (
                     <tr key={t.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(index + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
@@ -311,7 +312,6 @@ export const DocumentsPage: React.FC = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
               <div><span className="text-slate-500">بیمار</span><strong className="mt-1 block">{activePatient.firstName} {activePatient.lastName}</strong></div>
               <div><span className="text-slate-500">شماره پرونده</span><strong className="mt-1 block tabular-nums">{toPersianDigits(activePatient.fileNumber)}</strong></div>
-              <div><span className="text-slate-500">بیمه پرونده</span><strong className="mt-1 block">{activePatient.insuranceType || 'طبق خدمات ثبت‌شده'}</strong></div>
               <div><span className="text-slate-500">شماره بیمه‌نامه پرونده</span><strong className="mt-1 block tabular-nums">{activePatient.insuranceNumber || '—'}</strong></div>
             </div>
             <div className="overflow-x-auto text-xs">
@@ -324,7 +324,7 @@ export const DocumentsPage: React.FC = () => {
                   <th className="border border-slate-300 p-2">تاریخ معرفی‌نامه</th>
                   <th className="border border-slate-300 p-2">شماره بیمه‌نامه</th>
                   <th className="border border-slate-300 p-2">شرح خدمت بیمه‌ای</th>
-                  <th className="border border-slate-300 p-2">سهم بیمه (ریال)</th>
+                  <th className="border border-slate-300 p-2">مبنای درج‌شده در سند بیمه (ریال)</th>
                 </tr></thead>
                 <tbody>
                   {patientInsuranceTreatments.map((treatment, index) => (
@@ -336,7 +336,7 @@ export const DocumentsPage: React.FC = () => {
                       <td className="border border-slate-300 p-2 tabular-nums">{toPersianDigits(treatment.letterOfIntroDateJalali || '—')}</td>
                       <td className="border border-slate-300 p-2 tabular-nums">{treatment.insurancePolicyNumber || activePatient.insuranceNumber || '—'}</td>
                       <td className="border border-slate-300 p-2 font-semibold">{treatment.serviceName}</td>
-                      <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatToman(treatment.insuranceShare)} ریال</td>
+                      <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatToman(treatment.insuranceClaimBaseAmount ?? treatment.insuranceShare)} ریال</td>
                     </tr>
                   ))}
                   {patientInsuranceTreatments.length === 0 && <tr><td colSpan={8} className="border border-slate-300 p-6 text-center text-slate-500">برای این بیمار خدمت بیمه‌ای ثبت نشده است.</td></tr>}
@@ -374,7 +374,7 @@ export const DocumentsPage: React.FC = () => {
                     <th className="p-2 border border-slate-300">تاریخ معرفی‌نامه</th>
                     <th className="p-2 border border-slate-300">شماره بیمه‌نامه</th>
                     <th className="p-2 border border-slate-300">شرح خدمت</th>
-                    <th className="p-2 border border-slate-300">سهم درخواستی بیمه</th>
+                    <th className="p-2 border border-slate-300">مبنای درج‌شده در سند بیمه</th>
                   </tr>
                 </thead>
                 <tbody>

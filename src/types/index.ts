@@ -76,7 +76,6 @@ export interface Patient {
   mobile: string;
   address?: string;
   organizationName?: string;
-  organizationUnitName?: string;
   job?: string;
   education?: string;
   maritalStatus?: string;
@@ -84,7 +83,6 @@ export interface Patient {
   referrer?: string;
   primaryDoctorId: string;
   primaryDoctorName: string;
-  insuranceType?: string;
   insuranceNumber?: string;
   insuranceExpiry?: string;
   drugAllergies?: string;
@@ -152,6 +150,15 @@ export interface TreatmentRecord {
   isFullySettled?: boolean;
   insuranceName?: string;
   insurerId?: string;
+  /** performed is a real clinical service; insurance_claim is a non-financial billing line. */
+  serviceRole?: 'performed' | 'insurance_claim';
+  parentTreatmentId?: string;
+  insuranceClaimBaseAmount?: number;
+  insuranceClaimServiceName?: string;
+  insuranceClaimServiceCode?: string;
+  insuranceClaimTariffVersion?: string;
+  franchisePercent?: number;
+  franchiseAmount?: number;
   letterOfIntroNumber?: string;
   letterOfIntroDateJalali?: string;
   insurancePolicyNumber?: string;
@@ -225,7 +232,9 @@ export interface InsuranceCompany {
 
 export interface TariffItem {
   id: string;
+  /** Empty only for an independent free tariff. Legacy records infer type from insuranceId. */
   insuranceId: string;
+  tariffType?: 'free' | 'insurance';
   serviceCode: string;
   serviceName: string;
   freePrice: number;
@@ -258,6 +267,8 @@ export interface InsuranceClaim {
   submissionDateJalali?: string;
   submittedBy?: string;
   submissionBatchNo?: string;
+  /** Amount shown to the insurer as the equivalent service base; distinct from the net payable insurer share. */
+  expectedInsuranceAmount?: number;
   claimedAmount: number;
   acceptedAmount: number;
   rejectedAmount: number;
