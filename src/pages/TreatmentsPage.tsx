@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Sparkles,
   Search,
@@ -141,6 +141,14 @@ export const TreatmentsPage: React.FC = () => {
   const activePatientReferralLetters = activePatient?.referralLetters ?? [];
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
+  const latestActiveInsurerId = activeInsurers[0]?.id || '';
+
+  useEffect(() => {
+    setSelectedInsurerId(latestActiveInsurerId);
+    setSelectedTariffId('');
+    setSelectedInsuranceTariffId('');
+    setIsInsuranceOnly(false);
+  }, [activePatient?.id, latestReferralLetter?.id, latestActiveInsurerId]);
   const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
     tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
   const availablePerformedTariffs = tariffs.filter((tariff) => {
