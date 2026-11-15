@@ -139,10 +139,20 @@ export const TreatmentsPage: React.FC = () => {
     : [];
   const activeTariff = availableTariffs.find((tariff) => tariff.id === selectedTariffId);
 
-  // Computations
+  // Patient-specific franchise overrides tariff defaults. Values are copied to each treatment
+  // so later edits to the patient file never rewrite historical financial records.
+  const patientFranchiseOverride = activePatient && selectedInsurerId
+    ? activePatient.insuranceFranchiseOverrides?.[selectedInsurerId]
+    : undefined;
+  const appliedFranchisePercent = patientFranchiseOverride ?? activeTariff?.patientFranchisePercent;
+  const hasPercentageFranchise = Boolean(selectedInsurerId) && appliedFranchisePercent !== undefined;
   const gross = activeTariff ? activeTariff.contractPrice : parseCurrencyNumber(serviceCustomPrice);
-  const insShare = activeTariff ? activeTariff.insuranceShare : 0;
-  const initialPatientShare = activeTariff ? activeTariff.patientShare : gross;
+  const initialPatientShare = hasPercentageFranchise
+    ? Math.round(gross * (appliedFranchisePercent as number) / 100)
+    : activeTariff ? activeTariff.patientShare : gross;
+  const insShare = hasPercentageFranchise
+    ? gross - initialPatientShare
+    : activeTariff ? activeTariff.insuranceShare : 0;
   const discount = parseCurrencyNumber(discountAmount);
   const netPayable = Math.max(0, initialPatientShare - discount);
 
@@ -225,6 +235,7 @@ export const TreatmentsPage: React.FC = () => {
       grossAmount: gross,
       insuranceShare: insShare,
       patientShare: initialPatientShare,
+      patientFranchisePercent: hasPercentageFranchise ? appliedFranchisePercent : undefined,
       discount,
       discountReason: discount > 0 ? discountReason.trim() : undefined,
       isFullDiscount: initialPatientShare > 0 && discount === initialPatientShare,
@@ -479,7 +490,14 @@ export const TreatmentsPage: React.FC = () => {
         </div>
 
         {canViewFinancialBalance && (
-          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+            <div>
+              <span className="text-[#85869A]">درصد فرانشیز اعمال‌شده:</span>
+              <div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">
+                {hasPercentageFranchise ? `${toPersianDigits(appliedFranchisePercent)}٪` : 'تعرفه ریالی قدیمی'}
+              </div>
+              {hasPercentageFranchise && <div className="text-[10px] text-[#85869A] mt-0.5">{patientFranchiseOverride !== undefined ? 'درصد اختصاصی پرونده بیمار' : 'درصد پیش‌فرض تعرفه'}</div>}
+            </div>
             <div>
               <span className="text-[#85869A]">مبلغ کل تعرفه:</span>
               <div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div>
