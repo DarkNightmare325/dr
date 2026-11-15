@@ -201,3 +201,53 @@
 :root[data-theme='rose'] textarea::placeholder {
   color:var(--text-muted)!important;
 }
+
+
+/* Additional legacy pale text colors used for status, metadata and highlighted labels. */
+:root[data-theme='cream-silver'] [class*="text-[#D0D1DC]"],
+:root[data-theme='arctic-silver'] [class*="text-[#D0D1DC]"],
+:root[data-theme='sage'] [class*="text-[#D0D1DC]"],
+:root[data-theme='lavender'] [class*="text-[#D0D1DC]"],
+:root[data-theme='rose'] [class*="text-[#D0D1DC]"],
+:root[data-theme='cream-silver'] [class*="text-[#C4C5D1]"],
+:root[data-theme='arctic-silver'] [class*="text-[#C4C5D1]"],
+:root[data-theme='sage'] [class*="text-[#C4C5D1]"],
+:root[data-theme='lavender'] [class*="text-[#C4C5D1]"],
+:root[data-theme='rose'] [class*="text-[#C4C5D1]"],
+:root[data-theme='cream-silver'] [class*="text-[#A6A5B5]"],
+:root[data-theme='arctic-silver'] [class*="text-[#A6A5B5]"],
+:root[data-theme='sage'] [class*="text-[#A6A5B5]"],
+:root[data-theme='lavender'] [class*="text-[#A6A5B5]"],
+:root[data-theme='rose'] [class*="text-[#A6A5B5]"] { color:var(--text-secondary)!important; }
+
+:root[data-theme='cream-silver'] [class*="text-[#D8C7FF]"],
+:root[data-theme='arctic-silver'] [class*="text-[#D8C7FF]"],
+:root[data-theme='sage'] [class*="text-[#D8C7FF]"],
+:root[data-theme='lavender'] [class*="text-[#D8C7FF]"],
+:root[data-theme='rose'] [class*="text-[#D8C7FF]"],
+:root[data-theme='cream-silver'] [class*="text-[#B79AFF]"],
+:root[data-theme='arctic-silver'] [class*="text-[#B79AFF]"],
+:root[data-theme='sage'] [class*="text-[#B79AFF]"],
+:root[data-theme='lavender'] [class*="text-[#B79AFF]"],
+:root[data-theme='rose'] [class*="text-[#B79AFF]"] { color:var(--primary-pressed)!important; }
+
+:root[data-theme='cream-silver'] [class*="text-[#2EC4A6]"],
+:root[data-theme='arctic-silver'] [class*="text-[#2EC4A6]"],
+:root[data-theme='sage'] [class*="text-[#2EC4A6]"],
+:root[data-theme='lavender'] [class*="text-[#2EC4A6]"],
+:root[data-theme='rose'] [class*="text-[#2EC4A6]"] { color:#16745F!important; }
+:root[data-theme='cream-silver'] [class*="text-[#F5B544]"],
+:root[data-theme='arctic-silver'] [class*="text-[#F5B544]"],
+:root[data-theme='sage'] [class*="text-[#F5B544]"],
+:root[data-theme='lavender'] [class*="text-[#F5B544]"],
+:root[data-theme='rose'] [class*="text-[#F5B544]"] { color:#855600!important; }
+:root[data-theme='cream-silver'] [class*="text-[#59A7F5]"],
+:root[data-theme='arctic-silver'] [class*="text-[#59A7F5]"],
+:root[data-theme='sage'] [class*="text-[#59A7F5]"],
+:root[data-theme='lavender'] [class*="text-[#59A7F5]"],
+:root[data-theme='rose'] [class*="text-[#59A7F5]"] { color:#245F91!important; }
+:root[data-theme='cream-silver'] [class*="text-[#EF5B6B]"],
+:root[data-theme='arctic-silver'] [class*="text-[#EF5B6B]"],
+:root[data-theme='sage'] [class*="text-[#EF5B6B]"],
+:root[data-theme='lavender'] [class*="text-[#EF5B6B]"],
+:root[data-theme='rose'] [class*="text-[#EF5B6B]"] { color:#B42336!important; }
