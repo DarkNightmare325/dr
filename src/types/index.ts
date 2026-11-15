@@ -63,6 +63,15 @@ export interface User {
   mustChangePassword?: boolean;
 }
 
+export interface PatientReferralLetter {
+  id: string;
+  insurerId: string;
+  insurerName: string;
+  number: string;
+  dateJalali: string;
+  createdAtJalali: string;
+}
+
 export interface Patient {
   id: string;
   fileNumber: number; // sequential, never recycled
@@ -84,6 +93,7 @@ export interface Patient {
   primaryDoctorId: string;
   primaryDoctorName: string;
   insuranceExpiry?: string;
+  referralLetters?: PatientReferralLetter[];
   drugAllergies?: string;
   chronicDiseases?: string;
   currentMedications?: string;
@@ -149,6 +159,8 @@ export interface TreatmentRecord {
   isFullySettled?: boolean;
   insuranceName?: string;
   insurerId?: string;
+  referralLetterId?: string;
+  isInsuranceOnly?: boolean;
   /** performed is a real clinical service; insurance_claim is a non-financial billing line. */
   serviceRole?: 'performed' | 'insurance_claim';
   parentTreatmentId?: string;
@@ -255,6 +267,8 @@ export interface InsuranceClaim {
   patientPhone?: string;
   insurerId: string;
   insurerName: string;
+  referralLetterId?: string;
+  isInsuranceOnly?: boolean;
   treatmentId: string;
   serviceName: string;
   isImplant?: boolean; // Section 14.9
