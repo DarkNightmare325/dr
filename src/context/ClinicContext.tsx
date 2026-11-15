@@ -1202,7 +1202,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const selectedInsurer = tData.insurerId
       ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
       : undefined;
-    const latestReferralLetter = patient?.referralLetters?.[patient.referralLetters.length - 1];
+    const patientReferralLetters = patient?.referralLetters ?? [];
+    const latestReferralLetter = patientReferralLetters[patientReferralLetters.length - 1];
     const referralLetterIsCurrent = !tData.insurerId || Boolean(
       latestReferralLetter && latestReferralLetter.id === tData.referralLetterId &&
       latestReferralLetter.insurerId === tData.insurerId &&
