@@ -101,6 +101,7 @@ export interface Patient {
   registrationDateJalali: string;
   lastVisitJalali: string;
   balance: number; // positive = patient owes (debtor), negative = patient credit, 0 = settled
+  installmentBalance?: number; // outstanding amount assigned to installment plans
   isActive: boolean;
   notes?: string;
 }
