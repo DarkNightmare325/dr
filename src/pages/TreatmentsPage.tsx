@@ -281,7 +281,7 @@ export const TreatmentsPage: React.FC = () => {
       alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
-    alert('درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
+    alert(isInsuranceOnly ? 'خدمت بیمه‌ای خاص ثبت شد و تمام مبلغ مبنای آن برای مطالبه از بیمه ثبت گردید؛ هیچ مبلغی به حساب بیمار اضافه نشد.' : 'درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
     setNotes('');
     setSelectedInsuranceTariffId('');
@@ -413,6 +413,7 @@ export const TreatmentsPage: React.FC = () => {
               ))}
             </select>
           </div>
+          {activePatient && !latestReferralLetter && <p className="md:col-span-3 rounded-lg border border-dashed border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] text-[#F5B544]">برای ثبت خدمات بیمه‌ای، ابتدا شماره و تاریخ معرفی‌نامه را در بخش «معرفی‌نامه‌های بیمه» پرونده بیمار ثبت کنید. در حال حاضر فقط تعرفه آزاد قابل انتخاب است.</p>}
 
           {selectedInsurerId && latestReferralLetter && (
             <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B5CF6]/30 bg-[#352746]/20 px-4 py-3">
