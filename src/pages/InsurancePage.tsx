@@ -613,7 +613,7 @@ export const InsurancePage: React.FC = () => {
           <div className="mt-8 flex justify-between text-sm"><span>مسئول بیمه: ................................</span><span>مهر و امضا: ................................</span></div>
         </div>
       )}
-      <style>{`@media print { body * { visibility: hidden !important; } #insurance-letter-print, #insurance-letter-print * { visibility: visible !important; } #insurance-letter-print { display: block !important; position: absolute; inset: 0; width: 100%; padding: 24px; background: #fff; color: #111; } }`}</style>
+      {printReferralClaims && <style>{`@media print { body * { visibility: hidden !important; } #insurance-letter-print, #insurance-letter-print * { visibility: visible !important; } #insurance-letter-print { display: block !important; position: absolute; inset: 0; width: 100%; padding: 24px; background: #fff; color: #111; } }`}</style>}
 
       {/* ===================== TAB 2: INSURERS & CAPS (Section 14.12) ===================== */}
       {activeTab === 'insurers' && (
