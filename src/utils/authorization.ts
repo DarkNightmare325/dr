@@ -133,6 +133,7 @@ export function filterPatientUpdatesByPermission(
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     nationalId: 'view_national_id',
     insuranceExpiry: 'view_insurance',
+    referralLetters: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
     currentMedications: 'view_treatments',
