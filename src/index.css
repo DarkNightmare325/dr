@@ -175,3 +175,29 @@
 :root[data-theme='sage'] ::-webkit-scrollbar-thumb,
 :root[data-theme='lavender'] ::-webkit-scrollbar-thumb,
 :root[data-theme='rose'] ::-webkit-scrollbar-thumb { background:var(--border); }
+
+
+/* Light palettes: normalize legacy white/gray utility text so contrast stays readable
+   even in older screens that still use dark-theme color classes. Keep button labels
+   untouched so text on saturated action buttons retains its intended contrast. */
+:root[data-theme='cream-silver'] :is([class~="text-white"],[class*="text-white/"],[class*="text-slate-"],[class*="text-gray-"],[class*="text-zinc-"]):not(button):not(button *),
+:root[data-theme='arctic-silver'] :is([class~="text-white"],[class*="text-white/"],[class*="text-slate-"],[class*="text-gray-"],[class*="text-zinc-"]):not(button):not(button *),
+:root[data-theme='sage'] :is([class~="text-white"],[class*="text-white/"],[class*="text-slate-"],[class*="text-gray-"],[class*="text-zinc-"]):not(button):not(button *),
+:root[data-theme='lavender'] :is([class~="text-white"],[class*="text-white/"],[class*="text-slate-"],[class*="text-gray-"],[class*="text-zinc-"]):not(button):not(button *),
+:root[data-theme='rose'] :is([class~="text-white"],[class*="text-white/"],[class*="text-slate-"],[class*="text-gray-"],[class*="text-zinc-"]):not(button):not(button *) {
+  color:var(--text-secondary)!important;
+}
+
+/* Keep placeholder text legible in every light palette. */
+:root[data-theme='cream-silver'] input::placeholder,
+:root[data-theme='cream-silver'] textarea::placeholder,
+:root[data-theme='arctic-silver'] input::placeholder,
+:root[data-theme='arctic-silver'] textarea::placeholder,
+:root[data-theme='sage'] input::placeholder,
+:root[data-theme='sage'] textarea::placeholder,
+:root[data-theme='lavender'] input::placeholder,
+:root[data-theme='lavender'] textarea::placeholder,
+:root[data-theme='rose'] input::placeholder,
+:root[data-theme='rose'] textarea::placeholder {
+  color:var(--text-muted)!important;
+}
