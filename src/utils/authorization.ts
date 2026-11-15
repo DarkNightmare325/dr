@@ -6,6 +6,39 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
+const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
+  'id',
+  'fileNumber',
+  'nationalId',
+  'firstName',
+  'lastName',
+  'fatherName',
+  'birthDateJalali',
+  'gender',
+  'phone',
+  'mobile',
+  'address',
+  'organizationName',
+  'job',
+  'education',
+  'maritalStatus',
+  'acquaintance',
+  'referrer',
+  'primaryDoctorId',
+  'primaryDoctorName',
+  'insuranceNumber',
+  'insuranceExpiry',
+  'drugAllergies',
+  'chronicDiseases',
+  'currentMedications',
+  'imagingHandedToReception',
+  'registrationDateJalali',
+  'lastVisitJalali',
+  'balance',
+  'isActive',
+  'notes',
+]);
+
 const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
   'view_appointments',
@@ -110,6 +143,7 @@ export function filterPatientUpdatesByPermission(
 
   return Object.fromEntries(
     Object.entries(updates).filter(([field]) => {
+      if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -134,6 +168,7 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
 
   return Object.fromEntries(
     Object.entries(data).filter(([field]) => {
+      if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
