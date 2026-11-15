@@ -1521,6 +1521,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: createRecordId('plan'),
       planNumber: planNo,
       status: 'active',
+      balanceTransferred: true,
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
       createdAtJalali: getCurrentJalaliDate(),
     };
@@ -1644,23 +1645,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
-    const outstanding = plan.installments.reduce((sum, item) => {
-      const remaining = item.amount - item.paidAmount;
-      return Number.isSafeInteger(remaining) && remaining > 0 ? sum + remaining : sum;
-    }, 0);
-    if (!patient || !Number.isSafeInteger(outstanding) || outstanding <= 0 ||
-        !Number.isSafeInteger(patient.balance + outstanding)) {
-      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'مانده طرح یا پرونده بیمار برای برگشت مانده معتبر نیست.', `طرح ${planId}`, 'failure');
+    const installmentsAreValid = plan.installments.every((item) =>
+      Number.isSafeInteger(item.amount) && item.amount >= 0 &&
+      Number.isSafeInteger(item.paidAmount) && item.paidAmount >= 0 && item.paidAmount <= item.amount
+    );
+    const outstanding = plan.installments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0);
+    const shouldReverseTransferredBalance = plan.balanceTransferred === true;
+    if (!patient || !installmentsAreValid || !Number.isSafeInteger(outstanding) || outstanding <= 0 ||
+        (shouldReverseTransferredBalance && !Number.isSafeInteger(patient.balance + outstanding))) {
+      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'مانده طرح یا پرونده بیمار برای لغو معتبر نیست.', `طرح ${planId}`, 'failure');
       return false;
     }
     setInstallmentPlans((previous) => previous.map((item) => item.id === planId ? { ...item, status: 'voided' } : item));
-    setPatients((previous) => previous.map((item) => item.id === patient.id
-      ? { ...item, balance: item.balance + outstanding, installmentBalance: Math.max(0, (item.installmentBalance || 0) - outstanding) }
-      : item));
-    setActivePatient((previous) => previous?.id === patient.id
-      ? { ...previous, balance: previous.balance + outstanding, installmentBalance: Math.max(0, (previous.installmentBalance || 0) - outstanding) }
-      : previous);
-    logAuditEvent('اقساط', 'لغو طرح اقساط', `مانده پرداخت‌نشده به بدهی جاری بیمار برگشت داده شد؛ پرداخت‌های قبلی حفظ شدند. مبلغ برگشتی: ${outstanding}`, `طرح ${plan.planNumber}`);
+    if (shouldReverseTransferredBalance) {
+      setPatients((previous) => previous.map((item) => item.id === patient.id
+        ? { ...item, balance: item.balance + outstanding, installmentBalance: Math.max(0, (item.installmentBalance || 0) - outstanding) }
+        : item));
+      setActivePatient((previous) => previous?.id === patient.id
+        ? { ...previous, balance: previous.balance + outstanding, installmentBalance: Math.max(0, (previous.installmentBalance || 0) - outstanding) }
+        : previous);
+    }
+    logAuditEvent('اقساط', 'لغو طرح اقساط', shouldReverseTransferredBalance
+      ? `مانده پرداخت‌نشده به بدهی جاری بیمار برگشت داده شد؛ پرداخت‌های قبلی حفظ شدند. مبلغ برگشتی: ${outstanding}`
+      : 'طرح قدیمی لغو شد؛ چون مانده آن قبلاً از بدهی به مانده اقساط منتقل نشده بود، مانده حساب تغییر نکرد.',
+      `طرح ${plan.planNumber}`);
     return true;
   };
 
@@ -2854,7 +2862,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         setEmployeeDiscountDeduction,
-        installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPayments,
+        installmentPlans: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewAllInstallments(currentUser)),
           (canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
