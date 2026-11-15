@@ -266,7 +266,7 @@ function normalizeAndValidateStaffRecord(
       !isValidIranianNationalId(nationalId) ||
       existing.some((member) =>
         member.id !== excludeId && toEnglishDigits(String(member.nationalId || '')).trim() === nationalId
-      ))) return null;
+      )) return null;
 
   const commissionRate = input.role === 'doctor'
     ? input.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE
