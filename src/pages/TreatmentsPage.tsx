@@ -78,7 +78,9 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
     setFranchisePercent('0');
-    setSelectedInsurerId(patient.referralLetters?.[patient.referralLetters.length - 1]?.insurerId || '');
+    const patientLatestReferral = patient.referralLetters?.[patient.referralLetters.length - 1];
+    const patientLatestInsurer = insurers.find((insurer) => insurer.id === patientLatestReferral?.insurerId && insurer.isActive);
+    setSelectedInsurerId(patientLatestInsurer?.id || '');
     setIsInsuranceOnly(false);
     setIsHiddenFromReception(false);
     setAssistantId('');
@@ -415,6 +417,7 @@ export const TreatmentsPage: React.FC = () => {
             </select>
           </div>
           {activePatient && !latestReferralLetter && <p className="md:col-span-3 rounded-lg border border-dashed border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] text-[#F5B544]">برای ثبت خدمات بیمه‌ای، ابتدا شماره و تاریخ معرفی‌نامه را در بخش «معرفی‌نامه‌های بیمه» پرونده بیمار ثبت کنید. در حال حاضر فقط تعرفه آزاد قابل انتخاب است.</p>}
+          {activePatient && latestReferralLetter && activeInsurers.length === 0 && <p className="md:col-span-3 rounded-lg border border-dashed border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] text-[#F5B544]">شرکت بیمه آخرین معرفی‌نامه غیرفعال است؛ برای ثبت خدمت بیمه‌ای، یک معرفی‌نامه جدید با بیمه فعال در پرونده بیمار ثبت کنید.</p>}
 
           {selectedInsurerId && latestReferralLetter && (
             <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B5CF6]/30 bg-[#352746]/20 px-4 py-3">
