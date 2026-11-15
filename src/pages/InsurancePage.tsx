@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   FileText,
@@ -50,6 +50,18 @@ export const InsurancePage: React.FC = () => {
   // Selected claims for Batch submission
   const [selectedClaimIds, setSelectedClaimIds] = useState<string[]>([]);
   const [batchNumberInput, setBatchNumberInput] = useState<string>('BATCH-1404-01');
+  const [printReferralClaims, setPrintReferralClaims] = useState<InsuranceClaim[] | null>(null);
+
+  useEffect(() => {
+    if (!printReferralClaims) return;
+    const handleAfterPrint = () => setPrintReferralClaims(null);
+    window.addEventListener('afterprint', handleAfterPrint);
+    const timer = window.setTimeout(() => window.print(), 120);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printReferralClaims]);
 
   // Insurer Add / Edit Modal (Section 14.12)
   const [isInsurerModalOpen, setIsInsurerModalOpen] = useState(false);
@@ -112,9 +124,10 @@ export const InsurancePage: React.FC = () => {
   });
 
 
-  // A patient appears once per insurer in the submission queue; each row controls all of that patient's treatment claims.
+  // Each row represents one patient's referral letter, not the entire patient-insurer history.
   const displayedPatientClaims = Array.from(displayedClaims.reduce((groups, claim) => {
-    const key = `${claim.fileNumber}:${claim.insurerId}`;
+    const referralKey = claim.referralLetterId || `${claim.letterOfIntroNumber || 'legacy'}:${claim.letterOfIntroDateJalali || ''}`;
+    const key = `${claim.fileNumber}:${claim.insurerId}:${referralKey}`;
     const group = groups.get(key) || { key, claims: [] as InsuranceClaim[] };
     group.claims.push(claim);
     groups.set(key, group);
@@ -128,7 +141,11 @@ export const InsurancePage: React.FC = () => {
     preOpReceived: group.claims.every((claim) => Boolean(claim.preOpPhotoReceived)),
     postOpReceived: group.claims.every((claim) => Boolean(claim.postOpPhotoReceived)),
     implantClaims: group.claims.filter((claim) => claim.isImplant || claim.serviceName.includes('ایمپلنت')),
+    claimedTotal: group.claims.reduce((total, claim) => total + (Number.isSafeInteger(claim.claimedAmount) ? claim.claimedAmount : 0), 0),
+    expectedTotal: group.claims.reduce((total, claim) => total + (Number.isSafeInteger(claim.expectedInsuranceAmount) ? (claim.expectedInsuranceAmount ?? 0) : 0), 0),
   }));
+
+  const handlePrintReferral = (groupClaims: InsuranceClaim[]) => setPrintReferralClaims([...groupClaims]);
 
   // Toggle claim selection for batch submission
   const handleToggleClaimSelect = (id: string) => {
@@ -482,6 +499,7 @@ export const InsurancePage: React.FC = () => {
                     <th className="py-2.5 w-8 text-center">انتخاب</th>
                     <th className="py-2.5">شماره پرونده</th>
                     <th className="py-2.5">نام بیمار</th>
+                    <th className="py-2.5">شماره معرفی‌نامه</th>
                     <th className="py-2.5">تاریخ معرفی‌نامه</th>
                     <th className="py-2.5">خدمت انجام‌شده</th>
                     <th className="py-2.5 text-center">عکس قبل از درمان</th>
@@ -489,6 +507,7 @@ export const InsurancePage: React.FC = () => {
                     <th className="py-2.5 text-center">عکس CBCT</th>
                     <th className="py-2.5">وضعیت ارسال</th>
                     <th className="py-2.5">هشدار ۲۰ روزه</th>
+                    <th className="py-2.5">گزارش</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -513,8 +532,9 @@ export const InsurancePage: React.FC = () => {
                           {c.patientPhone && <span className="block text-[10px] text-[#85869A]">{toPersianDigits(c.patientPhone)}</span>}
                           <span className="block text-[10px] text-[#85869A]">{toPersianDigits(group.claims.length)} درمان</span>
                         </td>
+                        <td className="py-3 font-semibold tabular-nums text-[#F4F3F8]">{c.letterOfIntroNumber ? toPersianDigits(c.letterOfIntroNumber) : '—'}</td>
                         <td className="py-3 tabular-nums text-[#B9B8C8]">{c.letterOfIntroDateJalali ? toPersianDigits(c.letterOfIntroDateJalali) : '—'}</td>
-                        <td className="py-3 font-medium text-[#F4F3F8]">{group.services.join('، ')}</td>
+                        <td className="py-3 font-medium text-[#F4F3F8]">{group.services.join('، ')}<span className="mt-1 block text-[10px] text-[#85869A]">مطالبه: {formatToman(group.claimedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
                           <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
                             <input type="checkbox" checked={group.preOpReceived} onChange={(e) => updateGroupPhotos(group.claims.map((claim) => claim.id), { preOpPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
@@ -545,12 +565,17 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3">
                           {group.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
+                        <td className="py-3">
+                          <button type="button" onClick={() => handlePrintReferral(group.claims)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                            <Printer size={12} /> چاپ معرفی‌نامه
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                   {displayedPatientClaims.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={12} className="py-12 text-center text-[#85869A]">
                         پرونده‌ای در این دسته‌بندی و شرکت بیمه یافت نشد.
                       </td>
                     </tr>
@@ -561,6 +586,34 @@ export const InsurancePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {printReferralClaims && printReferralClaims.length > 0 && (
+        <div id="insurance-letter-print" className="hidden">
+          <div className="mb-6 border-b border-slate-300 pb-4 text-right">
+            <h1 className="text-xl font-bold">گزارش خدمات بیمه بر اساس معرفی‌نامه</h1>
+            <p className="mt-2 text-sm">بیمه: {printReferralClaims[0].insurerName}</p>
+            <p className="mt-1 text-sm">بیمار: {printReferralClaims[0].patientName} · شماره پرونده: {toPersianDigits(printReferralClaims[0].fileNumber)}</p>
+            <p className="mt-1 text-sm">شماره معرفی‌نامه: {toPersianDigits(printReferralClaims[0].letterOfIntroNumber || '—')} · تاریخ: {toPersianDigits(printReferralClaims[0].letterOfIntroDateJalali || '—')}</p>
+          </div>
+          <table className="w-full border-collapse text-right text-sm">
+            <thead><tr><th className="border border-slate-400 p-2">ردیف</th><th className="border border-slate-400 p-2">شرح خدمت بیمه‌ای</th><th className="border border-slate-400 p-2">نوع مطالبه</th><th className="border border-slate-400 p-2">مبلغ مبنای بیمه</th><th className="border border-slate-400 p-2">سهم قابل مطالبه</th></tr></thead>
+            <tbody>
+              {printReferralClaims.map((claim, index) => (
+                <tr key={claim.id}>
+                  <td className="border border-slate-400 p-2 text-center">{toPersianDigits(index + 1)}</td>
+                  <td className="border border-slate-400 p-2">{claim.serviceName}</td>
+                  <td className="border border-slate-400 p-2">{claim.isInsuranceOnly ? 'مطالبه کامل از بیمه' : 'بیمه‌ای عادی'}</td>
+                  <td className="border border-slate-400 p-2 text-center">{formatToman(claim.claimedAmount)} ریال</td>
+                  <td className="border border-slate-400 p-2 text-center">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><th colSpan={3} className="border border-slate-400 p-2 text-left">جمع کل</th><th className="border border-slate-400 p-2 text-center">{formatToman(printReferralClaims.reduce((sum, claim) => sum + claim.claimedAmount, 0))} ریال</th><th className="border border-slate-400 p-2 text-center">{formatToman(printReferralClaims.reduce((sum, claim) => sum + (claim.expectedInsuranceAmount ?? claim.claimedAmount), 0))} ریال</th></tr></tfoot>
+          </table>
+          <div className="mt-8 flex justify-between text-sm"><span>مسئول بیمه: ................................</span><span>مهر و امضا: ................................</span></div>
+        </div>
+      )}
+      <style>{`@media print { body * { visibility: hidden !important; } #insurance-letter-print, #insurance-letter-print * { visibility: visible !important; } #insurance-letter-print { display: block !important; position: absolute; inset: 0; width: 100%; padding: 24px; background: #fff; color: #111; } }`}</style>
 
       {/* ===================== TAB 2: INSURERS & CAPS (Section 14.12) ===================== */}
       {activeTab === 'insurers' && (
