@@ -1409,8 +1409,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const deductTotal = pData.isFullDiscountZeroReceipt
       ? (pData.discount || 0)
       : (pData.netAmount + (pData.discount || 0));
-    setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - deductTotal } : item));
-    setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - deductTotal } : prev);
+    const isInstallmentReceipt = /پرداخت قسط/.test(pData.notes || '');
+    if (!isInstallmentReceipt) {
+      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - deductTotal } : item));
+      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - deductTotal } : prev);
+    }
 
     logAuditEvent(
       'پرداخت',
@@ -1520,12 +1523,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createdAtJalali: getCurrentJalaliDate(),
     };
     setInstallmentPlans((prev) => [plan, ...prev]);
-    if (receipt) {
-      setPayments((prev) => [receipt!, ...prev]);
-      setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - planData.downpayment } : item));
-      setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - planData.downpayment } : prev);
-    }
-    logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'طرح و پیش‌پرداخت آن در یک عملیات ثبت شد.', `طرح ${planNo}`);
+    setPatients((prev) => prev.map((item) => item.id === patient.id
+      ? { ...item, balance: item.balance - planData.totalAmount, installmentBalance: (item.installmentBalance || 0) + planData.totalAmount }
+      : item));
+    setActivePatient((prev) => prev?.id === patient.id
+      ? { ...prev, balance: prev.balance - planData.totalAmount, installmentBalance: (prev.installmentBalance || 0) + planData.totalAmount }
+      : prev);
+    logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'کل مبلغ طرح از بدهی جاری کسر و به مانده اقساط منتقل شد.', `طرح ${planNo}`);
     return { plan, receipt };
   };
 
@@ -1617,6 +1621,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       })
     );
+    setPatients((prev) => prev.map((item) => item.fileNumber === plan.fileNumber
+      ? { ...item, installmentBalance: Math.max(0, (item.installmentBalance || 0) - amount) }
+      : item));
+    setActivePatient((prev) => prev?.fileNumber === plan.fileNumber
+      ? { ...prev, installmentBalance: Math.max(0, (prev.installmentBalance || 0) - amount) }
+      : prev);
     logAuditEvent('اقساط', 'پرداخت قسط', 'پرداخت قسط ثبت شد', `طرح ${planId} / قسط ${installmentId}`);
     return true;
   };
