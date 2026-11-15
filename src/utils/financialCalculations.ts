@@ -59,11 +59,15 @@ export function calculateInsuranceSettlement(
   performedAmount: number,
   insuranceBaseAmount: number,
   franchisePercent: number,
+  insuranceOnly = false,
 ): InsuranceSettlement | null {
   if (!Number.isSafeInteger(performedAmount) || performedAmount <= 0 ||
       !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
       insuranceBaseAmount > performedAmount ||
       !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) return null;
+  if (insuranceOnly) {
+    return { franchiseAmount: 0, insuranceShare: insuranceBaseAmount, patientShare: 0 };
+  }
   const percentBasisPoints = Math.round(franchisePercent * 100);
   if (Math.abs(franchisePercent * 100 - percentBasisPoints) > 0.000001) return null;
   const franchiseAmount = Number(
