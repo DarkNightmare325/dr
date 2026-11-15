@@ -1485,8 +1485,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       !matchesConfiguredPaymentMethod(downpaymentPayment!.paymentMethod, configuredPaymentMethods);
     const missingDownpaymentTracking = Boolean(downpaymentPayment && downpaymentPayment.cardAmount > 0 && !downpaymentPayment.trackingNumber?.trim());
     if (!patient || planError || downpaymentError || invalidDownpaymentChannel || missingDownpaymentTracking ||
+        planData.totalAmount > patient.balance ||
         (downpaymentPayment !== null && !Number.isSafeInteger(patient.balance - planData.downpayment))) {
-      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || (missingDownpaymentTracking ? 'شماره پیگیری کارتخوان برای پیش‌پرداخت الزامی است.' : invalidDownpaymentChannel ? 'روش پرداخت غیرنقدی پیش‌پرداخت معتبر یا فعال نیست.' : 'پرونده فعال بیمار پیدا نشد یا مانده پس از پیش‌پرداخت از محدوده عددی مجاز خارج می‌شود.'), undefined, 'failure');
+      logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', planError || downpaymentError || (planData.totalAmount > (patient?.balance ?? 0) ? 'مبلغ طرح اقساط از بدهی فعلی بیمار بیشتر است.' : missingDownpaymentTracking ? 'شماره پیگیری کارتخوان برای پیش‌پرداخت الزامی است.' : invalidDownpaymentChannel ? 'روش پرداخت غیرنقدی پیش‌پرداخت معتبر یا فعال نیست.' : 'پرونده فعال بیمار پیدا نشد یا مانده پس از پیش‌پرداخت از محدوده عددی مجاز خارج می‌شود.'), undefined, 'failure');
       return null;
     }
     const installmentFingerprint = planData.installments.map((item) => [item.installmentIndex, item.dueDateJalali, item.amount]);
