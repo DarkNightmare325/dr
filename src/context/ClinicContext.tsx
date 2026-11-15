@@ -9,6 +9,7 @@ import {
   User,
   Permission,
   Patient,
+  PatientReferralLetter,
   Appointment,
   TreatmentRecord,
   PaymentRecord,
@@ -948,7 +949,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
       'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
       'referrer', 'primaryDoctorId', 'primaryDoctorName',
-      'insuranceExpiry', 'drugAllergies', 'chronicDiseases', 'currentMedications',
+      'insuranceExpiry', 'referralLetters', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
     // Enforce field-level permissions even when a caller bypasses the visible form.
@@ -963,6 +964,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (normalizedUpdates.mobile !== undefined && !normalizedUpdates.mobile.trim()) return false;
     if (normalizedUpdates.gender !== undefined && !['', 'مرد', 'زن'].includes(normalizedUpdates.gender)) return false;
     if (normalizedUpdates.imagingHandedToReception !== undefined && typeof normalizedUpdates.imagingHandedToReception !== 'boolean') return false;
+    if (normalizedUpdates.referralLetters !== undefined) {
+      const previousLetters = existingPatient.referralLetters ?? [];
+      const nextLetters = normalizedUpdates.referralLetters;
+      const prefixIsPreserved = Array.isArray(nextLetters) && previousLetters.every((letter, index) =>
+        JSON.stringify(letter) === JSON.stringify(nextLetters[index])
+      );
+      const appendedLetter = Array.isArray(nextLetters) ? nextLetters[nextLetters.length - 1] : undefined;
+      const selectedInsurer = appendedLetter && insurers.find((insurer) => insurer.id === appendedLetter.insurerId && insurer.isActive);
+      const normalizedNumber = typeof appendedLetter?.number === 'string' ? appendedLetter.number.trim() : '';
+      const normalizedDate = typeof appendedLetter?.dateJalali === 'string' ? toEnglishDigits(appendedLetter.dateJalali.trim()) : '';
+      if (!prefixIsPreserved || nextLetters.length !== previousLetters.length + 1 ||
+          !appendedLetter?.id || previousLetters.some((letter) => letter.id === appendedLetter.id) ||
+          !selectedInsurer || !normalizedNumber || !isValidJalaliDate(normalizedDate)) {
+        logAuditEvent('پرونده بیماران', 'رد ثبت معرفی‌نامه نامعتبر', 'برای افزودن معرفی‌نامه جدید باید بیمه فعال، شماره و تاریخ معتبر انتخاب شود؛ معرفی‌نامه‌های قبلی نیز قابل تغییر یا حذف نیستند.', `شناسه ${patientId}`, 'failure');
+        return false;
+      }
+      normalizedUpdates.referralLetters = [
+        ...previousLetters,
+        {
+          id: appendedLetter.id,
+          insurerId: selectedInsurer.id,
+          insurerName: selectedInsurer.name,
+          number: normalizedNumber,
+          dateJalali: normalizedDate,
+          createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
+        } satisfies PatientReferralLetter,
+      ];
+    }
     if (normalizedUpdates.primaryDoctorId !== undefined) {
       const doctor = staffList.find((member) => member.id === normalizedUpdates.primaryDoctorId && member.role === 'doctor' && member.status === 'active');
       if (!doctor) return false;
@@ -1159,10 +1188,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز بیمه یا مدیریت برای مخفی‌کردن درمان وجود ندارد.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
-    if (tData.insurerId && !tData.letterOfIntroNumber?.trim()) {
-      logAuditEvent('ثبت درمان', 'رد اطلاعات معرفی‌نامه ناقص', 'شماره معرفی‌نامه برای خدمت بیمه‌ای الزامی است.', `پرونده ${tData.fileNumber}`, 'failure');
-      return null;
-    }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -1177,21 +1202,28 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const selectedInsurer = tData.insurerId
       ? insurers.find((item) => item.id === tData.insurerId && item.isActive)
       : undefined;
+    const latestReferralLetter = patient?.referralLetters?.[patient.referralLetters.length - 1];
+    const referralLetterIsCurrent = !tData.insurerId || Boolean(
+      latestReferralLetter && latestReferralLetter.id === tData.referralLetterId &&
+      latestReferralLetter.insurerId === tData.insurerId
+    );
     const validationError = validateTreatmentAmounts(tData);
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
-      ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
+      ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number, Boolean(tData.isInsuranceOnly))
       : null;
     const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
       !insuranceSettlement ||
+      !referralLetterIsCurrent ||
       !tData.insuranceClaimServiceName?.trim() ||
       !tData.insuranceClaimServiceCode?.trim() ||
       tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
       tData.insuranceShare !== insuranceSettlement?.insuranceShare ||
-      tData.patientShare !== insuranceSettlement?.patientShare
+      tData.patientShare !== insuranceSettlement?.patientShare ||
+      (tData.isInsuranceOnly && (tData.franchisePercent !== 0 || tData.franchiseAmount !== 0 || tData.patientShare !== 0 || tData.discount !== 0 || tData.netPayable !== 0))
     );
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
-        (tData.insurerId && !selectedInsurer) || invalidInsuranceMetadata ||
+        (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata ||
         (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
@@ -1222,6 +1254,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
+      referralLetterId: selectedInsurer ? latestReferralLetter?.id : undefined,
+      letterOfIntroNumber: selectedInsurer ? latestReferralLetter?.number : undefined,
+      letterOfIntroDateJalali: selectedInsurer ? latestReferralLetter?.dateJalali : undefined,
       serviceRole: 'performed',
       id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
@@ -1242,6 +1277,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isFullDiscount: false,
       netPayable: 0,
       insuranceClaimBaseAmount: tData.insuranceClaimBaseAmount,
+      isInsuranceOnly: Boolean(tData.isInsuranceOnly),
       franchisePercent: undefined,
       franchiseAmount: undefined,
       tariffVersion: tData.insuranceClaimTariffVersion || newTreatment.tariffVersion,
@@ -1272,6 +1308,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         patientName: newTreatment.patientName,
         insurerId: selectedInsurer.id,
         insurerName: selectedInsurer.name,
+        referralLetterId: newTreatment.referralLetterId,
+        isInsuranceOnly: Boolean(tData.isInsuranceOnly),
         letterOfIntroNumber: newTreatment.letterOfIntroNumber,
         letterOfIntroDateJalali: newTreatment.letterOfIntroDateJalali,
         treatmentId: insuranceBillingTreatment.id,
