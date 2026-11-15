@@ -630,6 +630,7 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">تعرفه قرارداد</th>
                   <th className="py-2.5">سهم بیمه</th>
                   <th className="py-2.5">سهم بیمار</th>
+                  <th className="py-2.5">فرانشیز پیش‌فرض</th>
                   <th className="py-2.5">نسخه تعرفه</th>
                   <th className="py-2.5">وضعیت و عملیات</th>
                 </tr>
@@ -646,6 +647,7 @@ export const InsurancePage: React.FC = () => {
                       <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{formatToman(t.contractPrice)} ریال</td>
                       <td className="py-3 tabular-nums text-[#59A7F5] font-semibold">{formatToman(t.insuranceShare)} ریال</td>
                       <td className="py-3 tabular-nums text-[#2EC4A6] font-semibold">{formatToman(t.patientShare)} ریال</td>
+                      <td className="py-3 tabular-nums text-[#F5B544] font-semibold">{t.patientFranchisePercent === undefined ? '—' : `${toPersianDigits(t.patientFranchisePercent)}٪`}</td>
                       <td className="py-3">
                         <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold text-[10px]">
                           {t.version}
