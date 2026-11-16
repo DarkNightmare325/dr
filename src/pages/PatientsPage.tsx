@@ -68,12 +68,16 @@ export const PatientsPage: React.FC = () => {
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
+  const [newReferralFranchisePercent, setNewReferralFranchisePercent] = useState('0');
+  const [referralFranchiseDrafts, setReferralFranchiseDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
 
   useEffect(() => {
     setNewReferralInsurerId('');
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
+    setNewReferralFranchisePercent('0');
+    setReferralFranchiseDrafts({});
     setReferralError('');
   }, [activePatient?.id]);
 
@@ -131,8 +135,10 @@ export const PatientsPage: React.FC = () => {
     const insurer = insurers.find((item) => item.id === newReferralInsurerId && item.isActive);
     const number = newReferralNumber.trim();
     const dateJalali = toEnglishDigits(newReferralDate.trim());
-    if (!insurer || !number || !isValidJalaliDate(dateJalali)) {
-      setReferralError('بیمه فعال، شماره معرفی‌نامه و تاریخ شمسی معتبر را وارد کنید.');
+    const franchisePercent = Number(newReferralFranchisePercent);
+    if (!insurer || !number || !isValidJalaliDate(dateJalali) ||
+        !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) {
+      setReferralError('بیمه فعال، شماره و تاریخ معتبر معرفی‌نامه و فرانشیز بین صفر تا صد را وارد کنید.');
       return;
     }
     const existingLetters = activePatient.referralLetters ?? [];
@@ -142,6 +148,7 @@ export const PatientsPage: React.FC = () => {
       insurerName: insurer.name,
       number,
       dateJalali,
+      franchisePercent,
       createdAtJalali: getCurrentJalaliDate(),
     };
     const saved = updatePatient(activePatient.id, { referralLetters: [...existingLetters, newLetter] });
@@ -152,6 +159,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralInsurerId('');
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
+    setNewReferralFranchisePercent('0');
     setReferralError('');
   };
 
@@ -783,7 +791,7 @@ export const PatientsPage: React.FC = () => {
                   <span className="rounded-lg bg-[#352746] px-3 py-1.5 text-[11px] font-semibold text-[#B79AFF]">{toPersianDigits((activePatient.referralLetters ?? []).length)} معرفی‌نامه</span>
                 </div>
                 {hasPermission(currentUser, 'edit_patients') && (
-                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#3D4050] bg-[#171821] p-3 md:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#3D4050] bg-[#171821] p-3 md:grid-cols-5">
                     <label className="block text-[11px] text-[#B9B8C8]">
                       شرکت بیمه *
                       <select value={newReferralInsurerId} onChange={(e) => setNewReferralInsurerId(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
@@ -799,9 +807,14 @@ export const PatientsPage: React.FC = () => {
                       تاریخ معرفی‌نامه *
                       <input value={newReferralDate} onChange={(e) => setNewReferralDate(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] tabular-nums" />
                     </label>
+                    <label className="block text-[11px] text-[#B9B8C8]">
+                      درصد فرانشیز معرفی‌نامه *
+                      <input type="number" inputMode="decimal" min="0" max="100" step="0.01" required value={newReferralFranchisePercent} onChange={(e) => setNewReferralFranchisePercent(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] tabular-nums" />
+                    </label>
                     <div className="flex items-end">
                       <button type="button" onClick={handleAddReferralLetter} className="h-10 w-full rounded-xl bg-[#8B5CF6] px-4 text-xs font-bold text-white hover:bg-[#9B70FA]">ثبت معرفی‌نامه جدید</button>
                     </div>
+                    <p className="text-[10px] leading-5 text-[#85869A] md:col-span-5">این درصد متعلق به همین معرفی‌نامه است و در ثبت خدمات بیمه‌ای به‌صورت خودکار اعمال می‌شود. فرانشیز صفر یعنی خدمت آزاد ثبت می‌شود و برای بیمه ارسال نخواهد شد.</p>
                     {referralError && <p className="text-[11px] text-[#EF5B6B] md:col-span-4">{referralError}</p>}
                   </div>
                 )}
@@ -814,7 +827,40 @@ export const PatientsPage: React.FC = () => {
                           <div className="font-semibold text-[#F4F3F8]">{letter.insurerName} <span className="text-[#85869A]">· شماره {toPersianDigits(letter.number)}</span></div>
                           <div className="text-[#A6A5B5]">تاریخ: {toPersianDigits(letter.dateJalali)}</div>
                         </div>
-                        <span className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${isLatest ? 'bg-[#8B5CF6]/20 text-[#C4A8FF]' : 'bg-[#343644] text-[#85869A]'}`}>{isLatest ? 'فعال برای ثبت خدمات جدید' : 'سوابق معرفی‌نامه'}</span>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="text-[10px] text-[#B9B8C8]">فرانشیز
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              disabled={!hasPermission(currentUser, 'edit_patients')}
+                              value={referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent))}
+                              onChange={(event) => setReferralFranchiseDrafts((previous) => ({ ...previous, [letter.id]: event.target.value }))}
+                              onBlur={() => {
+                                const rawValue = (referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent))).trim();
+                                const nextValue = Number(rawValue);
+                                if (!rawValue || !Number.isFinite(nextValue) || nextValue < 0 || nextValue > 100) {
+                                  alert('درصد فرانشیز معرفی‌نامه باید عددی بین صفر تا صد باشد.');
+                                  setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
+                                  return;
+                                }
+                                if (nextValue === letter.franchisePercent) {
+                                  setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
+                                  return;
+                                }
+                                const nextLetters = (activePatient.referralLetters ?? []).map((item) => item.id === letter.id ? { ...item, franchisePercent: nextValue } : item);
+                                if (!updatePatient(activePatient.id, { referralLetters: nextLetters })) {
+                                  alert('ذخیره درصد فرانشیز معرفی‌نامه انجام نشد.');
+                                }
+                                setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
+                              }}
+                              className="mr-1 h-8 w-20 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50"
+                            />٪
+                          </label>
+                          <span className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${isLatest ? 'bg-[#8B5CF6]/20 text-[#C4A8FF]' : 'bg-[#343644] text-[#85869A]'}`}>{isLatest ? 'فعال برای ثبت خدمات جدید' : 'سوابق معرفی‌نامه'}</span>
+                        </div>
                       </div>
                     );
                   })}
