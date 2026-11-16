@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   ShieldCheck,
@@ -21,15 +21,18 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
-import { InsuranceCompany, TariffItem, InsuranceClaim } from '../types';
+import { InsuranceCompany, TariffItem, InsuranceClaim, Patient } from '../types';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 
 export const InsurancePage: React.FC = () => {
   const {
     insurers,
     tariffs,
+    patients,
     claims,
     insuranceReceipts,
+    setActivePatient,
+    setActiveModule,
     addInsuranceCompany,
     updateInsuranceCompany,
     addTariff,
@@ -38,6 +41,7 @@ export const InsurancePage: React.FC = () => {
     updateClaimReview,
     closeInsuranceClaim,
     updateClaimPhotos,
+    updateReferralLetterMaterials,
     submitClaimBatch,
     currentUser,
   } = useClinic();
@@ -52,18 +56,7 @@ export const InsurancePage: React.FC = () => {
   // Selected claims for Batch submission
   const [selectedClaimIds, setSelectedClaimIds] = useState<string[]>([]);
   const [batchNumberInput, setBatchNumberInput] = useState<string>('BATCH-1404-01');
-  const [printReferralClaims, setPrintReferralClaims] = useState<InsuranceClaim[] | null>(null);
 
-  useEffect(() => {
-    if (!printReferralClaims) return;
-    const handleAfterPrint = () => setPrintReferralClaims(null);
-    window.addEventListener('afterprint', handleAfterPrint);
-    const timer = window.setTimeout(() => printElement('.insurance-referral-print-surface'), 120);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('afterprint', handleAfterPrint);
-    };
-  }, [printReferralClaims]);
 
   // Insurer Add / Edit Modal (Section 14.12)
   const [isInsurerModalOpen, setIsInsurerModalOpen] = useState(false);
@@ -115,39 +108,50 @@ export const InsurancePage: React.FC = () => {
     }
   };
 
-  // Filtered claims for currently selected insurer
-  const insurerClaims = claims.filter((c) => c.insurerId === selectedInsurerIdForClaims && !c.isClosed);
-
-  const displayedClaims = insurerClaims.filter((c) => {
-    if (claimsSubFilter === 'unsubmitted') return c.submissionStatus === 'unsubmitted';
-    if (claimsSubFilter === 'submitted') return c.submissionStatus === 'submitted';
-    if (claimsSubFilter === 'overdue_20') return isOverdue20Days(c.letterOfIntroDateJalali) && c.submissionStatus === 'unsubmitted';
+  // Build the worklist from patient referral letters so a letter appears even before any service is registered.
+  const insurerClaims = claims.filter((claim) => claim.insurerId === selectedInsurerIdForClaims);
+  const allReferralRows = patients.flatMap((patient) => (patient.referralLetters ?? [])
+    .filter((letter) => letter.insurerId === selectedInsurerIdForClaims)
+    .map((letter) => {
+      const letterClaims = insurerClaims.filter((claim) =>
+        claim.fileNumber === patient.fileNumber &&
+        (claim.referralLetterId
+          ? claim.referralLetterId === letter.id
+          : claim.letterOfIntroNumber === letter.number && claim.letterOfIntroDateJalali === letter.dateJalali)
+      );
+      const activeClaims = letterClaims.filter((claim) => !claim.isClosed);
+      const pendingClaims = activeClaims.filter((claim) => claim.submissionStatus === 'unsubmitted');
+      const preOpReceived = letter.preOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.preOpPhotoReceived)));
+      const postOpReceived = letter.postOpPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.postOpPhotoReceived)));
+      const cbctReceived = letter.cbctPhotoReceived ?? (letterClaims.length > 0 && letterClaims.every((claim) => Boolean(claim.cbctPhotoReceived)));
+      return {
+        key: patient.id + ':' + letter.id,
+        patient,
+        letter,
+        claims: letterClaims,
+        pendingClaims,
+        services: [...new Set(letterClaims.map((claim) => claim.serviceName))],
+        isOverdue: isOverdue20Days(letter.dateJalali),
+        isSubmitted: activeClaims.length > 0 && activeClaims.every((claim) => claim.submissionStatus === 'submitted'),
+        preOpReceived,
+        postOpReceived,
+        cbctReceived,
+        claimedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.claimedAmount) ? claim.claimedAmount : 0), 0),
+        expectedTotal: letterClaims.reduce((total, claim) => total + (Number.isSafeInteger(claim.expectedInsuranceAmount) ? (claim.expectedInsuranceAmount ?? 0) : 0), 0),
+      };
+    })
+  );
+  const displayedPatientClaims = allReferralRows.filter((row) => {
+    if (claimsSubFilter === 'unsubmitted') return row.pendingClaims.length > 0;
+    if (claimsSubFilter === 'submitted') return row.isSubmitted;
+    if (claimsSubFilter === 'overdue_20') return row.isOverdue;
     return true;
   });
 
-
-  // Each row represents one patient's referral letter, not the entire patient-insurer history.
-  const displayedPatientClaims = Array.from(displayedClaims.reduce((groups, claim) => {
-    const referralKey = claim.referralLetterId || `${claim.letterOfIntroNumber || 'legacy'}:${claim.letterOfIntroDateJalali || ''}`;
-    const key = `${claim.fileNumber}:${claim.insurerId}:${referralKey}`;
-    const group = groups.get(key) || { key, claims: [] as InsuranceClaim[] };
-    group.claims.push(claim);
-    groups.set(key, group);
-    return groups;
-  }, new Map<string, { key: string; claims: InsuranceClaim[] }>()).values()).map((group) => ({
-    ...group,
-    primary: group.claims[0],
-    services: [...new Set(group.claims.map((claim) => claim.serviceName))],
-    isOverdue: group.claims.some((claim) => isOverdue20Days(claim.letterOfIntroDateJalali) && claim.submissionStatus === 'unsubmitted'),
-    isSubmitted: group.claims.every((claim) => claim.submissionStatus === 'submitted'),
-    preOpReceived: group.claims.every((claim) => Boolean(claim.preOpPhotoReceived)),
-    postOpReceived: group.claims.every((claim) => Boolean(claim.postOpPhotoReceived)),
-    implantClaims: group.claims.filter((claim) => claim.isImplant || claim.serviceName.includes('ایمپلنت')),
-    claimedTotal: group.claims.reduce((total, claim) => total + (Number.isSafeInteger(claim.claimedAmount) ? claim.claimedAmount : 0), 0),
-    expectedTotal: group.claims.reduce((total, claim) => total + (Number.isSafeInteger(claim.expectedInsuranceAmount) ? (claim.expectedInsuranceAmount ?? 0) : 0), 0),
-  }));
-
-  const handlePrintReferral = (groupClaims: InsuranceClaim[]) => setPrintReferralClaims([...groupClaims]);
+  const handlePrintReferral = (patient: Patient) => {
+    setActivePatient(patient);
+    setActiveModule('documents');
+  };
 
   // Toggle claim selection for batch submission
   const handleToggleClaimSelect = (id: string) => {
@@ -159,7 +163,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleSelectAllUnsubmitted = () => {
-    const unsubmittedIds = displayedClaims.filter((c) => c.submissionStatus === 'unsubmitted').map((c) => c.id);
+    const unsubmittedIds = displayedPatientClaims.flatMap((row) => row.pendingClaims.map((claim) => claim.id));
     setSelectedClaimIds(unsubmittedIds);
   };
 
@@ -502,6 +506,7 @@ export const InsurancePage: React.FC = () => {
                     <th className="no-print py-2.5 w-8 text-center">انتخاب</th>
                     <th className="py-2.5">شماره پرونده</th>
                     <th className="py-2.5">نام بیمار</th>
+                    <th className="py-2.5">نوع بیمه</th>
                     <th className="py-2.5">شماره معرفی‌نامه</th>
                     <th className="py-2.5">تاریخ معرفی‌نامه</th>
                     <th className="py-2.5">خدمت انجام‌شده</th>
@@ -514,63 +519,62 @@ export const InsurancePage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {displayedPatientClaims.map((group) => {
-                    const c = group.primary;
-                    const allSelected = group.claims.every((claim) => selectedClaimIds.includes(claim.id));
-                    const isImplantService = group.implantClaims.length > 0;
-                    const toggleGroup = (ids: string[], checked: boolean) => setSelectedClaimIds((previous) => checked
-                      ? [...new Set([...previous, ...ids])]
-                      : previous.filter((id) => !ids.includes(id)));
-                    const updateGroupPhotos = (ids: string[], updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
-                      ids.forEach((id) => updateClaimPhotos(id, updates));
+                  {displayedPatientClaims.map((row) => {
+                    const allSelected = row.pendingClaims.length > 0 && row.pendingClaims.every((claim) => selectedClaimIds.includes(claim.id));
+                    const togglePendingClaims = (checked: boolean) => setSelectedClaimIds((previous) => checked
+                      ? [...new Set([...previous, ...row.pendingClaims.map((claim) => claim.id)])]
+                      : previous.filter((id) => !row.pendingClaims.some((claim) => claim.id === id)));
+                    const saveMaterial = (field: 'preOpPhotoReceived' | 'postOpPhotoReceived' | 'cbctPhotoReceived', checked: boolean) => {
+                      if (!updateReferralLetterMaterials(row.patient.id, row.letter.id, { [field]: checked })) {
+                        alert('ذخیره وضعیت مدارک انجام نشد؛ مجوز بیمه را بررسی کنید.');
+                      }
                     };
                     return (
-                      <tr key={group.key} className="hover:bg-[#2B2D39]/50 transition-colors">
+                      <tr key={row.key} className="hover:bg-[#2B2D39]/50 transition-colors">
                         <td className="no-print py-3 text-center">
-                          <input type="checkbox" checked={allSelected} onChange={(e) => toggleGroup(group.claims.map((claim) => claim.id), e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer" />
+                          <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
                         </td>
-                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
-                        <td className="py-3 font-semibold text-[#F4F3F8]">
-                          {c.patientName}
-                          {c.patientPhone && <span className="block text-[10px] text-[#85869A]">{toPersianDigits(c.patientPhone)}</span>}
-                          <span className="block text-[10px] text-[#85869A]">{toPersianDigits(group.claims.length)} درمان</span>
-                        </td>
-                        <td className="py-3 font-semibold tabular-nums text-[#F4F3F8]">{c.letterOfIntroNumber ? toPersianDigits(c.letterOfIntroNumber) : '—'}</td>
-                        <td className="py-3 tabular-nums text-[#B9B8C8]">{c.letterOfIntroDateJalali ? toPersianDigits(c.letterOfIntroDateJalali) : '—'}</td>
-                        <td className="py-3 font-medium text-[#F4F3F8]">{group.services.join('، ')}<span className="mt-1 block text-[10px] text-[#85869A]">مطالبه: {formatToman(group.claimedTotal)} ریال</span></td>
+                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
+                        <td className="py-3 font-semibold text-[#F4F3F8]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[10px] text-[#85869A]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
+                        <td className="py-3 text-[#B9B8C8]">{row.letter.insurerName}</td>
+                        <td className="py-3 font-semibold tabular-nums text-[#F4F3F8]">{toPersianDigits(row.letter.number)}</td>
+                        <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(row.letter.dateJalali)}</td>
+                        <td className="py-3 font-medium text-[#F4F3F8]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[10px] text-[#85869A]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
                           <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input type="checkbox" checked={group.preOpReceived} onChange={(e) => updateGroupPhotos(group.claims.map((claim) => claim.id), { preOpPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                            <span className={group.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{group.preOpReceived ? 'دریافت شد' : 'دریافت نشده'}</span>
+                            <input type="checkbox" checked={row.preOpReceived} onChange={(e) => saveMaterial('preOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                            <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
                           </label>
                         </td>
                         <td className="py-3 text-center">
                           <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input type="checkbox" checked={group.postOpReceived} onChange={(e) => updateGroupPhotos(group.claims.map((claim) => claim.id), { postOpPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
-                            <span className={group.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{group.postOpReceived ? 'دریافت شد' : 'دریافت نشده'}</span>
+                            <input type="checkbox" checked={row.postOpReceived} onChange={(e) => saveMaterial('postOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
+                            <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
                           </label>
                         </td>
                         <td className="py-3 text-center">
-                          {isImplantService ? (
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                              <input type="checkbox" checked={group.implantClaims.every((claim) => Boolean(claim.cbctPhotoReceived))} onChange={(e) => updateGroupPhotos(group.implantClaims.map((claim) => claim.id), { cbctPhotoReceived: e.target.checked })} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                              <span className="text-[#59A7F5]">{group.implantClaims.every((claim) => Boolean(claim.cbctPhotoReceived)) ? 'دریافت شد' : 'کسری CBCT'}</span>
-                            </label>
-                          ) : <span className="text-[#85869A] text-[11px]">غیر ایمپلنت</span>}
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                            <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                            <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                          </label>
                         </td>
                         <td className="py-3">
-                          {group.isSubmitted ? (
+                          {row.isSubmitted ? (
                             <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">همه ارسال شده</span>
+                          ) : row.pendingClaims.length > 0 ? (
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">ارسال نشده</span>
+                          ) : row.claims.length === 0 ? (
+                            <span className="text-[10px] text-[#85869A]">بدون خدمت</span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">{group.claims.some((claim) => claim.submissionStatus === 'submitted') ? 'ارسال بخشی از درمان‌ها' : 'ارسال نشده'}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">ارسال بخشی / بسته‌شده</span>
                           )}
                         </td>
                         <td className="py-3">
-                          {group.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
+                          {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
-                          <button type="button" onClick={() => handlePrintReferral(group.claims)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
-                            <Printer size={12} /> چاپ معرفی‌نامه
+                          <button type="button" onClick={() => handlePrintReferral(row.patient)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                            <Printer size={12} /> فرم رسمی بیمه
                           </button>
                         </td>
                       </tr>
@@ -578,8 +582,8 @@ export const InsurancePage: React.FC = () => {
                   })}
                   {displayedPatientClaims.length === 0 && (
                     <tr>
-                      <td colSpan={12} className="py-12 text-center text-[#85869A]">
-                        پرونده‌ای در این دسته‌بندی و شرکت بیمه یافت نشد.
+                      <td colSpan={13} className="py-12 text-center text-[#85869A]">
+                        معرفی‌نامه‌ای برای این شرکت بیمه یافت نشد.
                       </td>
                     </tr>
                   )}
@@ -587,33 +591,6 @@ export const InsurancePage: React.FC = () => {
               </table>
             </div>
           </div>
-        </div>
-      )}
-
-      {printReferralClaims && printReferralClaims.length > 0 && (
-        <div id="insurance-letter-print" className="print-surface print-trigger-only insurance-referral-print-surface">
-          <div className="mb-6 border-b border-slate-300 pb-4 text-right">
-            <h1 className="text-xl font-bold">گزارش خدمات بیمه بر اساس معرفی‌نامه</h1>
-            <p className="mt-2 text-sm">بیمه: {printReferralClaims[0].insurerName}</p>
-            <p className="mt-1 text-sm">بیمار: {printReferralClaims[0].patientName} · شماره پرونده: {toPersianDigits(printReferralClaims[0].fileNumber)}</p>
-            <p className="mt-1 text-sm">شماره معرفی‌نامه: {toPersianDigits(printReferralClaims[0].letterOfIntroNumber || '—')} · تاریخ: {toPersianDigits(printReferralClaims[0].letterOfIntroDateJalali || '—')}</p>
-          </div>
-          <table className="w-full border-collapse text-right text-sm">
-            <thead><tr><th className="border border-slate-400 p-2">ردیف</th><th className="border border-slate-400 p-2">شرح خدمت بیمه‌ای</th><th className="border border-slate-400 p-2">نوع مطالبه</th><th className="border border-slate-400 p-2">مبلغ مبنای بیمه</th><th className="border border-slate-400 p-2">سهم قابل مطالبه</th></tr></thead>
-            <tbody>
-              {printReferralClaims.map((claim, index) => (
-                <tr key={claim.id}>
-                  <td className="border border-slate-400 p-2 text-center">{toPersianDigits(index + 1)}</td>
-                  <td className="border border-slate-400 p-2">{claim.serviceName}</td>
-                  <td className="border border-slate-400 p-2">{claim.isInsuranceOnly ? 'مطالبه کامل از بیمه' : 'بیمه‌ای عادی'}</td>
-                  <td className="border border-slate-400 p-2 text-center">{formatToman(claim.claimedAmount)} ریال</td>
-                  <td className="border border-slate-400 p-2 text-center">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr><th colSpan={3} className="border border-slate-400 p-2 text-left">جمع کل</th><th className="border border-slate-400 p-2 text-center">{formatToman(printReferralClaims.reduce((sum, claim) => sum + claim.claimedAmount, 0))} ریال</th><th className="border border-slate-400 p-2 text-center">{formatToman(printReferralClaims.reduce((sum, claim) => sum + (claim.expectedInsuranceAmount ?? claim.claimedAmount), 0))} ریال</th></tr></tfoot>
-          </table>
-          <div className="mt-8 flex justify-between text-sm"><span>مسئول بیمه: ................................</span><span>مهر و امضا: ................................</span></div>
         </div>
       )}
 

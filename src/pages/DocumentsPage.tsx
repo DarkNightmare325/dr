@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Printer,
@@ -29,6 +29,13 @@ export const DocumentsPage: React.FC = () => {
     canPrintInsurance ? 'insurance_report_form' : canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
+  const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
+  useEffect(() => {
+    if (latestReferralLetter?.insurerId) {
+      setSelectedInsurerId(latestReferralLetter.insurerId);
+      setSelectedTemplate('insurance_report_form');
+    }
+  }, [activePatient?.id, latestReferralLetter?.id]);
   const selectedInsurer = selectedInsurerId === 'free' || selectedInsurerId === 'all' ? undefined : insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
@@ -63,7 +70,6 @@ export const DocumentsPage: React.FC = () => {
     : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
-  const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   // Insurer form: only the latest referral. "All" mode: every performed service except insurance-only entries.
   const insuranceReportTreatments = patientTreatments.filter((treatment) =>
     treatment.serviceRole !== 'insurance_claim' &&
