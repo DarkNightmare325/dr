@@ -614,7 +614,7 @@ export const InsurancePage: React.FC = () => {
                         </td>
                         <td className="no-print py-3">
                           <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
-                            <Printer size={12} /> فرم رسمی بیمه
+                            <Printer size={12} /> پیش‌نمایش فرم بیمه
                           </button>
                         </td>
                       </tr>
