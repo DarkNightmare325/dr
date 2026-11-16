@@ -61,7 +61,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right animate-in fade-in zoom-in-95 duration-150">
+      <div className="print-surface workday-print-surface w-full max-w-2xl bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[#30323E] mb-6">
           <div className="flex items-center gap-3">
@@ -79,7 +79,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-[#2B2D39] text-[#85869A] hover:text-[#F4F3F8] flex items-center justify-center"
+            className="no-print w-8 h-8 rounded-lg bg-[#2B2D39] text-[#85869A] hover:text-[#F4F3F8] flex items-center justify-center"
           >
             <X size={18} />
           </button>
@@ -152,7 +152,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
         {/* Reopen Section if closed */}
         {!currentWorkDayOpen && (
-          <div className="mb-6 p-4 rounded-2xl bg-[#EF5B6B]/10 border border-[#EF5B6B]/30">
+          <div className="no-print mb-6 p-4 rounded-2xl bg-[#EF5B6B]/10 border border-[#EF5B6B]/30">
             <div className="flex items-center gap-2 text-xs font-bold text-[#EF5B6B] mb-2">
               <AlertOctagon size={16} />
               <span>روز کاری توسط {workDay.closedBy || 'مدیر'} در ساعت {workDay.closedAtJalali} بسته شده است.</span>
@@ -194,9 +194,9 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-between pt-2">
+        <div className="no-print flex items-center justify-between pt-2">
           <button
-            onClick={() => window.print()}
+            onClick={() => { if (document.querySelector('.workday-print-surface')) window.print(); }}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-medium flex items-center gap-2"
           >
             <Printer size={15} />
