@@ -342,7 +342,7 @@ export const DocumentsPage: React.FC = () => {
                 ["نام بیمه‌شده اصلی", activePatient.organizationName || '—'],
                 ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)],
                 ["نام بیمه‌گذار", selectedInsurerId === 'free' ? '—' : selectedInsurer?.name || '—'],
-                ["سقف پوشش", selectedInsurer?.capAmount != null ? `${formatToman(selectedInsurer.capAmount)} ریال` : '—'],
+                ["سقف پوشش", selectedInsurerId !== 'free' && selectedInsurer?.capAmount != null ? `${formatToman(selectedInsurer.capAmount)} ریال` : '—'],
                 ["نوع تعرفه", selectedInsurerId === 'free' ? 'تعرفه آزاد' : 'تعرفه قرارداد'],
                 ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'],
                 ["فرانشیز", insuranceFranchiseLabel],
