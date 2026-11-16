@@ -439,7 +439,7 @@ export const TreatmentsPage: React.FC = () => {
                 setSelectedInsurerId(e.target.value);
                 setSelectedTariffId('');
                 setSelectedInsuranceTariffId('');
-                setFranchisePercent('0');
+                setFranchisePercent(latestReferralLetter?.franchisePercent == null ? '' : String(latestReferralLetter.franchisePercent));
                 setIsInsuranceOnly(false);
               }}
               className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -482,25 +482,54 @@ export const TreatmentsPage: React.FC = () => {
           </div>
           {selectedInsurerId && (
             <>
-              <div className="md:col-span-2">
-                <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه (اختیاری)</label>
-                <select value={selectedInsuranceTariffId} onChange={(e) => setSelectedInsuranceTariffId(e.target.value)}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]">
-                  <option value="">بدون خدمت معادل — محاسبه بر اساس خدمت واقعی</option>
-                  {availableInsuranceTariffs.map((tar) => (
-                    <option key={tar.id} value={tar.id}>
-                      {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
-                    </option>
-                  ))}
+              {hasInsuranceCoverage && (
+                <div className="md:col-span-2">
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه (اختیاری)</label>
+                  <select value={selectedInsuranceTariffId} onChange={(e) => setSelectedInsuranceTariffId(e.target.value)}
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]">
+                    <option value="">بدون خدمت معادل — محاسبه بر اساس خدمت واقعی</option>
+                    {availableInsuranceTariffs.map((tar) => (
+                      <option key={tar.id} value={tar.id}>
+                        {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-[#B9B8C8] mb-1 font-medium">فرانشیز معرفی‌نامه *</label>
+                <select
+                  value={franchisePercent}
+                  disabled={isInsuranceOnly || !hasConfiguredReferralFranchise}
+                  onChange={(event) => {
+                    const nextValue = event.target.value;
+                    if (nextValue === '0' && Number(referralFranchisePercent) > 0) {
+                      const confirmed = window.confirm('با انتخاب فرانشیز صفر، این خدمت آزاد محاسبه می‌شود؛ مبلغ آن از بیمار دریافت خواهد شد و در فهرست خدمات ارسالی به بیمه قرار نمی‌گیرد. ادامه می‌دهید؟');
+                      if (!confirmed) return;
+                    }
+                    setFranchisePercent(nextValue);
+                    setSelectedInsuranceTariffId('');
+                  }}
+                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-50"
+                >
+                  {hasConfiguredReferralFranchise ? (
+                    <>
+                      <option value={String(referralFranchisePercent)}>{toPersianDigits(referralFranchisePercent)}٪ · مطابق معرفی‌نامه</option>
+                      {referralFranchisePercent !== 0 && <option value="0">۰٪ · ثبت این خدمت به‌صورت آزاد</option>}
+                    </>
+                  ) : <option value="">درصد فرانشیز در معرفی‌نامه ثبت نشده</option>}
                 </select>
               </div>
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">درصد فرانشیز بیمه *</label>
-                <input type="number" inputMode="decimal" min="0" max="100" step="0.01" value={franchisePercent}
-                  disabled={isInsuranceOnly}
-                  onChange={(e) => setFranchisePercent(e.target.value)}
-                  className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40" />
-              </div>
+              {!hasConfiguredReferralFranchise && (
+                <p className="md:col-span-3 rounded-lg border border-dashed border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] text-[#F5B544]">
+                  درصد فرانشیز این معرفی‌نامه قدیمی ثبت نشده است. برای فعال‌شدن خدمات بیمه‌ای، آن را در پرونده بیمار تکمیل کنید.
+                </p>
+              )}
+              {isFreeByZeroFranchise && (
+                <p className="md:col-span-3 rounded-lg border border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] leading-5 text-[#F5B544]">
+                  فرانشیز صفر انتخاب شده است؛ این خدمت با قیمت آزاد محاسبه می‌شود، به حساب بیمار منظور می‌شود و هیچ ردیفی از آن برای بیمه ساخته یا ارسال نخواهد شد.
+                </p>
+              )}
             </>
           )}
 
