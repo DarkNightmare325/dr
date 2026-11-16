@@ -586,6 +586,11 @@
   margin: 5mm;
 }
 
+@page receipt {
+  size: 80mm auto;
+  margin: 0;
+}
+
 /* Print only an explicitly selected document/report surface.
    This prevents Electron/Chromium from capturing the application UI. */
 @media screen {
@@ -666,6 +671,25 @@
 
   .insurance-report-paper thead th {
     background: #e5e7eb !important;
+  }
+
+  .appointment-card-print-surface {
+    left: calc(50% - 52.5mm) !important;
+    right: auto !important;
+    width: 105mm !important;
+    max-width: 105mm !important;
+    padding: 7mm !important;
+    border: 1px solid #111827 !important;
+  }
+
+  .payment-receipt-print-surface {
+    page: receipt;
+    left: calc(50% - 40mm) !important;
+    right: auto !important;
+    width: 80mm !important;
+    max-width: 80mm !important;
+    padding: 4mm !important;
+    border: 1px solid #111827 !important;
   }
 
   .insurance-report-paper table,
