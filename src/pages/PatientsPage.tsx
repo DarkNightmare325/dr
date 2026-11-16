@@ -136,7 +136,7 @@ export const PatientsPage: React.FC = () => {
     const number = newReferralNumber.trim();
     const dateJalali = toEnglishDigits(newReferralDate.trim());
     const franchisePercent = Number(newReferralFranchisePercent);
-    if (!insurer || !number || !isValidJalaliDate(dateJalali) ||
+    if (!insurer || !number || !isValidJalaliDate(dateJalali) || !newReferralFranchisePercent.trim() ||
         !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) {
       setReferralError('بیمه فعال، شماره و تاریخ معتبر معرفی‌نامه و فرانشیز بین صفر تا صد را وارد کنید.');
       return;
