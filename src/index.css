@@ -613,6 +613,24 @@
     visibility: visible !important;
   }
 
+  .print-surface,
+  .print-surface * {
+    color: #111827 !important;
+    text-shadow: none !important;
+  }
+
+  .print-surface button,
+  .print-surface input,
+  .print-surface select,
+  .print-surface textarea,
+  .print-surface .no-print {
+    display: none !important;
+  }
+
+  .print-surface * {
+    box-shadow: none !important;
+  }
+
   .print-surface {
     position: absolute !important;
     top: 0 !important;
@@ -638,6 +656,16 @@
     width: 100% !important;
     min-height: 277mm !important;
     padding: 0 !important;
+  }
+
+  .insurance-report-paper thead th {
+    background: #e5e7eb !important;
+  }
+
+  .insurance-report-paper table,
+  .insurance-report-paper th,
+  .insurance-report-paper td {
+    border-color: #111827 !important;
   }
 
   .report-print-surface,
