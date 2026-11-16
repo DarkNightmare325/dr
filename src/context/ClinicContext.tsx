@@ -1231,10 +1231,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       : undefined;
     const patientReferralLetters = patient?.referralLetters ?? [];
     const latestReferralLetter = patientReferralLetters[patientReferralLetters.length - 1];
-    const referralLetterIsCurrent = !tData.insurerId || Boolean(
+    const referralLetterIsCurrent = !tData.insurerId && !tData.isFreeByZeroFranchise || Boolean(
       latestReferralLetter && latestReferralLetter.id === tData.referralLetterId &&
-      latestReferralLetter.insurerId === tData.insurerId &&
+      (!tData.insurerId || latestReferralLetter.insurerId === tData.insurerId) &&
       Boolean(latestReferralLetter.number?.trim()) && isValidJalaliDate(latestReferralLetter.dateJalali)
+    );
+    const referralFranchiseMatches = !tData.insurerId && !tData.isFreeByZeroFranchise || Boolean(
+      latestReferralLetter &&
+      typeof latestReferralLetter.franchisePercent === 'number' &&
+      Number.isFinite(latestReferralLetter.franchisePercent) &&
+      (tData.isInsuranceOnly
+        ? tData.franchisePercent === 0
+        : tData.isFreeByZeroFranchise
+          ? tData.franchisePercent === 0
+          : tData.franchisePercent === latestReferralLetter.franchisePercent)
     );
     const validationError = validateTreatmentAmounts(tData);
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
@@ -1243,12 +1253,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
       !insuranceSettlement ||
       !referralLetterIsCurrent ||
+      !referralFranchiseMatches ||
+      (!tData.isInsuranceOnly && tData.franchisePercent === 0) ||
       !tData.insuranceClaimServiceName?.trim() ||
       !tData.insuranceClaimServiceCode?.trim() ||
       tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
       tData.insuranceShare !== insuranceSettlement?.insuranceShare ||
       tData.patientShare !== insuranceSettlement?.patientShare ||
       (tData.isInsuranceOnly && (tData.franchisePercent !== 0 || tData.franchiseAmount !== 0 || tData.patientShare !== 0 || tData.discount !== 0 || tData.netPayable !== 0))
+    );
+    const invalidFreeByZeroFranchise = Boolean(tData.isFreeByZeroFranchise) && (
+      Boolean(tData.insurerId) ||
+      !referralLetterIsCurrent ||
+      !referralFranchiseMatches ||
+      tData.franchisePercent !== 0 ||
+      tData.franchiseAmount !== 0 ||
+      tData.insuranceShare !== 0 ||
+      (tData.insuranceClaimBaseAmount ?? 0) !== 0 ||
+      Boolean(tData.insuranceClaimServiceName) ||
+      Boolean(tData.isInsuranceOnly)
     );
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
@@ -1283,9 +1306,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: performingDoctor.fullName,
       assistantName: assistant?.fullName,
       insuranceName: selectedInsurer?.name || 'آزاد',
-      referralLetterId: selectedInsurer ? latestReferralLetter?.id : undefined,
-      letterOfIntroNumber: selectedInsurer ? latestReferralLetter?.number : undefined,
-      letterOfIntroDateJalali: selectedInsurer ? latestReferralLetter?.dateJalali : undefined,
+      referralLetterId: selectedInsurer || tData.isFreeByZeroFranchise ? latestReferralLetter?.id : undefined,
+      letterOfIntroNumber: selectedInsurer || tData.isFreeByZeroFranchise ? latestReferralLetter?.number : undefined,
+      letterOfIntroDateJalali: selectedInsurer || tData.isFreeByZeroFranchise ? latestReferralLetter?.dateJalali : undefined,
       serviceRole: 'performed',
       id: createRecordId('t'),
       createdBy: currentUser ? currentUser.fullName : 'دندان‌پزشک',
