@@ -362,7 +362,7 @@ export const AccountingPage: React.FC = () => {
           <div className="print-surface accounting-journal-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
               <h3 className="text-sm font-bold text-[#F4F3F8]">آخرین فیش‌های دریافتی صندوق و پوز</h3>
-              <button onClick={() => printElement('.accounting-journal-print-surface') className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1" className="text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
+              <button onClick={() => printElement('.accounting-journal-print-surface')} className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
                 <Printer size={13} />
                 <span>چاپ دفتر روزنامه</span>
               </button>
