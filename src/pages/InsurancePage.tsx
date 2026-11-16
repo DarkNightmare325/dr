@@ -443,7 +443,7 @@ export const InsurancePage: React.FC = () => {
           }`}
         >
           <AlertTriangle size={14} />
-          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.length)})</span>
+          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0))).length)})</span>
         </button>
       </div>
       {/* ===================== TAB 1: PATIENT CLAIMS & SUBMISSION (Section 14.9) ===================== */}
