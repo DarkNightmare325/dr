@@ -1055,8 +1055,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const validUpdatedFranchise = !franchiseChanged || isValidFranchisePercent(proposedLetter.franchisePercent);
         const validUpdatedCap = !capChanged ||
           (Number.isSafeInteger(proposedLetter.insuranceCapAmount) && (proposedLetter.insuranceCapAmount ?? 0) > 0);
-        if (!identityIsPreserved || (!franchiseChanged && !capChanged) || !validUpdatedFranchise || !validUpdatedCap) {
-          logAuditEvent('پرونده بیماران', 'رد ویرایش مشخصات مالی معرفی‌نامه', 'مشخصات اصلی معرفی‌نامه قابل تغییر نیست؛ درصد فرانشیز باید بین صفر تا صد و سقف تعهد باید عدد صحیح مثبت باشد.', `شناسه ${patientId}`, 'failure');
+        const linkedReferralClaims = capChanged
+          ? claims.filter((claim) =>
+              claim.fileNumber === existingPatient.fileNumber &&
+              claim.insurerId === previousLetter.insurerId &&
+              (claim.referralLetterId
+                ? claim.referralLetterId === previousLetter.id
+                : claim.letterOfIntroNumber === previousLetter.number && claim.letterOfIntroDateJalali === previousLetter.dateJalali)
+            )
+          : [];
+        const alreadyUsedInsuranceShare = capChanged
+          ? sumSafeIntegerAmounts(linkedReferralClaims.map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount))
+          : 0;
+        const capCoversExistingClaims = !capChanged ||
+          (alreadyUsedInsuranceShare !== null && (proposedLetter.insuranceCapAmount ?? 0) >= alreadyUsedInsuranceShare);
+        if (!identityIsPreserved || (!franchiseChanged && !capChanged) || !validUpdatedFranchise || !validUpdatedCap || !capCoversExistingClaims) {
+          logAuditEvent('پرونده بیماران', 'رد ویرایش مشخصات مالی معرفی‌نامه', 'مشخصات اصلی معرفی‌نامه قابل تغییر نیست؛ فرانشیز باید بین صفر تا صد باشد و سقف تعهد نباید از سهم بیمه خدمات ثبت‌شده کمتر باشد.', `شناسه ${patientId}`, 'failure');
           return false;
         }
         normalizedUpdates.referralLetters = previousLetters.map((letter, index) =>
