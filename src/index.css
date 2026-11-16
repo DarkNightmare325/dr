@@ -588,6 +588,10 @@
 
 /* Print only an explicitly selected document/report surface.
    This prevents Electron/Chromium from capturing the application UI. */
+@media screen {
+  .print-trigger-only { display: none !important; }
+}
+
 @media print {
   html,
   body,
@@ -633,6 +637,7 @@
   }
 
   [data-print-active='true'] {
+    display: block !important;
     position: absolute !important;
     top: 0 !important;
     right: 0 !important;
