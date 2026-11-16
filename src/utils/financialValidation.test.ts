@@ -78,14 +78,16 @@ test('rejects inconsistent treatment shares, discounts and tooth numbers', () =>
   assert.ok(validateTreatmentAmounts({ ...treatment, toothNumber: 49 }));
 });
 
-test('insurance-only treatment is fully claimed from insurer without any patient charge', () => {
+test('insurance-only treatment calculates franchise and patient share but never bills the patient', () => {
   const insuranceOnly = {
     ...treatment, insurerId: 'ins_iran', isInsuranceOnly: true,
-    insuranceShare: 800, patientShare: 0, discount: 0, netPayable: 0,
-    insuranceClaimBaseAmount: 800, franchisePercent: 0, franchiseAmount: 0,
+    insuranceShare: 720, patientShare: 280, discount: 0, netPayable: 0,
+    insuranceClaimBaseAmount: 800, franchisePercent: 10, franchiseAmount: 80,
   };
   assert.equal(validateTreatmentAmounts(insuranceOnly), null);
-  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, patientShare: 1 }));
+  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, patientShare: 0 }));
+  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, netPayable: 1 }));
+  assert.ok(validateTreatmentAmounts({ ...insuranceOnly, franchiseAmount: 0 }));
   assert.ok(validateTreatmentAmounts({ ...insuranceOnly, insurerId: undefined }));
 });
 
