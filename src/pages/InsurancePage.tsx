@@ -28,7 +28,7 @@ export const InsurancePage: React.FC = () => {
   const {
     insurers,
     tariffs,
-    patients,
+    insuranceReferralPatients,
     claims,
     insuranceReceipts,
     setActivePatient,
@@ -89,7 +89,7 @@ export const InsurancePage: React.FC = () => {
   const [claimReceiptMethod, setClaimReceiptMethod] = useState('انتقال بانکی');
   const [claimReceiptTracking, setClaimReceiptTracking] = useState('');
 
-  // Flag introduction letters that are at least 20 calendar days old (Tehran local date).
+  // Flag introduction letters more than 20 calendar days old (Tehran local date).
   const isOverdue20Days = (dateJalali?: string) => {
     if (!dateJalali) return false;
     const parse = (value: string) => value.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -109,7 +109,7 @@ export const InsurancePage: React.FC = () => {
 
   // Build the worklist from patient referral letters so a letter appears even before any service is registered.
   const insurerClaims = claims.filter((claim) => claim.insurerId === selectedInsurerIdForClaims);
-  const allReferralRows = patients.flatMap((patient) => (patient.referralLetters ?? [])
+  const allReferralRows = insuranceReferralPatients.flatMap((patient) => (patient.referralLetters ?? [])
     .filter((letter) => letter.insurerId === selectedInsurerIdForClaims)
     .map((letter) => {
       const letterClaims = insurerClaims.filter((claim) =>

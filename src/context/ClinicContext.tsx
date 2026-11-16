@@ -107,6 +107,7 @@ interface ClinicContextType {
 
   // Patient Management (Section 4.3, 12.1, 12.2, 14.2)
   patients: Patient[];
+  insuranceReferralPatients: Patient[];
   activePatient: Patient | null;
   setActivePatient: (patient: Patient | null) => void;
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
@@ -3071,6 +3072,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_accounting');
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_accounting');
+  const clientInsuranceReferralPatients = exposeRecordsToClient(canExposeClinicData && canViewInsurance, patients.filter((patient) => patient.isActive).map(projectPatient));
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
   const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
@@ -3114,6 +3116,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeModule,
         setActiveModule,
         patients: clientPatients,
+        insuranceReferralPatients: clientInsuranceReferralPatients,
         activePatient: clientActivePatient,
         setActivePatient: selectActivePatient,
         searchPatient,
