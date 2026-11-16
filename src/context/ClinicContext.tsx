@@ -3072,7 +3072,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_accounting');
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_accounting');
-  const clientInsuranceReferralPatients = exposeRecordsToClient(canExposeClinicData && canViewInsurance, patients.filter((patient) => patient.isActive).map(projectPatient));
+  const clientInsuranceReferralPatients = exposeRecordsToClient(canExposeClinicData && canViewInsurance, patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })));
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
   const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
