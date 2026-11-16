@@ -1275,7 +1275,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
-        (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata ||
+        (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata || invalidFreeByZeroFranchise ||
         (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
