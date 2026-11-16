@@ -68,7 +68,7 @@ export const PatientsPage: React.FC = () => {
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
-  const [newReferralFranchisePercent, setNewReferralFranchisePercent] = useState('0');
+  const [newReferralFranchisePercent, setNewReferralFranchisePercent] = useState('');
   const [referralFranchiseDrafts, setReferralFranchiseDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
 
@@ -76,7 +76,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralInsurerId('');
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
-    setNewReferralFranchisePercent('0');
+    setNewReferralFranchisePercent('');
     setReferralFranchiseDrafts({});
     setReferralError('');
   }, [activePatient?.id]);
@@ -159,7 +159,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralInsurerId('');
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
-    setNewReferralFranchisePercent('0');
+    setNewReferralFranchisePercent('');
     setReferralError('');
   };
 
@@ -815,7 +815,7 @@ export const PatientsPage: React.FC = () => {
                       <button type="button" onClick={handleAddReferralLetter} className="h-10 w-full rounded-xl bg-[#8B5CF6] px-4 text-xs font-bold text-white hover:bg-[#9B70FA]">ثبت معرفی‌نامه جدید</button>
                     </div>
                     <p className="text-[10px] leading-5 text-[#85869A] md:col-span-5">این درصد متعلق به همین معرفی‌نامه است و در ثبت خدمات بیمه‌ای به‌صورت خودکار اعمال می‌شود. فرانشیز صفر یعنی خدمت آزاد ثبت می‌شود و برای بیمه ارسال نخواهد شد.</p>
-                    {referralError && <p className="text-[11px] text-[#EF5B6B] md:col-span-4">{referralError}</p>}
+                    {referralError && <p className="text-[11px] text-[#EF5B6B] md:col-span-5">{referralError}</p>}
                   </div>
                 )}
                 <div className="space-y-2">
