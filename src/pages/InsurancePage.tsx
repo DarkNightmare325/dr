@@ -148,7 +148,6 @@ export const InsurancePage: React.FC = () => {
     if (claimsSubFilter === 'overdue_20') return row.isOverdue;
     return true;
   });
-
   const submissionHistory = Array.from(claims
     .filter((claim) => claim.submissionStatus === 'submitted' && Boolean(claim.submissionBatchNo?.trim()))
     .reduce((groups, claim) => {
@@ -180,7 +179,7 @@ export const InsurancePage: React.FC = () => {
       totalClaimed: batch.claims.reduce((sum, claim) => sum + claim.claimedAmount, 0),
       totalExpected: batch.claims.reduce((sum, claim) => sum + (claim.expectedInsuranceAmount ?? claim.claimedAmount), 0),
     }))
-    .sort((left, right) => toEnglishDigits(right.date).localeCompare(toEnglishDigits(left.date)) || right.batchNo.localeCompare(left.batchNo)));
+    .sort((left, right) => toEnglishDigits(right.date).localeCompare(toEnglishDigits(left.date)) || right.batchNo.localeCompare(left.batchNo));
 
   const handlePrintReferral = (patient: Patient, referralLetterId: string) => {
     setActivePatient(patient);
@@ -297,8 +296,7 @@ export const InsurancePage: React.FC = () => {
     setIsTariffModalOpen(true);
   };
 
-  const handleAddTariffSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleAddTariffSubmit = (e: React.FormEvent) => {    e.preventDefault();
     if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
     if ((tariffType === 'insurance' && !selectedInsurerIdForTariff) || !serviceName.trim() || !tariffVersion.trim()) {
       alert(tariffType === 'insurance'
@@ -448,7 +446,6 @@ export const InsurancePage: React.FC = () => {
           <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.length)})</span>
         </button>
       </div>
-
       {/* ===================== TAB 1: PATIENT CLAIMS & SUBMISSION (Section 14.9) ===================== */}
       {activeTab === 'patient_claims' && (
         <div className="space-y-4">
@@ -597,8 +594,7 @@ export const InsurancePage: React.FC = () => {
                           </label>
                         </td>
                         <td className="py-3 text-center">
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">                            <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
                             <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
                           </label>
                         </td>
@@ -747,8 +743,7 @@ export const InsurancePage: React.FC = () => {
                         <span className="text-[#85869A] font-normal">سقف تعیین نشده (نامحدود)</span>
                       )}
                     </td>
-                    <td className="py-3">
-                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
+                    <td className="py-3">                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
                         ins.isActive ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#85869A]/20 text-[#85869A]'
                       }`}>
                         {ins.isActive ? 'قرارداد فعال' : 'غیرفعال'}
@@ -897,8 +892,7 @@ export const InsurancePage: React.FC = () => {
                   onChange={(e) => setInsurerName(e.target.value)}
                   placeholder="مثلاً: بیمه پاسارگاد"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  required
-                />
+                  required                />
               </div>
 
               <div>
@@ -1047,8 +1041,7 @@ export const InsurancePage: React.FC = () => {
                     value={freePrice}
                     onChange={(e) => setFreePrice(formatCurrencyWithCommas(e.target.value))}
                     required={tariffType === 'free'}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
-                  />
+                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"                  />
                 </div>
                 {tariffType === 'insurance' && (
                 <div>
@@ -1197,8 +1190,7 @@ export const InsurancePage: React.FC = () => {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          </div>        </div>
       )}
     </div>
   );
