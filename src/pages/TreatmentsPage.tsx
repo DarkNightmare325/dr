@@ -201,7 +201,16 @@ export const TreatmentsPage: React.FC = () => {
       alert('برای ثبت خدمت بیمه‌ای، ابتدا آخرین معرفی‌نامه بیمار را در پرونده او ثبت کنید.');
       return;
     }
-    if (selectedInsurerId && !insuranceSettlement) {
+    if (selectedInsurerId && (!hasConfiguredReferralFranchise || !franchisePercent.trim())) {
+      alert('درصد فرانشیز این معرفی‌نامه ثبت نشده است. ابتدا آن را در پرونده بیمار تکمیل کنید.');
+      return;
+    }
+    if (selectedInsurerId && !isInsuranceOnly &&
+        franchisePercentValue !== referralFranchisePercent && franchisePercentValue !== 0) {
+      alert('درصد فرانشیز قابل تغییر نیست و باید مطابق معرفی‌نامه باشد؛ فقط صفر برای ثبت خدمت به‌صورت آزاد مجاز است.');
+      return;
+    }
+    if (hasInsuranceCoverage && !insuranceSettlement) {
       alert('مبنای تعرفه بیمه (خدمت معادل در صورت انتخاب) نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
       return;
     }
@@ -261,7 +270,7 @@ export const TreatmentsPage: React.FC = () => {
     const assistantObj = assistants.find((a) => a.id === assistantId);
     const assistantName = assistantObj ? assistantObj.fullName : undefined;
 
-    const insurerObj = insurers.find((i) => i.id === selectedInsurerId);
+    const insurerObj = hasInsuranceCoverage ? insurers.find((i) => i.id === selectedInsurerId) : undefined;
 
     const createdTreatment = addTreatment({
       fileNumber: activePatient.fileNumber,
@@ -284,15 +293,16 @@ export const TreatmentsPage: React.FC = () => {
       isFullDiscount: initialPatientShare > 0 && discount === initialPatientShare,
       netPayable,
       insuranceName: insurerObj ? insurerObj.name : 'آزاد',
-      insurerId: selectedInsurerId || undefined,
+      insurerId: hasInsuranceCoverage ? selectedInsurerId : undefined,
       referralLetterId: selectedInsurerId ? latestReferralLetter?.id : undefined,
-      isInsuranceOnly: selectedInsurerId ? isInsuranceOnly : false,
-       insuranceClaimBaseAmount: selectedInsurerId ? insuranceBaseAmount : undefined,
-       insuranceClaimServiceName: selectedInsurerId ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
-       insuranceClaimServiceCode: selectedInsurerId ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
-       insuranceClaimTariffVersion: selectedInsurerId ? (activeInsuranceTariff?.version || actualTariffVersion) : undefined,
-       franchisePercent: selectedInsurerId ? franchisePercentValue : undefined,
-       franchiseAmount: selectedInsurerId ? franchiseAmount : undefined,
+      isFreeByZeroFranchise,
+      isInsuranceOnly: hasInsuranceCoverage ? isInsuranceOnly : false,
+      insuranceClaimBaseAmount: hasInsuranceCoverage ? insuranceBaseAmount : undefined,
+      insuranceClaimServiceName: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
+      insuranceClaimServiceCode: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
+      insuranceClaimTariffVersion: hasInsuranceCoverage ? (activeInsuranceTariff?.version || actualTariffVersion) : undefined,
+      franchisePercent: hasInsuranceCoverage || isFreeByZeroFranchise ? franchisePercentValue : undefined,
+      franchiseAmount: hasInsuranceCoverage || isFreeByZeroFranchise ? franchiseAmount : undefined,
       isHiddenFromReception,
       tariffVersion: activeTariff ? activeTariff.version : 'ثبت دستی',
       notes,
@@ -302,11 +312,15 @@ export const TreatmentsPage: React.FC = () => {
       alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
-    alert(isInsuranceOnly ? 'خدمت بیمه‌ای خاص ثبت شد و تمام مبلغ مبنای آن برای مطالبه از بیمه ثبت گردید؛ هیچ مبلغی به حساب بیمار اضافه نشد.' : 'درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
+    alert(isFreeByZeroFranchise
+      ? 'فرانشیز این خدمت صفر انتخاب شد؛ خدمت به‌صورت آزاد ثبت شد، مبلغ آن از بیمار محاسبه می‌شود و در فهرست خدمات ارسالی به بیمه نمایش داده نخواهد شد.'
+      : isInsuranceOnly
+        ? 'خدمت بیمه‌ای خاص ثبت شد و تمام مبلغ مبنای آن برای مطالبه از بیمه ثبت گردید؛ هیچ مبلغی به حساب بیمار اضافه نشد.'
+        : 'درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
     setNotes('');
     setSelectedInsuranceTariffId('');
-    setFranchisePercent('0');
+    setFranchisePercent(latestReferralLetter?.franchisePercent == null ? '' : String(latestReferralLetter.franchisePercent));
     setIsInsuranceOnly(false);
     setIsHiddenFromReception(false);
     setDiscountAmount('');
