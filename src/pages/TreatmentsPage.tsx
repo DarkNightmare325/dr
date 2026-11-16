@@ -622,14 +622,14 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {selectedInsurerId && (
+        {selectedInsurerId && !isFreeByZeroFranchise && (
           <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
               const checked = e.target.checked;
               setIsInsuranceOnly(checked);
               if (checked) { setDiscountAmount(''); setDiscountReason(''); }
             }} className="mt-0.5 h-4 w-4 accent-[#59A7F5]" />
-            <span><strong>مطالبه کامل از بیمه (بدون دریافت از بیمار)</strong><span className="mt-1 block text-[11px] text-[#85869A]">در این حالت فرانشیز صفر می‌شود، مبلغ مبنای بیمه به‌طور کامل مطالبه می‌شود و هیچ مبلغی به بدهی بیمار اضافه نخواهد شد.</span></span>
+            <span><strong>مطالبه کامل از بیمه (استثنای مستقل از فرانشیز معرفی‌نامه)</strong><span className="mt-1 block text-[11px] text-[#85869A]">در این حالت فقط برای همین خدمت سهم بیمار صفر و تمام مبنای تعرفه از بیمه مطالبه می‌شود؛ درصد ثبت‌شده روی معرفی‌نامه تغییر نمی‌کند.</span></span>
           </label>
         )}
 
@@ -711,7 +711,7 @@ export const TreatmentsPage: React.FC = () => {
                       <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} />
                     </span>
                   </td>
-                  <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName} <span className="mr-1 text-[10px] text-[#85869A]">{t.serviceRole === 'insurance_claim' ? '· ردیف سند بیمه' : '· خدمت واقعی'}</span></td>
+                  <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
                   <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
                   <td className="py-3 text-[11px] text-[#9B70FA] font-medium">
                     {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
