@@ -57,7 +57,7 @@ export const InsurancePage: React.FC = () => {
     if (!printReferralClaims) return;
     const handleAfterPrint = () => setPrintReferralClaims(null);
     window.addEventListener('afterprint', handleAfterPrint);
-    const timer = window.setTimeout(() => window.print(), 120);
+    const timer = window.setTimeout(() => { if (document.querySelector('.insurance-referral-print-surface')) window.print(); }, 120);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('afterprint', handleAfterPrint);
@@ -482,7 +482,7 @@ export const InsurancePage: React.FC = () => {
                 <span>ارسال دسته به بیمه</span>
               </button>
               <button
-                onClick={() => window.print()}
+                onClick={() => { if (document.querySelector('.insurance-claims-list-print-surface')) window.print(); }}
                 className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
                 title="چاپ فهرست بیمه"
               >
@@ -493,7 +493,7 @@ export const InsurancePage: React.FC = () => {
           </div>
 
           {/* Claims Table */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+          <div className={`bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3 ${printReferralClaims ? '' : 'print-surface insurance-claims-list-print-surface'}`}>
             <div className="overflow-x-auto text-xs">
               <table className="w-full text-right">
                 <thead>
@@ -590,7 +590,7 @@ export const InsurancePage: React.FC = () => {
       )}
 
       {printReferralClaims && printReferralClaims.length > 0 && (
-        <div id="insurance-letter-print" className="hidden">
+        <div id="insurance-letter-print" className="print-surface insurance-referral-print-surface">
           <div className="mb-6 border-b border-slate-300 pb-4 text-right">
             <h1 className="text-xl font-bold">گزارش خدمات بیمه بر اساس معرفی‌نامه</h1>
             <p className="mt-2 text-sm">بیمه: {printReferralClaims[0].insurerName}</p>
@@ -615,7 +615,6 @@ export const InsurancePage: React.FC = () => {
           <div className="mt-8 flex justify-between text-sm"><span>مسئول بیمه: ................................</span><span>مهر و امضا: ................................</span></div>
         </div>
       )}
-      {printReferralClaims && <style>{`@media print { body * { visibility: hidden !important; } #insurance-letter-print, #insurance-letter-print * { visibility: visible !important; } #insurance-letter-print { display: block !important; position: absolute; inset: 0; width: 100%; padding: 24px; background: #fff; color: #111; } }`}</style>}
 
       {/* ===================== TAB 2: INSURERS & CAPS (Section 14.12) ===================== */}
       {activeTab === 'insurers' && (
