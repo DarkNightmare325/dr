@@ -2196,9 +2196,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const safeBatchNo = typeof batchNo === 'string' ? batchNo.trim().slice(0, 100) : '';
     const uniqueClaimIds = Array.isArray(claimIds) ? [...new Set(claimIds.filter((id) => typeof id === 'string'))] : [];
     const selectedClaims = uniqueClaimIds.map((id) => claims.find((claim) => claim.id === id));
+    const batchInsurerId = selectedClaims[0]?.insurerId;
+    const batchNumberAlreadyUsed = claims.some((claim) =>
+      claim.submissionStatus === 'submitted' &&
+      claim.insurerId === batchInsurerId &&
+      claim.submissionBatchNo?.trim() === safeBatchNo
+    );
     if (!safeBatchNo || uniqueClaimIds.length === 0 || uniqueClaimIds.length !== claimIds.length ||
-        selectedClaims.some((claim) => !claim || claim.submissionStatus === 'submitted')) {
-      logAuditEvent('بیمه و تعرفه', 'رد ارسال دسته‌ای نامعتبر', 'شماره دسته خالی است، پرونده تکراری/ناموجود است یا پرونده قبلاً ارسال شده است.', undefined, 'failure');
+        selectedClaims.some((claim) => !claim || claim.submissionStatus === 'submitted' || claim.insurerId !== batchInsurerId) ||
+        batchNumberAlreadyUsed) {
+      logAuditEvent('بیمه و تعرفه', 'رد ارسال دسته‌ای نامعتبر', 'شماره دسته تکراری/خالی است، بیمه اقلام یکسان نیست یا پرونده تکراری/ناموجود/ارسال‌شده است.', undefined, 'failure');
       return false;
     }
     const submittedAt = getCurrentJalaliDate();

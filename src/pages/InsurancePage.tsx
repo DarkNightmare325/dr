@@ -22,6 +22,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, Patient } from '../types';
+import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 
 export const InsurancePage: React.FC = () => {
@@ -46,7 +47,7 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'patient_claims' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
+  const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
   const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
@@ -147,6 +148,39 @@ export const InsurancePage: React.FC = () => {
     if (claimsSubFilter === 'overdue_20') return row.isOverdue;
     return true;
   });
+
+  const submissionHistory = Array.from(claims
+    .filter((claim) => claim.submissionStatus === 'submitted' && Boolean(claim.submissionBatchNo?.trim()))
+    .reduce((groups, claim) => {
+      const date = claim.submissionDateJalali || 'نامشخص';
+      const key = [claim.insurerId, claim.submissionBatchNo!.trim(), date].join('|');
+      const group = groups.get(key) || {
+        key,
+        insurerId: claim.insurerId,
+        insurerName: claim.insurerName,
+        batchNo: claim.submissionBatchNo!.trim(),
+        date,
+        submittedBy: claim.submittedBy || 'نامشخص',
+        claims: [] as typeof claims,
+      };
+      group.claims.push(claim);
+      groups.set(key, group);
+      return groups;
+    }, new Map<string, {
+      key: string;
+      insurerId: string;
+      insurerName: string;
+      batchNo: string;
+      date: string;
+      submittedBy: string;
+      claims: typeof claims;
+    }>()).values())
+    .map((batch) => ({
+      ...batch,
+      totalClaimed: batch.claims.reduce((sum, claim) => sum + claim.claimedAmount, 0),
+      totalExpected: batch.claims.reduce((sum, claim) => sum + (claim.expectedInsuranceAmount ?? claim.claimedAmount), 0),
+    }))
+    .sort((left, right) => toEnglishDigits(right.date).localeCompare(toEnglishDigits(left.date)) || right.batchNo.localeCompare(left.batchNo)));
 
   const handlePrintReferral = (patient: Patient, referralLetterId: string) => {
     setActivePatient(patient);
@@ -378,6 +412,15 @@ export const InsurancePage: React.FC = () => {
           <span>بیماران بیمه‌ای و ارسال به بیمه</span>
         </button>
         <button
+          onClick={() => setActiveTab('submission_history')}
+          className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'submission_history' ? 'bg-[#352746] text-[#8B5CF6] font-bold border-b-2 border-[#8B5CF6]' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
+          }`}
+        >
+          <Clock size={14} />
+          <span>تاریخچه ارسال‌ها ({toPersianDigits(submissionHistory.length)})</span>
+        </button>
+        <button
           onClick={() => setActiveTab('insurers')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'insurers' ? 'bg-[#352746] text-[#8B5CF6] font-bold border-b-2 border-[#8B5CF6]' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
@@ -592,6 +635,78 @@ export const InsurancePage: React.FC = () => {
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ===================== SUBMISSION HISTORY ===================== */}
+      {activeTab === 'submission_history' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-4">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">تاریخچه دسته‌های ارسال‌شده به بیمه</h3>
+            <p className="mt-1 text-[11px] leading-5 text-[#A6A5B5]">
+              هر ردیف یک ارسال مستقل است؛ شماره دسته، تاریخ، ثبت‌کننده و اقلام همان ارسال از سوابق ثبت‌شده بازیابی می‌شود.
+            </p>
+          </div>
+          {submissionHistory.map((batch) => (
+            <section key={batch.key} className="overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#20212B] px-4 py-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-[#F4F3F8]">{batch.batchNo}</span>
+                    <span className="rounded-full bg-[#2EC4A6]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2EC4A6]">ارسال‌شده</span>
+                  </div>
+                  <p className="text-[11px] text-[#A6A5B5]">{batch.insurerName} · تاریخ ارسال: {toPersianDigits(batch.date)} · ثبت‌کننده: {batch.submittedBy}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
+                  <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatToman(batch.totalExpected)} ریال</span>
+                  <button type="button" disabled title="قالب چاپ پس از دریافت فایل نمونه شما اضافه می‌شود" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#41404E] bg-[#30313D] px-3 text-[10px] font-semibold text-[#85869A] opacity-70 cursor-not-allowed">
+                    <Printer size={13} /> قالب فرم و چاپ
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto p-3">
+                <table className="w-full text-right text-[11px]">
+                  <thead>
+                    <tr className="border-b border-[#3D4050] text-[#85869A]">
+                      <th className="px-2 py-2">شماره پرونده</th>
+                      <th className="px-2 py-2">نام بیمار</th>
+                      <th className="px-2 py-2">شماره معرفی‌نامه</th>
+                      <th className="px-2 py-2">شرح خدمت بیمه‌ای</th>
+                      <th className="px-2 py-2">مبلغ مبنا</th>
+                      <th className="px-2 py-2">سهم بیمه ارسالی</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#30323E]/70">
+                    {batch.claims.map((claim) => (
+                      <tr key={claim.id} className="text-[#D4D2DE]">
+                        <td className="px-2 py-2 tabular-nums">{toPersianDigits(claim.fileNumber)}</td>
+                        <td className="px-2 py-2">{claim.patientName}</td>
+                        <td className="px-2 py-2 tabular-nums">{toPersianDigits(claim.letterOfIntroNumber || '—')}</td>
+                        <td className="px-2 py-2">{claim.serviceName}</td>
+                        <td className="px-2 py-2 tabular-nums">{formatToman(claim.claimedAmount)} ریال</td>
+                        <td className="px-2 py-2 tabular-nums font-semibold text-[#59A7F5]">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-[#3D4050] font-bold text-[#F4F3F8]">
+                      <td colSpan={4} className="px-2 py-2">جمع این ارسال</td>
+                      <td className="px-2 py-2 tabular-nums">{formatToman(batch.totalClaimed)} ریال</td>
+                      <td className="px-2 py-2 tabular-nums text-[#59A7F5]">{formatToman(batch.totalExpected)} ریال</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </section>
+          ))}
+          {submissionHistory.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-[#41404E] bg-[#20212B] px-4 py-12 text-center">
+              <Clock size={24} className="mx-auto mb-2 text-[#85869A]" />
+              <p className="text-xs font-semibold text-[#D4D2DE]">هنوز دسته‌ای به بیمه ارسال نشده است</p>
+              <p className="mt-1 text-[10px] text-[#85869A]">پس از اولین ارسال دسته‌ای، تاریخچه آن در همین قسمت باقی می‌ماند.</p>
+            </div>
+          )}
         </div>
       )}
 
