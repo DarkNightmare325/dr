@@ -53,7 +53,7 @@ export const DocumentsPage: React.FC = () => {
     : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
-  const insuranceReportTreatments = patientTreatments.filter((t) => Boolean(selectedInsurer) && t.insurerId === selectedInsurer.id && (t.serviceRole === 'performed' || t.serviceRole === 'insurance_claim'));
+  const insuranceReportTreatments = patientTreatments.filter((t) => selectedInsurerId === 'free' ? !t.insurerId && t.serviceRole === 'performed' : Boolean(selectedInsurer) && t.insurerId === selectedInsurer.id && (t.serviceRole === 'performed' || t.serviceRole === 'insurance_claim'));
   const insuranceReportTotals = insuranceReportTreatments.reduce((a, t) => ({ gross: a.gross + (t.grossAmount || 0), patient: a.patient + (t.patientShare || 0), insurance: a.insurance + (t.insuranceShare || 0) }), { gross: 0, patient: 0, insurance: 0 });
   const submittedInsurerClaims = selectedInsurer
     ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
@@ -156,6 +156,7 @@ export const DocumentsPage: React.FC = () => {
             شرکت بیمه برای چاپ
             <select value={selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
               {insurers.map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}{!insurer.isActive ? ' (غیرفعال / سوابق)' : ''}</option>)}
+              <option value="free">تعرفه آزاد</option>
             </select>
           </label>
         )}
@@ -303,7 +304,7 @@ export const DocumentsPage: React.FC = () => {
               <h2 className="text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2><span>{toPersianDigits(getCurrentJalaliDate())}</span>
             </header>
             <div className="grid grid-cols-4 border-t border-r border-black">
-              {[["نام و نام خانوادگی", activePatient.firstName + ' ' + activePatient.lastName], ["نام بیمه‌شده اصلی", activePatient.organizationName || activePatient.firstName + ' ' + activePatient.lastName], ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)], ["نام بیمه‌گذار", selectedInsurer?.name || '—'], ["سقف پوشش", selectedInsurer?.capAmount ? formatToman(selectedInsurer.capAmount) + ' ریال' : '—'], ["نوع تعرفه", "تعرفه قرارداد"], ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'], ["فرانشیز", formatToman(insuranceReportTotals.patient) + ' ریال'], ["شماره سریال معرفی‌نامه", activePatient.referralLetters?.filter(x => x.insurerId === selectedInsurer?.id).sort((a,b) => toEnglishDigits(b.dateJalali).localeCompare(toEnglishDigits(a.dateJalali)))[0]?.number || '—'], ["نام مرکز", clinicIdentity.name]].map(([label, value]) => <div key={label} className="border-l border-b border-black p-2 min-h-9"><span>{label}:</span><strong className="block mt-1">{toPersianDigits(value || '—')}</strong></div>)}
+              {[["نام و نام خانوادگی", activePatient.firstName + ' ' + activePatient.lastName], ["نام بیمه‌شده اصلی", activePatient.organizationName || activePatient.firstName + ' ' + activePatient.lastName], ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)], ["نام بیمه‌گذار", selectedInsurerId === 'free' ? 'تعرفه آزاد' : selectedInsurer?.name || '—'], ["سقف پوشش", selectedInsurer?.capAmount ? formatToman(selectedInsurer.capAmount) + ' ریال' : '—'], ["نوع تعرفه", "تعرفه قرارداد"], ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'], ["فرانشیز", formatToman(insuranceReportTotals.patient) + ' ریال'], ["شماره سریال معرفی‌نامه", activePatient.referralLetters?.filter(x => x.insurerId === selectedInsurer?.id).sort((a,b) => toEnglishDigits(b.dateJalali).localeCompare(toEnglishDigits(a.dateJalali)))[0]?.number || '—'], ["نام مرکز", clinicIdentity.name]].map(([label, value]) => <div key={label} className="border-l border-b border-black p-2 min-h-9"><span>{label}:</span><strong className="block mt-1">{toPersianDigits(value || '—')}</strong></div>)}
             </div>
             <div className="my-3 space-y-2 leading-5"><p>مقتضی است پس از تطبیق مشخصات نامبرده با مدارک شناسایی معتبر نسبت به پذیرش بیمار اقدام فرمایید.</p><p>لطفاً خدمات ارائه‌شده برای بیمار در جدول زیر درج و مدارک همراه اسناد ارسال شود.</p><p className="font-bold">اسناد بدون امضای بیمار و مهر و امضای پزشک مورد تأیید نمی‌باشد.</p></div>
             <table className="w-full border-collapse table-fixed text-[8px]"><thead><tr className="bg-gray-200">{['ردیف','تاریخ انجام خدمات','شرح خدمات ارائه‌شده','شماره دندان','جمع تعرفه آزاد','سهم بیمار (فرانشیز)','سهم بیمه‌گر','امضای بیمار'].map(x => <th key={x} className="border border-black p-1">{x}</th>)}</tr></thead>
