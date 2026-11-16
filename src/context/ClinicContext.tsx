@@ -1332,7 +1332,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (tData.insurerId && latestReferralLetter?.insuranceCapAmount != null) {
       const usedInsuranceShare = getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber);
       const nextInsuranceShare = usedInsuranceShare === null ? null : usedInsuranceShare + tData.insuranceShare;
-      if (usedInsuranceShare === null || !Number.isSafeInteger(nextInsuranceShare) || nextInsuranceShare > latestReferralLetter.insuranceCapAmount) {
+      if (usedInsuranceShare === null || nextInsuranceShare === null || !Number.isSafeInteger(nextInsuranceShare) || nextInsuranceShare > latestReferralLetter.insuranceCapAmount) {
         logAuditEvent('ثبت درمان', 'رد ثبت خدمت به علت تکمیل سقف معرفی‌نامه',
           'مجموع سهم بیمه این معرفی‌نامه با ثبت این خدمت از سقف تعهد آن بیشتر می‌شود.',
           'معرفی‌نامه ' + latestReferralLetter.number, 'failure');
