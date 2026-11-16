@@ -304,6 +304,8 @@ export interface InsuranceClaim {
   rejectedAmount: number;
   status: 'submitted' | 'accepted' | 'rejected' | 'paid';
   managerDecision?: 'transfer_to_patient' | 'discount' | 'remain_receivable';
+  /** Date the manager finalized the insurer deduction decision. */
+  decisionDateJalali?: string;
   decisionAppliedToPatient?: boolean;
   decisionNotes?: string;
   /** Closed in the insurance workflow; retained in accounting history. */
