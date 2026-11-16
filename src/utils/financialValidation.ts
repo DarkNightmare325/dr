@@ -60,6 +60,9 @@ export function isValidFdiToothNumber(value: number): boolean {
 
 export function validateTreatmentAmounts(data: NewTreatment): string | null {
   const amounts = [data.grossAmount, data.insuranceShare, data.patientShare, data.discount, data.netPayable];
+  const claimBaseAmount = data.insuranceClaimBaseAmount;
+  const franchisePercent = data.franchisePercent;
+  const franchiseAmount = data.franchiseAmount;
   if (!amounts.every(isSafeNonNegativeInteger) || data.grossAmount <= 0) {
     return 'مبالغ درمان باید اعداد صحیح و غیرمنفی و مبلغ کل بزرگ‌تر از صفر باشد.';
   }
@@ -69,12 +72,12 @@ export function validateTreatmentAmounts(data: NewTreatment): string | null {
   }
   if (data.isInsuranceOnly && (
       !data.insurerId ||
-      !Number.isSafeInteger(data.insuranceClaimBaseAmount) ||
-      data.insuranceClaimBaseAmount <= 0 ||
-      data.insuranceShare > data.insuranceClaimBaseAmount ||
-      !Number.isFinite(data.franchisePercent) || data.franchisePercent < 0 || data.franchisePercent > 100 ||
-      !Number.isSafeInteger(data.franchiseAmount) ||
-      data.franchiseAmount + data.insuranceShare !== data.insuranceClaimBaseAmount ||
+      typeof claimBaseAmount !== 'number' || !Number.isSafeInteger(claimBaseAmount) ||
+      claimBaseAmount <= 0 ||
+      data.insuranceShare > claimBaseAmount ||
+      typeof franchisePercent !== 'number' || !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100 ||
+      typeof franchiseAmount !== 'number' || !Number.isSafeInteger(franchiseAmount) ||
+      franchiseAmount + data.insuranceShare !== claimBaseAmount ||
       data.discount !== 0 || data.netPayable !== 0
     )) {
     return 'خدمت بیمه‌ای خاص باید با فرانشیز معرفی‌نامه محاسبه شود، اما سهم بیمار نباید به بدهی تبدیل شود.';
