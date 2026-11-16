@@ -591,7 +591,7 @@ export const InsurancePage: React.FC = () => {
       )}
 
       {printReferralClaims && printReferralClaims.length > 0 && (
-        <div id="insurance-letter-print" className="print-surface insurance-referral-print-surface">
+        <div id="insurance-letter-print" className="print-surface print-trigger-only insurance-referral-print-surface">
           <div className="mb-6 border-b border-slate-300 pb-4 text-right">
             <h1 className="text-xl font-bold">گزارش خدمات بیمه بر اساس معرفی‌نامه</h1>
             <p className="mt-2 text-sm">بیمه: {printReferralClaims[0].insurerName}</p>
