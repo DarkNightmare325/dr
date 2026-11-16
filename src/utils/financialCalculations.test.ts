@@ -112,7 +112,7 @@ test('insurance settlement splits actual price, insurer document base, and franc
     insuranceShare: 8000,
     patientShare: 2000,
   });
-  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 10, true), {
+  assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 10), {
     franchiseAmount: 800,
     insuranceShare: 7200,
     patientShare: 2800,

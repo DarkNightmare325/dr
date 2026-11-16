@@ -1314,7 +1314,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     const validationError = validateTreatmentAmounts(tData);
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
-      ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number, Boolean(tData.isInsuranceOnly))
+      ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
     const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
       !insuranceSettlement ||

@@ -59,7 +59,6 @@ export function calculateInsuranceSettlement(
   performedAmount: number,
   insuranceBaseAmount: number,
   franchisePercent: number,
-  _insuranceOnly = false,
 ): InsuranceSettlement | null {
   if (!Number.isSafeInteger(performedAmount) || performedAmount <= 0 ||
       !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||

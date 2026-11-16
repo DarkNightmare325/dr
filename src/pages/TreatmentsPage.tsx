@@ -189,7 +189,7 @@ export const TreatmentsPage: React.FC = () => {
   const actualTariffVersion = activeTariff?.version || 'ثبت دستی';
   const insuranceBaseAmount = hasInsuranceCoverage ? (activeInsuranceTariff?.contractPrice ?? gross) : 0;
   const insuranceSettlement = hasInsuranceCoverage
-    ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue, isInsuranceOnly)
+    ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue)
     : null;
   const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
   const insShare = insuranceSettlement?.insuranceShare || 0;
