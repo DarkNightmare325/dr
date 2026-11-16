@@ -76,7 +76,7 @@ export const DocumentsPage: React.FC = () => {
     )[0];
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${selectedTemplate === 'insurance_report_form' ? 'insurance-report-mode' : ''}`}>
       {/* Top Header */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
