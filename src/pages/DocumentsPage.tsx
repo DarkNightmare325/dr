@@ -151,7 +151,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         </div>
 
-        {selectedTemplate === 'insurance_list' && canPrintInsurance && (
+        {(selectedTemplate === 'insurance_list' || selectedTemplate === 'insurance_report_form') && canPrintInsurance && (
           <label className="flex items-center gap-2 text-[#B9B8C8]">
             شرکت بیمه برای چاپ
             <select value={selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
