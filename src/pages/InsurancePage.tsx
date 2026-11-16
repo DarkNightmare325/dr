@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
-import { InsuranceCompany, TariffItem, InsuranceClaim, Patient } from '../types';
+import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 
 export const InsurancePage: React.FC = () => {
@@ -40,7 +40,6 @@ export const InsurancePage: React.FC = () => {
     deactivateTariff,
     updateClaimReview,
     closeInsuranceClaim,
-    updateClaimPhotos,
     updateReferralLetterMaterials,
     submitClaimBatch,
     currentUser,
@@ -102,7 +101,7 @@ export const InsurancePage: React.FC = () => {
       const [ty, tm, td] = jalaliToGregorian(todayYear, todayMonth, todayDay);
       const introUtc = Date.UTC(gy, gm - 1, gd);
       const todayUtc = Date.UTC(ty, tm - 1, td);
-      return Math.floor((todayUtc - introUtc) / 86400000) >= 20;
+      return Math.floor((todayUtc - introUtc) / 86400000) > 20;
     } catch {
       return false;
     }
@@ -498,7 +497,7 @@ export const InsurancePage: React.FC = () => {
           </div>
 
           {/* Claims Table */}
-          <div className={`bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3 ${printReferralClaims ? '' : 'print-surface insurance-claims-list-print-surface'}`}>
+          <div className="print-surface insurance-claims-list-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="overflow-x-auto text-xs">
               <table className="w-full text-right">
                 <thead>
