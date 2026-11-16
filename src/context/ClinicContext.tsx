@@ -994,30 +994,65 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (normalizedUpdates.referralLetters !== undefined) {
       const previousLetters = existingPatient.referralLetters ?? [];
       const nextLetters = normalizedUpdates.referralLetters;
+      const isValidFranchisePercent = (value: unknown): value is number =>
+        typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
       const prefixIsPreserved = Array.isArray(nextLetters) && previousLetters.every((letter, index) =>
         JSON.stringify(letter) === JSON.stringify(nextLetters[index])
       );
-      const appendedLetter = Array.isArray(nextLetters) ? nextLetters[nextLetters.length - 1] : undefined;
-      const selectedInsurer = appendedLetter && insurers.find((insurer) => insurer.id === appendedLetter.insurerId && insurer.isActive);
-      const normalizedNumber = typeof appendedLetter?.number === 'string' ? appendedLetter.number.trim() : '';
-      const normalizedDate = typeof appendedLetter?.dateJalali === 'string' ? toEnglishDigits(appendedLetter.dateJalali.trim()) : '';
-      if (!prefixIsPreserved || nextLetters.length !== previousLetters.length + 1 ||
-          !appendedLetter?.id || previousLetters.some((letter) => letter.id === appendedLetter.id) ||
-          !selectedInsurer || !normalizedNumber || !isValidJalaliDate(normalizedDate)) {
-        logAuditEvent('پرونده بیماران', 'رد ثبت معرفی‌نامه نامعتبر', 'برای افزودن معرفی‌نامه جدید باید بیمه فعال، شماره و تاریخ معتبر انتخاب شود؛ معرفی‌نامه‌های قبلی نیز قابل تغییر یا حذف نیستند.', `شناسه ${patientId}`, 'failure');
+
+      // New referral letters may only be appended; existing letters may only have their
+      // own franchise percentage edited. Identity, insurer, dates and history stay immutable.
+      if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length + 1 && prefixIsPreserved) {
+        const appendedLetter = nextLetters[nextLetters.length - 1];
+        const selectedInsurer = appendedLetter && insurers.find((insurer) => insurer.id === appendedLetter.insurerId && insurer.isActive);
+        const normalizedNumber = typeof appendedLetter?.number === 'string' ? appendedLetter.number.trim() : '';
+        const normalizedDate = typeof appendedLetter?.dateJalali === 'string' ? toEnglishDigits(appendedLetter.dateJalali.trim()) : '';
+        if (!appendedLetter?.id || previousLetters.some((letter) => letter.id === appendedLetter.id) ||
+            !selectedInsurer || !normalizedNumber || !isValidJalaliDate(normalizedDate) ||
+            !isValidFranchisePercent(appendedLetter.franchisePercent)) {
+          logAuditEvent('پرونده بیماران', 'رد ثبت معرفی‌نامه نامعتبر', 'برای افزودن معرفی‌نامه باید بیمه فعال، شماره، تاریخ معتبر و فرانشیز بین صفر تا صد وارد شود.', `شناسه ${patientId}`, 'failure');
+          return false;
+        }
+        normalizedUpdates.referralLetters = [
+          ...previousLetters,
+          {
+            id: appendedLetter.id,
+            insurerId: selectedInsurer.id,
+            insurerName: selectedInsurer.name,
+            number: normalizedNumber,
+            dateJalali: normalizedDate,
+            franchisePercent: appendedLetter.franchisePercent,
+            createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
+          } satisfies PatientReferralLetter,
+        ];
+      } else if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length) {
+        const changedIndexes = previousLetters
+          .map((letter, index) => JSON.stringify(letter) === JSON.stringify(nextLetters[index]) ? -1 : index)
+          .filter((index) => index >= 0);
+        if (changedIndexes.length !== 1) {
+          logAuditEvent('پرونده بیماران', 'رد ویرایش معرفی‌نامه', 'فقط درصد فرانشیز یک معرفی‌نامه در هر بار قابل ویرایش است.', `شناسه ${patientId}`, 'failure');
+          return false;
+        }
+        const changedIndex = changedIndexes[0];
+        const previousLetter = previousLetters[changedIndex];
+        const proposedLetter = nextLetters[changedIndex];
+        const identityIsPreserved = proposedLetter.id === previousLetter.id &&
+          proposedLetter.insurerId === previousLetter.insurerId &&
+          proposedLetter.insurerName === previousLetter.insurerName &&
+          proposedLetter.number === previousLetter.number &&
+          proposedLetter.dateJalali === previousLetter.dateJalali &&
+          proposedLetter.createdAtJalali === previousLetter.createdAtJalali;
+        if (!identityIsPreserved || !isValidFranchisePercent(proposedLetter.franchisePercent)) {
+          logAuditEvent('پرونده بیماران', 'رد ویرایش فرانشیز معرفی‌نامه', 'مشخصات اصلی معرفی‌نامه قابل تغییر نیست و فرانشیز باید عددی بین صفر تا صد باشد.', `شناسه ${patientId}`, 'failure');
+          return false;
+        }
+        normalizedUpdates.referralLetters = previousLetters.map((letter, index) =>
+          index === changedIndex ? { ...letter, franchisePercent: proposedLetter.franchisePercent } : letter
+        );
+      } else {
+        logAuditEvent('پرونده بیماران', 'رد تغییر سوابق معرفی‌نامه', 'معرفی‌نامه‌های قبلی قابل حذف، جابه‌جایی یا تغییر مشخصات نیستند.', `شناسه ${patientId}`, 'failure');
         return false;
       }
-      normalizedUpdates.referralLetters = [
-        ...previousLetters,
-        {
-          id: appendedLetter.id,
-          insurerId: selectedInsurer.id,
-          insurerName: selectedInsurer.name,
-          number: normalizedNumber,
-          dateJalali: normalizedDate,
-          createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
-        } satisfies PatientReferralLetter,
-      ];
     }
     if (normalizedUpdates.primaryDoctorId !== undefined) {
       const doctor = staffList.find((member) => member.id === normalizedUpdates.primaryDoctorId && member.role === 'doctor' && member.status === 'active');
