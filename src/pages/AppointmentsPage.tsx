@@ -586,7 +586,7 @@ export const AppointmentsPage: React.FC = () => {
       </div>
 
       {printingAppointment && (
-        <div className="print-surface appointment-card-print-surface">
+        <div className="print-surface print-trigger-only appointment-card-print-surface">
           <div style={{ fontFamily: 'sans-serif', color: '#111', border: '1px solid #bbb', padding: 24, maxWidth: 560, margin: '0 auto' }}>
             <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>کارت نوبت مراجعه</h2>
             <p>بیمار: {printingAppointment.patientName}</p>
