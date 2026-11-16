@@ -33,6 +33,7 @@ export const InsurancePage: React.FC = () => {
     insuranceReceipts,
     setActivePatient,
     setActiveModule,
+    setActiveReferralLetterId,
     addInsuranceCompany,
     updateInsuranceCompany,
     addTariff,
@@ -147,8 +148,9 @@ export const InsurancePage: React.FC = () => {
     return true;
   });
 
-  const handlePrintReferral = (patient: Patient) => {
+  const handlePrintReferral = (patient: Patient, referralLetterId: string) => {
     setActivePatient(patient);
+    setActiveReferralLetterId(referralLetterId);
     setActiveModule('documents');
   };
 
@@ -572,7 +574,7 @@ export const InsurancePage: React.FC = () => {
                           {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
-                          <button type="button" onClick={() => handlePrintReferral(row.patient)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                          <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
                             <Printer size={12} /> فرم رسمی بیمه
                           </button>
                         </td>

@@ -110,6 +110,8 @@ interface ClinicContextType {
   insuranceReferralPatients: Patient[];
   activePatient: Patient | null;
   setActivePatient: (patient: Patient | null) => void;
+  activeReferralLetterId: string | null;
+  setActiveReferralLetterId: (referralLetterId: string | null) => void;
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
@@ -446,6 +448,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Active Patient Context (Starts null - Rule 12.1)
   const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
+  const [activeReferralLetterId, setActiveReferralLetterId] = useState<string | null>(null);
 
   // Appointments
   const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
@@ -717,6 +720,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (currentUser) logAuditEvent('احراز هویت', 'خروج از سیستم', `کاربر ${currentUser.fullName} از حساب خود خارج شد`);
     setCurrentUser(null);
     setActivePatient(null);
+    setActiveReferralLetterId(null);
     setActiveModule('dashboard');
   };
 
@@ -3087,10 +3091,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const state = patientSelectionState.current;
     if (!state.canExposeClinicData || !candidate || !canAccessPatientRecords(state.currentUser)) {
       setActivePatient(null);
+      setActiveReferralLetterId(null);
       return;
     }
     const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
     setActivePatient(storedPatient || null);
+    setActiveReferralLetterId(null);
   }, []);
 
   return (
@@ -3119,6 +3125,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         insuranceReferralPatients: clientInsuranceReferralPatients,
         activePatient: clientActivePatient,
         setActivePatient: selectActivePatient,
+        activeReferralLetterId,
+        setActiveReferralLetterId,
         searchPatient,
         searchPatients,
         addPatient,

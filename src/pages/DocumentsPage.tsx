@@ -20,7 +20,7 @@ import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, ma
 import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
-  const { activePatient, setActivePatient, searchPatient, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
+  const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
   const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
@@ -30,12 +30,13 @@ export const DocumentsPage: React.FC = () => {
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
+  const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
   useEffect(() => {
-    if (latestReferralLetter?.insurerId) {
-      setSelectedInsurerId(latestReferralLetter.insurerId);
+    if (selectedReferralLetter?.insurerId) {
+      setSelectedInsurerId(selectedReferralLetter.insurerId);
       setSelectedTemplate('insurance_report_form');
     }
-  }, [activePatient?.id, latestReferralLetter?.id]);
+  }, [activePatient?.id, selectedReferralLetter?.id]);
   const selectedInsurer = selectedInsurerId === 'free' || selectedInsurerId === 'all' ? undefined : insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
@@ -77,10 +78,10 @@ export const DocumentsPage: React.FC = () => {
       ? !treatment.isInsuranceOnly
       : selectedInsurerId === 'free'
         ? !treatment.insurerId
-        : Boolean(selectedInsurer && latestReferralLetter &&
-            latestReferralLetter.insurerId === selectedInsurer.id &&
+        : Boolean(selectedInsurer && selectedReferralLetter &&
+            selectedReferralLetter.insurerId === selectedInsurer.id &&
             treatment.insurerId === selectedInsurer.id &&
-            treatment.referralLetterId === latestReferralLetter.id))
+            treatment.referralLetterId === selectedReferralLetter.id))
   );
   const insuranceReportServiceName = (treatment: (typeof patientTreatments)[number]) =>
     treatment.insuranceClaimServiceName ||
@@ -91,8 +92,8 @@ export const DocumentsPage: React.FC = () => {
     .map((treatment) => treatment.franchisePercent)
     .filter((value): value is number => typeof value === 'number'))];
   const insuranceFranchiseLabel = selectedInsurer
-    ? latestReferralLetter?.insurerId === selectedInsurer.id && typeof latestReferralLetter.franchisePercent === 'number'
-      ? `${toPersianDigits(latestReferralLetter.franchisePercent)}٪`
+    ? selectedReferralLetter?.insurerId === selectedInsurer.id && typeof selectedReferralLetter.franchisePercent === 'number'
+      ? `${toPersianDigits(selectedReferralLetter.franchisePercent)}٪`
       : '—'
     : insuranceFranchisePercentages.length === 1
       ? `${toPersianDigits(insuranceFranchisePercentages[0])}٪`
@@ -375,7 +376,7 @@ export const DocumentsPage: React.FC = () => {
                 ["فرانشیز", insuranceFranchiseLabel],
                 ["شماره سریال معرفی‌نامه", selectedInsurerId === 'all' || selectedInsurerId === 'free'
                   ? '—'
-                  : latestReferralLetter?.insurerId === selectedInsurer?.id ? latestReferralLetter.number : '—'],
+                  : selectedReferralLetter?.insurerId === selectedInsurer?.id ? selectedReferralLetter.number : '—'],
                 ["نام مرکز", clinicIdentity.name],
               ].map(([label, value]) => (
                 <div key={label} className="min-h-9 border-l border-b border-black p-2">
