@@ -152,6 +152,7 @@ interface ClinicContextType {
   updateClaimReview: (claimId: string, acceptedAmount: number, rejectedAmount: number, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string, receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }) => boolean;
   closeInsuranceClaim: (claimId: string) => boolean;
   updateClaimPhotos: (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => void;
+  updateReferralLetterMaterials: (patientId: string, referralLetterId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => boolean;
   submitClaimBatch: (claimIds: string[], batchNo: string) => boolean;
 
   // Accounting & Expenses (Section 4.9)
@@ -2132,6 +2133,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی وضعیت تصاویر مدارک', 'وضعیت تصاویر قبل از درمان، پایان کار یا CBCT به‌روزرسانی شد.', `سند ${claimId}`);
   };
 
+  // Store required-document status on the referral itself so it exists even before services are registered.
+  const updateReferralLetterMaterials = (
+    patientId: string,
+    referralLetterId: string,
+    updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean },
+  ): boolean => {
+    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه')) return false;
+    const patient = patients.find((item) => item.id === patientId && item.isActive);
+    const letter = patient?.referralLetters?.find((item) => item.id === referralLetterId);
+    const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
+    const entries = Object.entries(updates);
+    if (!patient || !letter || entries.length === 0 ||
+        entries.some(([key, value]) => !allowedFields.includes(key as typeof allowedFields[number]) || typeof value !== 'boolean')) {
+      logAuditEvent('بیمه و تعرفه', 'رد به‌روزرسانی مدارک معرفی‌نامه', 'پرونده، معرفی‌نامه یا وضعیت مدارک معتبر نیست.', referralLetterId, 'failure');
+      return false;
+    }
+    const safeUpdates = Object.fromEntries(entries) as Pick<PatientReferralLetter, 'preOpPhotoReceived' | 'postOpPhotoReceived' | 'cbctPhotoReceived'>;
+    const updateLetters = (record: Patient) => ({
+      ...record,
+      referralLetters: (record.referralLetters ?? []).map((item) => item.id === referralLetterId ? { ...item, ...safeUpdates } : item),
+    });
+    setPatients((previous) => previous.map((item) => item.id === patientId ? updateLetters(item) : item));
+    setActivePatient((previous) => previous?.id === patientId ? updateLetters(previous) : previous);
+    logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه', 'وضعیت عکس قبل، عکس بعد یا CBCT مستقیماً روی معرفی‌نامه ذخیره شد.', 'معرفی‌نامه ' + letter.number);
+    return true;
+  };
+
   // Submit claim batch (Section 14.9)
   const submitClaimBatch = (claimIds: string[], batchNo: string): boolean => {
     if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return false;
@@ -3130,6 +3158,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateClaimReview,
         closeInsuranceClaim,
         updateClaimPhotos,
+        updateReferralLetterMaterials,
         submitClaimBatch,
         expenses: exposeRecordsToClient(canExposeClinicData && canViewExpenses, expenses),
         addExpense,

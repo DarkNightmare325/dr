@@ -77,6 +77,9 @@ export interface PatientReferralLetter {
   franchisePercent?: number;
   /** Maximum cumulative insurer share allowed for this referral letter. */
   insuranceCapAmount?: number;
+  preOpPhotoReceived?: boolean;
+  postOpPhotoReceived?: boolean;
+  cbctPhotoReceived?: boolean;
   createdAtJalali: string;
 }
 
