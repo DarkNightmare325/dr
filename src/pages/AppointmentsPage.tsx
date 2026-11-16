@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { printElement } from '../utils/printing';
 import {
   Calendar as CalendarIcon,
   CalendarPlus,
@@ -93,7 +94,7 @@ export const AppointmentsPage: React.FC = () => {
   }, [doctorFilter, defaultDoctorId]);
   useEffect(() => {
     if (!printingAppointment) return;
-    const printTimer = window.setTimeout(() => { if (document.querySelector('.appointment-card-print-surface')) window.print(); }, 120);
+    const printTimer = window.setTimeout(() => printElement('.appointment-card-print-surface'), 120);
     const clearAfterPrint = () => setPrintingAppointment(null);
     window.addEventListener('afterprint', clearAfterPrint);
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
@@ -326,7 +327,7 @@ export const AppointmentsPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => { if (document.querySelector('.appointment-list-print-surface')) window.print(); }}
+            onClick={() => printElement('.appointment-list-print-surface')
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium flex items-center gap-2 border border-[#3D4050] transition-colors"
           >
             <Printer size={15} />
