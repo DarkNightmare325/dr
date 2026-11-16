@@ -48,9 +48,10 @@ const AppContent: React.FC = () => {
 
   const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
-  // Patient context is module-scoped: never carry a selected patient into another module.
+  // Keep the explicitly selected patient when opening Documents from an insurance referral.
+  // The patient context is still cleared on every other module transition.
   useLayoutEffect(() => {
-    setActivePatient(null);
+    if (activeModule !== 'documents') setActivePatient(null);
   }, [activeModule, setActivePatient]);
   const [isWorkDayModalOpen, setIsWorkDayModalOpen] = useState(false);
   const storageAlert = storageWarning ? (
