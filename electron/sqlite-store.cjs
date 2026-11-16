@@ -17,6 +17,7 @@ const COLLECTIONS = Object.freeze({
   staff: { table: 'staff', columns: r => [digits(r.nationalId), r.role ?? null, r.status ?? null] },
   shifts: { table: 'shifts', columns: r => [r.staffId ?? null, r.dateJalali ?? null] },
   doctor_commission_payments: { table: 'doctor_commission_payments', columns: r => [r.doctorId ?? null, r.periodKey ?? null] },
+  doctor_payroll_payments: { table: 'doctor_payroll_payments', columns: r => [r.doctorId ?? null, r.periodKey ?? null] },
   inventory: { table: 'inventory', columns: r => [r.name ?? null, r.category ?? null] },
   inventory_tx: { table: 'inventory_tx', columns: r => [r.itemId ?? null, r.type ?? null, r.dateJalali ?? null] },
   options: { table: 'options', columns: r => [r.categoryKey ?? null, r.label ?? null] },
@@ -25,7 +26,7 @@ const COLLECTIONS = Object.freeze({
 });
 const SETTINGS = new Set(['identity', 'workday']);
 const STORAGE_KEYS = new Set([...Object.keys(COLLECTIONS), ...SETTINGS]);
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -123,9 +124,17 @@ function applySchemaV2(db) {
   db.exec('DROP TABLE tariffs_v1');
 }
 
+function applySchemaV3(db) {
+  db.exec([
+    'CREATE TABLE IF NOT EXISTS doctor_payroll_payments(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, doctor_id TEXT NOT NULL, period_key TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(doctor_id) REFERENCES staff(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
+    'CREATE INDEX IF NOT EXISTS idx_doctor_payroll_payments_doctor_period ON doctor_payroll_payments(doctor_id, period_key)',
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
+  { version: 3, up: applySchemaV3 },
 ]);
 
 function createSchema(db) {
@@ -168,6 +177,7 @@ const INSERT_SQL = {
   staff: 'INSERT INTO staff VALUES (?, ?, ?, ?, ?, ?)',
   shifts: 'INSERT INTO shifts VALUES (?, ?, ?, ?, ?)',
   doctor_commission_payments: 'INSERT INTO doctor_commission_payments VALUES (?, ?, ?, ?, ?)',
+  doctor_payroll_payments: 'INSERT INTO doctor_payroll_payments VALUES (?, ?, ?, ?, ?)',
   inventory: 'INSERT INTO inventory VALUES (?, ?, ?, ?, ?)',
   inventory_tx: 'INSERT INTO inventory_tx VALUES (?, ?, ?, ?, ?, ?)',
   options: 'INSERT INTO options VALUES (?, ?, ?, ?, ?)',

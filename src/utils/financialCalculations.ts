@@ -95,7 +95,7 @@ export function calculateCommissionAccrual(base: number, commissionRate = DEFAUL
   return Number.isSafeInteger(accrued) ? accrued : 0;
 }
 export function getClaimInsuranceOutstanding(claim: InsuranceClaim, receipts: InsuranceReceiptRecord[]): number {
-  if (claim.submissionStatus !== 'submitted' || claim.status === 'paid') return 0;
+  if (claim.submissionStatus !== 'submitted') return 0;
   if (!Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
       !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0) return 0;
   const received = sumSafeIntegerAmounts(receipts.filter((r) => r.claimId === claim.id).map((r) => r.amount));

@@ -27,7 +27,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase } from '../utils/financialCalculations';
+import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
@@ -119,9 +119,6 @@ export const StaffPage: React.FC = () => {
     staffList,
     treatments,
     payments,
-    doctorCommissionPayments,
-    insuranceReceipts,
-    addDoctorCommissionPayment,
     getOptionsFor,
     addStaff,
     updateStaff,
@@ -141,7 +138,7 @@ export const StaffPage: React.FC = () => {
     updateUserPermissions,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll' | 'commissions'>('shifts');
+  const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>('shifts');
 
   // New Shift Modal
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -157,10 +154,6 @@ export const StaffPage: React.FC = () => {
   const [payrollPaymentAmount, setPayrollPaymentAmount] = useState('');
   const [payrollPaymentMethod, setPayrollPaymentMethod] = useState('');
   const [payrollPaymentNote, setPayrollPaymentNote] = useState('');
-  const [commissionMonth, setCommissionMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
-  const [commissionQuarter, setCommissionQuarter] = useState(() => { const [year, month] = toEnglishDigits(getCurrentJalaliDate()).split('/').map(Number); return `${year}-Q${Math.ceil(month / 3)}`; });
-  const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
-  const [commissionMethodDrafts, setCommissionMethodDrafts] = useState<Record<string, string>>({});
   const [payrollSlipStaffId, setPayrollSlipStaffId] = useState<string | null>(null);
   const [adjustmentCategory, setAdjustmentCategory] = useState<StaffPayrollAdjustment['category']>('fine');
   const [adjustmentDirection, setAdjustmentDirection] = useState<StaffPayrollAdjustment['direction']>('deduction');
@@ -192,18 +185,36 @@ export const StaffPage: React.FC = () => {
   const [editPermissions, setEditPermissions] = useState<Permission[]>([]);
 
   const doctors = staffList.filter((s) => s.role === 'doctor');
-  const configuredCommissionMethods = getOptionsFor('paymentMethod').map((option) => option.label);
-  const commissionPaymentMethods = configuredCommissionMethods;
   const assistants = staffList.filter((s) => s.role === 'assistant');
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
+  const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
   const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
   const canManageShifts = isManager || Boolean(currentUser?.permissions?.includes('manage_shifts'));
   const canViewUsers = isManager;
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.includes('settle_doctors')) || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
+  const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
+  const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
+    .map((payment) => toEnglishDigits(payment.periodKey || '').trim())
+    .filter((month) => /^\d{4}\/(0[1-9]|1[0-2])$/.test(month))
+    .sort();
+  const latestPayrollPaidMonth = payrollPaidMonths[payrollPaidMonths.length - 1];
+  const monthOrdinal = (month: string) => {
+    const [year, monthNumber] = month.split('/').map(Number);
+    return year * 12 + monthNumber - 1;
+  };
+  const firstAllowedPayrollOrdinal = monthOrdinal(latestPayrollPaidMonth || toEnglishDigits(payrollSlipStaff?.startDateJalali || currentPayrollMonth).slice(0, 7));
+  const currentPayrollOrdinal = monthOrdinal(currentPayrollMonth);
+  const payrollPaymentMonthOptions = Array.from(
+    { length: Math.max(1, Math.min(2, currentPayrollOrdinal - firstAllowedPayrollOrdinal + 1)) },
+    (_, index) => {
+      const ordinal = firstAllowedPayrollOrdinal + index;
+      return Math.floor(ordinal / 12) + '/' + String((ordinal % 12) + 1).padStart(2, '0');
+    },
+  );
   const payrollSlipShifts = payrollSlipStaff ? shifts.filter((shift) => shift.staffId === payrollSlipStaff.id && shift.presence === 'present' && toEnglishDigits(shift.dateJalali).startsWith(payrollMonth)) : [];
   const payrollSlipWorkedHours = payrollSlipShifts.reduce((sum, shift) => {
     const parseTime = (value: string) => { const [hours, minutes] = toEnglishDigits(value).split(':').map(Number); return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : 0; };
@@ -369,29 +380,29 @@ export const StaffPage: React.FC = () => {
       alert('لطفاً نقش پرسنل و مدل پرداخت را صریحاً انتخاب کنید.');
       return;
     }
-    if (!staffBaseRate.trim()) {
+    const selectedRole: Staff['role'] = staffRole;
+    const selectedPayModel: Staff['payModel'] = staffPayModel;
+    if (!toEnglishDigits(staffNationalId).trim()) { alert('کد ملی پرسنل الزامی است.'); return; }
+    if (selectedPayModel !== 'percentage' && !staffBaseRate.trim()) {
       alert('مبلغ پایه را وارد کنید؛ برای حقوق صفر، عدد صفر را وارد کنید.');
       return;
     }
-    const selectedRole: Staff['role'] = staffRole;
-    const selectedPayModel: Staff['payModel'] = staffPayModel;
+    if (selectedPayModel === 'percentage' && selectedRole !== 'doctor') { alert('مدل پرداخت درصدی فقط برای پزشکان قابل انتخاب است.'); return; }
 
     const commissionText = toEnglishDigits(staffCommission).trim();
     const parsedCommission = commissionText === '' ? Number.NaN : Number(commissionText);
-    if (selectedRole === 'doctor' &&
+    if (selectedPayModel === 'percentage' &&
         (!/^\d+$/.test(commissionText) || !Number.isSafeInteger(parsedCommission) || parsedCommission < 0 || parsedCommission > 100)) {
       alert('درصد کارانه پزشک باید عدد صحیحی بین صفر تا صد باشد.');
       return;
     }
 
     if (editingStaffId) {
-      const overtimeRate = parseStaffRate(staffOvertimeRate);
-      if (selectedPayModel === 'fixed_overtime' && overtimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
       const saved = updateStaff(editingStaffId, {
-        fullName: staffFullName.trim(), nationalId: staffNationalId.trim(), phone: staffPhone.trim(),
-        role: selectedRole, payModel: selectedPayModel, baseRate: parseStaffRate(staffBaseRate),
-        overtimeRate: selectedPayModel === 'fixed_overtime' ? overtimeRate : undefined,
-        doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
+        fullName: staffFullName.trim(), nationalId: toEnglishDigits(staffNationalId).trim(), phone: staffPhone.trim(),
+        role: selectedRole, payModel: selectedPayModel, baseRate: selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate),
+        overtimeRate: undefined,
+        doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
         bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
       });
       if (!saved) { alert('ویرایش انجام نشد؛ مجوز، کد ملی، تاریخ شروع و اطلاعات حقوق و کارانه را بررسی کنید.'); return; }
@@ -419,9 +430,7 @@ export const StaffPage: React.FC = () => {
       }
     }
 
-    const parsedRate = parseStaffRate(staffBaseRate);
-    const parsedOvertimeRate = parseStaffRate(staffOvertimeRate);
-    if (selectedPayModel === 'fixed_overtime' && parsedOvertimeRate <= 0) { alert('برای حقوق ثابت همراه اضافه‌کاری، نرخ هر ساعت اضافه‌کاری را مشخص کنید.'); return; }
+    const parsedRate = selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate);
 
     const roleTitles: Record<UserRole, string> = {
       manager: 'مدیر کلینیک',
@@ -453,13 +462,13 @@ export const StaffPage: React.FC = () => {
 
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
-      nationalId: staffNationalId.trim(),
+      nationalId: toEnglishDigits(staffNationalId).trim(),
       phone: staffPhone.trim(),
       role: selectedRole,
       payModel: selectedPayModel,
       baseRate: parsedRate,
-      overtimeRate: selectedPayModel === 'fixed_overtime' ? parsedOvertimeRate : undefined,
-      doctorCommissionRate: selectedRole === 'doctor' ? parsedCommission : undefined,
+      overtimeRate: undefined,
+      doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
       bankInfo: staffBankInfo.trim() || undefined,
@@ -507,19 +516,6 @@ export const StaffPage: React.FC = () => {
     }
     alert(`مجوزهای کاربر "${editingUser.fullName}" با موفقیت ذخیره شد.`);
     setEditingUser(null);
-  };
-
-  const handlePayCommission = (doctor: Staff, periodType: 'patient_month' | 'insurance_quarter', periodKey: string) => {
-    const draftKey = `${doctor.id}:${periodType}:${periodKey}`;
-    const amount = parseCurrencyNumber(commissionDrafts[draftKey] || '');
-    const method = commissionMethodDrafts[draftKey] || commissionPaymentMethods[0];
-    if (!amount || amount <= 0) { alert('مبلغ پرداختی معتبر وارد کنید.'); return; }
-    if (!commissionPaymentMethods.length) { alert('ابتدا روش‌های پرداخت فعال را از تنظیمات تعریف کنید.'); return; }
-    if (!method || !commissionPaymentMethods.includes(method)) { alert('روش پرداخت کارانه را انتخاب کنید.'); return; }
-    const saved = addDoctorCommissionPayment(doctor.id, periodType, periodKey, amount, method);
-    if (!saved) { alert('پرداخت انجام نشد؛ مانده کارانه، مبلغ واردشده و مجوز دسترسی را بررسی کنید.'); return; }
-    setCommissionDrafts((previous) => ({ ...previous, [draftKey]: '' }));
-    alert('پرداخت کارانه در دفتر تسویه و هزینه‌های حسابداری ثبت شد؛ مانده بدهی پزشک به‌روزرسانی گردید.');
   };
 
   const handleTogglePermission = (permKey: Permission) => {
@@ -608,24 +604,7 @@ export const StaffPage: React.FC = () => {
             <span>کاربران سیستم و دسترسی‌ها ({toPersianDigits(users.length)})</span>
           </button>
         )}
-        {canViewPayroll && (
-          <button
-            onClick={() => setActiveTab('commissions')}
-            className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${activeTab === 'commissions' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'}`}
-          >
-            کارانه و تسویه پزشکان
-          </button>
-        )}
-        {canViewPayroll && (
-          <button
-            onClick={() => setActiveTab('payroll')}
-            className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
-              activeTab === 'payroll' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
-            }`}
-          >
-            محاسبه کارکرد و حقوق دستیاران
-          </button>
-        )}
+
       </div>
 
       {/* TAB 1: SHIFTS */}
@@ -944,7 +923,7 @@ export const StaffPage: React.FC = () => {
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
-                        <button type="button" onClick={() => { setPayrollSlipStaffId(ast.id); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(commissionPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                        <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
                       </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
@@ -965,103 +944,15 @@ export const StaffPage: React.FC = () => {
       {activeTab === 'payroll' && canViewPayroll && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
           <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><span className="text-[11px] text-[#85869A]">مجموع کل واریزی حقوق کارکنان در تمام دوره‌ها</span><strong className="mt-1 block text-lg text-[#2EC4A6]">{formatToman(staffList.reduce((sum,person)=>sum+(person.payrollPayments||[]).reduce((inner,payment)=>inner+payment.amount,0),0))} ریال</strong></div>
-          <div className="rounded-xl border border-[#3D4050] bg-[#242631] p-4"><span className="text-[11px] text-[#85869A]">مجموع کل کارانه پرداخت‌شده به پزشکان</span><strong className="mt-1 block text-lg text-[#2EC4A6]">{formatToman(doctorCommissionPayments.reduce((sum,payment)=>sum+payment.amount,0))} ریال</strong></div>
         </div>
       )}
       {activeTab === 'payroll' && canViewPayroll && (
         <section className="mt-4 rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">گزارش سالانه پرداخت حقوق و کارانه</h3><p className="mt-1 text-[11px] text-[#85869A]">جمع مبالغ واقعاً واریزشده به کارکنان و پزشکان</p></div><select value={payrollYear} onChange={(event) => setPayrollYear(event.target.value)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">{Array.from({length:6},(_,index)=>Number(toEnglishDigits(getCurrentJalaliDate()).slice(0,4))-index).map((year)=><option key={year} value={String(year)}>{toPersianDigits(year)}</option>)}</select></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">گزارش سالانه پرداخت حقوق کارکنان</h3><p className="mt-1 text-[11px] text-[#85869A]">جمع مبالغ واقعاً واریزشده به کارکنان</p></div><select value={payrollYear} onChange={(event) => setPayrollYear(event.target.value)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">{Array.from({length:6},(_,index)=>Number(toEnglishDigits(getCurrentJalaliDate()).slice(0,4))-index).map((year)=><option key={year} value={String(year)}>{toPersianDigits(year)}</option>)}</select></div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <div className="space-y-2"><h4 className="text-xs font-bold text-[#B9B8C8]">کارکنان</h4><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">نام</th><th>تعداد واریز</th><th>جمع پرداختی (ریال)</th></tr></thead><tbody className="divide-y divide-[#30323E]">{staffList.filter((person)=>person.role!=='doctor').map((person)=>{const rows=(person.payrollPayments||[]).filter((payment)=>payment.periodKey.startsWith(payrollYear));const total=rows.reduce((sum,payment)=>sum+payment.amount,0);return <tr key={person.id}><td className="py-2">{person.fullName}</td><td>{toPersianDigits(rows.length)}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(total)} ریال</td></tr>;})}</tbody></table></div></div>
-            <div className="space-y-2"><h4 className="text-xs font-bold text-[#B9B8C8]">پزشکان · کارانه‌های پرداخت‌شده</h4><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">نام پزشک</th><th>تعداد پرداخت</th><th>جمع پرداختی (ریال)</th></tr></thead><tbody className="divide-y divide-[#30323E]">{staffList.filter((person)=>person.role==='doctor').map((doctor)=>{const rows=doctorCommissionPayments.filter((payment)=>payment.doctorId===doctor.id&&toEnglishDigits(payment.paidAtJalali).startsWith(payrollYear));const total=rows.reduce((sum,payment)=>sum+payment.amount,0);return <tr key={doctor.id}><td className="py-2">{doctor.fullName}</td><td>{toPersianDigits(rows.length)}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(total)} ریال</td></tr>;})}</tbody></table></div></div>
           </div>
         </section>
-      )}
-
-      {activeTab === 'commissions' && canViewPayroll && (
-        <div className="space-y-4">
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
-            <h3 className="text-sm font-bold text-[#F4F3F8]">کارانه پزشکان و مانده تسویه</h3>
-            <p className="text-xs text-[#85869A]">۵۰٪ فرانشیز بیمار و ارزش درمان رایگان به‌صورت ماهانه؛ ۵۰٪ سهم بیمه به‌صورت فصلی. پرداخت می‌تواند مرحله‌ای باشد و مانده به دوره بعد منتقل نمی‌شود؛ در همین دوره باز می‌ماند.</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <label className="text-xs text-[#B9B8C8]">ماه فرانشیز بیمار
-                <input value={commissionMonth} onChange={(e) => setCommissionMonth(toEnglishDigits(e.target.value))} placeholder="1405/08" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" dir="ltr" />
-              </label>
-              <label className="text-xs text-[#B9B8C8]">فصل سهم بیمه
-                <select value={commissionQuarter} onChange={(e) => setCommissionQuarter(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]">
-                  {Array.from({ length: 16 }, (_, index) => {
-                    const currentYear = Number(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
-                    const year = currentYear - 2 + Math.floor(index / 4);
-                    const quarter = index % 4 + 1;
-                    return <option key={`${year}-Q${quarter}`} value={`${year}-Q${quarter}`}>{toPersianDigits(year)} · {['بهار', 'تابستان', 'پاییز', 'زمستان'][quarter - 1]}</option>;
-                  })}
-                </select>
-              </label>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {([
-              { type: 'patient_month' as const, title: 'تسویه ماهانه فرانشیز و درمان رایگان', key: commissionMonth, baseLabel: 'مبنای فرانشیز / درمان رایگان' },
-              { type: 'insurance_quarter' as const, title: 'تسویه فصلی سهم بیمه', key: commissionQuarter, baseLabel: 'مبلغ وصول‌شده از بیمه' },
-            ]).map((period) => (
-              <div key={period.type} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 space-y-3">
-                <h4 className="text-sm font-bold text-[#F4F3F8]">{period.title}</h4>
-                {staffList.filter((person) => person.role === 'doctor').map((doctor) => {
-                  const periodTreatments = treatments.filter((treatment) => {
-                    if (treatment.doctorId !== doctor.id || treatment.serviceRole === 'insurance_claim') return false;
-                    const date = toEnglishDigits(treatment.dateJalali);
-                    if (period.type === 'patient_month') return date.startsWith(period.key);
-                    const [year, quarterText] = period.key.split('-Q');
-                    const month = Number(date.split('/')[1]);
-                    const quarter = Number(quarterText);
-                    return date.startsWith(year + '/') && month >= (quarter - 1) * 3 + 1 && month <= quarter * 3;
-                  });
-                  const periodReceipts = insuranceReceipts.filter((receipt) => {
-                    if (receipt.doctorId !== doctor.id) return false;
-                    const [year, quarterText] = period.key.split('-Q');
-                    const date = toEnglishDigits(receipt.dateJalali);
-                    const month = Number(date.split('/')[1]);
-                    return period.type === 'insurance_quarter' && date.startsWith(year + '/') &&
-                      Number.isInteger(month) && Math.ceil(month / 3) === Number(quarterText);
-                  });
-                  const base = period.type === 'patient_month'
-                    ? getPatientCommissionBase(treatments, doctor.id, period.key)
-                    : getInsuranceCommissionBase(insuranceReceipts, doctor.id, period.key);
-                  const periodActivityCount = period.type === 'patient_month' ? periodTreatments.length : periodReceipts.length;
-                  const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-                  const doctorDiscountTotal = period.type === 'patient_month'
-                    ? payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === doctor.id && toEnglishDigits(payment.dateJalali).startsWith(period.key)).reduce((sum, payment) => sum + payment.discount, 0)
-                    : 0;
-                  const accrued = Math.max(0, calculateCommissionAccrual(base, commissionRate) - doctorDiscountTotal);
-                  const paid = doctorCommissionPayments.filter((payment) => payment.doctorId === doctor.id && payment.periodType === period.type && payment.periodKey === period.key).reduce((sum, payment) => sum + payment.amount, 0);
-                  const remaining = Math.max(0, accrued - paid);
-                  const draftKey = `${doctor.id}:${period.type}:${period.key}`;
-                  return (
-                    <div key={doctor.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#F4F3F8]">{doctor.fullName}{doctor.status === 'inactive' ? ' (غیرفعال)' : ''}</span>
-                        <span className="text-[10px] text-[#85869A]">{toPersianDigits(periodActivityCount)} {period.type === 'patient_month' ? 'درمان' : 'وصول بیمه'}</span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-[10px]">
-                        <div><span className="text-[#85869A] block">{period.baseLabel}</span><b className="text-[#B9B8C8]">{formatToman(base)}</b></div>
-                        <div><span className="text-[#85869A] block">سهم {toPersianDigits(commissionRate)}٪ پزشک پس از تخفیف سهم پزشک</span><b className="text-[#2EC4A6]">{formatToman(accrued)}</b>{doctorDiscountTotal > 0 && <small className="block text-[#F5B544]">کسر تخفیف: {formatToman(doctorDiscountTotal)}</small>}</div>
-                        <div><span className="text-[#85869A] block">پرداخت‌شده / مانده</span><b className="text-[#F5B544]">{formatToman(paid)} / {formatToman(remaining)}</b></div>
-                      </div>
-                      <div className="flex gap-2">
-                        <input value={commissionDrafts[draftKey] || ''} onChange={(e) => setCommissionDrafts((previous) => ({ ...previous, [draftKey]: formatCurrencyWithCommas(e.target.value) }))} placeholder="مبلغ پرداختی (ریال)" className="h-9 min-w-0 flex-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
-                        <select value={commissionMethodDrafts[draftKey] || commissionPaymentMethods[0] || ''} disabled={!commissionPaymentMethods.length} onChange={(e) => setCommissionMethodDrafts((previous) => ({ ...previous, [draftKey]: e.target.value }))} aria-label="روش پرداخت کارانه" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50">
-                          {!commissionPaymentMethods.length && <option value="">روش پرداخت تعریف نشده است</option>}
-                          {commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
-                        </select>
-                        <button type="button" disabled={remaining <= 0} onClick={() => handlePayCommission(doctor, period.type, period.key)} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
       )}
 
       {payrollSlipStaff && activeTab === 'payroll' && (
@@ -1069,7 +960,7 @@ export const StaffPage: React.FC = () => {
           <div id="staff-payroll-slip" className="w-full max-w-3xl max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4 shadow-2xl">
             <style>{`@media print { body * { visibility: hidden !important; } #staff-payroll-slip, #staff-payroll-slip * { visibility: visible !important; } #staff-payroll-slip { position: absolute; inset: 0; width: 100%; max-height: none; overflow: visible; background: #fff !important; color: #111 !important; border: 0; box-shadow: none; } #staff-payroll-slip .no-print { display: none !important; } }`}</style>
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
-              <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><p className="text-xs text-[#85869A] mt-1">دوره {toPersianDigits(payrollMonth)} · تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</p></div>
+              <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
                 <button type="button" onClick={() => window.print()} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>
                 <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
@@ -1085,12 +976,7 @@ export const StaffPage: React.FC = () => {
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ثبت واریز حقوق</h4><span className="text-[11px] text-[#85869A]">دوره {toPersianDigits(payrollMonth)}</span></div>
-              {canManageStaff && <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-                <input value={payrollPaymentAmount} onChange={(event) => setPayrollPaymentAmount(formatCurrencyWithCommas(event.target.value))} placeholder="مبلغ واریز (ریال)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]" />
-                <select value={payrollPaymentMethod} onChange={(event) => setPayrollPaymentMethod(event.target.value)} className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"><option value="">روش پرداخت</option>{commissionPaymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}</select>
-                <input value={payrollPaymentNote} onChange={(event) => setPayrollPaymentNote(event.target.value)} placeholder="شرح واریز (اختیاری)" className="h-10 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] sm:col-span-2" />
-                <button type="button" disabled={payrollSlipRemaining <= 0} onClick={handlePayStaffSalary} className="h-10 rounded-lg bg-[#2EC4A6] px-4 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت واریز</button>
-              </div>}
+              <p className="rounded-lg border border-[#8B5CF6]/25 bg-[#8B5CF6]/5 px-3 py-2 text-xs text-[#B9B8C8]">ثبت تمام واریزهای حقوق کارکنان از مسیر حسابداری ← حقوق و دستمزد انجام می‌شود تا مانده‌های انتقالی و ترتیب ماه‌ها یکپارچه کنترل شوند.</p>
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ واریز</th><th>روش</th><th>مبلغ (ریال)</th><th>واریزکننده</th><th>شرح</th></tr></thead><tbody className="divide-y divide-[#30323E]">
                 {payrollSlipPayments.map((payment) => <tr key={payment.id}><td className="py-2">{toPersianDigits(payment.paidAtJalali)}</td><td>{payment.method}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td><td>{payment.paidBy}</td><td>{payment.note || '—'}</td></tr>)}
                 {payrollSlipPayments.length === 0 && <tr><td colSpan={5} className="py-4 text-center text-[#85869A]">برای این ماه واریزی ثبت نشده است.</td></tr>}
@@ -1145,11 +1031,11 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی</label>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی *</label>
                   <input
-                    type="text"
+                    type="text" required maxLength={10} inputMode="numeric"
                     value={staffNationalId}
-                    onChange={(e) => setStaffNationalId(e.target.value)}
+                    onChange={(e) => setStaffNationalId(toEnglishDigits(e.target.value).replace(/[^0-9]/g, '').slice(0,10))}
                     placeholder="۱۰ رقم بدون خط تیره"
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   />
@@ -1194,32 +1080,24 @@ export const StaffPage: React.FC = () => {
                     <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
                     <option value="fixed">ثابت ماهیانه</option>
                     <option value="hourly">ساعتی</option>
-                    <option value="fixed_overtime">ثابت به همراه اضافه‌کاری</option>
+                    {staffRole === 'doctor' && <option value="percentage">درصدی (ویژه پزشک)</option>}
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال)' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال)' : 'نرخ هر واحد شیفت (ریال)'}</label>
+                {staffPayModel !== 'percentage' && <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال) *' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال) *' : 'نرخ هر واحد شیفت (ریال) *'}</label>
                   <input
-                    type="text"
+                    type="text" required
                     value={staffBaseRate}
                     onChange={(e) => setStaffBaseRate(formatCurrencyWithCommas(e.target.value))}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
                   />
-                </div>
-
-                {staffPayModel === 'fixed_overtime' && (
-                  <div>
-                    <label className="block text-[#B9B8C8] mb-1 font-medium">نرخ هر ساعت اضافه‌کاری (ریال) *</label>
-                    <input type="text" inputMode="numeric" value={staffOvertimeRate} onChange={(e) => setStaffOvertimeRate(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono" />
-                  </div>
-                )}
-                {staffRole === 'doctor' && (
+                </div>}
+                {staffRole === 'doctor' && staffPayModel === 'percentage' && (
                   <div>
                     <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
                     <input
-                      type="number"
-                      min={0}
+                      type="number" required min={0}
                       max={100}
                       step={1}
                       inputMode="numeric"

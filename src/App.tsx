@@ -36,8 +36,10 @@ const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
       const saved = localStorage.getItem('saadat_ui_theme');
-      const supportedThemes = ['dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
-      document.documentElement.dataset.theme = saved === 'light' ? 'cream-silver' : (supportedThemes.includes(saved || '') ? saved! : 'dark');
+      const migratedTheme = saved === 'soft-slate' ? 'midnight-lavender' : saved;
+      const supportedThemes = ['midnight-lavender', 'dark', 'cream-silver', 'arctic-silver', 'sage', 'lavender', 'rose'];
+      if (saved === 'soft-slate') localStorage.setItem('saadat_ui_theme', 'midnight-lavender');
+      document.documentElement.dataset.theme = migratedTheme === 'light' ? 'cream-silver' : (supportedThemes.includes(migratedTheme || '') ? migratedTheme! : 'midnight-lavender');
     };
     applyTheme();
     window.addEventListener('saadat-theme-change', applyTheme);
@@ -62,7 +64,7 @@ const AppContent: React.FC = () => {
   // Never allow financial or clinical edits while persisted data may be inconsistent.
   if (storageWarning) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto">
           <StorageRecovery />
@@ -74,7 +76,7 @@ const AppContent: React.FC = () => {
   // Section 13.3: Every start begins with Login Screen!
   if (!currentUser) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
@@ -88,7 +90,7 @@ const AppContent: React.FC = () => {
 
   if (currentUser.mustChangePassword) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
@@ -100,7 +102,7 @@ const AppContent: React.FC = () => {
 
   if (currentUser.role === 'software_support') {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
       </div>
@@ -111,7 +113,7 @@ const AppContent: React.FC = () => {
   // Existing installations without this explicit false marker are not interrupted.
   if (currentUser.role === 'manager' && clinicIdentity.setupCompleted === false) {
     return (
-      <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto"><ClinicSetupWizard /></div>
       </div>
@@ -196,7 +198,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+    <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
       {/* Windows 11 Chrome Title Bar */}
       <WindowFrame />
 
@@ -210,7 +212,7 @@ const AppContent: React.FC = () => {
         <Sidebar />
 
         {/* Content Viewport */}
-        <main className="flex-1 overflow-y-auto p-5 bg-[#171821] text-[#F4F3F8]">
+        <main className="app-content flex-1 overflow-y-auto p-5 bg-[#171821] text-[#F4F3F8]">
           <div className="max-w-[1500px] mx-auto">
             <Suspense fallback={<div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/60">در حال بارگذاری بخش...</div>}>
               {renderModuleView()}

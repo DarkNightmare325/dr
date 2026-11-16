@@ -20,7 +20,7 @@ export const WindowFrame: React.FC = () => {
   const windowControls = (window as Window & { clinicWindow?: ClinicWindowControls }).clinicWindow;
 
   return (
-    <div className="h-8 bg-[#171821] border-b border-[#30323E] flex items-center justify-between px-3 text-xs text-[#85869A] select-none z-50 [-webkit-app-region:drag]">
+    <div className="app-window-frame h-8 bg-[#171821] border-b border-[#30323E] flex items-center justify-between px-3 text-xs text-[#85869A] select-none z-50 [-webkit-app-region:drag]">
       {/* Right side in RTL: Window Title and App Icon */}
       <div className="flex items-center gap-2">
         <div className="w-4 h-4 rounded bg-[#8B5CF6]/20 flex items-center justify-center text-[#8B5CF6] overflow-hidden">

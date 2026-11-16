@@ -49,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
   const alertCount = lowStockItems.length + todaysAppointments.length + overdueInstallments.length;
 
   return (
-    <header className="h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
+    <header className="app-header h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
       {/* Right Zone: Logo & Clinic Brand */}
       <div className="flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#8B5CF6]/30 to-[#352746] border border-[#8B5CF6]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#8B5CF6]/20 overflow-hidden">

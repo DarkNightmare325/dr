@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
   reopened.close();
 });
 
@@ -39,6 +39,29 @@ test('refuses databases created by a newer unsupported schema version', (t) => {
     () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
     /نسخه دیتابیس از نسخه نرم‌افزار جدیدتر است/,
   );
+});
+
+test('stores split doctor payroll payments in the encrypted SQLite collection', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    staff: [{ id: 'doctor-1', fullName: 'پزشک آزمایشی', nationalId: '', role: 'doctor', status: 'active' }],
+    doctor_payroll_payments: [{
+      id: 'doctor-pay-1',
+      doctorId: 'doctor-1',
+      doctorName: 'پزشک آزمایشی',
+      periodKey: '1405/03',
+      paidAtJalali: '1405/04/02',
+      paidBy: 'مدیر',
+      method: 'کارت',
+      purpose: 'پرداخت ترکیبی',
+      allocations: [{ bucket: 'free', amount: 1000 }, { bucket: 'insurance', amount: 2000 }],
+    }],
+  });
+  assert.deepEqual(JSON.parse(f.store.getItem('doctor_payroll_payments'))[0].allocations, [
+    { bucket: 'free', amount: 1000 }, { bucket: 'insurance', amount: 2000 },
+  ]);
+  assert.equal(f.store.integrityCheck(), true);
 });
 
 test('stores collection records in encrypted SQLite and preserves order', (t) => {

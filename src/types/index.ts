@@ -101,6 +101,7 @@ export interface Patient {
   registrationDateJalali: string;
   lastVisitJalali: string;
   balance: number; // positive = patient owes (debtor), negative = patient credit, 0 = settled
+  installmentBalance?: number; // outstanding amount assigned to installment plans
   isActive: boolean;
   notes?: string;
 }
@@ -227,6 +228,7 @@ export interface InstallmentPlan {
   installmentCount: number;
   firstDueDateJalali: string;
   status: 'active' | 'completed' | 'voided';
+  balanceTransferred?: boolean; // true when this plan moved debt into the separate installment balance
   notes?: string;
   installments: InstallmentItem[];
   createdBy: string;
@@ -291,6 +293,10 @@ export interface InsuranceClaim {
   managerDecision?: 'transfer_to_patient' | 'discount' | 'remain_receivable';
   decisionAppliedToPatient?: boolean;
   decisionNotes?: string;
+  /** Closed in the insurance workflow; retained in accounting history. */
+  isClosed?: boolean;
+  closedAtJalali?: string;
+  closedBy?: string;
 }
 
 export interface InsuranceReceiptRecord {
@@ -310,6 +316,18 @@ export interface DoctorCommissionPayment {
   paidBy: string;
   method?: string;
   note?: string;
+}
+
+export interface DoctorPayrollPayment {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  periodKey: string;
+  paidAtJalali: string;
+  paidBy: string;
+  method: string;
+  purpose: string;
+  allocations: { bucket: 'free' | 'franchise' | 'insurance'; amount: number }[];
 }
 
 export interface ExpenseRecord {
@@ -344,16 +362,27 @@ export interface StaffPayrollPayment {
   note?: string;
 }
 
+export interface DoctorCommissionRateHistory {
+  effectiveFrom: string;
+  rates: { free: number; franchise: number; insurance: number };
+  insuranceBasis: 'receipts' | 'services';
+  schedules: { free: 'monthly' | 'quarterly'; franchise: 'monthly' | 'quarterly'; insurance: 'monthly' | 'quarterly' };
+}
+
 export interface Staff {
   id: string;
   fullName: string;
   nationalId: string;
   phone: string;
   role: 'doctor' | 'assistant' | 'receptionist' | 'accountant' | 'manager' | 'tech_admin';
-  payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime';
+  payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime' | 'percentage';
   baseRate: number; // Monthly fixed or per shift rate or hourly rate
   overtimeRate?: number;
-  doctorCommissionRate?: number; // percentage e.g. 40% for doctors
+  doctorCommissionRate?: number; // legacy single commission rate
+  doctorCommissionRates?: { free: number; franchise: number; insurance: number };
+  insuranceCommissionBasis?: 'receipts' | 'services';
+  doctorCommissionSchedules?: { free: 'monthly' | 'quarterly'; franchise: 'monthly' | 'quarterly'; insurance: 'monthly' | 'quarterly' };
+  doctorCommissionRateHistory?: DoctorCommissionRateHistory[];
   status: 'active' | 'inactive';
   startDateJalali: string;
   bankInfo?: string;

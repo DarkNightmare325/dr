@@ -35,6 +35,7 @@ export const InsurancePage: React.FC = () => {
     updateTariff,
     deactivateTariff,
     updateClaimReview,
+    closeInsuranceClaim,
     updateClaimPhotos,
     submitClaimBatch,
     currentUser,
@@ -114,7 +115,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   // Filtered claims for currently selected insurer
-  const insurerClaims = claims.filter((c) => c.insurerId === selectedInsurerIdForClaims);
+  const insurerClaims = claims.filter((c) => c.insurerId === selectedInsurerIdForClaims && !c.isClosed);
 
   const displayedClaims = insurerClaims.filter((c) => {
     if (claimsSubFilter === 'unsubmitted') return c.submissionStatus === 'unsubmitted';
@@ -322,9 +323,10 @@ export const InsurancePage: React.FC = () => {
     const accepted = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
     const rejected = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
     const receivedNow = claimReceiptAmount.trim() ? parseCurrencyNumber(claimReceiptAmount) : 0;
+    const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : claimDecision;
     const receipt = receivedNow > 0 ? { amount: receivedNow, dateJalali: claimReceiptDate, method: claimReceiptMethod, trackingNumber: claimReceiptTracking } : undefined;
     if (claimReceiptAmount.trim() && (!Number.isSafeInteger(receivedNow) || receivedNow < 0)) { alert('مبلغ وصولی معتبر نیست.'); return; }
-    if (!updateClaimReview(activeClaimId, accepted, rejected, claimDecision, decisionNotes, receipt)) { alert('ثبت نتیجه یا وصول انجام نشد؛ مبلغ وصولی نباید از مانده مبلغ تأییدشده بیمه بیشتر باشد.'); return; }
+    if (!updateClaimReview(activeClaimId, accepted, rejected, effectiveDecision, decisionNotes, receipt)) { alert('ثبت نتیجه یا وصول انجام نشد؛ مبلغ وصولی نباید از مانده مبلغ تأییدشده بیمه بیشتر باشد.'); return; }
     alert(receivedNow > 0 ? 'نتیجه رسیدگی و رسید وصول بیمه ثبت شد.' : 'تصمیم مدیر ثبت شد و اثر مالی آن اعمال گردید.');
     setActiveClaimId(null);
   };
@@ -740,21 +742,23 @@ export const InsurancePage: React.FC = () => {
                   <th className="py-2.5">نام بیمار</th>
                   <th className="py-2.5">بیمه</th>
                   <th className="py-2.5">خدمت</th>
-                  <th className="py-2.5">مبلغ سند بیمه / سهم قابل وصول</th>
-                  <th className="py-2.5">مبلغ پذیرفته</th>
-                  <th className="py-2.5">کسورات (رد شده)</th>
+                  <th className="py-2.5">مبلغ کل</th>
+                  <th className="py-2.5">مبلغ قابل پرداخت</th>
+                  <th className="py-2.5">مبلغ تأییدشده</th>
+                  <th className="py-2.5">کسری</th>
                   <th className="py-2.5">وضعیت</th>
-                  <th className="py-2.5 text-center">اقدام مدیر</th>
+                  <th className="py-2.5 text-center">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.map((c) => (
+                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
-                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums"><div>{formatToman(c.claimedAmount)} ریال</div><div className="mt-1 text-[10px] font-normal text-[#85869A]">سهم خالص پس از فرانشیز: {formatToman(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</div></td>
+                    <td className="py-3 font-semibold text-[#F4F3F8] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
                     <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ریال</td>
                     <td className="py-3">
@@ -765,12 +769,10 @@ export const InsurancePage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 text-center">
-                      <button
-                        onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }}
-                        className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-[11px] cursor-pointer"
-                      >
-                        تصمیم‌گیری کسورات
-                      </button>
+                      <div className="flex flex-col items-center gap-1.5">
+                        <button type="button" onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.isInsuranceOnly ? 'remain_receivable' : c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }} className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-[11px] cursor-pointer">رسیدگی / ثبت وصول</button>
+                        {canManageInsurance && <button type="button" onClick={() => { if (!window.confirm('این پرونده از کارتابل بیمه خارج و فقط در سوابق حسابداری نگهداری شود؟')) return; if (!closeInsuranceClaim(c.id)) alert('بستن پرونده انجام نشد؛ مجوز را بررسی کنید.'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/15 text-[#2EC4A6] text-[11px] cursor-pointer">بستن پرونده</button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1039,6 +1041,7 @@ export const InsurancePage: React.FC = () => {
               </div>
               <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
+              {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#9CCBFA]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
               <div className="space-y-2">
                 <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
                   <input
@@ -1046,6 +1049,7 @@ export const InsurancePage: React.FC = () => {
                     name="claimDecision"
                     checked={claimDecision === 'transfer_to_patient'}
                     onChange={() => setClaimDecision('transfer_to_patient')}
+                    disabled={Boolean(activeClaim?.isInsuranceOnly)}
                     className="accent-[#8B5CF6]"
                   />
                   <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>

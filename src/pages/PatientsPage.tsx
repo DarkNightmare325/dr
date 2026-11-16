@@ -659,9 +659,14 @@ export const PatientsPage: React.FC = () => {
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
                 {activePatient.organizationName && <span>سازمان: <span className="text-[#F4F3F8]">{activePatient.organizationName}</span></span>}
                 {canViewFinance && (
-                  <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
-                    {formatToman(activePatient.balance)} ریال
-                  </span></span>
+                  <>
+                    <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
+                      {formatToman(activePatient.balance)} ریال
+                    </span></span>
+                    <span>مانده اقساط: <span className="font-semibold tabular-nums text-[#D8C7FF]">
+                      {formatToman(activePatient.installmentBalance || 0)} ریال
+                    </span></span>
+                  </>
                 )}
               </div>
             </div>

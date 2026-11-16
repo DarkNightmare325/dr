@@ -167,7 +167,7 @@ export const Sidebar: React.FC = () => {
   }, [visibleNavItems, activeModule, setActiveModule]);
 
   return (
-    <aside className="w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
+    <aside className="app-sidebar w-[240px] shrink-0 bg-[#20212B] border-l border-[#30323E] flex flex-col justify-between py-4 select-none h-full overflow-y-auto">
       {/* Navigation Items List */}
       <nav className="space-y-1 px-3">
         {visibleNavItems.map((item) => {
@@ -185,12 +185,12 @@ export const Sidebar: React.FC = () => {
                 setActiveModule(item.id);
               }}
               title={isLocked ? 'این قابلیت توسط مسئول فنی قفل شده است' : item.label}
-              className={`w-full h-11 flex items-center justify-between px-3.5 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer ${
+              className={`app-nav-item w-full h-11 flex items-center justify-between px-3.5 rounded-xl text-sm font-medium transition-all duration-150 cursor-pointer ${
                 isActive
-                  ? 'bg-[#352746] text-white shadow-sm border-r-4 border-[#8B5CF6]'
+                  ? 'app-nav-item-active bg-[#352746] text-white shadow-sm border-r-4 border-[#8B5CF6]'
                   : isLocked
-                  ? 'text-[#85869A]/60 bg-[#171821]/40 cursor-not-allowed'
-                  : 'text-[#B9B8C8] hover:text-[#F4F3F8] hover:bg-[#2B2D39]'
+                  ? 'app-nav-item-locked text-[#85869A]/60 bg-[#171821]/40 cursor-not-allowed'
+                  : 'app-nav-item-idle text-[#B9B8C8] hover:text-[#F4F3F8] hover:bg-[#2B2D39]'
               }`}
             >
               <div className="flex items-center gap-3">
@@ -214,7 +214,7 @@ export const Sidebar: React.FC = () => {
       <div className="px-3 pt-4 border-t border-[#30323E]">
         <button
           onClick={logout}
-          className="w-full h-11 bg-gradient-to-r from-[#8B5CF6] to-[#7442D8] hover:from-[#9B70FA] hover:to-[#8B5CF6] active:scale-[0.98] text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2.5 transition-all shadow-md shadow-[#8B5CF6]/25"
+          className="app-sidebar-logout w-full h-11 bg-gradient-to-r from-[#8B5CF6] to-[#7442D8] hover:from-[#9B70FA] hover:to-[#8B5CF6] active:scale-[0.98] text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2.5 transition-all shadow-md shadow-[#8B5CF6]/25"
         >
           <LogOut size={18} className="rotate-180" />
           <span>خروج از سیستم</span>

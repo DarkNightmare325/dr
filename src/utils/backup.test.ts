@@ -18,6 +18,12 @@ function validData() {
   ]);
 }
 
+test('accepts the optional doctor payroll payment collection in v2 clinic backups', () => {
+  const data = { ...validData(), doctorPayrollPayments: [{ id: 'pay-1', doctorId: 'doctor-1', periodKey: '1405/03', allocations: [] }] };
+  const fixture = { schemaVersion: 2, application: 'saadat-clinic-desktop', data };
+  assert.ok(parseClinicBackup(JSON.stringify(fixture)));
+});
+
 test('accepts a versioned backup', () => {
   const result = parseClinicBackup(JSON.stringify({
     schemaVersion: 2,
