@@ -347,7 +347,7 @@ export const DocumentsPage: React.FC = () => {
                 ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'],
                 ["فرانشیز", insuranceFranchiseLabel],
                 ["شماره سریال معرفی‌نامه", activePatient.referralLetters
-                  ?.filter((letter) => letter.insurerId === selectedInsurer?.id)
+                  ?.filter((letter) => selectedInsurerId !== 'free' && letter.insurerId === (selectedInsurerId || selectedInsurer?.id))
                   .sort((left, right) => toEnglishDigits(right.dateJalali).localeCompare(toEnglishDigits(left.dateJalali)))[0]?.number || '—'],
                 ["نام مرکز", clinicIdentity.name],
               ].map(([label, value]) => (
@@ -388,11 +388,13 @@ export const DocumentsPage: React.FC = () => {
                     <td className="border border-black p-1" />
                   </tr>
                 ))}
-                {Array.from({ length: Math.max(0, 7 - insuranceReportTreatments.length) }, (_, index) => (
-                  <tr key={`blank-${index}`} className="h-[11mm]">
-                    {Array.from({ length: 8 }, (_cell, cellIndex) => <td key={cellIndex} className="border border-black p-1" />)}
+                {insuranceReportTreatments.length < 9 && (
+                  <tr>
+                    <td colSpan={8} className="border border-black p-1 align-top" style={{
+                      height: `${Math.max(18, 105 - insuranceReportTreatments.length * 11)}mm`,
+                    }} />
                   </tr>
-                ))}
+                )}
                 <tr className="h-9 font-bold">
                   <td colSpan={4} className="border border-black p-2">جمع کل:</td>
                   <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.gross)} ریال</td>
