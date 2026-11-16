@@ -148,7 +148,7 @@ export const DocumentsPage: React.FC = () => {
             )}
             {canPrintInsurance && (
               <button
-                onClick={() => setSelectedTemplate('insurance_list')
+                onClick={() => setSelectedTemplate('insurance_list')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
                   selectedTemplate === 'insurance_list'
                     ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
