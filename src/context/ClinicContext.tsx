@@ -1289,7 +1289,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       !insuranceSettlement ||
       !referralLetterIsCurrent ||
       !referralFranchiseMatches ||
-      (!tData.isInsuranceOnly && tData.franchisePercent === 0) ||
       !tData.insuranceClaimServiceName?.trim() ||
       !tData.insuranceClaimServiceCode?.trim() ||
       tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
