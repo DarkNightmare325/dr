@@ -64,6 +64,12 @@ export const DocumentsPage: React.FC = () => {
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
   const insuranceReportTreatments = patientTreatments.filter((t) => selectedInsurerId === 'free' ? !t.insurerId && t.serviceRole === 'performed' : Boolean(selectedInsurer) && t.insurerId === selectedInsurer.id && (t.serviceRole === 'performed' || t.serviceRole === 'insurance_claim'));
   const insuranceReportTotals = insuranceReportTreatments.reduce((a, t) => ({ gross: a.gross + (t.grossAmount || 0), patient: a.patient + (t.patientShare || 0), insurance: a.insurance + (t.insuranceShare || 0) }), { gross: 0, patient: 0, insurance: 0 });
+  const insuranceFranchisePercentages = [...new Set(insuranceReportTreatments
+    .map((treatment) => treatment.franchisePercent)
+    .filter((value): value is number => typeof value === 'number'))];
+  const insuranceFranchiseLabel = insuranceFranchisePercentages.length === 1
+    ? `${toPersianDigits(insuranceFranchisePercentages[0])}٪`
+    : insuranceFranchisePercentages.length > 1 ? 'متغیر' : '—';
   const submittedInsurerClaims = selectedInsurer
     ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
     : [];
@@ -320,20 +326,89 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {selectedTemplate === 'insurance_report_form' && canPrintInsurance && activePatient && (
-          <section className="print-surface insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
-            <header className="flex items-center justify-between border-b border-black pb-3 mb-3">
-              <div className="w-24 h-14">{clinicIdentity.logoDataUrl ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="max-w-full max-h-full object-contain" /> : clinicIdentity.name}</div>
-              <h2 className="text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2><span>{toPersianDigits(getCurrentJalaliDate())}</span>
+          <section className="print-surface insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[8mm] text-[9px] font-sans" dir="rtl">
+            <header className="grid grid-cols-[1fr_2fr_1fr] items-center border-b border-black pb-2 mb-2">
+              <div className="w-28 h-14 justify-self-start">
+                {clinicIdentity.logoDataUrl ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب سعادت" className="max-w-full max-h-full object-contain" /> : <strong>{clinicIdentity.name}</strong>}
+              </div>
+              <h2 className="text-center text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2>
+              <span aria-hidden="true" />
             </header>
-            <div className="grid grid-cols-4 border-t border-r border-black">
-              {[["نام و نام خانوادگی", activePatient.firstName + ' ' + activePatient.lastName], ["نام بیمه‌شده اصلی", activePatient.organizationName || activePatient.firstName + ' ' + activePatient.lastName], ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)], ["نام بیمه‌گذار", selectedInsurerId === 'free' ? 'تعرفه آزاد' : selectedInsurer?.name || '—'], ["سقف پوشش", selectedInsurer?.capAmount ? formatToman(selectedInsurer.capAmount) + ' ریال' : '—'], ["نوع تعرفه", "تعرفه قرارداد"], ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'], ["فرانشیز", formatToman(insuranceReportTotals.patient) + ' ریال'], ["شماره سریال معرفی‌نامه", activePatient.referralLetters?.filter(x => x.insurerId === selectedInsurer?.id).sort((a,b) => toEnglishDigits(b.dateJalali).localeCompare(toEnglishDigits(a.dateJalali)))[0]?.number || '—'], ["نام مرکز", clinicIdentity.name]].map(([label, value]) => <div key={label} className="border-l border-b border-black p-2 min-h-9"><span>{label}:</span><strong className="block mt-1">{toPersianDigits(value || '—')}</strong></div>)}
+
+            <div className="grid grid-cols-4 border-t border-r border-black text-[8px]">
+              {[
+                ["نام و نام خانوادگی", `${activePatient.firstName} ${activePatient.lastName}`],
+                ["نام بیمه‌شده اصلی", activePatient.organizationName || '—'],
+                ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)],
+                ["نام بیمه‌گذار", selectedInsurerId === 'free' ? '—' : selectedInsurer?.name || '—'],
+                ["سقف پوشش", selectedInsurer?.capAmount != null ? `${formatToman(selectedInsurer.capAmount)} ریال` : '—'],
+                ["نوع تعرفه", selectedInsurerId === 'free' ? 'تعرفه آزاد' : 'تعرفه قرارداد'],
+                ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'],
+                ["فرانشیز", insuranceFranchiseLabel],
+                ["شماره سریال معرفی‌نامه", activePatient.referralLetters
+                  ?.filter((letter) => letter.insurerId === selectedInsurer?.id)
+                  .sort((left, right) => toEnglishDigits(right.dateJalali).localeCompare(toEnglishDigits(left.dateJalali)))[0]?.number || '—'],
+                ["نام مرکز", clinicIdentity.name],
+              ].map(([label, value]) => (
+                <div key={label} className="min-h-9 border-l border-b border-black p-2">
+                  <span>{label}:</span>
+                  <strong className="mt-1 block">{toPersianDigits(value || '—')}</strong>
+                </div>
+              ))}
             </div>
-            <div className="my-3 space-y-2 leading-5"><p>مقتضی است پس از تطبیق مشخصات نامبرده با مدارک شناسایی معتبر نسبت به پذیرش بیمار اقدام فرمایید.</p><p>لطفاً خدمات ارائه‌شده برای بیمار در جدول زیر درج و مدارک همراه اسناد ارسال شود.</p><p className="font-bold">اسناد بدون امضای بیمار و مهر و امضای پزشک مورد تأیید نمی‌باشد.</p></div>
-            <table className="w-full border-collapse table-fixed text-[8px]"><thead><tr className="bg-gray-200">{['ردیف','تاریخ انجام خدمات','شرح خدمات ارائه‌شده','شماره دندان','جمع تعرفه آزاد','سهم بیمار (فرانشیز)','سهم بیمه‌گر','امضای بیمار'].map(x => <th key={x} className="border border-black p-1">{x}</th>)}</tr></thead>
-              <tbody>{insuranceReportTreatments.map((t,i) => <tr key={t.id} className="h-12"><td className="border border-black p-1 text-center">{toPersianDigits(i+1)}</td><td className="border border-black p-1 text-center">{toPersianDigits(t.dateJalali)}</td><td className="border border-black p-1">{t.serviceName}{t.serviceRole === 'insurance_claim' ? ' (خدمت جایگزین بیمه)' : ''}</td><td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td><td className="border border-black p-1 text-center">{formatToman(t.grossAmount)} ریال</td><td className="border border-black p-1 text-center">{formatToman(t.patientShare)} ریال</td><td className="border border-black p-1 text-center">{formatToman(t.insuranceShare)} ریال</td><td className="border border-black p-1"></td></tr>)}
-              {insuranceReportTreatments.length === 0 && <tr><td colSpan={8} className="border border-black p-6 text-center">برای این بیمار و بیمه خدمتی ثبت نشده است.</td></tr>}
-              <tr className="font-bold"><td colSpan={4} className="border border-black p-2">جمع کل</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.gross)} ریال</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.patient)} ریال</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.insurance)} ریال</td><td className="border border-black p-2"></td></tr></tbody></table>
-            <div className="mt-3 border border-black min-h-32 p-3 relative"><strong>توضیحات:</strong><div className="absolute bottom-4 right-4 left-4 flex justify-between text-center font-bold"><span>مبلغ مورد تأیید کارشناس بیمه‌گر<br/>مهر و امضای کارشناس</span><span>مهر و امضای پزشک معالج</span></div></div>
+
+            <div className="my-2 space-y-1.5 text-[8px] leading-4">
+              <p>مقتضی است پس از تطبیق مشخصات نامبرده با مدارک شناسایی معتبر نسبت به پذیرش بیمار اقدام فرمایید.</p>
+              <p>لطفاً خدمات ارائه‌شده برای بیمار در جدول زیر درج و مدارک همراه اسناد ارسال شود.</p>
+              <p className="font-bold">اسناد بدون امضای بیمار و مهر و امضای پزشک مورد تأیید نمی‌باشد.</p>
+            </div>
+
+            <table className="w-full table-fixed border-collapse text-[7px] leading-4">
+              <colgroup>
+                {[5, 10, 23, 9, 13, 13, 13, 14].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+              </colgroup>
+              <thead>
+                <tr className="bg-gray-200">
+                  {['ردیف', 'تاریخ انجام خدمات', 'شرح خدمات ارائه‌شده', 'شماره دندان', 'جمع تعرفه آزاد', 'سهم بیمار (فرانشیز)', 'سهم بیمه‌گر', 'امضای بیمار'].map((label) => (
+                    <th key={label} className="border border-black px-1 py-2 text-center font-bold">{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {insuranceReportTreatments.map((treatment, index) => (
+                  <tr key={treatment.id} className="h-[11mm]">
+                    <td className="border border-black p-1 text-center">{toPersianDigits(index + 1)}</td>
+                    <td className="border border-black p-1 text-center">{toPersianDigits(treatment.dateJalali)}</td>
+                    <td className="border border-black p-1">{treatment.serviceName}{treatment.serviceRole === 'insurance_claim' ? ' (خدمت جایگزین بیمه)' : ''}</td>
+                    <td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={treatment.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
+                    <td className="border border-black p-1 text-center">{formatToman(treatment.grossAmount)} ریال</td>
+                    <td className="border border-black p-1 text-center">{formatToman(treatment.patientShare)} ریال</td>
+                    <td className="border border-black p-1 text-center">{formatToman(treatment.insuranceShare)} ریال</td>
+                    <td className="border border-black p-1" />
+                  </tr>
+                ))}
+                {Array.from({ length: Math.max(0, 7 - insuranceReportTreatments.length) }, (_, index) => (
+                  <tr key={`blank-${index}`} className="h-[11mm]">
+                    {Array.from({ length: 8 }, (_cell, cellIndex) => <td key={cellIndex} className="border border-black p-1" />)}
+                  </tr>
+                ))}
+                <tr className="h-9 font-bold">
+                  <td colSpan={4} className="border border-black p-2">جمع کل:</td>
+                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.gross)} ریال</td>
+                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.patient)} ریال</td>
+                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.insurance)} ریال</td>
+                  <td className="border border-black p-2" />
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="relative mt-3 min-h-[43mm] border border-black p-3">
+              <strong>توضیحات:</strong>
+              <div className="absolute bottom-4 left-4 text-center font-bold leading-6">
+                <div>مبلغ مورد تأیید کارشناس بیمه‌گر: ............................</div>
+                <div>مهر و امضای کارشناس</div>
+              </div>
+            </div>
           </section>
         )}
         {/* TEMPLATE 2A: INSURANCE-ONLY TREATMENT DETAILS */}
