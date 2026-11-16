@@ -376,7 +376,7 @@ export const DocumentsPage: React.FC = () => {
                 ["فرانشیز", insuranceFranchiseLabel],
                 ["شماره سریال معرفی‌نامه", selectedInsurerId === 'all' || selectedInsurerId === 'free'
                   ? '—'
-                  : selectedReferralLetter?.insurerId === selectedInsurer?.id ? selectedReferralLetter.number : '—'],
+                  : selectedReferralLetter?.insurerId === selectedInsurer?.id ? selectedReferralLetter?.number ?? '—' : '—'],
                 ["نام مرکز", clinicIdentity.name],
               ].map(([label, value]) => (
                 <div key={label} className="min-h-9 border-l border-b border-black p-2">
