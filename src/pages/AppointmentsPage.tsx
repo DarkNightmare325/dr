@@ -93,7 +93,7 @@ export const AppointmentsPage: React.FC = () => {
   }, [doctorFilter, defaultDoctorId]);
   useEffect(() => {
     if (!printingAppointment) return;
-    const printTimer = window.setTimeout(() => window.print(), 120);
+    const printTimer = window.setTimeout(() => { if (document.querySelector('.appointment-card-print-surface')) window.print(); }, 120);
     const clearAfterPrint = () => setPrintingAppointment(null);
     window.addEventListener('afterprint', clearAfterPrint);
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
@@ -326,7 +326,7 @@ export const AppointmentsPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => window.print()}
+            onClick={() => { if (document.querySelector('.appointment-list-print-surface')) window.print(); }}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium flex items-center gap-2 border border-[#3D4050] transition-colors"
           >
             <Printer size={15} />
@@ -433,7 +433,7 @@ export const AppointmentsPage: React.FC = () => {
       {/* Selected day's appointments */}
       <div className="grid grid-cols-1 gap-4">
         {/* RIGHT in RTL: Daily Appointments Table (62% => ~7 cols) */}
-        <div className="lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between">
+        <div className={`lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between ${printingAppointment ? '' : 'print-surface appointment-list-print-surface'}`}>
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
@@ -584,9 +584,8 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
-      <style>{`@media print { body * { visibility: hidden !important; } #single-appointment-print, #single-appointment-print * { visibility: visible !important; } #single-appointment-print { display: block !important; position: fixed; inset: 20px; z-index: 999999; padding: 28px; background: #fff !important; color: #111 !important; direction: rtl; } }`}</style>
-      <div id="single-appointment-print" style={{ display: 'none' }}>
-        {printingAppointment && (
+      {printingAppointment && (
+        <div className="print-surface appointment-card-print-surface">
           <div style={{ fontFamily: 'sans-serif', color: '#111', border: '1px solid #bbb', padding: 24, maxWidth: 560, margin: '0 auto' }}>
             <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>کارت نوبت مراجعه</h2>
             <p>بیمار: {printingAppointment.patientName}</p>
@@ -597,8 +596,8 @@ export const AppointmentsPage: React.FC = () => {
             <p>علت مراجعه: {printingAppointment.reason || '—'}</p>
             <p>مدت: {printingAppointment.durationMinutes} دقیقه</p>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* ===================== APPOINTMENT CREATE / EDIT MODAL (Section 4.4) ===================== */}
       {isModalOpen && (
