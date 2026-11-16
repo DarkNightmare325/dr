@@ -281,7 +281,7 @@ export const TreatmentsPage: React.FC = () => {
       assistantName,
       serviceCode: actualServiceCode,
       serviceName: actualServiceName,
-      performedTariffId: activeTariff?.id,
+      performedTariffId: isFreeByZeroFranchise && actualTariffType === 'insurance' ? undefined : activeTariff?.id,
       toothNumber: selectedTooth,
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
@@ -304,7 +304,7 @@ export const TreatmentsPage: React.FC = () => {
       franchisePercent: hasInsuranceCoverage || isFreeByZeroFranchise ? franchisePercentValue : undefined,
       franchiseAmount: hasInsuranceCoverage || isFreeByZeroFranchise ? franchiseAmount : undefined,
       isHiddenFromReception,
-      tariffVersion: activeTariff ? activeTariff.version : 'ثبت دستی',
+      tariffVersion: activeTariff ? (isFreeByZeroFranchise && actualTariffType === 'insurance' ? `تعرفه آزاد · ${activeTariff.version}` : activeTariff.version) : 'ثبت دستی',
       notes,
     });
 
@@ -627,8 +627,7 @@ export const TreatmentsPage: React.FC = () => {
             <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
               const checked = e.target.checked;
               setIsInsuranceOnly(checked);
-              if (checked) { setFranchisePercent('0'); setDiscountAmount(''); setDiscountReason(''); }
-              else setFranchisePercent(latestReferralLetter?.franchisePercent == null ? '' : String(latestReferralLetter.franchisePercent));
+              if (checked) { setDiscountAmount(''); setDiscountReason(''); }
             }} className="mt-0.5 h-4 w-4 accent-[#59A7F5]" />
             <span><strong>مطالبه کامل از بیمه (بدون دریافت از بیمار)</strong><span className="mt-1 block text-[11px] text-[#85869A]">در این حالت فرانشیز صفر می‌شود، مبلغ مبنای بیمه به‌طور کامل مطالبه می‌شود و هیچ مبلغی به بدهی بیمار اضافه نخواهد شد.</span></span>
           </label>
