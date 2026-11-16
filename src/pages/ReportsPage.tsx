@@ -294,7 +294,120 @@ export const ReportsPage: React.FC = () => {
          ======================================================== */}
       {selectedReportType === 'daily' && (
         <div className="space-y-6">
-          <style>{`@media print { [data-daily-table][data-print-visible="false"] { display: none !important; } }`}</style>
+          <style>{`
+            @page { size: A4 landscape; margin: 7mm; }
+            @media print {
+              [data-daily-table][data-print-visible="false"] { display: none !important; }
+              .report-print-surface { color: #111 !important; background: #fff !important; }
+              .report-print-surface > div { gap: 5px !important; }
+              .report-print-surface [data-daily-table] {
+                color: #111 !important;
+                background: #fff !important;
+                border: 1px solid #bbb !important;
+                border-radius: 3px !important;
+                box-shadow: none !important;
+                padding: 5px 7px !important;
+                margin: 0 0 5px !important;
+                gap: 4px !important;
+                break-inside: auto;
+              }
+              .report-print-surface [data-daily-table] > div:first-child {
+                padding-bottom: 3px !important;
+                margin-bottom: 3px !important;
+                border-color: #aaa !important;
+              }
+              .report-print-surface [data-daily-table] h3 {
+                color: #111 !important;
+                font-size: 9pt !important;
+                line-height: 1.2 !important;
+              }
+              .report-print-surface [data-daily-table] span,
+              .report-print-surface [data-daily-table] p,
+              .report-print-surface [data-daily-table] div {
+                line-height: 1.25 !important;
+              }
+              .report-print-surface [data-daily-table] .overflow-x-auto {
+                overflow: visible !important;
+              }
+              .report-print-surface [data-daily-table] table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                table-layout: auto !important;
+                font-size: 7.2pt !important;
+              }
+              .report-print-surface [data-daily-table] th,
+              .report-print-surface [data-daily-table] td {
+                color: #111 !important;
+                background: transparent !important;
+                border-color: #ccc !important;
+                padding: 2px 3px !important;
+                font-size: 7.2pt !important;
+                line-height: 1.2 !important;
+                white-space: normal !important;
+                vertical-align: middle !important;
+              }
+              .report-print-surface [data-daily-table] thead { display: table-header-group; }
+              .report-print-surface [data-daily-table] tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
+              }
+              .report-print-surface [data-daily-table] .grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                gap: 4px !important;
+              }
+              .report-print-surface [data-daily-table] .grid > div {
+                color: #111 !important;
+                background: #fff !important;
+                border: 1px solid #ddd !important;
+                border-radius: 2px !important;
+                padding: 4px !important;
+                gap: 2px !important;
+              }
+              .report-print-surface [data-daily-table] .text-\\[\\#F4F3F8\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#B9B8C8\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#85869A\\] {
+                color: #222 !important;
+              }
+              .report-print-surface [data-daily-table] svg { display: none !important; }
+              .report-print-surface [data-daily-table] .rounded-xl,
+              .report-print-surface [data-daily-table] .rounded-lg {
+                border-radius: 2px !important;
+              }
+              .report-print-surface [data-daily-table] .py-2,
+              .report-print-surface [data-daily-table] .py-2\\.5 {
+                padding-top: 2px !important;
+                padding-bottom: 2px !important;
+              }
+              .report-print-surface [data-daily-table] .text-sm { font-size: 8pt !important; }
+              .report-print-surface [data-daily-table] .text-xs { font-size: 7pt !important; }
+              .report-print-surface [data-daily-table] .text-\\[10px\\],
+              .report-print-surface [data-daily-table] .text-\\[11px\\] { font-size: 6.5pt !important; }
+              .report-print-surface [data-daily-table] .bg-\\[\\#171821\\],
+              .report-print-surface [data-daily-table] .bg-\\[\\#242631\\],
+              .report-print-surface [data-daily-table] .bg-\\[\\#2B2D39\\] {
+                background: #fff !important;
+              }
+              .report-print-surface [data-daily-table] .text-\\[\\#2EC4A6\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#8B5CF6\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#9B70FA\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#59A7F5\\],
+              .report-print-surface [data-daily-table] .text-amber-400,
+              .report-print-surface [data-daily-table] .text-\\[\\#EF5B6B\\] {
+                color: #111 !important;
+              }
+              .report-print-surface [data-daily-table] .border-b { border-color: #bbb !important; }
+              .report-print-surface > div > div:first-child {
+                background: #fff !important;
+                color: #111 !important;
+                border: 0 !important;
+                border-bottom: 1px solid #888 !important;
+                border-radius: 0 !important;
+                padding: 0 0 5px !important;
+                margin-bottom: 5px !important;
+              }
+              .report-print-surface > div > div:first-child * { color: #111 !important; }
+            }
+          `}</style>
           {/* Letterhead */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
