@@ -73,6 +73,8 @@ export interface PatientReferralLetter {
   insurerName: string;
   number: string;
   dateJalali: string;
+  /** Patient's contractual franchise for this specific referral letter (0–100). */
+  franchisePercent?: number;
   createdAtJalali: string;
 }
 
@@ -166,6 +168,8 @@ export interface TreatmentRecord {
   insurerId?: string;
   referralLetterId?: string;
   isInsuranceOnly?: boolean;
+  /** True when a positive-franchise referral was explicitly overridden to 0 for this service; recorded as free and excluded from insurer claims. */
+  isFreeByZeroFranchise?: boolean;
   /** performed is a real clinical service; insurance_claim is a non-financial billing line. */
   serviceRole?: 'performed' | 'insurance_claim';
   parentTreatmentId?: string;
