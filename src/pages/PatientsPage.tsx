@@ -328,7 +328,7 @@ export const PatientsPage: React.FC = () => {
 
   // Filtered relations
   const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
-  const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber) : [];
+  const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
   const patientPayments = activePatient ? payments.filter((p) => p.fileNumber === activePatient.fileNumber) : [];
 
   const allergyValue = activePatient?.drugAllergies?.trim() || '';
@@ -926,7 +926,7 @@ export const PatientsPage: React.FC = () => {
                 <tbody className="divide-y divide-[#30323E]/50">
                   {patientTreatments.map((t) => {
                     const isInsuranceService = Boolean(t.insurerId || t.insuranceShare > 0 || (t.insuranceName && t.insuranceName !== 'آزاد'));
-                    const serviceRoleLabel = t.serviceRole === 'insurance_claim' ? 'خدمت معادل بیمه (فقط سند)' : t.isInsuranceOnly ? 'خدمت بیمه‌ای خاص (بدون سهم بیمار)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
+                    const serviceRoleLabel = t.isInsuranceOnly ? 'خدمت بیمه‌ای خاص (بدون سهم بیمار)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
                     return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
