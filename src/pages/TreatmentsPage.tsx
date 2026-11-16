@@ -20,7 +20,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient } from '../types';
-import { calculateInsuranceSettlement, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
@@ -144,10 +144,8 @@ export const TreatmentsPage: React.FC = () => {
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
-  const referralInsuranceUsed = latestReferralLetter
-    ? sumSafeIntegerAmounts(claims
-        .filter((claim) => claim.referralLetterId === latestReferralLetter.id)
-        .map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount))
+  const referralInsuranceUsed = latestReferralLetter && activePatient
+    ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, activePatient.fileNumber)
     : 0;
   const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
     ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)

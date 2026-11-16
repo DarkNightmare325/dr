@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, calculateInsuranceSettlement, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
+import { calculateCommissionAccrual, calculateFixedOvertimePayroll, calculateInsuranceSettlement, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
 import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
 
 const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
@@ -129,6 +129,23 @@ test('insurance settlement splits actual price, insurer document base, and franc
 test('insurance-only services do not create patient commission from their ignored share', () => {
   const special = treatment({ isInsuranceOnly: true, patientShare: 2800, insuranceShare: 7200, netPayable: 0, discount: 0 });
   assert.equal(getPatientCommissionBase([special], 'doc1', '1405/08'), 0);
+});
+
+test('referral insurance usage recovers legacy shares from the performed treatment', () => {
+  const billingLine = treatment({
+    id: 'claim-line',
+    serviceRole: 'insurance_claim',
+    parentTreatmentId: 't1',
+    insuranceShare: 0,
+    patientShare: 0,
+    grossAmount: 0,
+    netPayable: 0,
+    discount: 0,
+  });
+  const legacyClaim = claim({ treatmentId: 'claim-line', referralLetterId: 'ref-1', expectedInsuranceAmount: undefined, claimedAmount: 800 });
+  const referral = { id: 'ref-1', insurerId: 'ins1', number: 'R-1', dateJalali: '1405/08/10' };
+  assert.equal(getReferralInsuranceUsage([legacyClaim], [treatment({ insuranceShare: 720 }), billingLine], referral, 1001), 720);
+  assert.equal(getReferralInsuranceUsage([claim({ referralLetterId: 'ref-1', expectedInsuranceAmount: 650 })], [treatment({ insuranceShare: 720 })], referral, 1001), 650);
 });
 
 test('insurance-only billing lines do not affect patient commission or discount totals', () => {

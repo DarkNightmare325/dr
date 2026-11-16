@@ -1,4 +1,4 @@
-import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
+import { InsuranceClaim, InsuranceReceiptRecord, PatientReferralLetter, PaymentRecord, TreatmentRecord } from '../types';
 
 function digits(value: string): string {
   return value.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
@@ -34,6 +34,34 @@ export function sumSafeIntegerAmounts(values: readonly number[]): number | null 
     if (!Number.isSafeInteger(total)) return null;
   }
   return total;
+}
+
+/**
+ * Calculates the insurer share already consumed by a referral letter.
+ * New claims use their stored expected amount; legacy claims recover the amount
+ * from their linked performed treatment instead of counting the full document base.
+ */
+export function getReferralInsuranceUsage(
+  claims: readonly InsuranceClaim[],
+  treatments: readonly TreatmentRecord[],
+  referral: Pick<PatientReferralLetter, 'id' | 'insurerId' | 'number' | 'dateJalali'>,
+  fileNumber: number,
+): number | null {
+  const linkedClaims = claims.filter((claim) =>
+    claim.fileNumber === fileNumber &&
+    claim.insurerId === referral.insurerId &&
+    (claim.referralLetterId
+      ? claim.referralLetterId === referral.id
+      : claim.letterOfIntroNumber === referral.number && claim.letterOfIntroDateJalali === referral.dateJalali)
+  );
+  return sumSafeIntegerAmounts(linkedClaims.map((claim) => {
+    if (claim.expectedInsuranceAmount !== undefined) return claim.expectedInsuranceAmount;
+    const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
+    const performedTreatment = linkedTreatment?.serviceRole === 'insurance_claim' && linkedTreatment.parentTreatmentId
+      ? treatments.find((treatment) => treatment.id === linkedTreatment.parentTreatmentId)
+      : linkedTreatment;
+    return performedTreatment?.insuranceShare ?? claim.claimedAmount;
+  }));
 }
 
 export function getPatientCommissionBase(rows: TreatmentRecord[], doctorId: string, month: string): number {

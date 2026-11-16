@@ -42,7 +42,7 @@ import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstall
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
-import { calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -1055,17 +1055,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const validUpdatedFranchise = !franchiseChanged || isValidFranchisePercent(proposedLetter.franchisePercent);
         const validUpdatedCap = !capChanged ||
           (Number.isSafeInteger(proposedLetter.insuranceCapAmount) && (proposedLetter.insuranceCapAmount ?? 0) > 0);
-        const linkedReferralClaims = capChanged
-          ? claims.filter((claim) =>
-              claim.fileNumber === existingPatient.fileNumber &&
-              claim.insurerId === previousLetter.insurerId &&
-              (claim.referralLetterId
-                ? claim.referralLetterId === previousLetter.id
-                : claim.letterOfIntroNumber === previousLetter.number && claim.letterOfIntroDateJalali === previousLetter.dateJalali)
-            )
-          : [];
         const alreadyUsedInsuranceShare = capChanged
-          ? sumSafeIntegerAmounts(linkedReferralClaims.map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount))
+          ? getReferralInsuranceUsage(claims, treatments, previousLetter, existingPatient.fileNumber)
           : 0;
         const capCoversExistingClaims = !capChanged ||
           (alreadyUsedInsuranceShare !== null && (proposedLetter.insuranceCapAmount ?? 0) >= alreadyUsedInsuranceShare);
@@ -1339,9 +1330,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       Boolean(tData.isInsuranceOnly)
     );
     if (tData.insurerId && latestReferralLetter?.insuranceCapAmount != null) {
-      const usedInsuranceShare = sumSafeIntegerAmounts(claims
-        .filter((claim) => claim.referralLetterId === latestReferralLetter.id)
-        .map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount));
+      const usedInsuranceShare = getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber);
       const nextInsuranceShare = usedInsuranceShare === null ? null : usedInsuranceShare + tData.insuranceShare;
       if (usedInsuranceShare === null || !Number.isSafeInteger(nextInsuranceShare) || nextInsuranceShare > latestReferralLetter.insuranceCapAmount) {
         logAuditEvent('ثبت درمان', 'رد ثبت خدمت به علت تکمیل سقف معرفی‌نامه',
