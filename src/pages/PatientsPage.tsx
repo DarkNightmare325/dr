@@ -21,6 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
@@ -884,7 +885,7 @@ export const PatientsPage: React.FC = () => {
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
-                      <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(t.toothNumber)}</td>
+                      <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewInsurance && (
                         <>

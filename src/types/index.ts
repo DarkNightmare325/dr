@@ -47,6 +47,8 @@ export type Permission =
   | 'view_audit'
   | 'close_workday';
 
+export type ToothNumberDisplay = 'fdi' | 'palmer';
+
 export interface User {
   id: string;
   username: string;
@@ -61,6 +63,8 @@ export interface User {
   passwordHash?: string;
   /** Requires a unique password before the user can access clinic records. */
   mustChangePassword?: boolean;
+  /** Per-user notation preference; clinical tooth numbers remain stored canonically as FDI. */
+  toothNumberDisplay?: ToothNumberDisplay;
 }
 
 export interface PatientReferralLetter {

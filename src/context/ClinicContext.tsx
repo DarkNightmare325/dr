@@ -29,6 +29,7 @@ import {
   FeatureFlag,
   AuditLog,
   WorkDay,
+  ToothNumberDisplay,
 } from '../types';
 import { normalizePersianText, toEnglishDigits, isValidIranianNationalId, getCurrentJalaliDate, getCurrentTehranTime, hashPassword, verifyPassword, needsPasswordRehash, jalaliToGregorian } from '../utils/jalali';
 import { validatePasswordChange } from '../utils/passwordPolicy';
@@ -92,6 +93,7 @@ interface ClinicContextType {
   initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<boolean>;
   addUser: (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }) => Promise<Omit<User, 'passwordHash'> | null>;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
+  updateOwnToothNumberDisplay: (display: ToothNumberDisplay) => boolean;
   resetUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
   updateUserPermissions: (userId: string, permissions: User['permissions']) => boolean;
 
@@ -793,6 +795,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, isActive: updates.isActive } : user));
     logAuditEvent('مدیریت کاربران', updates.isActive ? 'فعال‌سازی حساب کاربری' : 'غیرفعال‌سازی حساب کاربری', 'وضعیت ورود حساب کاربری تغییر کرد.', userId);
+    return true;
+  };
+
+  const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean => {
+    if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
+    const storedUser = users.find((user) => user.id === currentUser.id);
+    if (!storedUser) return false;
+    if (storedUser.toothNumberDisplay === display) return true;
+    const updatedUser: User = { ...currentUser, toothNumberDisplay: display };
+    setUsers((previous) => previous.map((user) => user.id === currentUser.id ? { ...user, toothNumberDisplay: display } : user));
+    setCurrentUser(updatedUser);
     return true;
   };
 
@@ -2949,7 +2962,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
-  const clientCurrentUser = currentUser ? sanitizeUserForClient(currentUser) : null;
+  const persistedCurrentUser = currentUser ? users.find((user) => user.id === currentUser.id) : null;
+  const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi' }) : null;
   const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
   const canViewAllPatientRows = hasPermission(currentUser, 'view_all_patients');
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
@@ -2995,6 +3009,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         initializeFirstManager,
         addUser,
         updateUser,
+        updateOwnToothNumberDisplay,
         resetUserPassword,
         updateUserPermissions,
         clinicIdentity,

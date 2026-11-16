@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
+import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient } from '../types';
 import { calculateInsuranceSettlement } from '../utils/financialCalculations';
@@ -394,6 +395,7 @@ export const TreatmentsPage: React.FC = () => {
 
       {/* ===================== GRAPHICAL DENTAL CHART ===================== */}
       <DentalChart
+        notation={currentUser?.toothNumberDisplay || 'fdi'}
         selectedTooth={selectedTooth}
         onSelectTooth={(t) => setSelectedTooth(t)}
         teethWithTreatments={teethHistory}
@@ -651,7 +653,7 @@ export const TreatmentsPage: React.FC = () => {
                   </td>
                   <td className="py-3">
                     <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold tabular-nums">
-                      {toPersianDigits(t.toothNumber)}
+                      <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} />
                     </span>
                   </td>
                   <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName} <span className="mr-1 text-[10px] text-[#85869A]">{t.serviceRole === 'insurance_claim' ? '· ردیف سند بیمه' : '· خدمت واقعی'}</span></td>
