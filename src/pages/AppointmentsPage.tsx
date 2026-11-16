@@ -327,7 +327,7 @@ export const AppointmentsPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => printElement('.appointment-list-print-surface')
+            onClick={() => printElement('.appointment-list-print-surface')}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] text-xs font-medium flex items-center gap-2 border border-[#3D4050] transition-colors"
           >
             <Printer size={15} />
