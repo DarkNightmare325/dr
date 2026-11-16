@@ -1009,8 +1009,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const normalizedDate = typeof appendedLetter?.dateJalali === 'string' ? toEnglishDigits(appendedLetter.dateJalali.trim()) : '';
         if (!appendedLetter?.id || previousLetters.some((letter) => letter.id === appendedLetter.id) ||
             !selectedInsurer || !normalizedNumber || !isValidJalaliDate(normalizedDate) ||
-            !isValidFranchisePercent(appendedLetter.franchisePercent)) {
-          logAuditEvent('پرونده بیماران', 'رد ثبت معرفی‌نامه نامعتبر', 'برای افزودن معرفی‌نامه باید بیمه فعال، شماره، تاریخ معتبر و فرانشیز بین صفر تا صد وارد شود.', `شناسه ${patientId}`, 'failure');
+            !isValidFranchisePercent(appendedLetter.franchisePercent) ||
+            !Number.isSafeInteger(appendedLetter.insuranceCapAmount) || appendedLetter.insuranceCapAmount! <= 0) {
+          logAuditEvent('پرونده بیماران', 'رد ثبت معرفی‌نامه نامعتبر', 'برای افزودن معرفی‌نامه باید بیمه فعال، شماره، تاریخ معتبر، فرانشیز صفر تا صد و سقف تعهد مثبت وارد شود.', `شناسه ${patientId}`, 'failure');
           return false;
         }
         normalizedUpdates.referralLetters = [
@@ -1022,6 +1023,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             number: normalizedNumber,
             dateJalali: normalizedDate,
             franchisePercent: appendedLetter.franchisePercent,
+            insuranceCapAmount: appendedLetter.insuranceCapAmount,
             createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
           } satisfies PatientReferralLetter,
         ];
@@ -1305,6 +1307,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       Boolean(tData.insuranceClaimServiceName) ||
       Boolean(tData.isInsuranceOnly)
     );
+    if (tData.insurerId && latestReferralLetter?.insuranceCapAmount != null) {
+      const usedInsuranceShare = sumSafeIntegerAmounts(claims
+        .filter((claim) => claim.referralLetterId === latestReferralLetter.id)
+        .map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount));
+      const nextInsuranceShare = usedInsuranceShare === null ? null : usedInsuranceShare + tData.insuranceShare;
+      if (usedInsuranceShare === null || !Number.isSafeInteger(nextInsuranceShare) || nextInsuranceShare > latestReferralLetter.insuranceCapAmount) {
+        logAuditEvent('ثبت درمان', 'رد ثبت خدمت به علت تکمیل سقف معرفی‌نامه',
+          'مجموع سهم بیمه این معرفی‌نامه با ثبت این خدمت از سقف تعهد آن بیشتر می‌شود.',
+          'معرفی‌نامه ' + latestReferralLetter.number, 'failure');
+        return null;
+      }
+    }
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
         (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata || invalidFreeByZeroFranchise ||

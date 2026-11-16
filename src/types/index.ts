@@ -75,6 +75,8 @@ export interface PatientReferralLetter {
   dateJalali: string;
   /** Patient's contractual franchise for this specific referral letter (0–100). */
   franchisePercent?: number;
+  /** Maximum cumulative insurer share allowed for this referral letter. */
+  insuranceCapAmount?: number;
   createdAtJalali: string;
 }
 

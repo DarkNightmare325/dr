@@ -20,7 +20,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient } from '../types';
-import { calculateInsuranceSettlement } from '../utils/financialCalculations';
+import { calculateInsuranceSettlement, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
@@ -31,6 +31,7 @@ export const TreatmentsPage: React.FC = () => {
     setActivePatient,
     searchPatients,
     treatments,
+    claims,
     addTreatment,
     staffList,
     insurers,
@@ -143,6 +144,14 @@ export const TreatmentsPage: React.FC = () => {
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
+  const referralInsuranceUsed = latestReferralLetter
+    ? sumSafeIntegerAmounts(claims
+        .filter((claim) => claim.referralLetterId === latestReferralLetter.id)
+        .map((claim) => claim.expectedInsuranceAmount ?? claim.claimedAmount))
+    : 0;
+  const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
+    ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)
+    : null;
 
   useEffect(() => {
     setSelectedInsurerId(latestActiveInsurerId);
@@ -212,6 +221,12 @@ export const TreatmentsPage: React.FC = () => {
     }
     if (hasInsuranceCoverage && !insuranceSettlement) {
       alert('مبنای تعرفه بیمه (خدمت معادل در صورت انتخاب) نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
+      return;
+    }
+    if (selectedInsurerId && latestReferralLetter?.insuranceCapAmount != null &&
+        (referralInsuranceUsed === null || !Number.isSafeInteger(referralInsuranceUsed + insShare) ||
+          referralInsuranceUsed + insShare > latestReferralLetter.insuranceCapAmount)) {
+      alert('سقف تعهد این معرفی‌نامه کافی نیست. مجموع سهم بیمه خدمات قبلی و این خدمت از سقف معرفی‌نامه بیشتر می‌شود.');
       return;
     }
     if (isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
@@ -642,6 +657,11 @@ export const TreatmentsPage: React.FC = () => {
             <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
             <div><span className="text-[#85869A]">{isInsuranceOnly ? 'سهم بیمار (بدون مطالبه)' : 'سهم نهایی بیمار'}:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(isInsuranceOnly ? initialPatientShare : netPayable)} ریال</div></div>
             {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isFreeByZeroFranchise ? 'این خدمت آزاد ثبت می‌شود و برای بیمه ارسال نمی‌شود.' : isInsuranceOnly ? 'فرانشیز و سهم بیمه طبق معرفی‌نامه محاسبه می‌شود؛ سهم بیمار فقط برای گزارش نمایش داده شده و به بدهی اضافه نمی‌شود.' : 'درصد فرانشیز از معرفی‌نامه خوانده شده است و قابل ویرایش نیست؛ در صورت انتخاب صفر، خدمت به‌صورت آزاد ثبت می‌شود.'}</p>}
+            {selectedInsurerId && latestReferralLetter?.insuranceCapAmount != null && (
+              <p className="col-span-full text-[10px] leading-5 text-[#85869A]">
+                سقف سهم بیمه معرفی‌نامه: {formatToman(latestReferralLetter.insuranceCapAmount)} ریال · مصرف‌شده: {referralInsuranceUsed == null ? 'نامعتبر' : `${formatToman(referralInsuranceUsed)} ریال`} · مانده: {referralInsuranceRemaining == null ? 'نامشخص' : `${formatToman(referralInsuranceRemaining)} ریال`}
+              </p>
+            )}
           </div>
         )}
 

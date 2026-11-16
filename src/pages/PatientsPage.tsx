@@ -24,7 +24,7 @@ import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { hasPermission } from '../utils/authorization';
 import { Patient } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
 import { createRecordId } from '../utils/ids';
@@ -69,6 +69,7 @@ export const PatientsPage: React.FC = () => {
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
   const [newReferralFranchisePercent, setNewReferralFranchisePercent] = useState('');
+  const [newReferralCapAmount, setNewReferralCapAmount] = useState('');
   const [referralFranchiseDrafts, setReferralFranchiseDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
 
@@ -77,6 +78,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
     setNewReferralFranchisePercent('');
+    setNewReferralCapAmount('');
     setReferralFranchiseDrafts({});
     setReferralError('');
   }, [activePatient?.id]);
@@ -177,9 +179,11 @@ export const PatientsPage: React.FC = () => {
     const number = newReferralNumber.trim();
     const dateJalali = toEnglishDigits(newReferralDate.trim());
     const franchisePercent = Number(newReferralFranchisePercent);
+    const insuranceCapAmount = parseCurrencyNumber(newReferralCapAmount);
     if (!insurer || !number || !isValidJalaliDate(dateJalali) || !newReferralFranchisePercent.trim() ||
-        !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) {
-      setReferralError('بیمه فعال، شماره و تاریخ معتبر معرفی‌نامه و فرانشیز بین صفر تا صد را وارد کنید.');
+        !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100 ||
+        !Number.isSafeInteger(insuranceCapAmount) || insuranceCapAmount <= 0) {
+      setReferralError('بیمه فعال، شماره و تاریخ معتبر، فرانشیز صفر تا صد و سقف تعهد مثبت و معتبر را وارد کنید.');
       return;
     }
     const existingLetters = activePatient.referralLetters ?? [];
@@ -190,6 +194,7 @@ export const PatientsPage: React.FC = () => {
       number,
       dateJalali,
       franchisePercent,
+      insuranceCapAmount,
       createdAtJalali: getCurrentJalaliDate(),
     };
     const saved = updatePatient(activePatient.id, { referralLetters: [...existingLetters, newLetter] });
@@ -201,6 +206,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralNumber('');
     setNewReferralDate(getCurrentJalaliDate());
     setNewReferralFranchisePercent('');
+    setNewReferralCapAmount('');
     setReferralError('');
   };
 
@@ -845,7 +851,7 @@ export const PatientsPage: React.FC = () => {
                       <span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" />
                       <span className="text-xs font-bold text-[#E7E2F3]">ثبت معرفی‌نامه جدید</span>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
                       <label className="block text-[11px] font-medium text-[#B9B8C8] md:col-span-2">
                         شرکت بیمه
                         <select value={newReferralInsurerId} onChange={(e) => setNewReferralInsurerId(e.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15">
@@ -868,7 +874,11 @@ export const PatientsPage: React.FC = () => {
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-[#A6A5B5]">٪</span>
                         </div>
                       </label>
-                      <div className="flex items-end md:col-span-4 md:justify-end">
+                      <label className="block text-[11px] font-medium text-[#B9B8C8]">
+                        سقف تعهد این معرفی‌نامه (ریال)
+                        <input type="text" inputMode="numeric" required value={newReferralCapAmount} onChange={(e) => setNewReferralCapAmount(e.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" placeholder="مبلغ سقف" />
+                      </label>
+                      <div className="flex items-end md:col-span-6 md:justify-end">
                         <button type="button" onClick={handleAddReferralLetter} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#8B5CF6] px-5 text-xs font-bold text-white shadow-md shadow-[#8B5CF6]/15 transition hover:bg-[#9B70FA] md:w-auto">
                           <Save size={14} />
                           ثبت معرفی‌نامه
@@ -902,6 +912,7 @@ export const PatientsPage: React.FC = () => {
                             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#A6A5B5]">
                               <span>شماره: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.number)}</strong></span>
                               <span>تاریخ: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.dateJalali)}</strong></span>
+                              <span>سقف تعهد: <strong className="font-semibold text-[#D4D2DE]">{letter.insuranceCapAmount != null ? `${formatToman(letter.insuranceCapAmount)} ریال` : 'برای سوابق قدیمی ثبت نشده'}</strong></span>
                             </div>
                           </div>
                         </div>
