@@ -144,7 +144,7 @@ export const InsurancePage: React.FC = () => {
   );
   const displayedPatientClaims = allReferralRows.filter((row) => {
     if (claimsSubFilter === 'unsubmitted') return row.pendingClaims.length > 0;
-    if (claimsSubFilter === 'submitted') return row.isSubmitted;
+    if (claimsSubFilter === 'submitted') return row.claims.some((claim) => claim.submissionStatus === 'submitted');
     if (claimsSubFilter === 'overdue_20') return row.isOverdue;
     return true;
   });
@@ -606,7 +606,7 @@ export const InsurancePage: React.FC = () => {
                           {row.isSubmitted ? (
                             <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">همه ارسال شده</span>
                           ) : row.pendingClaims.length > 0 ? (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">ارسال نشده</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">{row.claims.some((claim) => claim.submissionStatus === 'submitted') ? 'ارسال بخشی' : 'ارسال نشده'}</span>
                           ) : row.claims.length === 0 ? (
                             <span className="text-[10px] text-[#85869A]">بدون خدمت</span>
                           ) : (
