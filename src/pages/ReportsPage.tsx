@@ -160,7 +160,7 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <button
-          onClick={() => window.print()}
+          onClick={() => { if (document.querySelector('.report-print-surface')) window.print(); }}
           className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
         >
           <Printer size={15} />
@@ -287,6 +287,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
+      <div className="print-surface report-print-surface">
       {/* ========================================================
           REPORT 1: 6-TABLE DAILY COMPREHENSIVE REPORT (Section 14.14)
          ======================================================== */}
@@ -970,6 +971,7 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
