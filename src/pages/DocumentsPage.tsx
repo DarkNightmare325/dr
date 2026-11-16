@@ -154,7 +154,7 @@ export const DocumentsPage: React.FC = () => {
         {(selectedTemplate === 'insurance_list' || selectedTemplate === 'insurance_report_form') && canPrintInsurance && (
           <label className="flex items-center gap-2 text-[#B9B8C8]">
             شرکت بیمه برای چاپ
-            <select value={selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
+            <select value={selectedInsurerId || selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
               {insurers.map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}{!insurer.isActive ? ' (غیرفعال / سوابق)' : ''}</option>)}
               <option value="free">تعرفه آزاد</option>
             </select>
