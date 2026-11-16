@@ -579,3 +579,12 @@
 :root[data-theme='midnight-lavender'] .app-footer [class~="text-[#EF5B6B]"] { color: #FFA2AF !important; }
 :root[data-theme='midnight-lavender'] .app-footer [class~="bg-[#2EC4A6]/10"] { background: rgba(67, 202, 164, .15) !important; }
 :root[data-theme='midnight-lavender'] .app-footer [class~="bg-[#EF5B6B]/10"] { background: rgba(255, 122, 144, .14) !important; }
+
+
+@media print {
+  .insurance-report-mode * { visibility: hidden !important; }
+  .insurance-report-mode .insurance-report-paper,
+  .insurance-report-mode .insurance-report-paper * { visibility: visible !important; }
+  .insurance-report-mode .insurance-report-paper { position: absolute !important; top: 0 !important; right: 0 !important; width: 190mm !important; max-width: none !important; min-height: 277mm !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important; }
+  @page { size: A4 portrait; margin: 10mm; }
+}
