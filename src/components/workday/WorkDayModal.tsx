@@ -197,7 +197,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         {/* Actions */}
         <div className="no-print flex items-center justify-between pt-2">
           <button
-            onClick={() => printElement('.workday-print-surface')
+            onClick={() => printElement('.workday-print-surface')}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-medium flex items-center gap-2"
           >
             <Printer size={15} />
