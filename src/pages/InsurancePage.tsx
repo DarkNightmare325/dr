@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { printElement } from '../utils/printing';
 import {
   ShieldCheck,
   FileText,
@@ -57,7 +58,7 @@ export const InsurancePage: React.FC = () => {
     if (!printReferralClaims) return;
     const handleAfterPrint = () => setPrintReferralClaims(null);
     window.addEventListener('afterprint', handleAfterPrint);
-    const timer = window.setTimeout(() => { if (document.querySelector('.insurance-referral-print-surface')) window.print(); }, 120);
+    const timer = window.setTimeout(() => printElement('.insurance-referral-print-surface'), 120);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('afterprint', handleAfterPrint);
@@ -482,7 +483,7 @@ export const InsurancePage: React.FC = () => {
                 <span>ارسال دسته به بیمه</span>
               </button>
               <button
-                onClick={() => { if (document.querySelector('.insurance-claims-list-print-surface')) window.print(); }}
+                onClick={() => printElement('.insurance-claims-list-print-surface')
                 className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
                 title="چاپ فهرست بیمه"
               >
