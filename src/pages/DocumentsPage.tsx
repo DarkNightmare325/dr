@@ -301,7 +301,7 @@ export const DocumentsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {patientTreatments.length === 0 && (
+                  {patientPerformedTreatments.length === 0 && (
                     <tr>
                       <td colSpan={7} className="p-6 border border-slate-300 text-center text-slate-500">
                         برای این بیمار هنوز درمانی ثبت نشده است.
