@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { printElement } from '../../utils/printing';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { formatToman, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
@@ -196,7 +197,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         {/* Actions */}
         <div className="no-print flex items-center justify-between pt-2">
           <button
-            onClick={() => { if (document.querySelector('.workday-print-surface')) window.print(); }}
+            onClick={() => printElement('.workday-print-surface')
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-medium flex items-center gap-2"
           >
             <Printer size={15} />
