@@ -63,7 +63,18 @@ export const DocumentsPage: React.FC = () => {
     : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
-  const insuranceReportTreatments = patientTreatments.filter((t) => selectedInsurerId === 'free' ? !t.insurerId && t.serviceRole === 'performed' : Boolean(selectedInsurer) && t.insurerId === selectedInsurer.id && (t.serviceRole === 'performed' || t.serviceRole === 'insurance_claim'));
+  // Use the financial/performed record once, but print its mapped insurance equivalent name.
+  const insuranceReportTreatments = patientTreatments.filter((treatment) =>
+    treatment.serviceRole !== 'insurance_claim' &&
+    !treatment.isFreeByZeroFranchise &&
+    (selectedInsurerId === 'free'
+      ? !treatment.insurerId
+      : Boolean(selectedInsurer) && treatment.insurerId === selectedInsurer.id)
+  );
+  const insuranceReportServiceName = (treatment: (typeof patientTreatments)[number]) =>
+    treatment.insuranceClaimServiceName ||
+    patientTreatments.find((row) => row.serviceRole === 'insurance_claim' && row.parentTreatmentId === treatment.id)?.serviceName ||
+    treatment.serviceName;
   const insuranceReportTotals = insuranceReportTreatments.reduce((a, t) => ({ gross: a.gross + (t.grossAmount || 0), patient: a.patient + (t.patientShare || 0), insurance: a.insurance + (t.insuranceShare || 0) }), { gross: 0, patient: 0, insurance: 0 });
   const insuranceFranchisePercentages = [...new Set(insuranceReportTreatments
     .map((treatment) => treatment.franchisePercent)
@@ -380,7 +391,7 @@ export const DocumentsPage: React.FC = () => {
                   <tr key={treatment.id} className="h-[11mm]">
                     <td className="border border-black p-1 text-center">{toPersianDigits(index + 1)}</td>
                     <td className="border border-black p-1 text-center">{toPersianDigits(treatment.dateJalali)}</td>
-                    <td className="border border-black p-1">{treatment.serviceName}{treatment.serviceRole === 'insurance_claim' ? ' (خدمت جایگزین بیمه)' : ''}</td>
+                    <td className="border border-black p-1">{insuranceReportServiceName(treatment)}</td>
                     <td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={treatment.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                     <td className="border border-black p-1 text-center">{formatToman(treatment.grossAmount)} ریال</td>
                     <td className="border border-black p-1 text-center">{formatToman(treatment.patientShare)} ریال</td>
