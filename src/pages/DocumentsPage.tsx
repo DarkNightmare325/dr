@@ -25,12 +25,21 @@ export const DocumentsPage: React.FC = () => {
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
-    canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
+    canPrintInsurance ? 'insurance_report_form' : canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const selectedInsurer = insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
+  const canPrintSelectedTemplate = selectedTemplate === 'insurance_report_form'
+    ? canPrintInsurance && Boolean(activePatient)
+    : selectedTemplate === 'insurance_service_sheet'
+      ? canPrintInsurance && Boolean(activePatient)
+      : selectedTemplate === 'insurance_list'
+        ? canPrintInsurance
+        : selectedTemplate === 'appointment_card'
+          ? canPrintAppointment && Boolean(activePatient)
+          : canPrintTreatment && Boolean(activePatient);
 
   const handleSearch = () => {
     setSearchError('');
@@ -76,7 +85,7 @@ export const DocumentsPage: React.FC = () => {
     )[0];
 
   return (
-    <div className={`space-y-4 ${selectedTemplate === 'insurance_report_form' ? 'insurance-report-mode' : ''}`}>
+    <div className="space-y-4">
       {/* Top Header */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -87,8 +96,9 @@ export const DocumentsPage: React.FC = () => {
         </div>
 
         <button
-          onClick={() => window.print()}
-          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+          onClick={() => { if (document.querySelector('.print-surface')) window.print(); }}
+          disabled={!canPrintSelectedTemplate}
+          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
           <span>چاپ سند فعلی (A4)</span>
@@ -126,7 +136,19 @@ export const DocumentsPage: React.FC = () => {
             )}
             {canPrintInsurance && (
               <button
-                onClick={() => setSelectedTemplate('insurance_list')}
+                onClick={() => setSelectedTemplate('insurance_report_form')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'insurance_report_form'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                فرم رسمی بیمه (رازی / سرمد)
+              </button>
+            )}
+            {canPrintInsurance && (
+              <button
+                onClick={() => setSelectedTemplate('insurance_list')
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
                   selectedTemplate === 'insurance_list'
                     ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
@@ -197,7 +219,7 @@ export const DocumentsPage: React.FC = () => {
         ) : null}
         {/* TEMPLATE 1: TREATMENT SHEET */}
         {selectedTemplate === 'treatment_sheet' && canPrintTreatment && activePatient && (
-          <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
+          <div className="print-surface w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             {/* Letterhead Header */}
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
               <div className="flex items-center gap-3">
@@ -298,7 +320,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {selectedTemplate === 'insurance_report_form' && canPrintInsurance && activePatient && (
-          <section className="insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
+          <section className="print-surface insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
             <header className="flex items-center justify-between border-b border-black pb-3 mb-3">
               <div className="w-24 h-14">{clinicIdentity.logoDataUrl ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="max-w-full max-h-full object-contain" /> : clinicIdentity.name}</div>
               <h2 className="text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2><span>{toPersianDigits(getCurrentJalaliDate())}</span>
@@ -316,7 +338,7 @@ export const DocumentsPage: React.FC = () => {
         )}
         {/* TEMPLATE 2A: INSURANCE-ONLY TREATMENT DETAILS */}
         {selectedTemplate === 'insurance_service_sheet' && canPrintInsurance && activePatient && (
-          <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-5 font-sans">
+          <div className="print-surface w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-5 font-sans">
             <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
               <div>
                 <h3 className="font-extrabold text-base">{clinicIdentity.name}</h3>
@@ -425,7 +447,7 @@ export const DocumentsPage: React.FC = () => {
 
         {/* TEMPLATE 3: APPOINTMENT CARD */}
         {selectedTemplate === 'appointment_card' && canPrintAppointment && activePatient && (
-          <div className="w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 font-sans border-2 border-purple-300">
+          <div className="print-surface w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 font-sans border-2 border-purple-300">
             <div className="text-center pb-3 border-b border-purple-200">
               <h3 className="font-extrabold text-base text-purple-900">{clinicIdentity.name}</h3>
               <p className="text-xs text-slate-500">کارت یادآوری ویزیت دندان‌پزشکی</p>
