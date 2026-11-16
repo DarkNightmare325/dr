@@ -24,7 +24,7 @@ export const DocumentsPage: React.FC = () => {
   const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_list' | 'appointment_card'>(() =>
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
     canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
@@ -53,6 +53,8 @@ export const DocumentsPage: React.FC = () => {
     : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
+  const insuranceReportTreatments = patientTreatments.filter((t) => Boolean(selectedInsurer) && t.insurerId === selectedInsurer.id && (t.serviceRole === 'performed' || t.serviceRole === 'insurance_claim'));
+  const insuranceReportTotals = insuranceReportTreatments.reduce((a, t) => ({ gross: a.gross + (t.grossAmount || 0), patient: a.patient + (t.patientShare || 0), insurance: a.insurance + (t.insuranceShare || 0) }), { gross: 0, patient: 0, insurance: 0 });
   const submittedInsurerClaims = selectedInsurer
     ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
     : [];
@@ -294,6 +296,23 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
 
+        {selectedTemplate === 'insurance_report_form' && canPrintInsurance && activePatient && (
+          <section className="w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
+            <header className="flex items-center justify-between border-b border-black pb-3 mb-3">
+              <div className="w-24 h-14">{clinicIdentity.logoDataUrl ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="max-w-full max-h-full object-contain" /> : clinicIdentity.name}</div>
+              <h2 className="text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2><span>{toPersianDigits(getCurrentJalaliDate())}</span>
+            </header>
+            <div className="grid grid-cols-4 border-t border-r border-black">
+              {[["نام و نام خانوادگی", activePatient.firstName + ' ' + activePatient.lastName], ["نام بیمه‌شده اصلی", activePatient.organizationName || activePatient.firstName + ' ' + activePatient.lastName], ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)], ["نام بیمه‌گذار", selectedInsurer?.name || '—'], ["سقف پوشش", selectedInsurer?.capAmount ? formatToman(selectedInsurer.capAmount) + ' ریال' : '—'], ["نوع تعرفه", "تعرفه قرارداد"], ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'], ["فرانشیز", formatToman(insuranceReportTotals.patient) + ' ریال'], ["شماره سریال معرفی‌نامه", activePatient.referralLetters?.filter(x => x.insurerId === selectedInsurer?.id).sort((a,b) => toEnglishDigits(b.dateJalali).localeCompare(toEnglishDigits(a.dateJalali)))[0]?.number || '—'], ["نام مرکز", clinicIdentity.name]].map(([label, value]) => <div key={label} className="border-l border-b border-black p-2 min-h-9"><span>{label}:</span><strong className="block mt-1">{toPersianDigits(value || '—')}</strong></div>)}
+            </div>
+            <div className="my-3 space-y-2 leading-5"><p>مقتضی است پس از تطبیق مشخصات نامبرده با مدارک شناسایی معتبر نسبت به پذیرش بیمار اقدام فرمایید.</p><p>لطفاً خدمات ارائه‌شده برای بیمار در جدول زیر درج و مدارک همراه اسناد ارسال شود.</p><p className="font-bold">اسناد بدون امضای بیمار و مهر و امضای پزشک مورد تأیید نمی‌باشد.</p></div>
+            <table className="w-full border-collapse table-fixed text-[8px]"><thead><tr className="bg-gray-200">{['ردیف','تاریخ انجام خدمات','شرح خدمات ارائه‌شده','شماره دندان','جمع تعرفه آزاد','سهم بیمار (فرانشیز)','سهم بیمه‌گر','امضای بیمار'].map(x => <th key={x} className="border border-black p-1">{x}</th>)}</tr></thead>
+              <tbody>{insuranceReportTreatments.map((t,i) => <tr key={t.id} className="h-12"><td className="border border-black p-1 text-center">{toPersianDigits(i+1)}</td><td className="border border-black p-1 text-center">{toPersianDigits(t.dateJalali)}</td><td className="border border-black p-1">{t.serviceName}{t.serviceRole === 'insurance_claim' ? ' (خدمت جایگزین بیمه)' : ''}</td><td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td><td className="border border-black p-1 text-center">{formatToman(t.grossAmount)} ریال</td><td className="border border-black p-1 text-center">{formatToman(t.patientShare)} ریال</td><td className="border border-black p-1 text-center">{formatToman(t.insuranceShare)} ریال</td><td className="border border-black p-1"></td></tr>)}
+              {insuranceReportTreatments.length === 0 && <tr><td colSpan={8} className="border border-black p-6 text-center">برای این بیمار و بیمه خدمتی ثبت نشده است.</td></tr>}
+              <tr className="font-bold"><td colSpan={4} className="border border-black p-2">جمع کل</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.gross)} ریال</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.patient)} ریال</td><td className="border border-black p-2">{formatToman(insuranceReportTotals.insurance)} ریال</td><td className="border border-black p-2"></td></tr></tbody></table>
+            <div className="mt-3 border border-black min-h-32 p-3 relative"><strong>توضیحات:</strong><div className="absolute bottom-4 right-4 left-4 flex justify-between text-center font-bold"><span>مبلغ مورد تأیید کارشناس بیمه‌گر<br/>مهر و امضای کارشناس</span><span>مهر و امضای پزشک معالج</span></div></div>
+          </section>
+        )}
         {/* TEMPLATE 2A: INSURANCE-ONLY TREATMENT DETAILS */}
         {selectedTemplate === 'insurance_service_sheet' && canPrintInsurance && activePatient && (
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-5 font-sans">
