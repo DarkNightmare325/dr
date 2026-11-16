@@ -297,7 +297,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {selectedTemplate === 'insurance_report_form' && canPrintInsurance && activePatient && (
-          <section className="w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
+          <section className="insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[10mm] text-[9px] font-sans" dir="rtl">
             <header className="flex items-center justify-between border-b border-black pb-3 mb-3">
               <div className="w-24 h-14">{clinicIdentity.logoDataUrl ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="max-w-full max-h-full object-contain" /> : clinicIdentity.name}</div>
               <h2 className="text-base font-bold">فرم گزارش خدمات دندانپزشکی</h2><span>{toPersianDigits(getCurrentJalaliDate())}</span>
