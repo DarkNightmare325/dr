@@ -1071,7 +1071,7 @@ export const PaymentsPage: React.FC = () => {
       {printedReceipt && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
+            <div className="no-print flex items-center justify-between pb-3 border-b border-[#30323E]">
               <h3 className="text-sm font-bold text-[#F4F3F8]">پیش‌نمایش قبض رسید صندوق مطب</h3>
               <button onClick={() => setPrintedReceipt(null)} className="text-[#85869A] hover:text-[#F4F3F8]">
                 <X size={18} />
@@ -1079,7 +1079,7 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             {/* Receipt Preview Box */}
-            <div className="p-4 rounded-2xl bg-white text-slate-900 border border-slate-300 font-sans space-y-3">
+            <div className="print-surface payment-receipt-print-surface p-4 rounded-2xl bg-white text-slate-900 border border-slate-300 font-sans space-y-3">
               <div className="text-center pb-2 border-b border-dashed border-slate-300">
                 <h4 className="font-bold text-sm">مطب دندان‌پزشکی دکتر سعادت</h4>
                 <p className="text-[10px] font-semibold text-slate-600 mt-0.5">
@@ -1149,7 +1149,7 @@ export const PaymentsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="no-print flex items-center justify-between pt-2">
               <button
                 onClick={() => setPrintedReceipt(null)}
                 className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8]"
@@ -1157,10 +1157,7 @@ export const PaymentsPage: React.FC = () => {
                 بستن
               </button>
               <button
-                onClick={() => {
-                  window.print();
-                  setPrintedReceipt(null);
-                }}
+                onClick={() => { if (document.querySelector('.payment-receipt-print-surface')) window.print(); }}
                 className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2"
               >
                 <Printer size={15} />
