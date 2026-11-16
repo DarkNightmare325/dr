@@ -587,7 +587,7 @@ export const AccountingPage: React.FC = () => {
                 const insuranceWriteOffMonth=basis==='receipts'?claims.filter((claim)=>claim.managerDecision==='discount'&&claim.rejectedAmount>0&&treatments.some((t)=>t.id===claim.treatmentId&&t.doctorId===doctor.id)&&isJalaliMonth(claim.decisionDateJalali||treatments.find((t)=>t.id===claim.treatmentId)?.dateJalali||'',key)).reduce((sum,claim)=>sum+claim.rejectedAmount,0):0;
                 accruedToDate.free+=Math.max(0,Math.round(freeBaseMonth*monthRates.free/100)-free.reduce((s,t)=>s+(t.discount||0),0));
                 accruedToDate.franchise+=Math.max(0,Math.round(franchiseBaseMonth*monthRates.franchise/100)-franchise.reduce((s,t)=>s+(t.discount||0),0));
-                accruedToDate.insurance+=Math.max(0,Math.round(insuranceBaseMonth*monthRates.insurance/100)-insured.reduce((s,t)=>s+(t.discount||0),0)-insuranceWriteOffMonth);
+                accruedToDate.insurance+=Math.round(insuranceBaseMonth*monthRates.insurance/100)-insured.reduce((s,t)=>s+(t.discount||0),0)-insuranceWriteOffMonth;
                 const monthlyAdjustments=(doctor.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(key));
                 const additions=monthlyAdjustments.filter((item)=>item.direction==='addition').reduce((sum,item)=>sum+item.amount,0);
                 const deductions=monthlyAdjustments.filter((item)=>item.direction==='deduction'&&item.deductFromSalary).reduce((sum,item)=>sum+item.amount,0);
