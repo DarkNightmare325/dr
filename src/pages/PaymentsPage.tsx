@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { printElement } from '../utils/printing';
 import {
   CreditCard,
   FolderOpen,
@@ -1157,7 +1158,7 @@ export const PaymentsPage: React.FC = () => {
                 بستن
               </button>
               <button
-                onClick={() => { if (document.querySelector('.payment-receipt-print-surface')) window.print(); }}
+                onClick={() => printElement('.payment-receipt-print-surface')
                 className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2"
               >
                 <Printer size={15} />
