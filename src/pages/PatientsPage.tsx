@@ -130,6 +130,47 @@ export const PatientsPage: React.FC = () => {
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
 
+  const handleSaveReferralFranchise = (letterId: string) => {
+    if (!activePatient || !hasPermission(currentUser, 'edit_patients')) return;
+    const draft = referralFranchiseDrafts[letterId];
+    if (draft === undefined || !draft.trim()) {
+      alert('درصد فرانشیز را وارد کنید.');
+      return;
+    }
+    const franchisePercent = Number(draft);
+    if (!Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) {
+      alert('درصد فرانشیز باید عددی بین صفر تا صد باشد.');
+      return;
+    }
+    const existingLetters = activePatient.referralLetters ?? [];
+    const existingLetter = existingLetters.find((letter) => letter.id === letterId);
+    if (!existingLetter) {
+      alert('معرفی‌نامه موردنظر پیدا نشد.');
+      return;
+    }
+    if (existingLetter.franchisePercent === franchisePercent) {
+      setReferralFranchiseDrafts((previous) => {
+        const next = { ...previous };
+        delete next[letterId];
+        return next;
+      });
+      return;
+    }
+    const nextLetters = existingLetters.map((letter) =>
+      letter.id === letterId ? { ...letter, franchisePercent } : letter
+    );
+    const saved = updatePatient(activePatient.id, { referralLetters: nextLetters });
+    if (!saved) {
+      alert('ذخیره فرانشیز انجام نشد. مجوز و اطلاعات معرفی‌نامه را بررسی کنید.');
+      return;
+    }
+    setReferralFranchiseDrafts((previous) => {
+      const next = { ...previous };
+      delete next[letterId];
+      return next;
+    });
+  };
+
   const handleAddReferralLetter = () => {
     if (!activePatient || !hasPermission(currentUser, 'edit_patients') || !canViewInsurance) return;
     const insurer = insurers.find((item) => item.id === newReferralInsurerId && item.isActive);
@@ -782,89 +823,127 @@ export const PatientsPage: React.FC = () => {
               </div>
             </div>
             {canViewInsurance && (
-              <section className="mt-4 rounded-xl border border-[#3D4050] bg-[#20212B] p-4 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#F4F3F8]">معرفی‌نامه‌های بیمه</h3>
-                    <p className="mt-1 text-[11px] text-[#85869A]">هر بیمار می‌تواند چند معرفی‌نامه داشته باشد؛ خدمات جدید فقط به آخرین معرفی‌نامه متصل می‌شوند.</p>
-                  </div>
-                  <span className="rounded-lg bg-[#352746] px-3 py-1.5 text-[11px] font-semibold text-[#B79AFF]">{toPersianDigits((activePatient.referralLetters ?? []).length)} معرفی‌نامه</span>
-                </div>
-                {hasPermission(currentUser, 'edit_patients') && (
-                  <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#3D4050] bg-[#171821] p-3 md:grid-cols-5">
-                    <label className="block text-[11px] text-[#B9B8C8]">
-                      شرکت بیمه *
-                      <select value={newReferralInsurerId} onChange={(e) => setNewReferralInsurerId(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
-                        <option value="">انتخاب بیمه</option>
-                        {insurers.filter((insurer) => insurer.isActive).map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-[11px] text-[#B9B8C8]">
-                      شماره معرفی‌نامه *
-                      <input value={newReferralNumber} onChange={(e) => setNewReferralNumber(e.target.value)} maxLength={80} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]" placeholder="شماره معرفی‌نامه" />
-                    </label>
-                    <label className="block text-[11px] text-[#B9B8C8]">
-                      تاریخ معرفی‌نامه *
-                      <input value={newReferralDate} onChange={(e) => setNewReferralDate(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] tabular-nums" />
-                    </label>
-                    <label className="block text-[11px] text-[#B9B8C8]">
-                      درصد فرانشیز معرفی‌نامه *
-                      <input type="number" inputMode="decimal" min="0" max="100" step="0.01" required value={newReferralFranchisePercent} onChange={(e) => setNewReferralFranchisePercent(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8] tabular-nums" />
-                    </label>
-                    <div className="flex items-end">
-                      <button type="button" onClick={handleAddReferralLetter} className="h-10 w-full rounded-xl bg-[#8B5CF6] px-4 text-xs font-bold text-white hover:bg-[#9B70FA]">ثبت معرفی‌نامه جدید</button>
+              <section className="mt-5 overflow-hidden rounded-2xl border border-[#454052] bg-[#20212B] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#353442] bg-gradient-to-l from-[#30283F] to-[#242631] px-4 py-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#A78BFA]/25 bg-[#8B5CF6]/15 text-[#C4B5FD]">
+                      <Shield size={19} />
                     </div>
-                    <p className="text-[10px] leading-5 text-[#85869A] md:col-span-5">این درصد متعلق به همین معرفی‌نامه است و در ثبت خدمات بیمه‌ای به‌صورت خودکار اعمال می‌شود. فرانشیز صفر یعنی خدمت آزاد ثبت می‌شود و برای بیمه ارسال نخواهد شد.</p>
-                    {referralError && <p className="text-[11px] text-[#EF5B6B] md:col-span-5">{referralError}</p>}
+                    <div>
+                      <h3 className="text-sm font-bold text-[#F4F3F8]">معرفی‌نامه‌های بیمه</h3>
+                      <p className="mt-1 text-[11px] text-[#A6A5B5]">درصد فرانشیز برای هر معرفی‌نامه جداگانه ذخیره می‌شود.</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-[#A78BFA]/25 bg-[#8B5CF6]/10 px-3 py-1.5 text-[11px] font-semibold text-[#C4B5FD]">
+                    {toPersianDigits((activePatient.referralLetters ?? []).length)} معرفی‌نامه
+                  </span>
+                </div>
+
+                {hasPermission(currentUser, 'edit_patients') && (
+                  <div className="border-b border-[#353442] p-4">
+                    <div className="mb-3 flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" />
+                      <span className="text-xs font-bold text-[#E7E2F3]">ثبت معرفی‌نامه جدید</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                      <label className="block text-[11px] font-medium text-[#B9B8C8] md:col-span-2">
+                        شرکت بیمه
+                        <select value={newReferralInsurerId} onChange={(e) => setNewReferralInsurerId(e.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15">
+                          <option value="">انتخاب شرکت بیمه</option>
+                          {insurers.filter((insurer) => insurer.isActive).map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="block text-[11px] font-medium text-[#B9B8C8]">
+                        شماره معرفی‌نامه
+                        <input value={newReferralNumber} onChange={(e) => setNewReferralNumber(e.target.value)} maxLength={80} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" placeholder="شماره درج‌شده روی معرفی‌نامه" />
+                      </label>
+                      <label className="block text-[11px] font-medium text-[#B9B8C8]">
+                        تاریخ معرفی‌نامه
+                        <input value={newReferralDate} onChange={(e) => setNewReferralDate(e.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" />
+                      </label>
+                      <label className="block text-[11px] font-medium text-[#B9B8C8]">
+                        درصد فرانشیز
+                        <div className="relative mt-1.5">
+                          <input type="number" inputMode="decimal" min="0" max="100" step="0.01" required value={newReferralFranchisePercent} onChange={(e) => setNewReferralFranchisePercent(e.target.value)} className="h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 pl-8 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" placeholder="مثلاً ۱۰" />
+                          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-[#A6A5B5]">٪</span>
+                        </div>
+                      </label>
+                      <div className="flex items-end md:col-span-4 md:justify-end">
+                        <button type="button" onClick={handleAddReferralLetter} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#8B5CF6] px-5 text-xs font-bold text-white shadow-md shadow-[#8B5CF6]/15 transition hover:bg-[#9B70FA] md:w-auto">
+                          <Save size={14} />
+                          ثبت معرفی‌نامه
+                        </button>
+                      </div>
+                    </div>
+                    <p className="mt-3 rounded-lg bg-[#171821]/70 px-3 py-2 text-[10px] leading-5 text-[#9695A7]">
+                      فرانشیز ثبت‌شده در این قسمت مبنای محاسبه خدمات بیمه‌ای خواهد بود. برای ثبت خدمت با فرانشیز صفر، از بخش ثبت درمان اقدام کنید.
+                    </p>
+                    {referralError && <p className="mt-3 rounded-lg border border-[#EF5B6B]/20 bg-[#EF5B6B]/5 px-3 py-2 text-[11px] text-[#F28B96]">{referralError}</p>}
                   </div>
                 )}
-                <div className="space-y-2">
+
+                <div className="space-y-2 p-4">
                   {[...(activePatient.referralLetters ?? [])].reverse().map((letter, index) => {
                     const isLatest = index === 0;
+                    const franchiseDraft = referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent));
+                    const hasUnsavedFranchise = Object.prototype.hasOwnProperty.call(referralFranchiseDrafts, letter.id);
+                    const franchiseChanged = hasUnsavedFranchise && franchiseDraft !== (letter.franchisePercent == null ? '' : String(letter.franchisePercent));
                     return (
-                      <div key={letter.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${isLatest ? 'border-[#8B5CF6]/50 bg-[#352746]/30' : 'border-[#3D4050] bg-[#171821]'}`}>
-                        <div className="space-y-1 text-xs">
-                          <div className="font-semibold text-[#F4F3F8]">{letter.insurerName} <span className="text-[#85869A]">· شماره {toPersianDigits(letter.number)}</span></div>
-                          <div className="text-[#A6A5B5]">تاریخ: {toPersianDigits(letter.dateJalali)}</div>
+                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_290px] md:items-center ${isLatest ? 'border-[#8B5CF6]/35 bg-[#30283F]/45' : 'border-[#373845] bg-[#191A23]'}`}>
+                        <div className="flex min-w-0 items-start gap-3">
+                          <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#8B5CF6]/15 text-[#C4B5FD]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
+                            <FileText size={16} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-[#F4F3F8]">{letter.insurerName}</span>
+                              {isLatest && <span className="rounded-full border border-[#8B5CF6]/25 bg-[#8B5CF6]/10 px-2 py-0.5 text-[9px] font-semibold text-[#C4B5FD]">فعال برای خدمات جدید</span>}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#A6A5B5]">
+                              <span>شماره: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.number)}</strong></span>
+                              <span>تاریخ: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.dateJalali)}</strong></span>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label className="text-[10px] text-[#B9B8C8]">فرانشیز
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              min="0"
-                              max="100"
-                              step="0.01"
-                              disabled={!hasPermission(currentUser, 'edit_patients')}
-                              value={referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent))}
-                              onChange={(event) => setReferralFranchiseDrafts((previous) => ({ ...previous, [letter.id]: event.target.value }))}
-                              onBlur={() => {
-                                const rawValue = (referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent))).trim();
-                                const nextValue = Number(rawValue);
-                                if (!rawValue || !Number.isFinite(nextValue) || nextValue < 0 || nextValue > 100) {
-                                  alert('درصد فرانشیز معرفی‌نامه باید عددی بین صفر تا صد باشد.');
-                                  setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
-                                  return;
-                                }
-                                if (nextValue === letter.franchisePercent) {
-                                  setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
-                                  return;
-                                }
-                                const nextLetters = (activePatient.referralLetters ?? []).map((item) => item.id === letter.id ? { ...item, franchisePercent: nextValue } : item);
-                                if (!updatePatient(activePatient.id, { referralLetters: nextLetters })) {
-                                  alert('ذخیره درصد فرانشیز معرفی‌نامه انجام نشد.');
-                                }
-                                setReferralFranchiseDrafts((previous) => { const next = { ...previous }; delete next[letter.id]; return next; });
-                              }}
-                              className="mr-1 h-8 w-20 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50"
-                            />٪
+
+                        <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[#171821]/70 p-2.5">
+                          <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
+                            درصد فرانشیز این معرفی‌نامه
+                            <div className="relative mt-1">
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                disabled={!hasPermission(currentUser, 'edit_patients')}
+                                value={franchiseDraft}
+                                onChange={(event) => setReferralFranchiseDrafts((previous) => ({ ...previous, [letter.id]: event.target.value }))}
+                                className="h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-3 pl-8 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] disabled:opacity-50"
+                              />
+                              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#A6A5B5]">٪</span>
+                            </div>
                           </label>
-                          <span className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${isLatest ? 'bg-[#8B5CF6]/20 text-[#C4A8FF]' : 'bg-[#343644] text-[#85869A]'}`}>{isLatest ? 'فعال برای ثبت خدمات جدید' : 'سوابق معرفی‌نامه'}</span>
+                          <button
+                            type="button"
+                            disabled={!hasPermission(currentUser, 'edit_patients') || !franchiseChanged}
+                            onClick={() => handleSaveReferralFranchise(letter.id)}
+                            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/15 px-3 text-[10px] font-bold text-[#D6C8FF] transition hover:bg-[#8B5CF6]/25 disabled:cursor-not-allowed disabled:border-[#41404E] disabled:bg-[#292A34] disabled:text-[#777789]"
+                          >
+                            <Save size={12} />
+                            ذخیره
+                          </button>
                         </div>
                       </div>
                     );
                   })}
-                  {(activePatient.referralLetters ?? []).length === 0 && <p className="rounded-lg border border-dashed border-[#3D4050] py-5 text-center text-xs text-[#85869A]">برای این بیمار هنوز معرفی‌نامه‌ای ثبت نشده است.</p>}
+                  {(activePatient.referralLetters ?? []).length === 0 && (
+                    <div className="rounded-xl border border-dashed border-[#41404E] bg-[#191A23] px-4 py-7 text-center">
+                      <Shield size={22} className="mx-auto mb-2 text-[#777789]" />
+                      <p className="text-xs font-semibold text-[#C7C5D2]">هنوز معرفی‌نامه‌ای ثبت نشده است</p>
+                      <p className="mt-1 text-[10px] text-[#85869A]">اولین معرفی‌نامه بیمه را از فرم بالا ثبت کنید.</p>
+                    </div>
+                  )}
                 </div>
               </section>
             )}
