@@ -2108,7 +2108,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? 'paid' : rejectedAmount > 0 ? 'rejected' : acceptedAmount > 0 ? 'accepted' : 'submitted';
     setClaims((prev) => prev.map((item) => item.id === claimId ? {
       ...item, acceptedAmount, rejectedAmount, status: nextStatus, managerDecision: effectiveDecision,
-      decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient', decisionNotes: notes,
+      decisionDateJalali: getCurrentJalaliDate(), decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient', decisionNotes: notes,
     } : item));
     logAuditEvent('بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه',
       claim.isInsuranceOnly
