@@ -499,7 +499,7 @@ export const InsurancePage: React.FC = () => {
               <table className="w-full text-right">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                    <th className="py-2.5 w-8 text-center">انتخاب</th>
+                    <th className="no-print py-2.5 w-8 text-center">انتخاب</th>
                     <th className="py-2.5">شماره پرونده</th>
                     <th className="py-2.5">نام بیمار</th>
                     <th className="py-2.5">شماره معرفی‌نامه</th>
@@ -510,7 +510,7 @@ export const InsurancePage: React.FC = () => {
                     <th className="py-2.5 text-center">عکس CBCT</th>
                     <th className="py-2.5">وضعیت ارسال</th>
                     <th className="py-2.5">هشدار ۲۰ روزه</th>
-                    <th className="py-2.5">گزارش</th>
+                    <th className="no-print py-2.5">گزارش</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -526,7 +526,7 @@ export const InsurancePage: React.FC = () => {
                     };
                     return (
                       <tr key={group.key} className="hover:bg-[#2B2D39]/50 transition-colors">
-                        <td className="py-3 text-center">
+                        <td className="no-print py-3 text-center">
                           <input type="checkbox" checked={allSelected} onChange={(e) => toggleGroup(group.claims.map((claim) => claim.id), e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer" />
                         </td>
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
@@ -568,7 +568,7 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3">
                           {group.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
-                        <td className="py-3">
+                        <td className="no-print py-3">
                           <button type="button" onClick={() => handlePrintReferral(group.claims)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
                             <Printer size={12} /> چاپ معرفی‌نامه
                           </button>
