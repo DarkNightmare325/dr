@@ -103,7 +103,7 @@ export const DocumentsPage: React.FC = () => {
         </div>
 
         <button
-          onClick={() => printElement('.print-surface')
+          onClick={() => printElement('.print-surface')}
           disabled={!canPrintSelectedTemplate}
           className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
         >
