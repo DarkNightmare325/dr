@@ -58,7 +58,7 @@ export const TreatmentsPage: React.FC = () => {
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const [selectedTariffId, setSelectedTariffId] = useState('');
   const [selectedInsuranceTariffId, setSelectedInsuranceTariffId] = useState('');
-  const [franchisePercent, setFranchisePercent] = useState('0');
+  const [franchisePercent, setFranchisePercent] = useState('');
   const [isInsuranceOnly, setIsInsuranceOnly] = useState(false);
   const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
@@ -78,9 +78,9 @@ export const TreatmentsPage: React.FC = () => {
     setServiceCustomPrice('');
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
-    setFranchisePercent('0');
     const patientReferralLetters = patient.referralLetters ?? [];
     const patientLatestReferral = patientReferralLetters[patientReferralLetters.length - 1];
+    setFranchisePercent(patientLatestReferral?.franchisePercent == null ? '' : String(patientLatestReferral.franchisePercent));
     const patientLatestInsurer = insurers.find((insurer) => insurer.id === patientLatestReferral?.insurerId && insurer.isActive);
     setSelectedInsurerId(patientLatestInsurer?.id || '');
     setIsInsuranceOnly(false);
@@ -130,7 +130,7 @@ export const TreatmentsPage: React.FC = () => {
     setServiceCustomPrice('');
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
-    setFranchisePercent('0');
+    setFranchisePercent('');
     setSelectedInsurerId('');
     setIsInsuranceOnly(false);
     setPerformingDoctorId('');
@@ -148,8 +148,9 @@ export const TreatmentsPage: React.FC = () => {
     setSelectedInsurerId(latestActiveInsurerId);
     setSelectedTariffId('');
     setSelectedInsuranceTariffId('');
+    setFranchisePercent(latestReferralLetter?.franchisePercent == null ? '' : String(latestReferralLetter.franchisePercent));
     setIsInsuranceOnly(false);
-  }, [activePatient?.id, latestReferralLetter?.id, latestActiveInsurerId]);
+  }, [activePatient?.id, latestReferralLetter?.id, latestReferralLetter?.franchisePercent, latestActiveInsurerId]);
   const tariffTypeOf = (tariff: (typeof tariffs)[number]) =>
     tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
   const availablePerformedTariffs = tariffs.filter((tariff) => {
@@ -163,20 +164,27 @@ export const TreatmentsPage: React.FC = () => {
   const activeTariff = availablePerformedTariffs.find((tariff) => tariff.id === selectedTariffId);
   const activeInsuranceTariff = availableInsuranceTariffs.find((tariff) => tariff.id === selectedInsuranceTariffId);
   const actualTariffType = activeTariff ? tariffTypeOf(activeTariff) : null;
+  const referralFranchisePercent = latestReferralLetter?.franchisePercent;
+  const hasConfiguredReferralFranchise = typeof referralFranchisePercent === 'number' &&
+    Number.isFinite(referralFranchisePercent) && referralFranchisePercent >= 0 && referralFranchisePercent <= 100;
+  const franchisePercentValue = isInsuranceOnly ? 0 : Number(franchisePercent);
+  const isFreeByZeroFranchise = Boolean(selectedInsurerId && !isInsuranceOnly && franchisePercentValue === 0 && hasConfiguredReferralFranchise);
+  const hasInsuranceCoverage = Boolean(selectedInsurerId && hasConfiguredReferralFranchise && !isFreeByZeroFranchise);
   const gross = activeTariff
-    ? (actualTariffType === 'insurance' ? activeTariff.contractPrice : activeTariff.freePrice)
+    ? (isFreeByZeroFranchise && actualTariffType === 'insurance'
+        ? activeTariff.freePrice
+        : actualTariffType === 'insurance' ? activeTariff.contractPrice : activeTariff.freePrice)
     : parseCurrencyNumber(serviceCustomPrice);
   const actualServiceName = activeTariff?.serviceName || serviceCustomName || 'خدمت دندانپزشکی';
   const actualServiceCode = activeTariff?.serviceCode || normalizeTariffServiceCode('', actualServiceName);
   const actualTariffVersion = activeTariff?.version || 'ثبت دستی';
-  const franchisePercentValue = isInsuranceOnly ? 0 : Number(franchisePercent);
-  const insuranceBaseAmount = selectedInsurerId ? (activeInsuranceTariff?.contractPrice ?? gross) : 0;
-  const insuranceSettlement = selectedInsurerId
+  const insuranceBaseAmount = hasInsuranceCoverage ? (activeInsuranceTariff?.contractPrice ?? gross) : 0;
+  const insuranceSettlement = hasInsuranceCoverage
     ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue, isInsuranceOnly)
     : null;
   const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
   const insShare = insuranceSettlement?.insuranceShare || 0;
-  const initialPatientShare = selectedInsurerId ? (insuranceSettlement?.patientShare ?? 0) : gross;
+  const initialPatientShare = hasInsuranceCoverage ? (insuranceSettlement?.patientShare ?? 0) : gross;
   const discount = isInsuranceOnly ? 0 : parseCurrencyNumber(discountAmount);
   const netPayable = Math.max(0, initialPatientShare - discount);
 
