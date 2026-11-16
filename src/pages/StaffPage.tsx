@@ -957,8 +957,7 @@ export const StaffPage: React.FC = () => {
 
       {payrollSlipStaff && activeTab === 'payroll' && (
         <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-start justify-center overflow-y-auto p-3 sm:p-5">
-          <div id="staff-payroll-slip" className="w-full max-w-3xl max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4 shadow-2xl">
-            <style>{`@media print { body * { visibility: hidden !important; } #staff-payroll-slip, #staff-payroll-slip * { visibility: visible !important; } #staff-payroll-slip { position: absolute; inset: 0; width: 100%; max-height: none; overflow: visible; background: #fff !important; color: #111 !important; border: 0; box-shadow: none; } #staff-payroll-slip .no-print { display: none !important; } }`}</style>
+          <div id="staff-payroll-slip" className="print-surface staff-payroll-print-surface w-full max-w-3xl max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
               <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
