@@ -168,7 +168,7 @@ export const TreatmentsPage: React.FC = () => {
   const hasConfiguredReferralFranchise = typeof referralFranchisePercent === 'number' &&
     Number.isFinite(referralFranchisePercent) && referralFranchisePercent >= 0 && referralFranchisePercent <= 100;
   const franchisePercentValue = isInsuranceOnly ? 0 : Number(franchisePercent);
-  const isFreeByZeroFranchise = Boolean(selectedInsurerId && !isInsuranceOnly && franchisePercentValue === 0 && hasConfiguredReferralFranchise);
+  const isFreeByZeroFranchise = Boolean(selectedInsurerId && !isInsuranceOnly && franchisePercentValue === 0 && hasConfiguredReferralFranchise && referralFranchisePercent !== 0);
   const hasInsuranceCoverage = Boolean(selectedInsurerId && hasConfiguredReferralFranchise && !isFreeByZeroFranchise);
   const gross = activeTariff
     ? (isFreeByZeroFranchise && actualTariffType === 'insurance'
