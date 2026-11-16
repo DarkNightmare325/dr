@@ -328,9 +328,9 @@ export const TreatmentsPage: React.FC = () => {
   };
 
   // Get teeth with treatments for this patient
-  const patientTreatments = activePatient
+  const patientTreatments = (activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : treatments;
+    : treatments).filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
 
   return (
@@ -624,7 +624,12 @@ export const TreatmentsPage: React.FC = () => {
 
         {selectedInsurerId && (
           <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
-            <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => { setIsInsuranceOnly(e.target.checked); if (e.target.checked) { setFranchisePercent('0'); setDiscountAmount(''); setDiscountReason(''); } }} className="mt-0.5 h-4 w-4 accent-[#59A7F5]" />
+            <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
+              const checked = e.target.checked;
+              setIsInsuranceOnly(checked);
+              if (checked) { setFranchisePercent('0'); setDiscountAmount(''); setDiscountReason(''); }
+              else setFranchisePercent(latestReferralLetter?.franchisePercent == null ? '' : String(latestReferralLetter.franchisePercent));
+            }} className="mt-0.5 h-4 w-4 accent-[#59A7F5]" />
             <span><strong>مطالبه کامل از بیمه (بدون دریافت از بیمار)</strong><span className="mt-1 block text-[11px] text-[#85869A]">در این حالت فرانشیز صفر می‌شود، مبلغ مبنای بیمه به‌طور کامل مطالبه می‌شود و هیچ مبلغی به بدهی بیمار اضافه نخواهد شد.</span></span>
           </label>
         )}
@@ -637,7 +642,7 @@ export const TreatmentsPage: React.FC = () => {
             <div><span className="text-[#85869A]">سهم قابل وصول بیمه:</span><div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div></div>
             <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
             <div><span className="text-[#85869A]">سهم نهایی بیمار:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div></div>
-            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isInsuranceOnly ? 'این خدمت فقط در مطالبه بیمه منظور می‌شود؛ فرانشیز، تخفیف و بدهی بیمار برای آن صفر است.' : 'سهم بیمار شامل فرانشیز و اختلاف قیمت خدمت واقعی با مبنای تعرفه بیمه است؛ اگر خدمت معادل انتخاب نشود، خود خدمت واقعی مبنای سند بیمه خواهد بود.'}</p>}
+            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isFreeByZeroFranchise ? 'این خدمت آزاد ثبت می‌شود و برای بیمه ارسال نمی‌شود.' : isInsuranceOnly ? 'این خدمت فقط در مطالبه بیمه منظور می‌شود؛ فرانشیز، تخفیف و بدهی بیمار برای آن صفر است.' : 'درصد فرانشیز از معرفی‌نامه خوانده شده است و قابل ویرایش نیست؛ در صورت انتخاب صفر، خدمت به‌صورت آزاد ثبت می‌شود.'}</p>}
           </div>
         )}
 
