@@ -19,6 +19,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatToman, toPersianDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { getClaimInsuranceOutstanding } from '../utils/financialCalculations';
 
@@ -342,7 +343,7 @@ export const AccountingPage: React.FC = () => {
                   .map((t) => (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
-                      <td className="py-2.5 font-medium text-[#F4F3F8]">{t.serviceName} (دندان {toPersianDigits(t.toothNumber)})</td>
+                      <td className="py-2.5 font-medium text-[#F4F3F8]">{t.serviceName} (دندان <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} />)</td>
                       <td className="py-2.5 text-[#EF5B6B] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>
                       <td className="py-2.5 text-[#85869A]">—</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>

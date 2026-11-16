@@ -22,6 +22,7 @@ import {
   Gift,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
@@ -466,7 +467,7 @@ export const ReportsPage: React.FC = () => {
                         <td className="py-2.5 tabular-nums text-[#8B5CF6] font-semibold">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{t.patientName}</td>
                         <td className="py-2.5 font-bold text-[#9B70FA] tabular-nums">
-                          {toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                          <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-2.5 text-[#F4F3F8]">{t.serviceName}</td>
                         <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
@@ -827,7 +828,7 @@ export const ReportsPage: React.FC = () => {
                         <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-3 font-bold text-[#F4F3F8]">{t.patientName}</td>
                         <td className="py-3 font-bold text-[#9B70FA] tabular-nums">
-                          {toPersianDigits(t.toothNumber)} {t.toothSurface ? `(${t.toothSurface})` : ''}
+                          <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-3 text-[#F4F3F8]">{t.serviceName}</td>
                         <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>

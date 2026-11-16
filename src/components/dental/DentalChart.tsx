@@ -4,18 +4,21 @@
  */
 
 import React from 'react';
-import { toPersianDigits } from '../../utils/jalali';
+import { ToothNumberDisplay } from './ToothNumberDisplay';
+import type { ToothNumberDisplay as ToothNumberDisplayMode } from '../../types';
 
 interface DentalChartProps {
   selectedTooth: number | null;
   onSelectTooth: (toothNumber: number) => void;
   teethWithTreatments?: number[];
+  notation?: ToothNumberDisplayMode;
 }
 
 export const DentalChart: React.FC<DentalChartProps> = ({
   selectedTooth,
   onSelectTooth,
   teethWithTreatments = [],
+  notation = 'fdi',
 }) => {
   // Adult Permanent Teeth:
   // Upper Right (Q1): 18 down to 11
@@ -49,9 +52,9 @@ export const DentalChart: React.FC<DentalChartProps> = ({
             ? 'bg-[#352746] text-[#9B70FA] border border-[#8B5CF6]/50 hover:bg-[#352746]/80'
             : 'bg-[#2B2D39] text-[#B9B8C8] hover:bg-[#343644] hover:text-[#F4F3F8] border border-[#3D4050]'
         }`}
-        title={`دندان شماره ${num} (FDI)`}
+        title={`دندان ${num} · ${notation === 'palmer' ? 'پالمر' : 'FDI'}`}
       >
-        <span className="text-[10px] tabular-nums font-mono">{toPersianDigits(num)}</span>
+        <ToothNumberDisplay toothNumber={num} notation={notation} compact className="text-current" />
         {/* Stylized Tooth SVG shape */}
         <svg className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#8B5CF6' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
           <path d="M12 2C8 2 5 4.5 5 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-7-6z" />
@@ -65,10 +68,10 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       {/* Chart Title & FDI Legend */}
       <div className="flex items-center justify-between text-xs pb-2 border-b border-[#30323E]">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-[#F4F3F8]">نمودار گرافیکی دندان‌ها (سیستم استاندارد FDI)</span>
+          <span className="font-bold text-[#F4F3F8]">نمودار گرافیکی دندان‌ها ({notation === 'palmer' ? 'سیستم پالمر' : 'سیستم FDI'})</span>
           {selectedTooth && (
             <span className="px-2 py-0.5 rounded-md bg-[#8B5CF6] text-white font-bold text-[11px]">
-              دندان انتخاب شده: {toPersianDigits(selectedTooth)}
+              دندان انتخاب شده: <ToothNumberDisplay toothNumber={selectedTooth} notation={notation} className="text-white" />
             </span>
           )}
         </div>

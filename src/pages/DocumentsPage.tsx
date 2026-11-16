@@ -14,6 +14,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
 
@@ -268,7 +269,7 @@ export const DocumentsPage: React.FC = () => {
                     <tr key={t.id} className="border border-slate-300">
                       <td className="p-2 border border-slate-300 tabular-nums text-center">{toPersianDigits(index + 1)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-center">{toPersianDigits(t.toothNumber)}</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-center"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="p-2 border border-slate-300 font-semibold">{t.serviceName}</td>
                       <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
                       <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatToman(t.insuranceShare)} ریال</td>
