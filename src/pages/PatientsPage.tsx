@@ -71,6 +71,7 @@ export const PatientsPage: React.FC = () => {
   const [newReferralFranchisePercent, setNewReferralFranchisePercent] = useState('');
   const [newReferralCapAmount, setNewReferralCapAmount] = useState('');
   const [referralFranchiseDrafts, setReferralFranchiseDrafts] = useState<Record<string, string>>({});
+  const [referralCapDrafts, setReferralCapDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
 
   useEffect(() => {
@@ -80,6 +81,7 @@ export const PatientsPage: React.FC = () => {
     setNewReferralFranchisePercent('');
     setNewReferralCapAmount('');
     setReferralFranchiseDrafts({});
+    setReferralCapDrafts({});
     setReferralError('');
   }, [activePatient?.id]);
 
@@ -132,45 +134,60 @@ export const PatientsPage: React.FC = () => {
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
 
+  const clearReferralLetterDrafts = (letterId: string) => {
+    setReferralFranchiseDrafts((previous) => {
+      const next = { ...previous };
+      delete next[letterId];
+      return next;
+    });
+    setReferralCapDrafts((previous) => {
+      const next = { ...previous };
+      delete next[letterId];
+      return next;
+    });
+  };
+
   const handleSaveReferralFranchise = (letterId: string) => {
     if (!activePatient || !hasPermission(currentUser, 'edit_patients')) return;
-    const draft = referralFranchiseDrafts[letterId];
-    if (draft === undefined || !draft.trim()) {
-      alert('درصد فرانشیز را وارد کنید.');
-      return;
-    }
-    const franchisePercent = Number(draft);
-    if (!Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) {
-      alert('درصد فرانشیز باید عددی بین صفر تا صد باشد.');
-      return;
-    }
     const existingLetters = activePatient.referralLetters ?? [];
     const existingLetter = existingLetters.find((letter) => letter.id === letterId);
     if (!existingLetter) {
       alert('معرفی‌نامه موردنظر پیدا نشد.');
       return;
     }
-    if (existingLetter.franchisePercent === franchisePercent) {
-      setReferralFranchiseDrafts((previous) => {
-        const next = { ...previous };
-        delete next[letterId];
-        return next;
-      });
+
+    const hasFranchiseDraft = Object.prototype.hasOwnProperty.call(referralFranchiseDrafts, letterId);
+    const hasCapDraft = Object.prototype.hasOwnProperty.call(referralCapDrafts, letterId);
+    const franchisePercent = hasFranchiseDraft ? Number(referralFranchiseDrafts[letterId]) : existingLetter.franchisePercent;
+    const capDraft = hasCapDraft ? referralCapDrafts[letterId].trim() : undefined;
+    const insuranceCapAmount = hasCapDraft
+      ? (capDraft ? parseCurrencyNumber(capDraft) : undefined)
+      : existingLetter.insuranceCapAmount;
+    const franchiseChanged = franchisePercent !== existingLetter.franchisePercent;
+    const capChanged = insuranceCapAmount !== existingLetter.insuranceCapAmount;
+
+    if (franchiseChanged && (typeof franchisePercent !== 'number' || !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100)) {
+      alert('درصد فرانشیز باید عددی بین صفر تا صد باشد.');
       return;
     }
+    if (capChanged && (!Number.isSafeInteger(insuranceCapAmount) || (insuranceCapAmount ?? 0) <= 0)) {
+      alert('سقف تعهد باید یک مبلغ صحیح و بزرگ‌تر از صفر باشد.');
+      return;
+    }
+    if (!franchiseChanged && !capChanged) {
+      clearReferralLetterDrafts(letterId);
+      return;
+    }
+
     const nextLetters = existingLetters.map((letter) =>
-      letter.id === letterId ? { ...letter, franchisePercent } : letter
+      letter.id === letterId ? { ...letter, franchisePercent, insuranceCapAmount } : letter
     );
     const saved = updatePatient(activePatient.id, { referralLetters: nextLetters });
     if (!saved) {
-      alert('ذخیره فرانشیز انجام نشد. مجوز و اطلاعات معرفی‌نامه را بررسی کنید.');
+      alert('ذخیره تنظیمات معرفی‌نامه انجام نشد. مجوز و اطلاعات واردشده را بررسی کنید.');
       return;
     }
-    setReferralFranchiseDrafts((previous) => {
-      const next = { ...previous };
-      delete next[letterId];
-      return next;
-    });
+    clearReferralLetterDrafts(letterId);
   };
 
   const handleAddReferralLetter = () => {
@@ -898,8 +915,12 @@ export const PatientsPage: React.FC = () => {
                     const franchiseDraft = referralFranchiseDrafts[letter.id] ?? (letter.franchisePercent == null ? '' : String(letter.franchisePercent));
                     const hasUnsavedFranchise = Object.prototype.hasOwnProperty.call(referralFranchiseDrafts, letter.id);
                     const franchiseChanged = hasUnsavedFranchise && franchiseDraft !== (letter.franchisePercent == null ? '' : String(letter.franchisePercent));
+                    const capDraft = referralCapDrafts[letter.id] ?? (letter.insuranceCapAmount == null ? '' : String(letter.insuranceCapAmount));
+                    const hasUnsavedCap = Object.prototype.hasOwnProperty.call(referralCapDrafts, letter.id);
+                    const capDraftAmount = capDraft.trim() ? parseCurrencyNumber(capDraft) : undefined;
+                    const capChanged = hasUnsavedCap && capDraftAmount !== letter.insuranceCapAmount;
                     return (
-                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_290px] md:items-center ${isLatest ? 'border-[#8B5CF6]/35 bg-[#30283F]/45' : 'border-[#373845] bg-[#191A23]'}`}>
+                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#8B5CF6]/35 bg-[#30283F]/45' : 'border-[#373845] bg-[#191A23]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
                           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#8B5CF6]/15 text-[#C4B5FD]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
                             <FileText size={16} />
@@ -935,9 +956,20 @@ export const PatientsPage: React.FC = () => {
                               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#A6A5B5]">٪</span>
                             </div>
                           </label>
+                          <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
+                            سقف تعهد (ریال)
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={capDraft}
+                              onChange={(e) => setReferralCapDrafts((previous) => ({ ...previous, [letter.id]: e.target.value }))}
+                              className="mt-1 h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-2.5 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA]"
+                              placeholder="سقف معرفی‌نامه"
+                            />
+                          </label>
                           <button
                             type="button"
-                            disabled={!hasPermission(currentUser, 'edit_patients') || !franchiseChanged}
+                            disabled={!hasPermission(currentUser, 'edit_patients') || (!franchiseChanged && !capChanged)}
                             onClick={() => handleSaveReferralFranchise(letter.id)}
                             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/15 px-3 text-[10px] font-bold text-[#D6C8FF] transition hover:bg-[#8B5CF6]/25 disabled:cursor-not-allowed disabled:border-[#41404E] disabled:bg-[#292A34] disabled:text-[#777789]"
                           >

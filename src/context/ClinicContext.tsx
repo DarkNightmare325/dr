@@ -1050,12 +1050,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           proposedLetter.number === previousLetter.number &&
           proposedLetter.dateJalali === previousLetter.dateJalali &&
           proposedLetter.createdAtJalali === previousLetter.createdAtJalali;
-        if (!identityIsPreserved || !isValidFranchisePercent(proposedLetter.franchisePercent)) {
-          logAuditEvent('پرونده بیماران', 'رد ویرایش فرانشیز معرفی‌نامه', 'مشخصات اصلی معرفی‌نامه قابل تغییر نیست و فرانشیز باید عددی بین صفر تا صد باشد.', `شناسه ${patientId}`, 'failure');
+        const franchiseChanged = proposedLetter.franchisePercent !== previousLetter.franchisePercent;
+        const capChanged = proposedLetter.insuranceCapAmount !== previousLetter.insuranceCapAmount;
+        const validUpdatedFranchise = !franchiseChanged || isValidFranchisePercent(proposedLetter.franchisePercent);
+        const validUpdatedCap = !capChanged ||
+          (Number.isSafeInteger(proposedLetter.insuranceCapAmount) && (proposedLetter.insuranceCapAmount ?? 0) > 0);
+        if (!identityIsPreserved || (!franchiseChanged && !capChanged) || !validUpdatedFranchise || !validUpdatedCap) {
+          logAuditEvent('پرونده بیماران', 'رد ویرایش مشخصات مالی معرفی‌نامه', 'مشخصات اصلی معرفی‌نامه قابل تغییر نیست؛ درصد فرانشیز باید بین صفر تا صد و سقف تعهد باید عدد صحیح مثبت باشد.', `شناسه ${patientId}`, 'failure');
           return false;
         }
         normalizedUpdates.referralLetters = previousLetters.map((letter, index) =>
-          index === changedIndex ? { ...letter, franchisePercent: proposedLetter.franchisePercent } : letter
+          index === changedIndex
+            ? {
+                ...letter,
+                ...(franchiseChanged ? { franchisePercent: proposedLetter.franchisePercent } : {}),
+                ...(capChanged ? { insuranceCapAmount: proposedLetter.insuranceCapAmount } : {}),
+              }
+            : letter
         );
       } else {
         logAuditEvent('پرونده بیماران', 'رد تغییر سوابق معرفی‌نامه', 'معرفی‌نامه‌های قبلی قابل حذف، جابه‌جایی یا تغییر مشخصات نیستند.', `شناسه ${patientId}`, 'failure');
