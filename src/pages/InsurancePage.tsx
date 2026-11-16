@@ -483,7 +483,7 @@ export const InsurancePage: React.FC = () => {
                 <span>ارسال دسته به بیمه</span>
               </button>
               <button
-                onClick={() => printElement('.insurance-claims-list-print-surface')
+                onClick={() => printElement('.insurance-claims-list-print-surface')}
                 className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
                 title="چاپ فهرست بیمه"
               >
