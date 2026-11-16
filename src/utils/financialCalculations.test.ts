@@ -113,9 +113,9 @@ test('insurance settlement splits actual price, insurer document base, and franc
     patientShare: 2000,
   });
   assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 10, true), {
-    franchiseAmount: 0,
-    insuranceShare: 8000,
-    patientShare: 0,
+    franchiseAmount: 800,
+    insuranceShare: 7200,
+    patientShare: 2800,
   });
   assert.deepEqual(calculateInsuranceSettlement(10000, 8000, 100), {
     franchiseAmount: 8000,
@@ -124,6 +124,11 @@ test('insurance settlement splits actual price, insurer document base, and franc
   });
   assert.equal(calculateInsuranceSettlement(10000, 10001, 10), null);
   assert.equal(calculateInsuranceSettlement(10000, 8000, 100.001), null);
+});
+
+test('insurance-only services do not create patient commission from their ignored share', () => {
+  const special = treatment({ isInsuranceOnly: true, patientShare: 2800, insuranceShare: 7200, netPayable: 0, discount: 0 });
+  assert.equal(getPatientCommissionBase([special], 'doc1', '1405/08'), 0);
 });
 
 test('insurance-only billing lines do not affect patient commission or discount totals', () => {

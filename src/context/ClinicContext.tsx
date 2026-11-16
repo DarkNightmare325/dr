@@ -1275,11 +1275,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       latestReferralLetter &&
       typeof latestReferralLetter.franchisePercent === 'number' &&
       Number.isFinite(latestReferralLetter.franchisePercent) &&
-      (tData.isInsuranceOnly
+      (tData.isFreeByZeroFranchise
         ? tData.franchisePercent === 0
-        : tData.isFreeByZeroFranchise
-          ? tData.franchisePercent === 0
-          : tData.franchisePercent === latestReferralLetter.franchisePercent)
+        : tData.franchisePercent === latestReferralLetter.franchisePercent)
     );
     const validationError = validateTreatmentAmounts(tData);
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
@@ -1294,7 +1292,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
       tData.insuranceShare !== insuranceSettlement?.insuranceShare ||
       tData.patientShare !== insuranceSettlement?.patientShare ||
-      (tData.isInsuranceOnly && (tData.franchisePercent !== 0 || tData.franchiseAmount !== 0 || tData.patientShare !== 0 || tData.discount !== 0 || tData.netPayable !== 0))
+      (tData.isInsuranceOnly && (tData.discount !== 0 || tData.netPayable !== 0))
     );
     const invalidFreeByZeroFranchise = Boolean(tData.isFreeByZeroFranchise) && (
       Boolean(tData.insurerId) ||

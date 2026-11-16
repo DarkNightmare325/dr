@@ -37,7 +37,7 @@ export function sumSafeIntegerAmounts(values: readonly number[]): number | null 
 }
 
 export function getPatientCommissionBase(rows: TreatmentRecord[], doctorId: string, month: string): number {
-  const values = rows.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
+  const values = rows.filter((t) => t.serviceRole !== 'insurance_claim' && !t.isInsuranceOnly && t.doctorId === doctorId && isJalaliMonth(t.dateJalali, month))
     .map((t) => t.isFullDiscount ? t.grossAmount : Math.max(0, t.patientShare - t.discount));
   return sumSafeIntegerAmounts(values) ?? 0;
 }
@@ -59,15 +59,12 @@ export function calculateInsuranceSettlement(
   performedAmount: number,
   insuranceBaseAmount: number,
   franchisePercent: number,
-  insuranceOnly = false,
+  _insuranceOnly = false,
 ): InsuranceSettlement | null {
   if (!Number.isSafeInteger(performedAmount) || performedAmount <= 0 ||
       !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
       insuranceBaseAmount > performedAmount ||
       !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100) return null;
-  if (insuranceOnly) {
-    return { franchiseAmount: 0, insuranceShare: insuranceBaseAmount, patientShare: 0 };
-  }
   const percentBasisPoints = Math.round(franchisePercent * 100);
   if (Math.abs(franchisePercent * 100 - percentBasisPoints) > 0.000001) return null;
   const franchiseAmount = Number(

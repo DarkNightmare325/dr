@@ -167,7 +167,7 @@ export const TreatmentsPage: React.FC = () => {
   const referralFranchisePercent = latestReferralLetter?.franchisePercent;
   const hasConfiguredReferralFranchise = typeof referralFranchisePercent === 'number' &&
     Number.isFinite(referralFranchisePercent) && referralFranchisePercent >= 0 && referralFranchisePercent <= 100;
-  const franchisePercentValue = isInsuranceOnly ? 0 : Number(franchisePercent);
+  const franchisePercentValue = Number(franchisePercent);
   const isFreeByZeroFranchise = Boolean(selectedInsurerId && !isInsuranceOnly && franchisePercentValue === 0 && hasConfiguredReferralFranchise && referralFranchisePercent !== 0);
   const hasInsuranceCoverage = Boolean(selectedInsurerId && hasConfiguredReferralFranchise && !isFreeByZeroFranchise);
   const gross = activeTariff
@@ -186,7 +186,7 @@ export const TreatmentsPage: React.FC = () => {
   const insShare = insuranceSettlement?.insuranceShare || 0;
   const initialPatientShare = hasInsuranceCoverage ? (insuranceSettlement?.patientShare ?? 0) : gross;
   const discount = isInsuranceOnly ? 0 : parseCurrencyNumber(discountAmount);
-  const netPayable = Math.max(0, initialPatientShare - discount);
+  const netPayable = isInsuranceOnly ? 0 : Math.max(0, initialPatientShare - discount);
 
   // Save treatment record
   const handleSaveTreatment = (e: React.FormEvent) => {
@@ -205,7 +205,7 @@ export const TreatmentsPage: React.FC = () => {
       alert('درصد فرانشیز این معرفی‌نامه ثبت نشده است. ابتدا آن را در پرونده بیمار تکمیل کنید.');
       return;
     }
-    if (selectedInsurerId && !isInsuranceOnly &&
+    if (selectedInsurerId &&
         franchisePercentValue !== referralFranchisePercent && franchisePercentValue !== 0) {
       alert('درصد فرانشیز قابل تغییر نیست و باید مطابق معرفی‌نامه باشد؛ فقط صفر برای ثبت خدمت به‌صورت آزاد مجاز است.');
       return;
@@ -235,7 +235,7 @@ export const TreatmentsPage: React.FC = () => {
       alert('لطفاً یک پزشک فعال را به‌عنوان انجام‌دهنده درمان انتخاب کنید.');
       return;
     }
-    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isSafeInteger(insShare) || insShare < 0 || insShare > gross || !Number.isSafeInteger(initialPatientShare) || initialPatientShare < 0 || (!isInsuranceOnly && initialPatientShare + insShare !== gross) || (isInsuranceOnly && (initialPatientShare !== 0 || insShare !== insuranceBaseAmount))) {
+    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isSafeInteger(insShare) || insShare < 0 || insShare > gross || !Number.isSafeInteger(initialPatientShare) || initialPatientShare < 0 || initialPatientShare + insShare !== gross || (isInsuranceOnly && (discount !== 0 || netPayable !== 0))) {
       alert('مبالغ تعرفه یا سهم بیمه معتبر نیستند. لطفاً تعرفه را بررسی کنید.');
       return;
     }
@@ -315,7 +315,7 @@ export const TreatmentsPage: React.FC = () => {
     alert(isFreeByZeroFranchise
       ? 'فرانشیز این خدمت صفر انتخاب شد؛ خدمت به‌صورت آزاد ثبت شد، مبلغ آن از بیمار محاسبه می‌شود و در فهرست خدمات ارسالی به بیمه نمایش داده نخواهد شد.'
       : isInsuranceOnly
-        ? 'خدمت بیمه‌ای خاص ثبت شد و تمام مبلغ مبنای آن برای مطالبه از بیمه ثبت گردید؛ هیچ مبلغی به حساب بیمار اضافه نشد.'
+        ? 'خدمت بیمه‌ای خاص با فرانشیز معرفی‌نامه محاسبه شد؛ سهم بیمار به بدهی اضافه نشد و سهم واقعی بیمه ثبت شد.'
         : 'درمان دندانپزشکی با موفقیت ثبت شد و مانده حساب بیمار به‌روزرسانی گردید.');
     setSelectedTooth(null);
     setNotes('');
@@ -640,8 +640,8 @@ export const TreatmentsPage: React.FC = () => {
             <div><span className="text-[#85869A]">فرانشیز ({franchisePercentValue || 0}٪):</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(franchiseAmount)} ریال</div></div>
             <div><span className="text-[#85869A]">سهم قابل وصول بیمه:</span><div className="text-sm font-bold text-[#59A7F5] mt-0.5 tabular-nums">{formatToman(insShare)} ریال</div></div>
             <div><span className="text-[#85869A]">تخفیف:</span><div className="text-sm font-bold text-[#F5B544] mt-0.5 tabular-nums">{formatToman(discount)} ریال</div></div>
-            <div><span className="text-[#85869A]">سهم نهایی بیمار:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(netPayable)} ریال</div></div>
-            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isFreeByZeroFranchise ? 'این خدمت آزاد ثبت می‌شود و برای بیمه ارسال نمی‌شود.' : isInsuranceOnly ? 'این خدمت فقط در مطالبه بیمه منظور می‌شود؛ فرانشیز، تخفیف و بدهی بیمار برای آن صفر است.' : 'درصد فرانشیز از معرفی‌نامه خوانده شده است و قابل ویرایش نیست؛ در صورت انتخاب صفر، خدمت به‌صورت آزاد ثبت می‌شود.'}</p>}
+            <div><span className="text-[#85869A]">{isInsuranceOnly ? 'سهم بیمار (بدون مطالبه)' : 'سهم نهایی بیمار'}:</span><div className="text-base font-bold text-[#2EC4A6] mt-0.5 tabular-nums">{formatToman(isInsuranceOnly ? initialPatientShare : netPayable)} ریال</div></div>
+            {selectedInsurerId && <p className="col-span-full text-[10px] leading-5 text-[#85869A]">{isFreeByZeroFranchise ? 'این خدمت آزاد ثبت می‌شود و برای بیمه ارسال نمی‌شود.' : isInsuranceOnly ? 'فرانشیز و سهم بیمه طبق معرفی‌نامه محاسبه می‌شود؛ سهم بیمار فقط برای گزارش نمایش داده شده و به بدهی اضافه نمی‌شود.' : 'درصد فرانشیز از معرفی‌نامه خوانده شده است و قابل ویرایش نیست؛ در صورت انتخاب صفر، خدمت به‌صورت آزاد ثبت می‌شود.'}</p>}
           </div>
         )}
 

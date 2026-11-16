@@ -29,7 +29,7 @@ export const DocumentsPage: React.FC = () => {
     canPrintInsurance ? 'insurance_report_form' : canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
-  const selectedInsurer = insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
+  const selectedInsurer = selectedInsurerId === 'free' || selectedInsurerId === 'all' ? undefined : insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
   const canPrintSelectedTemplate = selectedTemplate === 'insurance_report_form'
@@ -63,13 +63,18 @@ export const DocumentsPage: React.FC = () => {
     : [];
   const patientPerformedTreatments = patientTreatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const patientInsuranceTreatments = patientTreatments.filter((treatment) => treatment.serviceRole === 'insurance_claim' || (treatment.serviceRole !== 'performed' && (Boolean(treatment.insurerId) || treatment.insuranceShare > 0)));
-  // Use the financial/performed record once, but print its mapped insurance equivalent name.
+  const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
+  // Insurer form: only the latest referral. "All" mode: every performed service except insurance-only entries.
   const insuranceReportTreatments = patientTreatments.filter((treatment) =>
     treatment.serviceRole !== 'insurance_claim' &&
-    !treatment.isFreeByZeroFranchise &&
-    (selectedInsurerId === 'free'
-      ? !treatment.insurerId
-      : Boolean(selectedInsurer) && treatment.insurerId === selectedInsurer.id)
+    (selectedInsurerId === 'all'
+      ? !treatment.isInsuranceOnly
+      : selectedInsurerId === 'free'
+        ? !treatment.insurerId
+        : Boolean(selectedInsurer && latestReferralLetter &&
+            latestReferralLetter.insurerId === selectedInsurer.id &&
+            treatment.insurerId === selectedInsurer.id &&
+            treatment.referralLetterId === latestReferralLetter.id))
   );
   const insuranceReportServiceName = (treatment: (typeof patientTreatments)[number]) =>
     treatment.insuranceClaimServiceName ||
@@ -79,9 +84,13 @@ export const DocumentsPage: React.FC = () => {
   const insuranceFranchisePercentages = [...new Set(insuranceReportTreatments
     .map((treatment) => treatment.franchisePercent)
     .filter((value): value is number => typeof value === 'number'))];
-  const insuranceFranchiseLabel = insuranceFranchisePercentages.length === 1
-    ? `${toPersianDigits(insuranceFranchisePercentages[0])}٪`
-    : insuranceFranchisePercentages.length > 1 ? 'متغیر' : '—';
+  const insuranceFranchiseLabel = selectedInsurer
+    ? latestReferralLetter?.insurerId === selectedInsurer.id && typeof latestReferralLetter.franchisePercent === 'number'
+      ? `${toPersianDigits(latestReferralLetter.franchisePercent)}٪`
+      : '—'
+    : insuranceFranchisePercentages.length === 1
+      ? `${toPersianDigits(insuranceFranchisePercentages[0])}٪`
+      : insuranceFranchisePercentages.length > 1 ? 'متغیر' : '—';
   const submittedInsurerClaims = selectedInsurer
     ? claims.filter((claim) => claim.insurerId === selectedInsurer.id && claim.submissionStatus === 'submitted')
     : [];
@@ -197,6 +206,7 @@ export const DocumentsPage: React.FC = () => {
             <select value={selectedInsurerId || selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
               {insurers.map((insurer) => <option key={insurer.id} value={insurer.id}>{insurer.name}{!insurer.isActive ? ' (غیرفعال / سوابق)' : ''}</option>)}
               <option value="free">تعرفه آزاد</option>
+              <option value="all">تمام خدمات (به‌جز خدمات بیمه‌ای خاص)</option>
             </select>
           </label>
         )}
@@ -352,14 +362,14 @@ export const DocumentsPage: React.FC = () => {
                 ["نام و نام خانوادگی", `${activePatient.firstName} ${activePatient.lastName}`],
                 ["نام بیمه‌شده اصلی", activePatient.organizationName || '—'],
                 ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)],
-                ["نام بیمه‌گذار", selectedInsurerId === 'free' ? '—' : selectedInsurer?.name || '—'],
+                ["نام بیمه‌گذار", selectedInsurerId === 'all' || selectedInsurerId === 'free' ? '—' : selectedInsurer?.name || '—'],
                 ["سقف پوشش", selectedInsurerId !== 'free' && selectedInsurer?.capAmount != null ? `${formatToman(selectedInsurer.capAmount)} ریال` : '—'],
-                ["نوع تعرفه", selectedInsurerId === 'free' ? 'تعرفه آزاد' : 'تعرفه قرارداد'],
+                ["نوع تعرفه", selectedInsurerId === 'all' ? 'تمام خدمات' : selectedInsurerId === 'free' ? 'تعرفه آزاد' : 'تعرفه قرارداد'],
                 ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'],
                 ["فرانشیز", insuranceFranchiseLabel],
-                ["شماره سریال معرفی‌نامه", activePatient.referralLetters
-                  ?.filter((letter) => selectedInsurerId !== 'free' && letter.insurerId === (selectedInsurerId || selectedInsurer?.id))
-                  .sort((left, right) => toEnglishDigits(right.dateJalali).localeCompare(toEnglishDigits(left.dateJalali)))[0]?.number || '—'],
+                ["شماره سریال معرفی‌نامه", selectedInsurerId === 'all' || selectedInsurerId === 'free'
+                  ? '—'
+                  : latestReferralLetter?.insurerId === selectedInsurer?.id ? latestReferralLetter.number : '—'],
                 ["نام مرکز", clinicIdentity.name],
               ].map(([label, value]) => (
                 <div key={label} className="min-h-9 border-l border-b border-black p-2">
