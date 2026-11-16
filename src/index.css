@@ -583,7 +583,7 @@
 
 @page {
   size: A4 portrait;
-  margin: 10mm;
+  margin: 5mm;
 }
 
 /* Print only an explicitly selected document/report surface.
@@ -608,30 +608,31 @@
     visibility: hidden !important;
   }
 
-  .print-surface,
-  .print-surface * {
+  [data-print-active='true'],
+  [data-print-active='true'] * {
     visibility: visible !important;
   }
 
-  .print-surface,
-  .print-surface * {
+  [data-print-active='true'],
+  [data-print-active='true'] * {
     color: #111827 !important;
     text-shadow: none !important;
   }
 
-  .print-surface button,
-  .print-surface input,
-  .print-surface select,
-  .print-surface textarea,
-  .print-surface .no-print {
+  [data-print-active='true'] button,
+  [data-print-active='true'] input,
+  [data-print-active='true'] select,
+  [data-print-active='true'] textarea,
+  [data-print-active='true'] .no-print {
     display: none !important;
   }
 
-  .print-surface * {
+  [data-print-active='true'] * {
+    background-color: transparent !important;
     box-shadow: none !important;
   }
 
-  .print-surface {
+  [data-print-active='true'] {
     position: absolute !important;
     top: 0 !important;
     right: 0 !important;
@@ -654,8 +655,8 @@
 
   .insurance-report-paper {
     width: 100% !important;
-    min-height: 277mm !important;
-    padding: 0 !important;
+    min-height: 287mm !important;
+    padding: 3mm !important;
   }
 
   .insurance-report-paper thead th {
