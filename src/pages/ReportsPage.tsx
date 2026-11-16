@@ -161,7 +161,7 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <button
-          onClick={() => printElement('.report-print-surface')
+          onClick={() => printElement('.report-print-surface')}
           className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
         >
           <Printer size={15} />
