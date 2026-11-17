@@ -162,6 +162,7 @@ test('patient edits cannot change protected fields without their dedicated permi
   const requested = {
     firstName: 'نام جدید',
     nationalId: '0012345678',
+    insuranceNumber: 'POL-100',
     insuranceExpiry: '1406/01/01',
     drugAllergies: 'حساسیت دارویی',
     chronicDiseases: 'بیماری زمینه‌ای',
@@ -205,6 +206,20 @@ test('field-level patient edits are allowed only with the matching data permissi
     ),
     requested,
   );
+
+  const attemptedProtectedChanges = {
+    ...requested,
+    id: 'forged-id',
+    fileNumber: 9999,
+    registrationDateJalali: '1400/01/01',
+    lastVisitJalali: '1400/01/01',
+    balance: 0,
+    isActive: false,
+  };
+  assert.deepEqual(
+    filterPatientUpdatesByPermission(clinicalAndInsuranceUser, attemptedProtectedChanges),
+    requested,
+  );
 });
 
 
@@ -245,6 +260,12 @@ test('patient creation excludes clinical and insurance details without their per
       primaryDoctorName: 'پزشک',
     },
   );
+
+  const insuranceUser: Pick<User, 'role' | 'permissions'> = {
+    role: 'doctor',
+    permissions: ['create_patients', 'view_insurance'],
+  };
+  assert.equal(filterPatientCreationFieldsByPermission(insuranceUser, requested).insuranceNumber, 'POL-100');
 });
 
 
@@ -303,6 +324,7 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(receptionist.address, undefined);
   assert.equal(receptionist.drugAllergies, undefined);
   assert.equal(receptionist.balance, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(receptionist, 'referralLetters'), false);
 
   const doctor = redactPatientForPermission(
     { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id'] },
@@ -311,6 +333,8 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(doctor.nationalId, '0012345678');
   assert.equal(doctor.drugAllergies, 'حساسیت');
   assert.equal(doctor.balance, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(doctor, 'insuranceNumber'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(doctor, 'referralLetters'), false);
 
   const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);
   assert.deepEqual(manager, basePatient);

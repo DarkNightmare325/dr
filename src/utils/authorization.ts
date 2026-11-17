@@ -40,6 +40,37 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'notes',
 ]);
 
+// Single source of truth for editable patient fields. The context persistence path
+// consumes this helper directly so sensitive fields cannot pass permission checks
+// and then be silently discarded by a second, divergent allowlist.
+const PATIENT_EDITABLE_FIELDS = new Set<keyof Patient>([
+  'nationalId',
+  'firstName',
+  'lastName',
+  'fatherName',
+  'birthDateJalali',
+  'gender',
+  'phone',
+  'mobile',
+  'address',
+  'organizationName',
+  'job',
+  'education',
+  'maritalStatus',
+  'acquaintance',
+  'referrer',
+  'primaryDoctorId',
+  'primaryDoctorName',
+  'insuranceNumber',
+  'insuranceExpiry',
+  'referralLetters',
+  'drugAllergies',
+  'chronicDiseases',
+  'currentMedications',
+  'imagingHandedToReception',
+  'notes',
+]);
+
 const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
   'view_appointments',
@@ -145,7 +176,7 @@ export function filterPatientUpdatesByPermission(
 
   return Object.fromEntries(
     Object.entries(updates).filter(([field]) => {
-      if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
+      if (!PATIENT_EDITABLE_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),

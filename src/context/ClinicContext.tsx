@@ -978,19 +978,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
     const existingPatient = patients.find((patient) => patient.id === patientId);
     if (!existingPatient || !existingPatient.isActive) return false;
-    const editableFields: (keyof Patient)[] = [
-      'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
-      'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
-      'referrer', 'primaryDoctorId', 'primaryDoctorName',
-      'insuranceExpiry', 'referralLetters', 'drugAllergies', 'chronicDiseases', 'currentMedications',
-      'imagingHandedToReception', 'notes',
-    ];
-    // Enforce field-level permissions even when a caller bypasses the visible form.
-    const permittedUpdates = filterPatientUpdatesByPermission(currentUser, updates);
-    const normalizedUpdates = Object.fromEntries(
-      editableFields.filter((field) => Object.prototype.hasOwnProperty.call(permittedUpdates, field))
-        .map((field) => [field, permittedUpdates[field]])
-    ) as Partial<Patient>;
+    // This helper enforces both the editable-field allowlist and each field's data permission.
+    // Avoid a second local allowlist that could silently drop newly authorized fields.
+    const normalizedUpdates = filterPatientUpdatesByPermission(currentUser, updates);
     if (Object.keys(normalizedUpdates).length === 0) return false;
     if (normalizedUpdates.firstName !== undefined && !normalizedUpdates.firstName.trim()) return false;
     if (normalizedUpdates.lastName !== undefined && !normalizedUpdates.lastName.trim()) return false;
