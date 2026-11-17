@@ -107,20 +107,36 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
     insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
     tariffs: [{ id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
   });
+  // Reconstruct the actual v1 schema: restore the old NOT NULL tariff insurer column,
+  // remove the v3 table/index, and roll migration metadata back to version 1.
   f.store.db.exec([
     'ALTER TABLE tariffs RENAME TO tariffs_v2',
     'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
     'INSERT INTO tariffs SELECT * FROM tariffs_v2',
     'DROP TABLE tariffs_v2',
-    'DELETE FROM schema_migrations WHERE version = 2',
+    'DROP INDEX IF EXISTS idx_doctor_payroll_payments_doctor_period',
+    'DROP TABLE IF EXISTS doctor_payroll_payments',
+    'DELETE FROM schema_migrations WHERE version >= 2',
   ].join(';'));
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
   assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar-ins', insurer_id: 'ins-1' }]);
+  assert.equal(migrated.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'doctor_payroll_payments'").get() !== undefined, true);
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
+});
+
+test('rejects incomplete schema migration history instead of applying later migrations out of order', (t) => {
+  const f = fixture();
+  f.store.db.prepare('DELETE FROM schema_migrations WHERE version = 2').run();
+  f.store.close();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  assert.throws(
+    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
+    /تاریخچه مهاجرت دیتابیس ناقص یا نامعتبر است/,
+  );
 });
 
 test('rejects orphaned payment records and rolls back the entire transaction', (t) => {
