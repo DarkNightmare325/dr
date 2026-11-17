@@ -103,6 +103,7 @@ export interface Patient {
   referrer?: string;
   primaryDoctorId: string;
   primaryDoctorName: string;
+  insuranceNumber?: string;
   insuranceExpiry?: string;
   referralLetters?: PatientReferralLetter[];
   drugAllergies?: string;
