@@ -112,12 +112,13 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
     'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
     'INSERT INTO tariffs SELECT * FROM tariffs_v2',
     'DROP TABLE tariffs_v2',
-    'DELETE FROM schema_migrations WHERE version = 2',
+    'DELETE FROM schema_migrations WHERE version > 1',
+    'DROP TABLE doctor_payroll_payments',
   ].join(';'));
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
   assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar-ins', insurer_id: 'ins-1' }]);
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();

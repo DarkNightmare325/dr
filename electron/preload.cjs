@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     const result = ipcRenderer.sendSync('clinic-storage:set', key, value);
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره امن اطلاعات ناموفق بود.');
   },
+  setOwnToothNumberDisplay: (display) => {
+    const result = ipcRenderer.sendSync('clinic-user:set-tooth-number-display', display);
+    if (!result || !result.ok) throw new Error(result?.error || 'ذخیره شیوه نمایش شماره دندان ناموفق بود.');
+  },
   setMany: async (values) => {
     const result = await ipcRenderer.invoke('clinic-storage:set-many', values);
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره یکپارچه اطلاعات ناموفق بود.');

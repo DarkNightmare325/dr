@@ -241,6 +241,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       setItem: (key: string, value: string) => void;
+      setOwnToothNumberDisplay: (display: ToothNumberDisplay) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
       replaceAll: (values: Record<string, unknown>) => Promise<void>;
       createBackup: (request: { backupJson: string; password: string }) => Promise<string>;
@@ -808,10 +809,28 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
     const storedUser = users.find((user) => user.id === currentUser.id);
     if (!storedUser) return false;
-    if (storedUser.toothNumberDisplay === display) return true;
-    const updatedUser: User = { ...currentUser, toothNumberDisplay: display };
-    setUsers((previous) => previous.map((user) => user.id === currentUser.id ? { ...user, toothNumberDisplay: display } : user));
-    setCurrentUser(updatedUser);
+    if (storedUser.toothNumberDisplay === display) {
+      if (currentUser.toothNumberDisplay !== display) {
+        setCurrentUser({ ...currentUser, toothNumberDisplay: display });
+      }
+      return true;
+    }
+
+    if (isPackagedDesktopRuntime()) {
+      try {
+        if (!window.clinicStorage?.setOwnToothNumberDisplay) return false;
+        window.clinicStorage.setOwnToothNumberDisplay(display);
+      } catch (error) {
+        console.error('Could not save the signed-in user tooth-number preference:', error);
+        return false;
+      }
+    } else {
+      setUsers((previous) => previous.map((user) =>
+        user.id === currentUser.id ? { ...user, toothNumberDisplay: display } : user
+      ));
+    }
+
+    setCurrentUser({ ...currentUser, toothNumberDisplay: display });
     return true;
   };
 

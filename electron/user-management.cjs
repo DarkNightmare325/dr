@@ -61,4 +61,28 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
   return JSON.stringify(merged);
 }
 
-module.exports = { mergeSafeUserUpdates };
+function updateOwnToothNumberDisplay(existingRaw, userId, display) {
+  if (typeof userId !== 'string' || !userId.trim()) {
+    throw new Error('حساب کاربری نشست معتبر نیست.');
+  }
+  if (display !== 'fdi' && display !== 'palmer') {
+    throw new Error('شیوه نمایش شماره دندان معتبر نیست.');
+  }
+
+  const users = parseUsers(existingRaw);
+  const ids = new Set(users.map(user => user.id));
+  if (ids.size !== users.length) throw new Error('شناسه حساب‌های ذخیره‌شده تکراری است.');
+
+  const user = users.find(candidate => candidate.id === userId);
+  if (!user || user.isActive !== true || user.role === 'software_support') {
+    throw new Error('حساب فعال برای تغییر این ترجیح پیدا نشد.');
+  }
+
+  return JSON.stringify(users.map(candidate =>
+    candidate.id === userId
+      ? { ...candidate, toothNumberDisplay: display }
+      : candidate
+  ));
+}
+
+module.exports = { mergeSafeUserUpdates, updateOwnToothNumberDisplay };

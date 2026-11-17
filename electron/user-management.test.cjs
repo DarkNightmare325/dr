@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mergeSafeUserUpdates } = require('./user-management.cjs');
+const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 
 const permissions = ['view_patients', 'view_national_id', 'view_accounting', 'manage_settings'];
 function fixture() {
@@ -64,6 +64,31 @@ test('non-manager sessions cannot modify users and account creation or deletion 
     { userId: 'user-1', role: 'accountant' }, permissions), /فقط برای مدیر/);
   assert.throws(() => mergeSafeUserUpdates(JSON.stringify(users), [incoming[0]],
     { userId: 'manager-1', role: 'manager' }, permissions), /ایجاد یا حذف حساب/);
+});
+
+test('authenticated users can persist only their own tooth-number display preference', () => {
+  const users = fixture();
+
+  for (const userId of ['manager-1', 'user-1']) {
+    const updated = JSON.parse(updateOwnToothNumberDisplay(JSON.stringify(users), userId, 'palmer'));
+    const updatedUser = updated.find(user => user.id === userId);
+    const originalUser = users.find(user => user.id === userId);
+    assert.equal(updatedUser.toothNumberDisplay, 'palmer');
+
+    const { toothNumberDisplay: _preference, ...updatedWithoutPreference } = updatedUser;
+    assert.deepEqual(updatedWithoutPreference, originalUser);
+    assert.deepEqual(
+      updated.filter(user => user.id !== userId),
+      users.filter(user => user.id !== userId),
+    );
+  }
+});
+
+test('tooth-number preference updates reject unknown users and invalid display modes', () => {
+  const users = JSON.stringify(fixture());
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'missing-user', 'fdi'), /حساب فعال/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, 'user-1', 'other'), /شیوه نمایش/);
+  assert.throws(() => updateOwnToothNumberDisplay(users, '', 'palmer'), /نشست معتبر/);
 });
 
 test('manager cannot alter the protected software-support account', () => {
