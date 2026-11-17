@@ -26,6 +26,7 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'referrer',
   'primaryDoctorId',
   'primaryDoctorName',
+  'insuranceNumber',
   'insuranceExpiry',
   'referralLetters',
   'drugAllergies',
@@ -132,6 +133,7 @@ export function filterPatientUpdatesByPermission(
 ): Partial<Patient> {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     nationalId: 'view_national_id',
+    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     referralLetters: 'view_insurance',
     drugAllergies: 'view_treatments',
@@ -157,6 +159,7 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   data: T,
 ): T {
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
+    insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     drugAllergies: 'view_treatments',
     chronicDiseases: 'view_treatments',
@@ -187,15 +190,18 @@ export function sanitizeUserForClient(user: User): Omit<User, 'passwordHash'> {
 }
 
 export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
+  if (user?.role === 'manager') return patient;
+
   const canViewPatients = hasPermission(user, 'view_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments');
+  const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
 
   return {
-    ...patient,
+    ...patientRecord,
     nationalId: canViewNationalId ? patient.nationalId : '**********',
     fatherName: canViewPatients ? patient.fatherName : undefined,
     birthDateJalali: canViewPatients ? patient.birthDateJalali : undefined,
@@ -208,8 +214,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     maritalStatus: canViewPatients ? patient.maritalStatus : undefined,
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
+    ...(canViewInsurance && patient.insuranceNumber !== undefined ? { insuranceNumber: patient.insuranceNumber } : {}),
+    ...(canViewInsurance && patient.referralLetters !== undefined ? { referralLetters: patient.referralLetters } : {}),
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewInsurance ? patient.referralLetters : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatments ? patient.currentMedications : undefined,
