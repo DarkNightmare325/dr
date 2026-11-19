@@ -579,8 +579,10 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
     return { ok: true, value: '[]' };
   }
   const rawPlans = store.getItem('installment_plans') || '[]';
+  if (session.role !== 'manager' && !permissions.has('manage_installments')) {
+    restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
+  }
   if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
-  restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
   const patientName = [selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ');
   return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName) };
 });
