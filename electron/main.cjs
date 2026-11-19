@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -807,15 +807,28 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
     if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session);
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
-    if (key === 'treatments') value = mergeTreatments(store.getItem('treatments'), value, session);
+    if (key === 'treatments') {
+      const prepared = prepareTreatmentUpdateWithAudit(
+        store.getItem('treatments'), value, session, store.getItem('users'),
+        store.getItem('audit'),
+      );
+      store.setMany(prepared);
+      if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+      writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+      event.returnValue = { ok: true };
+      return;
+    }
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session);
     if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
     if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
-    if (key === 'audit') value = mergeSafeAuditUpdates(store, JSON.parse(value), session);
+    if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
+    if (key === 'installment_plans' && session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
+      throw new Error('تغییر اقساط باید از مسیر اتمیک ثبت پرداخت و به‌روزرسانی پرونده انجام شود.');
+    }
     store.setItem(key, value);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
