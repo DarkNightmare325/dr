@@ -87,7 +87,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (changed.has('balance') && !canUpdateBalance) {
       throw new Error('برای تغییر مانده مالی بیمار مجوز لازم را ندارید.');
     }
-    if (changed.has('installmentBalance')) {
+    if (changed.has('installmentBalance') && session.role !== 'manager') {
       const delta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber) || 0;
       const expectedBalance = Math.max(0, (previous.installmentBalance || 0) - delta);
       if (!delta || candidate.installmentBalance !== expectedBalance) {
