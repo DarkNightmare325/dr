@@ -674,7 +674,7 @@ test('audit history cannot be deleted or forged as a financial audit from Render
 
 test('restricted installment reader returns only the selected patient and payment-minimum fields', () => {
   const plans = [
-    { id: 'plan-a', fileNumber: 10, patientName: 'Private Patient', totalAmount: 9000, notes: 'private note', createdBy: 'manager', installments: [
+    { id: 'plan-a', fileNumber: 10, planNumber: 101, patientName: 'Private Patient', totalAmount: 9000, notes: 'private note', createdBy: 'manager', installments: [
       { id: 'inst-a', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 3000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/20' },
     ] },
     { id: 'plan-b', fileNumber: 20, patientName: 'Other Patient', totalAmount: 8000, installments: [
@@ -684,6 +684,7 @@ test('restricted installment reader returns only the selected patient and paymen
   const scoped = JSON.parse(sanitizeRestrictedInstallmentPlans(plans, 10));
   assert.equal(scoped.length, 1);
   assert.equal(scoped[0].fileNumber, 10);
+  assert.equal(scoped[0].planNumber, 101);
   assert.equal(scoped[0].patientName, '');
   assert.equal(scoped[0].totalAmount, 0);
   assert.equal(scoped[0].notes, undefined);
