@@ -644,6 +644,16 @@
       "module": "expenses",
       "label": "manage expenses",
       "legacy": true
+    },
+    "edit_treatment_financials": {
+      "module": "treatments",
+      "label": "edit treatment financials",
+      "legacy": false
+    },
+    "view_all_payments": {
+      "module": "payments",
+      "label": "view all payments",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
