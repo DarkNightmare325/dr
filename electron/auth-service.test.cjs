@@ -373,13 +373,14 @@ test('insurance_manager is a distinct role and new accounts require an active st
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
  const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance','view_insurance_services'],password:'InsurancePass!2026'});
  assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,1);
+ await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
  await service.logout(10);
  await service.login({username:'insurer',password:'InsurancePass!2026'},11);
  assert.deepEqual(service.requireSession(11).permissions,['view_insurance','view_insurance_services']);
  await service.logout(11);
  await service.login({username:'insurer',password:'InsurancePass!2026'},12);
  assert.deepEqual(service.requireSession(12).permissions,['view_insurance','view_insurance_services']);
- await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
+
 });
 test('account creation rejects duplicate and unknown permission IDs',async()=>{
  const store=fakeStore([],[{id:'staff-1',status:'active',role:'assistant',fullName:'Operator'}]);const service=new ClinicAuthService({store});
