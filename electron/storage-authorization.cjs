@@ -373,6 +373,7 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
     totals.set(payment.fileNumber, (totals.get(payment.fileNumber) || 0) + payment.netAmount);
   }
   for (const [fileNumber, delta] of balanceDeltas) {
+    if (totals.get(fileNumber) === undefined) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
     if (totals.get(fileNumber) !== delta) throw new Error('مبلغ رسیدهای پرداخت قسط با تغییر مانده اقساط مطابقت ندارد.');
   }
   return true;
