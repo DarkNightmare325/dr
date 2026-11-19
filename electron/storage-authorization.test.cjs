@@ -702,6 +702,7 @@ test('restricted installment payment merges only selected patient payment amount
   assert.equal(merged[0].installments[0].paidAmount, 2000);
   assert.equal(merged[1].patientName, 'Patient B');
   assert.equal(merged[1].installments[0].paidAmount, 0);
+  assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, [], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, null)), existing);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
     role: 'receptionist', permissions: ['manage_installments_restricted'],
   }, 20), /پرونده انتخاب‌شده/);
