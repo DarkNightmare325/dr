@@ -561,24 +561,26 @@ test('hidden treatment rows are filtered in Main before crossing the IPC boundar
 
 
 test('treatment financial fields require their independent grant, including mixed edits', () => {
-  const original = [{ id: 't-fin', dateJalali: '1405/08/29', grossAmount: 1000, insuranceShare: 300, patientShare: 700, discount: 0, netPayable: 700, discountReason: '' }];
+  const today = '1405/08/29';
+  const original = [{ id: 't-fin', dateJalali: today, grossAmount: 1000, insuranceShare: 300, patientShare: 700, discount: 0, netPayable: 700, discountReason: '' }];
   const financialOnly = [{ ...original[0], grossAmount: 1200 }];
-  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['edit_treatments'] }), /اطلاعات مالی/);
-  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['manage_tariffs'] }), /اطلاعات مالی/);
-  assert.equal(JSON.parse(mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['edit_treatment_financials'] }))[0].grossAmount, 1200);
+  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
+  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'manage_tariffs'] }, undefined, today), /اطلاعات مالی/);
+  assert.equal(JSON.parse(mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatment_financials'] }, undefined, today))[0].grossAmount, 1200);
 
   const mixed = [{ ...original[0], grossAmount: 1200, notes: 'clinical note' }];
-  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatment_financials'] }), /غیرمالی/);
-  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatments'] }), /اطلاعات مالی/);
-  assert.equal(JSON.parse(mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatments', 'edit_treatment_financials'] }))[0].notes, 'clinical note');
+  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['view_treatments', 'edit_treatment_financials'] }, undefined, today), /غیرمالی/);
+  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
+  assert.equal(JSON.parse(mergeTreatments(original, mixed, { role: 'doctor', permissions: ['view_treatments', 'edit_treatments', 'edit_treatment_financials'] }, undefined, today))[0].notes, 'clinical note');
 });
 
 test('treatment hidden state and creator are protected independently; treatment deletion stays forbidden', () => {
-  const original = [{ id: 't-hidden', dateJalali: '1405/08/29', createdBy: 'u-1', isHiddenFromReception: false, notes: 'before' }];
-  assert.throws(() => mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['edit_treatments'] }), /وضعیت مخفی/);
-  assert.equal(JSON.parse(mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['manage_hidden_treatments'] }))[0].isHiddenFromReception, true);
-  assert.throws(() => mergeTreatments(original, [{ ...original[0], createdBy: 'u-2' }], { role: 'manager', permissions: [] }), /ثبت‌کننده/);
-  assert.throws(() => mergeTreatments(original, [], { role: 'manager', permissions: [] }), /حذف مستقیم/);
+  const today = '1405/08/29';
+  const original = [{ id: 't-hidden', dateJalali: today, createdBy: 'u-1', isHiddenFromReception: false, notes: 'before' }];
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /وضعیت مخفی/);
+  assert.equal(JSON.parse(mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['view_treatments', 'manage_hidden_treatments'] }, undefined, today))[0].isHiddenFromReception, true);
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], createdBy: 'u-2' }], { role: 'manager', permissions: [] }, undefined, today), /ثبت‌کننده/);
+  assert.throws(() => mergeTreatments(original, [], { role: 'manager', permissions: [] }, undefined, today), /حذف مستقیم/);
 });
 
 test('Main-process treatment reader enforces today-only, all-record and no-access scopes', () => {
