@@ -68,7 +68,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const canUpdateBalance = session.role === 'manager' ||
       session.permissions.includes('create_payments') ||
       session.permissions.includes('create_treatments') ||
-      session.permissions.includes('manage_tariffs');
+      session.permissions.includes('manage_tariffs') || session.permissions.includes('manage_installments');
     const canUpdateVisit = session.role === 'manager' || session.permissions.includes('create_treatments');
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
@@ -87,7 +87,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (changed.has('balance') && !canUpdateBalance) {
       throw new Error('برای تغییر مانده مالی بیمار مجوز لازم را ندارید.');
     }
-    if (changed.has('installmentBalance') && session.role !== 'manager') {
+    if (changed.has('installmentBalance') && session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
       const delta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber) || 0;
       const expectedBalance = Math.max(0, (previous.installmentBalance || 0) - delta);
       if (!delta || candidate.installmentBalance !== expectedBalance) {
