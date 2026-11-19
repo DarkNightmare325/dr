@@ -709,3 +709,35 @@ test('restricted installment payment merges only selected patient payment amount
     role: 'receptionist', permissions: ['view_patient_installments'],
   }, 10), /مجوز محدود اقساط/);
 });
+
+
+test('new treatment creator and creation time are derived from the authenticated Main session', () => {
+  const created = JSON.parse(mergeTreatments([], [{
+    id: 't-created', grossAmount: 1000, createdBy: 'forged actor', createdAtJalali: '1300/01/01',
+  }], {
+    role: 'doctor', userId: 'u-real', permissions: ['create_treatments'],
+  }, [{ id: 'u-real', fullName: 'Trusted Doctor', isActive: true }]))[0];
+  assert.equal(created.createdBy, 'Trusted Doctor');
+  assert.notEqual(created.createdAtJalali, '1300/01/01');
+  assert.throws(() => mergeTreatments([], [{
+    id: 't-hidden-new', grossAmount: 1000, isHiddenFromReception: true,
+  }], {
+    role: 'doctor', userId: 'u-real', permissions: ['create_treatments'],
+  }, [{ id: 'u-real', fullName: 'Trusted Doctor', isActive: true }]), /ثبت درمان مخفی/);
+});
+
+test('new treatment financial values are audited with null previous values', () => {
+  const users = [{ id: 'u-real', fullName: 'Trusted Doctor', isActive: true }];
+  const session = { userId: 'u-real', role: 'doctor', permissions: ['create_treatments'] };
+  const created = JSON.parse(mergeTreatments([], [{
+    id: 't-new-audit', grossAmount: 1000, insuranceShare: 300, patientShare: 700,
+    discount: 0, netPayable: 700,
+  }], session, users));
+  const events = createTreatmentFinancialAuditEvents([], created, session, users, new Date('2026-11-19T10:00:00.000Z'));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].action, 'ثبت درمان با اطلاعات مالی');
+  assert.equal(events[0].treatmentId, 't-new-audit');
+  assert.deepEqual(events[0].previousValues, {
+    grossAmount: null, insuranceShare: null, patientShare: null, discount: null, netPayable: null,
+  });
+});
