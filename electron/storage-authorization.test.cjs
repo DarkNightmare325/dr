@@ -185,20 +185,23 @@ test('appointment create, edit and cancellation permissions are independently en
   assert.throws(() => mergeAppointments(original, [], { role: 'assistant', permissions: ['cancel_appointments'] }), /حذف مستقیم نوبت/);
 });
 test('treatments cannot be created or edited with unrelated permissions or deleted', () => {
-  const original = [{ id: 't-1', amount: 100 }];
+  const today = getCurrentJalaliDateTehran();
+  const original = [{ id: 't-1', dateJalali: today, amount: 100 }];
   assert.throws(() => mergeTreatments([], original, { role: 'assistant', permissions: ['edit_treatments'] }), /ثبت درمان/);
-  assert.throws(() => mergeTreatments(original, [{ id: 't-1', amount: 200 }], { role: 'assistant', permissions: ['create_treatments'] }), /ویرایش درمان/);
-  assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['edit_treatments'] }), /حذف مستقیم/);
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], amount: 200 }], { role: 'assistant', permissions: ['create_treatments'] }, undefined, today), /اطلاعات مالی/);
+  assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /حذف مستقیم/);
 });
 test('payment receipts are immutable except authorized employee salary decisions', () => {
-  const original = [{ id: 'pay-1', grossAmount: 1000, netAmount: 900, discount: 100, cashAmount: 900, cardAmount: 0, discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: false }];
-  const noDiscount = { id: 'pay-2', grossAmount: 50, netAmount: 50, discount: 0, cashAmount: 50, cardAmount: 0, paymentMethod: 'نقدی' };
-  assert.equal(JSON.parse(mergePayments(original, [...original, noDiscount], { role: 'accountant', permissions: ['create_payments'] })).length, 2);
-  assert.throws(() => mergePayments(original, [{ ...original[0], grossAmount: 2000 }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
-  assert.throws(() => mergePayments(original, [], { role: 'accountant', permissions: ['create_payments'] }), /حذف رسید/);
-  assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }))[0].discountDeductFromSalary, true);
-  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['create_payments'] }), /ویرایش رسید/);
-  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /ویرایش رسید/);
+  const today = getCurrentJalaliDateTehran();
+  const original = [{ id: 'pay-1', dateJalali: today, grossAmount: 1000, netAmount: 900, discount: 100, cashAmount: 900, cardAmount: 0, paymentMethod: 'cash', discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: false }];
+  const noDiscount = { id: 'pay-2', dateJalali: today, grossAmount: 50, netAmount: 50, discount: 0, cashAmount: 50, cardAmount: 0, paymentMethod: 'نقدی' };
+  const visible = { role: 'accountant', permissions: ['view_payments', 'create_payments'] };
+  assert.equal(JSON.parse(mergePayments(original, [...original, noDiscount], visible, today)).length, 2);
+  assert.throws(() => mergePayments(original, [{ ...original[0], grossAmount: 2000 }], visible, today), /ویرایش رسید/);
+  assert.throws(() => mergePayments(original, [], visible, today), /حذف رسید/);
+  assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today))[0].discountDeductFromSalary, true);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], visible, today), /ویرایش رسید/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today), /ویرایش رسید/);
 });
 
 test('new discounts require manage_discounts and employee deductions must start pending', () => {
