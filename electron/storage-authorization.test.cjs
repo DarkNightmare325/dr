@@ -344,7 +344,7 @@ test('patient creation cannot inject financial balances or visit history without
   })], {
     role: 'accountant',
     permissions: ['create_patients', 'create_payments'],
-  }, new Map(), new Map([[1, -500000]])));
+  }));
   assert.equal(financial.balance, 0);
   assert.equal(financial.lastVisitJalali, '');
 });
@@ -969,7 +969,7 @@ test('single-key treatment writes prepare financial audit records using the auth
   ), /اطلاعات مالی/);
   assert.throws(() => prepareTreatmentUpdateWithAudit(
     existingTreatments, incomingTreatments,
-    { role: 'doctor', userId: 'renderer-spoof', permissions: ['edit_treatment_financials'] },
+    { role: 'doctor', userId: 'renderer-spoof', permissions: ['view_treatments', 'edit_treatment_financials'] },
     users, [],
   ), /حساب ثبت‌کننده/);
 });
@@ -1121,12 +1121,18 @@ test('Main derives patient balance deltas from treatments, payments, insurance d
   const payments = [{ id: 'pay-1', fileNumber: 1, netAmount: 100, discount: 0, notes: 'دریافت' }];
   const nextPayments = [...payments,
     { id: 'pay-2', fileNumber: 1, netAmount: 50, discount: 10, notes: 'دریافت' },
-    { id: 'pay-installment', fileNumber: 1, netAmount: 40, discount: 0, notes: 'پرداخت قسط ۱' },
+    { id: 'pay-installment', fileNumber: 1, grossAmount: 40, netAmount: 40, discount: 0, cashAmount: 40, cardAmount: 0, notes: 'پرداخت قسط ۱' },
   ];
   const claims = [{ id: 'claim-1', fileNumber: 1, rejectedAmount: 0, decisionAppliedToPatient: false }];
   const nextClaims = [{ ...claims[0], rejectedAmount: 200, decisionAppliedToPatient: true }];
-  const plans = [];
-  const nextPlans = [{ id: 'plan-1', fileNumber: 1, totalAmount: 250, balanceTransferred: true, status: 'active' }];
+  const plans = [{
+    id: 'plan-existing', fileNumber: 1, status: 'active',
+    installments: [{ id: 'inst-1', installmentIndex: 1, amount: 100, paidAmount: 0 }],
+  }];
+  const nextPlans = [
+    { id: 'plan-new', fileNumber: 1, totalAmount: 250, balanceTransferred: true, status: 'active', installments: [] },
+    { ...plans[0], installments: [{ id: 'inst-1', installmentIndex: 1, amount: 100, paidAmount: 40 }] },
+  ];
   const deltas = calculatePatientBalanceDeltas(
     treatments, nextTreatments, payments, nextPayments,
     claims, nextClaims, plans, nextPlans,

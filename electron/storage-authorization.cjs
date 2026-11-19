@@ -262,11 +262,17 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));
+    const demographicChanges = Array.from(changed).some(key =>
+      key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive'
+    );
+    if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
+      throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
+    }
     if (changed.has('balance') && session.role !== 'manager') {
       const authorizedDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
       const expectedBalance = (previous.balance || 0) + (authorizedDelta || 0);
       if (authorizedDelta === undefined || candidate.balance !== expectedBalance) {
-        throw new Error('تغییر مانده مالی بدهی فقط در برابر پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای معتبر و هم‌زمان مجاز است.');
+        throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
       }
     }
     if (changed.has('installmentBalance') && session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
@@ -286,10 +292,6 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     if (isDeactivation && !session.permissions.includes('delete_patients') && session.role !== 'manager') {
       throw new Error('برای غیرفعال‌سازی پرونده بیمار مجوز لازم را ندارید.');
-    }
-    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive');
-    if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
-      throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
     return candidate;
   });
