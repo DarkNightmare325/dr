@@ -673,12 +673,13 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   return JSON.stringify(merged);
 }
 
-function mergeStaffUpdates(existingRaw, incomingRaw, session) {
+function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const existing = parseRecordArray(existingRaw, 'پرسنل ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرسنل ارسالی');
   const before = recordMap(existing, 'پرسنل');
   const after = recordMap(incoming, 'پرسنل');
   const isManager = session.role === 'manager';
+  const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const canManageStaff = isManager || session.permissions.includes('manage_staff');
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
   const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments');
@@ -719,6 +720,12 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session) {
       continue;
     }
     const next = { ...incomingRaw };
+    if (usersRaw !== undefined) {
+      const linkedUsers = users.filter(user => user.staffId === id);
+      if (linkedUsers.some(user => user.role !== next.role)) {
+        throw new Error('تغییر نقش پرسنل متصل به حساب کاربری مجاز نیست؛ ابتدا اتصال حساب را با مدیر اصلاح کنید.');
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(next, 'payrollAdjustments') &&
         next.payrollAdjustments !== undefined && !Array.isArray(next.payrollAdjustments)) {
       throw new Error('فهرست اقلام فیش حقوقی معتبر نیست.');
