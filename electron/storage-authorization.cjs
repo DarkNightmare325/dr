@@ -397,21 +397,30 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
   for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
   return JSON.stringify(incoming);
 }
-function mergeTreatments(existingRaw, incomingRaw, session) {
+function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
   const before = recordMap(existing, 'درمان');
   const after = recordMap(incoming, 'درمان');
   const manager = session.role === 'manager';
-  for (const [id, next] of after) {
-    const previous = before.get(id);
+  const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  const now = new Date();
+  const createdAtJalali = getCurrentJalaliDateTehran(now) + ' - ' +
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
+  const normalized = incoming.map(next => {
+    const previous = before.get(next.id);
     if (!previous) {
       if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
-      continue;
+      if (next.isHiddenFromReception && !manager && !session.permissions.includes('manage_hidden_treatments')) {
+        throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
+      }
+      if (usersRaw !== undefined && !actor) throw new Error('حساب ثبت‌کننده درمان معتبر نیست.');
+      return usersRaw !== undefined ? { ...next, createdBy: actor.fullName, createdAtJalali } : next;
     }
     const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))));
-    if (!changed.size) continue;
+    if (!changed.size) return next;
     if (changed.has('createdBy') || changed.has('createdAtJalali')) throw new Error('تغییر ثبت‌کننده یا زمان ثبت درمان از مسیر ویرایش مجاز نیست.');
     if (changed.has('isHiddenFromReception') && !manager && !session.permissions.includes('manage_hidden_treatments')) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
@@ -420,13 +429,14 @@ function mergeTreatments(existingRaw, incomingRaw, session) {
     if (financialChanges.length && !manager && !session.permissions.includes('edit_treatment_financials')) {
       throw new Error('برای ویرایش درمان، مجوز مستقل اطلاعات مالی لازم است.');
     }
-    const nonFinancialChanges = [...changed].filter(field => !TREATMENT_FINANCIAL_FIELDS.includes(field) && field !== 'isHiddenFromReception');
+    const nonFinancialChanges = [...changed].filter(field => !isTreatmentFinancialField(field) && field !== 'isHiddenFromReception');
     if (nonFinancialChanges.length && !manager && !session.permissions.includes('edit_treatments')) {
       throw new Error('برای ویرایش درمان (فیلدهای غیرمالی) مجوز لازم را ندارید.');
     }
-  }
+    return next;
+  });
   for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
-  return JSON.stringify(incoming);
+  return JSON.stringify(normalized);
 }
 function mergePayments(existingRaw, incomingRaw, session) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
