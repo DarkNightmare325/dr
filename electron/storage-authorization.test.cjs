@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, canAccessPatientForRestrictedInstallments, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -973,4 +973,45 @@ test('staff role changes cannot silently desynchronize a linked insurance-manage
   ), /تغییر نقش پرسنل متصل/);
   const unchanged = JSON.parse(mergeStaffUpdates(existing, existing, manager, users));
   assert.equal(unchanged[0].role, 'insurance_manager');
+});
+
+
+test('restricted installment IPC reads require the requested patient to be visible through an authorized module', () => {
+  const today = '1405/08/28';
+  const sources = {
+    today,
+    appointmentsRaw: [{ id: 'apt-10', fileNumber: 10 }],
+    treatmentsRaw: [{ id: 'tr-10', fileNumber: 10, dateJalali: today, isHiddenFromReception: false }],
+    paymentsRaw: [{ id: 'pay-10', fileNumber: 10, dateJalali: today }],
+    claimsRaw: [{ id: 'claim-10', fileNumber: 10 }],
+  };
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'assistant', permissions: ['view_appointments'] }, 10, sources,
+  ), true);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'assistant', permissions: ['view_appointments'] }, 11, sources,
+  ), false);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'doctor', permissions: ['view_treatments'] }, 10, sources,
+  ), true);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'doctor', permissions: ['view_treatments'] }, 11, sources,
+  ), false);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'doctor', permissions: ['view_all_treatments'] }, 10, {
+      ...sources, treatmentsRaw: [{ id: 'tr-old', fileNumber: 10, dateJalali: '1405/08/27' }],
+    },
+  ), true);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'accountant', permissions: ['view_insurance'] }, 10, sources,
+  ), true);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'accountant', permissions: ['view_insurance'] }, 11, sources,
+  ), false);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'receptionist', permissions: ['view_patient_installments'] }, 10, sources,
+  ), false);
+  assert.equal(canAccessPatientForRestrictedInstallments(
+    { role: 'manager', permissions: [] }, 999, sources,
+  ), false);
 });
