@@ -689,7 +689,9 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
   const keys = new Set([...deltas.keys(), ...totals.keys()]);
   for (const key of keys) {
     const expected = deltas.get(key);
-    if (!expected || totals.get(key) !== expected.amount) {
+    if (!expected) throw new Error('رسید پرداخت قسط باید به همان طرح، همان قسط و همان پرونده متصل باشد.');
+    if (!totals.has(key)) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
+    if (totals.get(key) !== expected.amount) {
       throw new Error('مبلغ رسید پرداخت قسط باید دقیقاً با افزایش پرداخت همان قسط در همان طرح مطابقت داشته باشد.');
     }
   }

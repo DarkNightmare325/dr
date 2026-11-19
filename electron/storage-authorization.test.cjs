@@ -1438,7 +1438,7 @@ test('installment receipts must match the exact paid-amount increase for the sam
   assert.throws(() => calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, previousPlans), /همان طرح/);
   assert.throws(() => calculatePatientBalanceDeltas([], [], [], [], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
   const mismatchedReceipt = { ...receipt, fileNumber: 2 };
-  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [mismatchedReceipt], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [mismatchedReceipt], [], [], previousPlans, nextPlans), /همان طرح/);
 });
 
 test('installment receipts are bound to the exact plan and installment, not only the patient total', () => {
