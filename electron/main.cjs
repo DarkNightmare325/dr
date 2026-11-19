@@ -598,7 +598,7 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   const permissions = new Set(session.permissions || []);
   const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
   const canViewPatient = permissions.has('view_patients') || permissions.has('view_payments');
-  const canViewRestricted = permissions.has('manage_installments_restricted') && canViewPatient;
+  const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('view_patient_installments')) && canViewPatient;
   if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
   const patients = JSON.parse(store.getItem('patients') || '[]');
   if (!patients.some(patient => patient.fileNumber === fileNumber && patient.isActive !== false)) {
