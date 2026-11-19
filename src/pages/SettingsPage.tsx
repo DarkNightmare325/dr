@@ -300,6 +300,10 @@ export const SettingsPage: React.FC = () => {
   const specialPermissionLabels: Partial<Record<Permission, string>> = {
     view_hidden_treatments: 'مشاهده درمان‌های مخفی',
     manage_hidden_treatments: 'مدیریت درمان مخفی از پذیرش',
+    edit_treatment_financials: 'ویرایش اطلاعات مالی درمان',
+    view_all_payments: 'مشاهده تمام سوابق پرداخت',
+    view_patient_installments: 'مشاهده اقساط پرونده انتخاب‌شده',
+    view_all_installments: 'مشاهده تمام طرح‌های اقساط',
     manage_installments_restricted: 'ثبت محدود پرداخت قسط',
     manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
     view_financial_balance: 'مشاهده مانده مالی',
