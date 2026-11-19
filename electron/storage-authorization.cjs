@@ -348,12 +348,12 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   if (!session.permissions.includes('manage_installments_restricted')) {
     throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
   }
-  if (!Number.isSafeInteger(selectedFileNumber) || selectedFileNumber <= 0) {
-    throw new Error('پرونده انتخاب‌شده برای پرداخت قسط معتبر نیست.');
-  }
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   if (incoming.length === 0) return JSON.stringify(existing);
+  if (!Number.isSafeInteger(selectedFileNumber) || selectedFileNumber <= 0) {
+    throw new Error('پرونده انتخاب‌شده برای پرداخت قسط معتبر نیست.');
+  }
   const before = recordMap(existing, 'طرح قسط');
   const updates = new Map();
   for (const plan of incoming) {
