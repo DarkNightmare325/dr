@@ -678,7 +678,15 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     if (premergedFinancialKeys.has(key)) continue;
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
-      values = { ...values, [key]: key === 'treatments' || key === 'staff' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
+      const mergedValue = key === 'treatments' || key === 'staff'
+        ? merger(store.getItem(key), incoming, session, store.getItem('users'))
+        : key === 'insurance_receipts'
+          ? merger(store.getItem(key), incoming, session,
+              values.claims ?? store.getItem('claims'),
+              values.treatments ?? store.getItem('treatments'),
+              store.getItem('users'))
+          : merger(store.getItem(key), incoming, session);
+      values = { ...values, [key]: mergedValue };
     }
   }
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
@@ -866,8 +874,8 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));
     }
     if (key === 'insurance_receipts') {
-      value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
-      validateInsuranceClaimReceipts(store.getItem('claims'), value, store.getItem('treatments'));
+      value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session,
+        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'));
     }
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);

@@ -724,7 +724,9 @@
       "create_insurance_services",
       "edit_insurance_services",
       "view_insurance_only_treatments",
-      "view_treatments"
+      "view_treatments",
+      "submit_insurance_claims",
+      "receive_insurance_payments"
     ],
     "assistant": [
       "view_dashboard",

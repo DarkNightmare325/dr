@@ -1172,10 +1172,10 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
       const rejected = next.rejectedAmount ?? 0;
       if (![accepted, rejected, next.claimedAmount, next.expectedInsuranceAmount].every(Number.isSafeInteger) ||
           accepted < 0 || rejected < 0 || next.claimedAmount < 0 || next.expectedInsuranceAmount < 0 ||
-          accepted + rejected > next.expectedInsuranceAmount ||
-          next.submissionStatus !== 'unsubmitted' ||
-          (next.managerDecision !== undefined && !['transfer_to_patient', 'discount', 'remain_receivable'].includes(next.managerDecision)) ||
-          (next.isInsuranceOnly === true && next.decisionAppliedToPatient === true)) {
+          accepted !== 0 || rejected !== 0 ||
+          next.submissionStatus !== 'unsubmitted' || next.status !== 'submitted' ||
+          next.managerDecision !== undefined || next.decisionAppliedToPatient === true ||
+          next.isClosed === true) {
         throw new Error('مقادیر اولیه سند بیمه معتبر نیست.');
       }
       continue;
@@ -1185,6 +1185,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
       JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))
     ));
     if (!changed.size) continue;
+    if (previous.isClosed === true) throw new Error('سند بسته‌شده بیمه قابل ویرایش مجدد نیست.');
     for (const field of CLAIM_IDENTITY_FIELDS) {
       if (changed.has(field)) throw new Error('هویت سند بیمه و ارتباط آن با درمان اصلی قابل تغییر نیست.');
     }
@@ -1234,7 +1235,13 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
       normalized.submissionDateJalali = getCurrentJalaliDateTehran();
       normalized.submittedBy = actor.fullName;
       normalized.submissionStatus = 'submitted';
+      const priorBatch = existing.some(claim =>
+        claim.id !== id && claim.insurerId === next.insurerId &&
+        claim.submissionStatus === 'submitted' && claim.submissionBatchNo === next.submissionBatchNo
+      );
+      if (priorBatch) throw new Error('شماره دسته ارسال قبلاً برای همین بیمه‌گر استفاده شده است.');
     }
+    if (reviewChanges.length) normalized.decisionDateJalali = getCurrentJalaliDateTehran();
     if (closeChanges.length) {
       if (!actor) throw new Error('حساب ثبت‌کننده بستن مطالبه معتبر نیست.');
       normalized.closedAtJalali = getCurrentJalaliDateTehran();
@@ -1310,8 +1317,19 @@ function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
   return JSON.stringify(incoming);
 }
 
-function mergeInsuranceReceipts(existingRaw, incomingRaw) {
-  return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه');
+function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, treatmentsRaw, usersRaw) {
+  const merged = JSON.parse(mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه'));
+  const existing = recordMap(parseRecordArray(existingRaw, 'رسیدهای بیمه ذخیره‌شده'), 'رسید بیمه');
+  const additions = merged.filter(receipt => !existing.has(receipt.id));
+  const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  if (additions.length && !actor) throw new Error('حساب ثبت‌کننده وصول بیمه معتبر نیست.');
+  const normalized = merged.map(receipt => existing.has(receipt.id)
+    ? receipt
+    : { ...receipt, createdBy: actor.fullName });
+  const normalizedText = JSON.stringify(normalized);
+  validateInsuranceClaimReceipts(claimsRaw, normalizedText, treatmentsRaw);
+  return normalizedText;
 }
 
 function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
