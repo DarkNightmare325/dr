@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, canAccessPatientForRestrictedInstallments, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, assertSingleKeyFinancialWriteAllowed, canAccessPatientForRestrictedInstallments, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -820,6 +820,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
+    assertSingleKeyFinancialWriteAllowed(key, session);
     if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session);
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') {
