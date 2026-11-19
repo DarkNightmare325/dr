@@ -784,3 +784,12 @@ test('restricted installment balance changes require the exact Main-validated pa
   assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 500, balance: 900 })], session, new Map([[1, 100]])), /مانده اقساط/);
   assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 0, balance: 900 })], session, new Map([[1, 100]])), /پرداخت معتبر/);
 });
+
+
+test('Main-process treatment merge rejects invalid financial values even with the financial grant', () => {
+  const session = { role: 'doctor', userId: 'u-1', permissions: ['create_treatments', 'edit_treatment_financials'] };
+  const users = [{ id: 'u-1', fullName: 'Doctor', isActive: true }];
+  assert.throws(() => mergeTreatments([], [{ id: 't-negative', grossAmount: -1 }], session, users), /مقدار مالی درمان نامعتبر/);
+  assert.throws(() => mergeTreatments([], [{ id: 't-percent', grossAmount: 100, franchisePercent: 150 }], session, users), /درصد مالی درمان/);
+  assert.throws(() => mergeTreatments([], [{ id: 't-reason', grossAmount: 100, discountReason: 'x'.repeat(501) }], session, users), /علت تخفیف/);
+});
