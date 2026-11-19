@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, canAccessPatientForRestrictedInstallments, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -563,19 +563,13 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
   const permissions = new Set(session.permissions || []);
   const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
-  const canViewPatientCollection = ['view_patients', 'view_all_patients', 'view_payments', 'view_accounting'].some(permission => permissions.has(permission));
-  const canAccessByAppointment = permissions.has('view_appointments') &&
-    JSON.parse(store.getItem('appointments') || '[]').some(record => record.fileNumber === fileNumber);
-  const canAccessByTreatment = (permissions.has('view_treatments') || permissions.has('view_all_treatments')) &&
-    JSON.parse(sanitizeTreatmentList(store.getItem('treatments'), session, getCurrentJalaliDateTehran()))
-      .some(record => record.fileNumber === fileNumber);
-  const canAccessByPayment = (permissions.has('view_payments') || permissions.has('view_all_payments')) &&
-    JSON.parse(sanitizePaymentList(store.getItem('payments'), session, getCurrentJalaliDateTehran()))
-      .some(record => record.fileNumber === fileNumber);
-  const canAccessByInsuranceClaim = permissions.has('view_insurance') &&
-    JSON.parse(store.getItem('claims') || '[]').some(record => record.fileNumber === fileNumber);
-  const canViewPatient = canViewPatientCollection || canAccessByAppointment ||
-    canAccessByTreatment || canAccessByPayment || canAccessByInsuranceClaim;
+  const canViewPatient = canAccessPatientForRestrictedInstallments(session, fileNumber, {
+    appointmentsRaw: store.getItem('appointments'),
+    treatmentsRaw: store.getItem('treatments'),
+    paymentsRaw: store.getItem('payments'),
+    claimsRaw: store.getItem('claims'),
+    today: getCurrentJalaliDateTehran(),
+  });
   const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('pay_installments') || permissions.has('view_patient_installments')) && canViewPatient;
   if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
   const patients = JSON.parse(store.getItem('patients') || '[]');
