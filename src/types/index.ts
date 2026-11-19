@@ -186,6 +186,7 @@ export interface PaymentRecord {
   notes?: string;
   installmentPlanId?: string;
   installmentId?: string;
+  installmentPaymentKind?: 'installment' | 'downpayment';
   createdBy: string;
 }
 

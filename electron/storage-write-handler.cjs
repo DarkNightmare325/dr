@@ -7,6 +7,8 @@ const {
   mergeRestrictedInstallmentPlanUpdates,
   getRestrictedInstallmentBalanceDeltas,
   getRestrictedInstallmentPaymentDeltas,
+  mergeInstallmentPlanUpdates,
+  getInstallmentBalanceDeltas,
   validateRestrictedInstallmentReceipts,
   getCurrentJalaliDateTehran,
   mergeTreatments,
@@ -39,8 +41,10 @@ function createClinicStorageSetManyHandler({
   for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
   let installmentBalanceDeltas = new Map();
   let restrictedInstallmentPaymentDeltas = new Map();
-  if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') &&
-      session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
+  const restrictedInstallmentSession = session.role !== 'manager' &&
+    !session.permissions.includes('manage_installments') &&
+    (session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments'));
+  if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') && restrictedInstallmentSession) {
     const selectedFileNumber = restrictedInstallmentSelectionBySender.get(event.sender.id);
     const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
     const existingPlans = store.getItem('installment_plans');
@@ -56,8 +60,18 @@ function createClinicStorageSetManyHandler({
     if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
       throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
     }
+  } else if (Object.prototype.hasOwnProperty.call(values, 'installment_plans')) {
+    const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
+    const existingPlans = store.getItem('installment_plans');
+    const merged = mergeInstallmentPlanUpdates(
+      existingPlans, incoming, session, store.getItem('users'), store.getItem('patients'),
+    );
+    values = { ...values, installment_plans: merged };
+    installmentBalanceDeltas = getInstallmentBalanceDeltas(existingPlans, merged);
+    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+      throw new Error('تغییر مانده اقساط باید همراه با پرونده بیمار در یک تراکنش ثبت شود.');
+    }
   }
-  const restrictedInstallmentSession = session.role !== 'manager' && !session.permissions.includes('manage_installments');
   if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments'))) {
     validateRestrictedInstallmentReceipts(
       store.getItem('payments'), values.payments,

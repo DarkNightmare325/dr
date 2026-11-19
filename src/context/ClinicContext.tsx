@@ -1644,6 +1644,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ثبت تکراری طرح', 'درخواست یکسان طرح اقساط در فاصله کوتاه دوباره ارسال شد.', `پرونده ${planData.fileNumber}`, 'failure');
       return null;
     }
+    const planNo = Math.max(lastInstallmentPlanNumber, installmentPlans.reduce((max, item) => Math.max(max, item.planNumber), 200)) + 1;
+    if (!Number.isSafeInteger(planNo)) return null;
+    const planId = createRecordId('plan');
+    lastInstallmentPlanNumber = planNo;
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
       const receiptNo = Math.max(lastReceiptNumber, payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000)) + 1;
@@ -1655,17 +1659,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         patientName: `${patient.firstName} ${patient.lastName}`,
         id: createRecordId('pay'),
         receiptNumber: receiptNo,
+        installmentPlanId: planId,
+        installmentPaymentKind: 'downpayment',
+        notes: `پیش‌پرداخت طرح اقساط ${planNo}`,
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
+      setPayments((previous) => [receipt!, ...previous]);
     }
-    const planNo = Math.max(lastInstallmentPlanNumber, installmentPlans.reduce((max, item) => Math.max(max, item.planNumber), 200)) + 1;
-    if (!Number.isSafeInteger(planNo)) return null;
-    lastInstallmentPlanNumber = planNo;
     const plan: InstallmentPlan = {
       ...planData,
       fileNumber: patient.fileNumber,
       patientName: `${patient.firstName} ${patient.lastName}`,
-      id: createRecordId('plan'),
+      id: planId,
       planNumber: planNo,
       status: 'active',
       balanceTransferred: true,
@@ -1674,10 +1679,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     setInstallmentPlans((prev) => [plan, ...prev]);
     setPatients((prev) => prev.map((item) => item.id === patient.id
-      ? { ...item, balance: item.balance - planData.totalAmount, installmentBalance: (item.installmentBalance || 0) + planData.totalAmount }
+      ? { ...item, balance: item.balance - planData.totalAmount, installmentBalance: (item.installmentBalance || 0) + planData.totalAmount - planData.downpayment }
       : item));
     setActivePatient((prev) => prev?.id === patient.id
-      ? { ...prev, balance: prev.balance - planData.totalAmount, installmentBalance: (prev.installmentBalance || 0) + planData.totalAmount }
+      ? { ...prev, balance: prev.balance - planData.totalAmount, installmentBalance: (prev.installmentBalance || 0) + planData.totalAmount - planData.downpayment }
       : prev);
     logAuditEvent('اقساط', 'ایجاد طرح اقساط', 'کل مبلغ طرح از بدهی جاری کسر و به مانده اقساط منتقل شد.', `طرح ${planNo}`);
     return { plan, receipt };
@@ -1750,6 +1755,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
       installmentPlanId: plan.id,
       installmentId: installment.id,
+      installmentPaymentKind: 'installment',
     });
     if (!receipt) return false;
 
