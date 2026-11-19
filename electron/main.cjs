@@ -4,6 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
+const { hasKeyPermission } = require('./storage-permissions.cjs');
 const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
@@ -407,47 +408,6 @@ function requireStorage(event, options = {}) {
   const session = clinicAuth.requireSession(event.sender.id);
   if (options.manager) clinicAuth.requireManager(event.sender.id);
   return { store: clinicStore, session };
-}
-
-const KEY_PERMISSIONS = Object.freeze({
-  patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'view_payments', 'view_accounting', 'view_national_id', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
-  appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
-  treatments: { read: ['view_treatments', 'view_all_treatments'], write: ['create_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
-  payments: { read: ['view_payments', 'view_all_payments'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
-  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['manage_installments', 'manage_installments_restricted'] },
-  insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
-  tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
-  claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
-  insurance_receipts: { read: ['view_insurance', 'view_accounting', 'settle_doctors'], write: ['manage_tariffs'] },
-  expenses: { read: ['view_accounting', 'manage_expenses'], write: ['manage_expenses'] },
-  staff: { read: ['view_staff', 'manage_staff', 'settle_doctors', 'view_accounting'], write: ['manage_staff', 'manage_payroll_adjustments'] },
-  shifts: { read: ['view_staff', 'manage_shifts', 'settle_doctors'], write: ['manage_shifts'] },
-  doctor_commission_payments: { read: ['settle_doctors', 'view_accounting'], write: ['settle_doctors'] },
-  inventory: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
-  inventory_tx: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
-  features: { read: ['manage_features'], write: ['manage_features'] },
-  audit: { read: ['view_audit'], write: [], allowAuthenticatedWrite: true },
-  options: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
-  workday: { read: ['view_dashboard'], write: ['close_workday'] },
-  identity: { read: [], write: [], allowAuthenticatedRead: true },
-  users: { read: [], write: [], allowAuthenticatedRead: true },
-});
-
-function hasKeyPermission(session, key, operation) {
-  if (session.role === 'manager') return true;
-  if (session.role === 'software_support') return key === 'users' && operation === 'read';
-  if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
-  if (key === 'users') return operation === 'read';
-  const rule = KEY_PERMISSIONS[key];
-  if (!rule) return false;
-  const permissions = rule[operation];
-  if (!Array.isArray(permissions)) return false;
-  const explicitAuthenticatedAccess = operation === 'read'
-    ? rule.allowAuthenticatedRead === true
-    : rule.allowAuthenticatedWrite === true;
-  if (explicitAuthenticatedAccess) return true;
-  return permissions.length > 0 && permissions.some(permission =>
-    ALL_PERMISSION_IDS.includes(permission) && session.permissions.includes(permission));
 }
 
 function safeWorkDay(store, session) {
