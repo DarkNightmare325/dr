@@ -75,6 +75,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       const candidate = { ...patient };
       // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
+      if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
+        for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) delete candidate[field];
+      }
+      if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
+        for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) delete candidate[field];
+      }
       if (!canUpdateBalance) candidate.balance = 0;
       if (session.role !== 'manager') candidate.installmentBalance = 0;
       if (!canUpdateVisit) candidate.lastVisitJalali = '';
@@ -82,6 +88,18 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     const candidate = { ...patient };
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
+    if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
+      for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) {
+        if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
+        else delete candidate[field];
+      }
+    }
+    if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
+      for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) {
+        if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
+        else delete candidate[field];
+      }
+    }
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));

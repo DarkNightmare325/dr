@@ -134,6 +134,86 @@ test('patient writes preserve hidden national identifiers on unrelated edits', (
   assert.equal(result[0].nationalId, '1234567890');
   assert.equal(result[0].firstName, 'Updated');
 });
+test('Main-process patient updates preserve insurance and clinical fields without their read grants', () => {
+  const original = [patient({
+    insuranceNumber: 'INS-PRIVATE',
+    insuranceExpiry: '1406/01/01',
+    referralLetters: [{ id: 'ref-1', insurerId: 'ins-1', number: 'R-1' }],
+    drugAllergies: 'Penicillin',
+    chronicDiseases: 'Private condition',
+    currentMedications: 'Private medication',
+    imagingHandedToReception: true,
+    notes: 'Private clinical notes',
+  })];
+
+  const attemptedTampering = [patient({
+    firstName: 'Updated',
+    insuranceNumber: 'INS-FORGED',
+    insuranceExpiry: '1390/01/01',
+    referralLetters: [],
+    drugAllergies: 'None',
+    chronicDiseases: '',
+    currentMedications: '',
+    imagingHandedToReception: false,
+    notes: 'Forged notes',
+  })];
+  const [result] = JSON.parse(mergePatientUpdates(original, attemptedTampering, {
+    role: 'receptionist',
+    permissions: ['edit_patients'],
+  }));
+
+  assert.equal(result.firstName, 'Updated');
+  assert.equal(result.insuranceNumber, 'INS-PRIVATE');
+  assert.equal(result.insuranceExpiry, '1406/01/01');
+  assert.deepEqual(result.referralLetters, original[0].referralLetters);
+  assert.equal(result.drugAllergies, 'Penicillin');
+  assert.equal(result.chronicDiseases, 'Private condition');
+  assert.equal(result.currentMedications, 'Private medication');
+  assert.equal(result.imagingHandedToReception, true);
+  assert.equal(result.notes, 'Private clinical notes');
+});
+
+test('Main-process patient updates allow protected field edits only with explicit field grants', () => {
+  const original = [patient({
+    insuranceNumber: 'INS-OLD',
+    drugAllergies: 'Old allergy',
+  })];
+  const [result] = JSON.parse(mergePatientUpdates(original, [patient({
+    firstName: 'Updated',
+    insuranceNumber: 'INS-NEW',
+    drugAllergies: 'New allergy',
+  })], {
+    role: 'doctor',
+    permissions: ['edit_patients', 'view_insurance', 'view_treatments'],
+  }));
+  assert.equal(result.insuranceNumber, 'INS-NEW');
+  assert.equal(result.drugAllergies, 'New allergy');
+});
+
+test('new patient records cannot inject insurance or clinical fields without explicit grants', () => {
+  const [result] = JSON.parse(mergePatientUpdates([], [patient({
+    insuranceNumber: 'INS-FORGED',
+    insuranceExpiry: '1406/01/01',
+    referralLetters: [{ id: 'ref-forged' }],
+    drugAllergies: 'Allergy',
+    chronicDiseases: 'Condition',
+    currentMedications: 'Medication',
+    imagingHandedToReception: true,
+    notes: 'Private notes',
+  })], {
+    role: 'receptionist',
+    permissions: ['create_patients'],
+  }));
+  assert.equal(result.insuranceNumber, undefined);
+  assert.equal(result.insuranceExpiry, undefined);
+  assert.equal(result.referralLetters, undefined);
+  assert.equal(result.drugAllergies, undefined);
+  assert.equal(result.chronicDiseases, undefined);
+  assert.equal(result.currentMedications, undefined);
+  assert.equal(result.imagingHandedToReception, undefined);
+  assert.equal(result.notes, undefined);
+});
+
 test('create-only permission cannot edit or delete existing patient records', () => {
   assert.throws(() => mergePatientUpdates([patient()], [patient({ lastName: 'Tampered' })], { role: 'assistant', permissions: ['create_patients'] }), /ویرایش پرونده/);
   assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['create_patients'] }), /حذف پرونده/);
