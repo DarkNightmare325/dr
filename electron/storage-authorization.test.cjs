@@ -564,6 +564,9 @@ test('treatment financial fields require their independent grant, including mixe
   const today = '1405/08/29';
   const original = [{ id: 't-fin', dateJalali: today, grossAmount: 1000, insuranceShare: 300, patientShare: 700, discount: 0, netPayable: 700, discountReason: '' }];
   const financialOnly = [{ ...original[0], grossAmount: 1200 }];
+  const billingFlagOnly = [{ ...original[0], isFreeByZeroFranchise: true }];
+  assert.throws(() => mergeTreatments(original, billingFlagOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
+  assert.equal(JSON.parse(mergeTreatments(original, billingFlagOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatment_financials'] }, undefined, today))[0].isFreeByZeroFranchise, true);
   assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
   assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'manage_tariffs'] }, undefined, today), /اطلاعات مالی/);
   assert.equal(JSON.parse(mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'edit_treatment_financials'] }, undefined, today))[0].grossAmount, 1200);
