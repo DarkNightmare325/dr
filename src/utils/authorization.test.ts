@@ -336,6 +336,7 @@ test('clinical treatment access does not expose payment and insurance amounts', 
   assert.equal(doctor.grossAmount, 0);
   assert.equal(doctor.insuranceShare, 0);
   assert.equal(doctor.netPayable, 0);
+  assert.equal(redactTreatmentForPermission({ role: 'doctor', permissions: ['edit_treatment_financials'] }, treatment).netPayable, 60000);
   assert.equal(redactTreatmentForPermission({ role: 'manager', permissions: [] }, treatment).netPayable, 60000);
 });
 
