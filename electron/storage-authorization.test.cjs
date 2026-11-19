@@ -666,6 +666,9 @@ test('audit history cannot be deleted or forged as a financial audit from Render
   assert.throws(() => mergeSafeAuditUpdates(original, [{
     id: 'fake-cross-module-financial', module: 'patients', action: 'ویرایش اطلاعات مالی درمان', outcome: 'success',
   }], { userId: 'u-real' }, [{ id: 'u-real', fullName: 'Actor', isActive: true }]), /رزروشده/);
+  assert.throws(() => mergeSafeAuditUpdates(original, [{
+    id: 'fake-financial-whitespace', module: 'patients', action: 'ویرایش اطلاعات مالی درمان ', outcome: 'success',
+  }], { userId: 'u-real' }, [{ id: 'u-real', fullName: 'Actor', isActive: true }]), /رزروشده/);
 });
 
 
