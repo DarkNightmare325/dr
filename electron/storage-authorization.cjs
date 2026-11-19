@@ -311,13 +311,13 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
   return JSON.stringify([...additions, ...existing]);
 }
 
-function sanitizeRestrictedInstallmentPlans(raw, fileNumber) {
+function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '') {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
     id: plan.id,
     planNumber: 0,
     fileNumber: plan.fileNumber,
-    patientName: '',
+    patientName,
     totalAmount: 0,
     downpayment: 0,
     installmentCount: 0,
