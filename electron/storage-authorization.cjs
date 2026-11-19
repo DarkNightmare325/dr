@@ -192,6 +192,36 @@ function isTreatmentFinancialField(field) {
   return TREATMENT_FINANCIAL_FIELDS.includes(field) || /(?:amount|price|discount|share|payable|settled|tariff)/i.test(field);
 }
 
+const TREATMENT_NONNEGATIVE_AMOUNT_FIELDS = Object.freeze([
+  'amount', 'grossAmount', 'finalAmount', 'finalPrice', 'discountAmount',
+  'insuranceAmount', 'patientAmount', 'insuranceShare', 'patientShare',
+  'discount', 'netPayable', 'franchiseAmount', 'insuranceCapAmount',
+  'insuranceClaimBaseAmount',
+]);
+function validateTreatmentFinancialValues(treatment) {
+  for (const field of TREATMENT_NONNEGATIVE_AMOUNT_FIELDS) {
+    const value = treatment[field];
+    if (value !== undefined && value !== null && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new Error('مقدار مالی درمان نامعتبر است: ' + field);
+    }
+  }
+  for (const field of ['franchisePercent', 'discountPercent']) {
+    const value = treatment[field];
+    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)) {
+      throw new Error('درصد مالی درمان باید بین صفر تا صد باشد: ' + field);
+    }
+  }
+  if (treatment.discountReason !== undefined && treatment.discountReason !== null &&
+      (typeof treatment.discountReason !== 'string' || treatment.discountReason.length > 500)) {
+    throw new Error('علت تخفیف درمان معتبر نیست.');
+  }
+  for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly']) {
+    if (treatment[field] !== undefined && typeof treatment[field] !== 'boolean') {
+      throw new Error('وضعیت مالی درمان معتبر نیست: ' + field);
+    }
+  }
+}
+
 function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, usersRaw, now = new Date()) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
@@ -471,6 +501,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
   const createdAtJalali = getCurrentJalaliDateTehran(now) + ' - ' +
     new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
   const normalized = incoming.map(next => {
+    validateTreatmentFinancialValues(next);
     const previous = before.get(next.id);
     if (!previous) {
       if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
