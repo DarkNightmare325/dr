@@ -2278,6 +2278,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...normalizedStaff,
       id: createRecordId('staff'),
     };
+    // Persist manager-created staff synchronously before the linked account IPC call.
+    if (currentUser?.role === 'manager' && isPackagedDesktopRuntime()) {
+      try {
+        window.clinicStorage?.setItem('staff', JSON.stringify([newStaff, ...staffList]));
+      } catch {
+        logAuditEvent('مدیریت پرسنل', 'خطای ذخیره فوری پرسنل', 'ذخیره پرسنل برای اتصال حساب جدید ناموفق بود.', 'شناسه ' + newStaff.id, 'failure');
+        return null;
+      }
+    }
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
     return redactStaffForPermission(currentUser, newStaff);
