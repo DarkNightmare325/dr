@@ -436,31 +436,13 @@ export const StaffPage: React.FC = () => {
     const roleTitles: Record<UserRole, string> = {
       manager: 'مدیر کلینیک',
       doctor: 'دندان‌پزشک',
+      insurance_manager: 'مسئول بیمه',
       receptionist: 'منشی و پذیرش',
       accountant: 'حسابدار',
       assistant: 'دستیار دندان‌پزشک',
       tech_admin: 'مسئول فنی',
       software_support: 'پشتیبان نرم‌افزار',
     };
-    let createdUserId: string | null = null;
-    if (createLoginUser) {
-      const createdUser = await addUser({
-        username: loginUsername,
-        fullName: staffFullName.trim(),
-        role: selectedRole,
-        roleTitle: roleTitles[selectedRole],
-        permissions: selectedNewPermissions,
-        isActive: true,
-        password: loginPassword,
-        mustChangePassword: true,
-      });
-      if (!createdUser) {
-        alert('ساخت حساب ورود انجام نشد؛ هیچ پرونده پرسنلی ثبت نشد. نام کاربری و ذخیره‌سازی را بررسی کنید.');
-        return;
-      }
-      createdUserId = createdUser.id;
-    }
-
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
       nationalId: toEnglishDigits(staffNationalId).trim(),
@@ -476,11 +458,25 @@ export const StaffPage: React.FC = () => {
       notes: staffNotesInput.trim() || undefined,
     });
     if (!newStaff) {
-      if (createdUserId) updateUser(createdUserId, { isActive: false });
-      alert(createdUserId
-        ? 'ثبت پرونده پرسنل انجام نشد؛ حساب ورود ساخته‌شده به‌صورت خودکار غیرفعال شد. برای تکمیل، ابتدا پرونده پرسنل را ثبت و سپس حساب را از مدیریت کاربران فعال کنید.'
-        : 'ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
+      alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
       return;
+    }
+    if (createLoginUser) {
+      const createdUser = await addUser({
+        username: loginUsername,
+        fullName: staffFullName.trim(),
+        role: selectedRole,
+        roleTitle: roleTitles[selectedRole],
+        staffId: newStaff.id,
+        permissions: selectedNewPermissions,
+        isActive: true,
+        password: loginPassword,
+        mustChangePassword: true,
+      });
+      if (!createdUser) {
+        alert('پرونده پرسنل ثبت شد اما حساب ورود ساخته نشد؛ می‌توانید حساب را بعداً از مدیریت کاربران ایجاد کنید.');
+        return;
+      }
     }
 
     if (createLoginUser) {
@@ -1064,6 +1060,7 @@ export const StaffPage: React.FC = () => {
                     <option value="receptionist">منشی و پذیرش</option>
                     <option value="doctor">دندان‌پزشک</option>
                     <option value="accountant">حسابدار</option>
+                    <option value="insurance_manager">مسئول بیمه</option>
                     <option value="manager">مدیر کلینیک</option>
                     <option value="tech_admin">مسئول فنی</option>
                   </select>

@@ -372,10 +372,10 @@ test('patient context selection requires access through a patient-related module
 
 test('unknown permissions are denied and manager has every registered permission', async () => {
  const registry=(await import('../../shared/permission-registry.json')).default;
- const manager={role:'manager',permissions:[]} as User;
- const receptionist={role:'receptionist',permissions:['view_patients']} as User;
- const doctor={role:'doctor',permissions:['view_treatments']} as User;
- const insuranceManager={role:'insurance_manager',permissions:['view_insurance']} as User;
+ const manager={role:'manager',permissions:[]} as unknown as User;
+ const receptionist={role:'receptionist',permissions:['view_patients']} as unknown as User;
+ const doctor={role:'doctor',permissions:['view_treatments']} as unknown as User;
+ const insuranceManager={role:'insurance_manager',permissions:['view_insurance']} as unknown as User;
  for(const permission of Object.keys(registry.permissions))assert.equal(hasPermission(manager,permission as keyof typeof registry.permissions),true);
  assert.equal(hasPermission(receptionist,'view_patients'),true);assert.equal(hasPermission(receptionist,'delete_patients'),false);
  assert.equal(hasPermission(doctor,'view_treatments'),true);assert.equal(hasPermission(doctor,'view_payments'),false);

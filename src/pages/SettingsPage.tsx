@@ -229,6 +229,7 @@ export const SettingsPage: React.FC = () => {
     manager: 'مدیر مطب',
     receptionist: 'پذیرش',
     doctor: 'دندان‌پزشک',
+    insurance_manager: 'مسئول بیمه',
     accountant: 'حسابدار',
     assistant: 'دستیار',
     tech_admin: 'مسئول فنی',
