@@ -198,24 +198,28 @@ const TREATMENT_NONNEGATIVE_AMOUNT_FIELDS = Object.freeze([
   'discount', 'netPayable', 'franchiseAmount', 'insuranceCapAmount',
   'insuranceClaimBaseAmount',
 ]);
-function validateTreatmentFinancialValues(treatment) {
+function validateTreatmentFinancialValues(treatment, changedFields = null) {
+  const shouldValidate = field => !changedFields || changedFields.has(field);
   for (const field of TREATMENT_NONNEGATIVE_AMOUNT_FIELDS) {
+    if (!shouldValidate(field)) continue;
     const value = treatment[field];
     if (value !== undefined && value !== null && (!Number.isSafeInteger(value) || value < 0)) {
       throw new Error('مقدار مالی درمان نامعتبر است: ' + field);
     }
   }
   for (const field of ['franchisePercent', 'discountPercent']) {
+    if (!shouldValidate(field)) continue;
     const value = treatment[field];
     if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)) {
       throw new Error('درصد مالی درمان باید بین صفر تا صد باشد: ' + field);
     }
   }
-  if (treatment.discountReason !== undefined && treatment.discountReason !== null &&
+  if (shouldValidate('discountReason') && treatment.discountReason !== undefined && treatment.discountReason !== null &&
       (typeof treatment.discountReason !== 'string' || treatment.discountReason.length > 500)) {
     throw new Error('علت تخفیف درمان معتبر نیست.');
   }
   for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly']) {
+    if (!shouldValidate(field)) continue;
     if (treatment[field] !== undefined && typeof treatment[field] !== 'boolean') {
       throw new Error('وضعیت مالی درمان معتبر نیست: ' + field);
     }
@@ -501,9 +505,9 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
   const createdAtJalali = getCurrentJalaliDateTehran(now) + ' - ' +
     new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
   const normalized = incoming.map(next => {
-    validateTreatmentFinancialValues(next);
     const previous = before.get(next.id);
     if (!previous) {
+      validateTreatmentFinancialValues(next);
       if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
       if (next.isHiddenFromReception && !manager && !session.permissions.includes('manage_hidden_treatments')) {
         throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
@@ -519,6 +523,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
     const financialChanges = [...changed].filter(isTreatmentFinancialField);
+    if (financialChanges.length) validateTreatmentFinancialValues(next, new Set(financialChanges));
     if (financialChanges.length && !manager && !session.permissions.includes('edit_treatment_financials')) {
       throw new Error('برای ویرایش درمان، مجوز مستقل اطلاعات مالی لازم است.');
     }
