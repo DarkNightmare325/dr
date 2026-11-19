@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, createTreatmentFinancialAuditEvents, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -554,4 +554,70 @@ test('hidden treatment rows are filtered in Main before crossing the IPC boundar
   assert.deepEqual(restricted.map(record => record.id), ['visible-1']);
   const permitted = JSON.parse(sanitizeTreatmentList(treatments, { role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }));
   assert.deepEqual(permitted.map(record => record.id), ['visible-1', 'hidden-1']);
+});
+
+
+test('treatment financial fields require their independent grant, including mixed edits', () => {
+  const original = [{ id: 't-fin', dateJalali: '1405/08/29', grossAmount: 1000, insuranceShare: 300, patientShare: 700, discount: 0, netPayable: 700, discountReason: '' }];
+  const financialOnly = [{ ...original[0], grossAmount: 1200 }];
+  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['edit_treatments'] }), /اطلاعات مالی/);
+  assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['manage_tariffs'] }), /اطلاعات مالی/);
+  assert.equal(JSON.parse(mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['edit_treatment_financials'] }))[0].grossAmount, 1200);
+
+  const mixed = [{ ...original[0], grossAmount: 1200, notes: 'clinical note' }];
+  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatment_financials'] }), /غیرمالی/);
+  assert.throws(() => mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatments'] }), /اطلاعات مالی/);
+  assert.equal(JSON.parse(mergeTreatments(original, mixed, { role: 'doctor', permissions: ['edit_treatments', 'edit_treatment_financials'] }))[0].notes, 'clinical note');
+});
+
+test('treatment hidden state and creator are protected independently; treatment deletion stays forbidden', () => {
+  const original = [{ id: 't-hidden', dateJalali: '1405/08/29', createdBy: 'u-1', isHiddenFromReception: false, notes: 'before' }];
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['edit_treatments'] }), /وضعیت مخفی/);
+  assert.equal(JSON.parse(mergeTreatments(original, [{ ...original[0], isHiddenFromReception: true }], { role: 'receptionist', permissions: ['manage_hidden_treatments'] }))[0].isHiddenFromReception, true);
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], createdBy: 'u-2' }], { role: 'manager', permissions: [] }), /ثبت‌کننده/);
+  assert.throws(() => mergeTreatments(original, [], { role: 'manager', permissions: [] }), /حذف مستقیم/);
+});
+
+test('Main-process treatment reader enforces today-only, all-record and no-access scopes', () => {
+  const rows = [
+    { id: 'today', dateJalali: '1405/08/29', isHiddenFromReception: false },
+    { id: 'old', dateJalali: '1405/08/28', isHiddenFromReception: false },
+  ];
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, '1405/08/29')).map(row => row.id), ['today']);
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
+});
+
+test('Main-process payment reader scopes ordinary viewers to today and never grants history from create_payments', () => {
+  const rows = [
+    { id: 'pay-today', dateJalali: '1405/08/29' },
+    { id: 'pay-old', dateJalali: '1405/08/28' },
+  ];
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
+});
+
+test('restricted installment-payment permission never receives clinic-wide installment plans', () => {
+  const plans = [
+    { id: 'plan-1', fileNumber: 1, patientName: 'Patient One', totalAmount: 1000 },
+    { id: 'plan-2', fileNumber: 2, patientName: 'Patient Two', totalAmount: 2000 },
+  ];
+  assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'receptionist', permissions: ['manage_installments_restricted'] })), []);
+  assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'accountant', permissions: ['view_all_installments'] })), plans);
+});
+
+test('financial audit events are Main-generated with actor, treatment, timestamp and exact changed values', () => {
+  const previous = [{ id: 't-audit', grossAmount: 1000, discount: 0, netPayable: 1000 }];
+  const next = [{ id: 't-audit', grossAmount: 1200, discount: 100, netPayable: 1100 }];
+  const events = createTreatmentFinancialAuditEvents(previous, next, { userId: 'u-1' }, [{ id: 'u-1', fullName: 'Trusted Actor', isActive: true }], new Date('2026-11-19T10:00:00.000Z'));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actorId, 'u-1');
+  assert.equal(events[0].actorName, 'Trusted Actor');
+  assert.equal(events[0].treatmentId, 't-audit');
+  assert.deepEqual(events[0].changedFields, ['grossAmount', 'discount', 'netPayable']);
+  assert.deepEqual(events[0].previousValues, { grossAmount: 1000, discount: 0, netPayable: 1000 });
+  assert.deepEqual(events[0].newValues, { grossAmount: 1200, discount: 100, netPayable: 1100 });
+  assert.equal(events[0].occurredAtUtc, '2026-11-19T10:00:00.000Z');
+  assert.throws(() => createTreatmentFinancialAuditEvents(previous, next, { userId: 'spoofed' }, [{ id: 'u-1', fullName: 'Trusted Actor', isActive: true }]), /حساب ثبت‌کننده/);
 });
