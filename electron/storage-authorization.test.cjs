@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, createTreatmentFinancialAuditEvents, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -620,4 +620,36 @@ test('financial audit events are Main-generated with actor, treatment, timestamp
   assert.deepEqual(events[0].newValues, { grossAmount: 1200, discount: 100, netPayable: 1100 });
   assert.equal(events[0].occurredAtUtc, '2026-11-19T10:00:00.000Z');
   assert.throws(() => createTreatmentFinancialAuditEvents(previous, next, { userId: 'spoofed' }, [{ id: 'u-1', fullName: 'Trusted Actor', isActive: true }]), /حساب ثبت‌کننده/);
+});
+
+
+test('audit history is append-only and Renderer cannot forge actor or timestamp', () => {
+  const original = [{ id: 'old-log', actorId: 'u-old', actorName: 'Old Actor', module: 'patients', action: 'old event', timestampJalali: '1405/01/01', outcome: 'success' }];
+  const changedAndNew = [
+    { ...original[0], action: 'tampered old event' },
+    { id: 'new-log', actorId: 'spoofed-user', actorName: 'Spoofed', timestampJalali: '1300/01/01', module: 'patients', action: 'view record', outcome: 'success' },
+  ];
+  const merged = JSON.parse(mergeSafeAuditUpdates(original, changedAndNew, { userId: 'u-real' }, [
+    { id: 'u-real', fullName: 'Authenticated Actor', isActive: true },
+  ], new Date('2026-11-19T10:00:00.000Z')));
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].actorId, 'u-real');
+  assert.equal(merged[0].actorName, 'Authenticated Actor');
+  assert.equal(merged[0].occurredAtUtc, '2026-11-19T10:00:00.000Z');
+  assert.notEqual(merged[0].timestampJalali, '1300/01/01');
+  assert.equal(merged[1].action, 'old event');
+  assert.equal(merged[1].actorId, 'u-old');
+});
+
+test('audit history cannot be deleted or forged as a financial audit from Renderer', () => {
+  const original = [{ id: 'old-log', actorId: 'u-old', module: 'patients', action: 'old event', outcome: 'success' }];
+  const omitted = JSON.parse(mergeSafeAuditUpdates(original, [], { userId: 'u-real' }, [
+    { id: 'u-real', fullName: 'Actor', isActive: true },
+  ]));
+  assert.deepEqual(omitted, original);
+  assert.throws(() => mergeSafeAuditUpdates(original, [{
+    id: 'fake-financial', module: 'درمان', action: 'ویرایش اطلاعات مالی درمان',
+    treatmentId: 't-1', changedFields: ['grossAmount'], previousValues: { grossAmount: 1 },
+    newValues: { grossAmount: 2 }, outcome: 'success',
+  }], { userId: 'u-real' }, [{ id: 'u-real', fullName: 'Actor', isActive: true }]), /رزروشده/);
 });
