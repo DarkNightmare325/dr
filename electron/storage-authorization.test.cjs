@@ -730,6 +730,10 @@ test('restricted installment payment merges only selected patient payment amount
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
     role: 'receptionist', permissions: ['manage_installments_restricted'],
   }, 20), /پرونده انتخاب‌شده/);
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(
+    existing, [...restrictedIncoming, ...restrictedIncoming],
+    { role: 'receptionist', permissions: ['manage_installments_restricted'] }, 10,
+  ), /شناسه طرح اقساط در درخواست تکراری/);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, [{
     ...restrictedIncoming[0], installments: [{ ...restrictedIncoming[0].installments[0], paidAmount: 4000 }],
   }], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, 10), /محدوده پرداخت/);
