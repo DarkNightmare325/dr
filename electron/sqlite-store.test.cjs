@@ -218,3 +218,20 @@ test('valid full restore replaces all collections and survives reopening the enc
     assert.equal(reopened.integrityCheck(), true);
   } finally { reopened.close(); }
 });
+
+
+test('financial treatment and audit writes roll back together when the audit insert fails', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [{ id: 't-1', fileNumber: 1, grossAmount: 1000 }],
+    audit: [],
+  });
+  assert.throws(() => f.store.setMany({
+    treatments: [{ id: 't-1', fileNumber: 1, grossAmount: 2500 }],
+    audit: [{ id: 'duplicate-audit' }, { id: 'duplicate-audit' }],
+  }));
+  assert.equal(JSON.parse(f.store.getItem('treatments'))[0].grossAmount, 1000);
+  assert.deepEqual(JSON.parse(f.store.getItem('audit')), []);
+});
