@@ -563,7 +563,19 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
   const permissions = new Set(session.permissions || []);
   const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
-  const canViewPatient = ['view_patients', 'view_all_patients', 'view_payments', 'view_appointments', 'view_treatments', 'view_accounting', 'view_insurance', 'view_reports'].some(permission => permissions.has(permission));
+  const canViewPatientCollection = ['view_patients', 'view_all_patients', 'view_payments', 'view_accounting'].some(permission => permissions.has(permission));
+  const canAccessByAppointment = permissions.has('view_appointments') &&
+    JSON.parse(store.getItem('appointments') || '[]').some(record => record.fileNumber === fileNumber);
+  const canAccessByTreatment = (permissions.has('view_treatments') || permissions.has('view_all_treatments')) &&
+    JSON.parse(sanitizeTreatmentList(store.getItem('treatments'), session, getCurrentJalaliDateTehran()))
+      .some(record => record.fileNumber === fileNumber);
+  const canAccessByPayment = (permissions.has('view_payments') || permissions.has('view_all_payments')) &&
+    JSON.parse(sanitizePaymentList(store.getItem('payments'), session, getCurrentJalaliDateTehran()))
+      .some(record => record.fileNumber === fileNumber);
+  const canAccessByInsuranceClaim = permissions.has('view_insurance') &&
+    JSON.parse(store.getItem('claims') || '[]').some(record => record.fileNumber === fileNumber);
+  const canViewPatient = canViewPatientCollection || canAccessByAppointment ||
+    canAccessByTreatment || canAccessByPayment || canAccessByInsuranceClaim;
   const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('pay_installments') || permissions.has('view_patient_installments')) && canViewPatient;
   if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
   const patients = JSON.parse(store.getItem('patients') || '[]');
