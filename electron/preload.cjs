@@ -30,6 +30,11 @@ contextBridge.exposeInMainWorld('clinicBranding', {
 });
 
 contextBridge.exposeInMainWorld('clinicStorage', {
+  getInstallmentPlansForPatient: async (fileNumber) => {
+    const result = await ipcRenderer.invoke('clinic-installments:get-for-patient', fileNumber);
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت اقساط پرونده ناموفق بود.');
+    return result.value;
+  },
   getItem: (key) => {
     const result = ipcRenderer.sendSync('clinic-storage:get', key);
     if (!result || !result.ok) throw new Error(result?.error || 'خواندن اطلاعات امن ناموفق بود.');
