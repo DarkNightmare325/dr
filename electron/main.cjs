@@ -4,7 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -460,53 +460,6 @@ function safeWorkDay(store, session) {
   return JSON.stringify(value);
 }
 
-function mergeSafeAuditUpdates(store, incoming, session) {
-  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
-  const existing = JSON.parse(store.getItem('audit') || '[]');
-  if (!Array.isArray(existing)) throw new Error('گزارش ممیزی ذخیره‌شده معتبر نیست.');
-  const existingIds = new Set(existing.map(entry => entry.id));
-  const users = JSON.parse(store.getItem('users') || '[]');
-  const actor = users.find(user => user.id === session.userId && user.isActive);
-  if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
-  const additions = [];
-  const seen = new Set(existingIds);
-  const now = new Date();
-  const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
-    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
-  for (const entry of incoming) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
-        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
-        typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
-        typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
-        (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
-        (entry.details !== undefined && (typeof entry.details !== 'string' || entry.details.length > 3000)) ||
-        (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
-        (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000)) ||
-        entry.treatmentId !== undefined || entry.changedFields !== undefined ||
-        entry.previousValues !== undefined || entry.newValues !== undefined ||
-        entry.occurredAtUtc !== undefined ||
-        (entry.module === 'درمان' && entry.action === 'ویرایش اطلاعات مالی درمان')) {
-      throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
-    }
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    additions.push({
-      id: entry.id,
-      actorId: session.userId,
-      actorName: actor.fullName,
-      module: entry.module,
-      action: entry.action,
-      target: entry.target,
-      details: entry.details,
-      outcome: entry.outcome,
-      reason: entry.reason,
-      timestampJalali,
-      occurredAtUtc: now.toISOString(),
-    });
-  }
-  return JSON.stringify([...additions, ...existing]);
-}
-
 function preserveWorkDaySnapshot(store, incoming, session) {
   if (session.role === 'manager' || session.permissions.includes('view_accounting')) return JSON.stringify(incoming);
   if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('اطلاعات روز کاری معتبر نیست.');
@@ -700,7 +653,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   let auditRecords = null;
   if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
     const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
-    auditRecords = JSON.parse(mergeSafeAuditUpdates(store, incoming, session));
+    auditRecords = JSON.parse(mergeSafeAuditUpdates(store.getItem('audit'), incoming, session, store.getItem('users')));
     values = { ...values, audit: JSON.stringify(auditRecords) };
   }
   if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
