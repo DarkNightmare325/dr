@@ -380,10 +380,10 @@ test('insurance_manager is a distinct role and new accounts require an active st
  await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
  await service.logout(10);
  await service.login({username:'insurer',password:'InsurancePass!2026'},11);
- assert.deepEqual(service.requireSession(11).permissions,['view_insurance','view_insurance_services']);
+ assert.deepEqual(service.getSessionUser(11).permissions,['view_insurance','view_insurance_services']);
  await service.logout(11);
  await service.login({username:'insurer',password:'InsurancePass!2026'},12);
- assert.deepEqual(service.requireSession(12).permissions,['view_insurance','view_insurance_services']);
+ assert.deepEqual(service.getSessionUser(12).permissions,['view_insurance','view_insurance_services']);
 
 });
 test('account creation rejects duplicate and unknown permission IDs',async()=>{
