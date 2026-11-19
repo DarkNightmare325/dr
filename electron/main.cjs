@@ -652,7 +652,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
-      values = { ...values, [key]: key === 'treatments' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
+      values = { ...values, [key]: key === 'treatments' || key === 'staff' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
     }
   }
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
@@ -820,7 +820,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       return;
     }
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
-    if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session);
+    if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
     if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
     if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
