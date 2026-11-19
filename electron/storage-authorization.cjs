@@ -50,7 +50,7 @@ function sanitizePatientList(raw, session) {
     balance: canViewFinancialBalance ? patient.balance : 0,
   })));
 }
-function mergePatientUpdates(existingRaw, incomingRaw, session) {
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map()) {
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const existingById = new Map();
@@ -87,6 +87,13 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
     if (changed.has('balance') && !canUpdateBalance) {
       throw new Error('برای تغییر مانده مالی بیمار مجوز لازم را ندارید.');
     }
+    if (changed.has('installmentBalance')) {
+      const delta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber) || 0;
+      const expectedBalance = Math.max(0, (previous.installmentBalance || 0) - delta);
+      if (!delta || candidate.installmentBalance !== expectedBalance) {
+        throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده مجاز است.');
+      }
+    }
     if (changed.has('lastVisitJalali') && !canUpdateVisit) {
       throw new Error('برای تغییر تاریخ آخرین مراجعه مجوز لازم را ندارید.');
     }
@@ -98,7 +105,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session) {
     if (isDeactivation && !session.permissions.includes('delete_patients') && session.role !== 'manager') {
       throw new Error('برای غیرفعال‌سازی پرونده بیمار مجوز لازم را ندارید.');
     }
-    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'lastVisitJalali' && key !== 'isActive');
+    const demographicChanges = Array.from(changed).some(key => key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive');
     if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
@@ -288,6 +295,25 @@ function sanitizeRestrictedInstallmentPlans(raw, fileNumber) {
   })));
 }
 
+function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session, selectedFileNumber) {
+  const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
+  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber);
+  const before = recordMap(existing, 'طرح قسط');
+  const deltas = new Map();
+  for (const plan of incoming) {
+    const previous = before.get(plan.id);
+    if (!previous || plan.fileNumber !== selectedFileNumber) continue;
+    const previousItems = recordMap(previous.installments || [], 'قسط');
+    for (const item of plan.installments || []) {
+      const old = previousItems.get(item.id);
+      const delta = item.paidAmount - (old?.paidAmount || 0);
+      if (delta > 0) deltas.set(plan.fileNumber, (deltas.get(plan.fileNumber) || 0) + delta);
+    }
+  }
+  return deltas;
+}
+
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber) {
   if (!session.permissions.includes('manage_installments_restricted')) {
     throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
@@ -328,7 +354,7 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
       });
     }
     const mergedInstallments = (previous.installments || []).map(item => nextItems.get(item.id) || item);
-    updates.set(plan.id, { ...previous, installments: mergedInstallments });
+    updates.set(plan.id, { ...previous, installments: mergedInstallments, status: mergedInstallments.every(item => item.status === 'paid') ? 'completed' : previous.status });
   }
   return JSON.stringify(existing.map(plan => updates.get(plan.id) || plan));
 }
@@ -702,4 +728,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
