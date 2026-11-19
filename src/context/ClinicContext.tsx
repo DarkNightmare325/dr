@@ -241,6 +241,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
+      clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
       setOwnToothNumberDisplay: (display: ToothNumberDisplay) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
@@ -3145,7 +3146,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActivePatient(null);
       setActiveReferralLetterId(null);
       installmentSelectionFileNumber.current = null;
-      if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) setInstallmentPlans([]);
+      if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) {
+        setInstallmentPlans([]);
+        if (isPackagedDesktopRuntime()) {
+          window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
+            console.error('Could not clear the restricted installment selection:', error)
+          );
+        }
+      }
       return;
     }
     const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
