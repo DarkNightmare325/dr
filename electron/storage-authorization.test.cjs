@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, canAccessPatientForRestrictedInstallments, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, assertSingleKeyFinancialWriteAllowed, canAccessPatientForRestrictedInstallments, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -1027,4 +1027,17 @@ test('restricted installment IPC reads require the requested patient to be visib
   assert.equal(canAccessPatientForRestrictedInstallments(
     { role: 'manager', permissions: [] }, 999, sources,
   ), false);
+});
+
+
+test('legacy single-key IPC cannot persist patient or financial collections for non-managers', () => {
+  const receptionist = {
+    role: 'receptionist',
+    permissions: ['create_patients', 'edit_patients', 'create_payments', 'create_treatments', 'manage_installments'],
+  };
+  for (const key of ['patients', 'treatments', 'payments', 'installment_plans']) {
+    assert.throws(() => assertSingleKeyFinancialWriteAllowed(key, receptionist), /ذخیره گروهی اتمیک/);
+  }
+  assert.equal(assertSingleKeyFinancialWriteAllowed('staff', receptionist), true);
+  assert.equal(assertSingleKeyFinancialWriteAllowed('patients', { role: 'manager', permissions: [] }), true);
 });
