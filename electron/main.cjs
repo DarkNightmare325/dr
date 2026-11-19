@@ -632,15 +632,16 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     installmentBalanceDeltas = getRestrictedInstallmentBalanceDeltas(
       existingPlans, incoming, session, selectedFileNumber,
     );
-    if (installmentBalanceDeltas.size) {
-      validateRestrictedInstallmentReceipts(
-        store.getItem('payments'), values.payments,
-        installmentBalanceDeltas,
-      );
-      if (!Object.prototype.hasOwnProperty.call(values, 'patients')) {
-        throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
-      }
+    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+      throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
     }
+  }
+  const restrictedInstallmentSession = session.role !== 'manager' && !session.permissions.includes('manage_installments');
+  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments'))) {
+    validateRestrictedInstallmentReceipts(
+      store.getItem('payments'), values.payments,
+      installmentBalanceDeltas,
+    );
   }
   if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
