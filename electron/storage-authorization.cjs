@@ -577,22 +577,32 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
   return JSON.stringify(merged);
 }
-function mergePayments(existingRaw, incomingRaw, session) {
+function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran()) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
   const before = recordMap(existing, 'پرداخت');
   const after = recordMap(incoming, 'پرداخت');
-  const canManagePayroll = session.role === 'manager' || session.permissions.includes('manage_payroll_adjustments');
+  const manager = session.role === 'manager';
+  const permissions = new Set(session.permissions || []);
+  const canViewAll = manager || permissions.has('view_all_payments');
+  const canViewToday = canViewAll || permissions.has('view_payments');
+  const canSeeExistingPayment = payment => canViewToday &&
+    (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
+  const canManagePayroll = manager || permissions.has('manage_payroll_adjustments');
 
   for (const [id, previous] of before) {
     const nextPayment = after.get(id);
-    if (!nextPayment) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+    if (!nextPayment) {
+      if (canSeeExistingPayment(previous)) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+      continue;
+    }
     if (JSON.stringify(stable(previous)) === JSON.stringify(stable(nextPayment))) continue;
-    const changed = new Set([...Object.keys(previous), ...Object.keys(nextPayment)].filter(key =>
+    if (!canSeeExistingPayment(previous)) throw new Error('ویرایش پرداخت خارج از محدوده سوابق مجاز است.');
+    const changedFields = new Set([...Object.keys(previous), ...Object.keys(nextPayment)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(nextPayment[key]))
     ));
     const salaryDecisionOnly = previous.discountCategory === 'employee' &&
-      changed.size === 1 && changed.has('discountDeductFromSalary') &&
+      changedFields.size === 1 && changedFields.has('discountDeductFromSalary') &&
       typeof nextPayment.discountDeductFromSalary === 'boolean';
     if (!salaryDecisionOnly || !canManagePayroll || !previous.discountEmployeeId) {
       throw new Error('ویرایش رسید ثبت‌شده مجاز نیست؛ فقط تصمیم مجاز درباره تخفیف کارکنان قابل تغییر است.');
@@ -652,7 +662,9 @@ function mergePayments(existingRaw, incomingRaw, session) {
       throw new Error('کسر از حقوق بدون تخفیف مثبت و کارمند مشخص مجاز نیست.');
     }
   }
-  return JSON.stringify(incoming);
+  const merged = existing.map(previous => after.get(previous.id) || previous);
+  for (const payment of incoming) if (!before.has(payment.id)) merged.push(payment);
+  return JSON.stringify(merged);
 }
 
 function mergeStaffUpdates(existingRaw, incomingRaw, session) {
