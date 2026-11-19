@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -826,9 +826,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
-    if (key === 'installment_plans' && session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
-      throw new Error('تغییر اقساط باید از مسیر اتمیک ثبت پرداخت و به‌روزرسانی پرونده انجام شود.');
-    }
+    if (key === 'installment_plans') assertSingleInstallmentWriteAllowed(session);
     store.setItem(key, value);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
