@@ -444,7 +444,10 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   }
   const before = recordMap(existing, 'طرح قسط');
   const updates = new Map();
+  const seenPlans = new Set();
   for (const plan of incoming) {
+    if (seenPlans.has(plan.id)) throw new Error('شناسه طرح اقساط در درخواست تکراری است.');
+    seenPlans.add(plan.id);
     const previous = before.get(plan.id);
     if (!previous || previous.fileNumber !== plan.fileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
     if (plan.fileNumber !== selectedFileNumber) {
