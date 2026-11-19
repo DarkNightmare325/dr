@@ -629,7 +629,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments');
+  const canViewAll = manager || permissions.has('view_all_treatments') || permissions.has('view_accounting');
   const canViewToday = canViewAll || permissions.has('view_treatments') || permissions.has('view_accounting');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
@@ -655,7 +655,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
 function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewAll = session?.role === 'manager' || permissions.has('view_all_payments');
+  const canViewAll = session?.role === 'manager' || permissions.has('view_all_payments') || permissions.has('view_accounting');
   const canViewToday = canViewAll || permissions.has('view_payments') || permissions.has('view_accounting');
   if (canViewAll) return JSON.stringify(payments);
   if (!canViewToday) return JSON.stringify([]);
