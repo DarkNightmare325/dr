@@ -359,14 +359,19 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   for (const plan of incoming) {
     if (plan.fileNumber !== selectedFileNumber) throw new Error('پرداخت قسط خارج از پرونده انتخاب‌شده مجاز نیست.');
     const previous = before.get(plan.id);
-    if (!previous || previous.fileNumber !== selectedFileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
+    if (!previous || previous.fileNumber !== selectedFileNumber || previous.status !== 'active') throw new Error('طرح قسط انتخاب‌شده معتبر یا فعال نیست.');
     if (!Array.isArray(plan.installments)) throw new Error('اقساط ارسالی معتبر نیستند.');
     const previousItems = recordMap(previous.installments || [], 'قسط');
+    const seenInstallments = new Set();
     const nextItems = new Map();
     for (const item of plan.installments) {
       const old = previousItems.get(item.id);
-      if (!old || old.installmentIndex !== item.installmentIndex || old.amount !== item.amount ||
-          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < (old.paidAmount || 0) || item.paidAmount > old.amount) {
+      if (seenInstallments.has(item.id)) throw new Error('شناسه قسط در درخواست تکراری است.');
+      seenInstallments.add(item.id);
+      if (!old || !Number.isSafeInteger(old.amount) || old.amount <= 0 ||
+          !Number.isSafeInteger(old.paidAmount) || old.paidAmount < 0 || old.paidAmount > old.amount ||
+          old.installmentIndex !== item.installmentIndex || old.amount !== item.amount ||
+          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < old.paidAmount || item.paidAmount > old.amount) {
         throw new Error('اطلاعات قسط خارج از محدوده پرداخت مجاز است.');
       }
       if (item.paidAmount > (old.paidAmount || 0)) {
