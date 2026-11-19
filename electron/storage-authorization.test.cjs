@@ -741,3 +741,29 @@ test('new treatment financial values are audited with null previous values', () 
     grossAmount: null, insuranceShare: null, patientShare: null, discount: null, netPayable: null,
   });
 });
+
+
+test('restricted installment payments require matching new receipts and preserve completion state', () => {
+  const existingPlans = [{
+    id: 'plan-close', fileNumber: 30, status: 'active', installments: [
+      { id: 'inst-close', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 500, paidAmount: 0, status: 'unpaid' },
+    ],
+  }];
+  const incomingPlans = [{
+    id: 'plan-close', fileNumber: 30, installments: [
+      { id: 'inst-close', installmentIndex: 1, amount: 500, paidAmount: 500, paidDateJalali: '1405/08/29' },
+    ],
+  }];
+  const session = { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] };
+  const deltas = getRestrictedInstallmentBalanceDeltas(existingPlans, incomingPlans, session, 30);
+  assert.deepEqual([...deltas.entries()], [[30, 500]]);
+  assert.equal(validateRestrictedInstallmentReceipts([], [{
+    id: 'pay-installment', fileNumber: 30, netAmount: 500, notes: 'پرداخت قسط 1',
+  }], deltas), true);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [], deltas), /بدون رسید/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{
+    id: 'pay-installment', fileNumber: 30, netAmount: 400, notes: 'پرداخت قسط 1',
+  }], deltas), /مطابقت ندارد/);
+  const completed = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existingPlans, incomingPlans, session, 30));
+  assert.equal(completed[0].status, 'completed');
+});
