@@ -2298,6 +2298,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
+    const linkedAccount = users.find((user) => user.staffId === id);
+    if (linkedAccount && updates.role !== undefined && updates.role !== linkedAccount.role) {
+      logAuditEvent('مدیریت پرسنل', 'رد تغییر نقش پرسنل متصل', 'برای جلوگیری از ناسازگاری نقش حساب ورود، ابتدا اتصال حساب باید توسط مدیر اصلاح شود.', id, 'failure');
+      return false;
+    }
     const { id: _staffId, ...mergedData } = { ...existing, ...updates };
     if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
       const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
