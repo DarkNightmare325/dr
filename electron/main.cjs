@@ -701,6 +701,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
     const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
     auditRecords = JSON.parse(mergeSafeAuditUpdates(store, incoming, session));
+    values = { ...values, audit: JSON.stringify(auditRecords) };
   }
   if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
     const financialEvents = createTreatmentFinancialAuditEvents(
@@ -710,9 +711,6 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
       const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
       values = { ...values, audit: JSON.stringify([...financialEvents, ...currentAudit]) };
     }
-  }
-  if (auditRecords && !Object.prototype.hasOwnProperty.call(values, 'audit')) {
-    values = { ...values, audit: JSON.stringify(auditRecords) };
   }
   store.setMany(values);
   if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
