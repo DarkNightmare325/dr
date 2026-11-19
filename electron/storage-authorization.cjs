@@ -189,11 +189,12 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
   const events = [];
   for (const [id, next] of after) {
     const previous = before.get(id);
-    if (!previous) continue;
-    const changedFields = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(field =>
-      isTreatmentFinancialField(field) && JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field])));
+    const changedFields = previous
+      ? [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(field =>
+          isTreatmentFinancialField(field) && JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field])))
+      : Object.keys(next).filter(isTreatmentFinancialField);
     if (!changedFields.length) continue;
-    const previousValues = Object.fromEntries(changedFields.map(field => [field, previous[field] === undefined ? null : previous[field]]));
+    const previousValues = Object.fromEntries(changedFields.map(field => [field, previous && previous[field] !== undefined ? previous[field] : null]));
     const newValues = Object.fromEntries(changedFields.map(field => [field, next[field] === undefined ? null : next[field]]));
     events.push({
       id: require('node:crypto').randomUUID(),
@@ -201,7 +202,7 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
       actorName: actor.fullName,
       treatmentId: id,
       module: 'درمان',
-      action: 'ویرایش اطلاعات مالی درمان',
+      action: previous ? 'ویرایش اطلاعات مالی درمان' : 'ثبت درمان با اطلاعات مالی',
       target: id,
       timestampJalali,
       occurredAtUtc: now.toISOString(),
