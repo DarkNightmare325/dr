@@ -184,6 +184,8 @@ export interface PaymentRecord {
   dateJalali: string;
   time: string;
   notes?: string;
+  installmentPlanId?: string;
+  installmentId?: string;
   createdBy: string;
 }
 

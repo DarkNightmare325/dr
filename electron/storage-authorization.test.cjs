@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -430,7 +430,7 @@ test('treatment list hides financial amounts unless the user has financial visib
     JSON.parse(sanitizeTreatmentList(historicalTreatments, {
       role: 'accountant', permissions: ['view_accounting'],
     }, '1405/08/29')).map(record => record.id),
-    ['t-today', 't-old'],
+    ['t-today'],
   );
 });
 
@@ -767,6 +767,14 @@ test('insurance receipts are immutable, append-only and stamped by the authentic
   assert.equal(normalized.length, 1);
   assert.equal(normalized[0].createdBy, 'Trusted Insurance User');
 
+  const closedClaim = { ...claim, isClosed: true };
+  assert.deepEqual(JSON.parse(mergeInsuranceReceipts(
+    normalized, normalized, session, [closedClaim], [treatment], users,
+  )).map(item => item.id), ['receipt-1']);
+  assert.throws(() => mergeInsuranceReceipts(
+    [], [first], session, [closedClaim], [treatment], users,
+  ), /بسته‌شده/);
+
   const second = { ...first, id: 'receipt-2', amount: 200 };
   const appended = JSON.parse(mergeInsuranceReceipts(
     normalized, [...normalized, second], session, [claim], [treatment], users,
@@ -955,7 +963,7 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   ];
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
-  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
 });
 
@@ -1128,20 +1136,23 @@ test('restricted installment payments require matching new receipts and preserve
   }];
   const session = { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] };
   const deltas = getRestrictedInstallmentBalanceDeltas(existingPlans, incomingPlans, session, 30);
+  const paymentDeltas = getRestrictedInstallmentPaymentDeltas(existingPlans, incomingPlans, session, 30);
   assert.deepEqual([...deltas.entries()], [[30, 500]]);
-  assert.equal(validateRestrictedInstallmentReceipts([], [{
-    id: 'pay-installment', fileNumber: 30, netAmount: 500, notes: 'پرداخت قسط 1',
-  }], deltas), true);
-  assert.throws(() => validateRestrictedInstallmentReceipts([], [], deltas), /بدون رسید/);
-  assert.throws(() => validateRestrictedInstallmentReceipts([], [{
-    id: 'pay-installment', fileNumber: 30, netAmount: 400, notes: 'پرداخت قسط 1',
-  }], deltas), /مطابقت ندارد/);
-  assert.throws(() => validateRestrictedInstallmentReceipts([], [{
-    id: 'orphan-installment-receipt', fileNumber: 31, netAmount: 500, notes: 'پرداخت قسط 1',
-  }], deltas), /همراه با تغییر معتبر/);
-  assert.throws(() => validateRestrictedInstallmentReceipts([], [{
-    id: 'unpaired-installment-receipt', fileNumber: 30, netAmount: 500, notes: 'پرداخت قسط 1',
-  }], new Map()), /همراه با تغییر معتبر/);
+  assert.deepEqual([...paymentDeltas.entries()], [[JSON.stringify(['plan-close', 'inst-close']), { fileNumber: 30, amount: 500 }]]);
+  const validReceipt = {
+    id: 'pay-installment', fileNumber: 30, grossAmount: 500, discount: 0,
+    netAmount: 500, cashAmount: 500, cardAmount: 0,
+    notes: 'پرداخت قسط 1', installmentPlanId: 'plan-close', installmentId: 'inst-close',
+  };
+  assert.equal(validateRestrictedInstallmentReceipts([], [validReceipt], paymentDeltas), true);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [], paymentDeltas), /بدون رسید/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, netAmount: 400, grossAmount: 400, cashAmount: 400 }], paymentDeltas), /مطابقت داشته باشد/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, installmentPlanId: 'another-plan' }], paymentDeltas), /همان طرح/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, installmentId: 'another-installment' }], paymentDeltas), /همان طرح/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, installmentPlanId: undefined }], paymentDeltas), /شناسه طرح و قسط/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, fileNumber: 31 }], paymentDeltas), /همان طرح/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, id: 'orphan', fileNumber: 31 }], paymentDeltas), /همان طرح/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{ ...validReceipt, id: 'unpaired', installmentPlanId: 'other' }], new Map()), /همان طرح/);
   const completed = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existingPlans, incomingPlans, session, 30));
   assert.equal(completed[0].status, 'completed');
 });
@@ -1372,7 +1383,7 @@ test('Main derives patient balance deltas from treatments, payments, insurance d
   const payments = [{ id: 'pay-1', fileNumber: 1, netAmount: 100, discount: 0, notes: 'دریافت' }];
   const nextPayments = [...payments,
     { id: 'pay-2', fileNumber: 1, netAmount: 50, discount: 10, notes: 'دریافت' },
-    { id: 'pay-installment', fileNumber: 1, grossAmount: 40, netAmount: 40, discount: 0, cashAmount: 40, cardAmount: 0, notes: 'پرداخت قسط ۱' },
+    { id: 'pay-installment', fileNumber: 1, grossAmount: 40, netAmount: 40, discount: 0, cashAmount: 40, cardAmount: 0, notes: 'پرداخت قسط ۱', installmentPlanId: 'plan-existing', installmentId: 'inst-1' },
   ];
   const claims = [{ id: 'claim-1', fileNumber: 1, rejectedAmount: 0, decisionAppliedToPatient: false }];
   const nextClaims = [{ ...claims[0], rejectedAmount: 200, decisionAppliedToPatient: true }];
@@ -1421,12 +1432,58 @@ test('installment receipts must match the exact paid-amount increase for the sam
   const receipt = {
     id: 'pay-installment', fileNumber: 1, grossAmount: 100, netAmount: 100,
     discount: 0, cashAmount: 100, cardAmount: 0, notes: 'پرداخت قسط ۱',
+    installmentPlanId: 'plan-1', installmentId: 'inst-1',
   };
   assert.deepEqual([...calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, nextPlans)], []);
-  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, previousPlans), /افزایش مبلغ پرداخت‌شده/);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, previousPlans), /همان طرح/);
   assert.throws(() => calculatePatientBalanceDeltas([], [], [], [], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
   const mismatchedReceipt = { ...receipt, fileNumber: 2 };
   assert.throws(() => calculatePatientBalanceDeltas([], [], [], [mismatchedReceipt], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
+});
+
+test('installment receipts are bound to the exact plan and installment, not only the patient total', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const previousPlans = [
+    { id: 'plan-a', fileNumber: 1, status: 'active', installments: [
+      { id: 'inst-a', amount: 300, paidAmount: 0 },
+      { id: 'inst-b', amount: 300, paidAmount: 0 },
+    ] },
+    { id: 'plan-b', fileNumber: 1, status: 'active', installments: [
+      { id: 'inst-c', amount: 300, paidAmount: 0 },
+    ] },
+  ];
+  const nextPlans = [
+    { ...previousPlans[0], installments: [
+      { ...previousPlans[0].installments[0], paidAmount: 100 },
+      previousPlans[0].installments[1],
+    ] },
+    previousPlans[1],
+  ];
+  const receipt = {
+    id: 'pay-exact', fileNumber: 1, grossAmount: 100, discount: 0, netAmount: 100,
+    cashAmount: 100, cardAmount: 0, notes: 'پرداخت قسط 1',
+    installmentPlanId: 'plan-a', installmentId: 'inst-a',
+  };
+  assert.deepEqual([...calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, nextPlans)], []);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [], [{ ...receipt, installmentPlanId: 'plan-b', installmentId: 'inst-c' }],
+    [], [], previousPlans, nextPlans,
+  ), /همان طرح/);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [], [{ ...receipt, installmentId: 'inst-b' }],
+    [], [], previousPlans, nextPlans,
+  ), /همان طرح/);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [], [{ ...receipt, installmentPlanId: undefined }],
+    [], [], previousPlans, nextPlans,
+  ), /شناسه طرح و قسط/);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [], [], [], [], previousPlans, nextPlans,
+  ), /همان قسط/);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [], [{ ...receipt, fileNumber: 2 }],
+    [], [], previousPlans, nextPlans,
+  ), /همان طرح/);
 });
 
 test('installment receipt text alone cannot bypass patient balance validation', () => {
@@ -1435,7 +1492,7 @@ test('installment receipt text alone cannot bypass patient balance validation', 
     id: 'pay-forged', fileNumber: 1, grossAmount: 100, netAmount: 100,
     discount: 0, cashAmount: 100, cardAmount: 0, notes: 'پرداخت قسط جعلی',
   };
-  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [forged], [], [], [], []), /مطابقت داشته باشد/);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [forged], [], [], [], []), /شناسه طرح و قسط/);
 });
 
 

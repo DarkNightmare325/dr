@@ -44,7 +44,7 @@ test('manager and software-support storage exceptions remain narrowly scoped', (
 });
 
 
-test('legacy accounting access retains complete treatment and payment reads', () => {
+test('legacy accounting grants retain scoped treatment and payment reads', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), true);
   assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);

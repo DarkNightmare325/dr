@@ -1748,6 +1748,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       dateJalali: getCurrentJalaliDate(),
       time: getCurrentTehranTime(),
       notes: `پرداخت قسط ${installment.installmentIndex} از طرح شماره ${plan.planNumber}`,
+      installmentPlanId: plan.id,
+      installmentId: installment.id,
     });
     if (!receipt) return false;
 

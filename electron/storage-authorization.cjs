@@ -70,17 +70,6 @@ function calculatePatientBalanceDeltas(
     if (next === 0) deltas.delete(fileNumber);
     else deltas.set(fileNumber, next);
   };
-  const addToMap = (map, fileNumber, amount, label) => {
-    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 ||
-        !Number.isSafeInteger(amount) || amount < 0) {
-      throw new Error(label + ' برای اتصال به پرونده بیمار معتبر نیست.');
-    }
-    if (amount === 0) return;
-    const total = (map.get(fileNumber) || 0) + amount;
-    if (!Number.isSafeInteger(total)) throw new Error(label + ' از محدوده عددی مجاز خارج است.');
-    map.set(fileNumber, total);
-  };
-
   const oldTreatments = parseRecordArray(existingTreatmentsRaw, 'درمان‌های ذخیره‌شده');
   const newTreatments = parseRecordArray(nextTreatmentsRaw, 'درمان‌های ارسالی');
   const oldTreatmentMap = recordMap(oldTreatments, 'درمان');
@@ -125,7 +114,19 @@ function calculatePatientBalanceDeltas(
         throw new Error('مبلغ پرداخت‌شده یا مبلغ پایه قسط معتبر نیست.');
       }
       if (item.paidAmount > previousPaid) {
-        addToMap(installmentPaidDeltas, plan.fileNumber, item.paidAmount - previousPaid, 'افزایش پرداخت اقساط');
+        const delta = item.paidAmount - previousPaid;
+        if (!Number.isSafeInteger(plan.fileNumber) || plan.fileNumber <= 0 || !Number.isSafeInteger(delta)) {
+          throw new Error('افزایش پرداخت قسط برای اتصال به طرح و پرونده معتبر نیست.');
+        }
+        const installmentKey = JSON.stringify([plan.id, item.id]);
+        const previousDelta = installmentPaidDeltas.get(installmentKey);
+        if (previousDelta && previousDelta.fileNumber !== plan.fileNumber) {
+          throw new Error('ارتباط قسط با پرونده بیمار معتبر نیست.');
+        }
+        installmentPaidDeltas.set(installmentKey, {
+          fileNumber: plan.fileNumber,
+          amount: (previousDelta?.amount || 0) + delta,
+        });
       }
     }
     if (previous) {
@@ -164,13 +165,29 @@ function calculatePatientBalanceDeltas(
   const installmentReceiptTotals = new Map();
   for (const payment of newPayments) {
     if (oldPaymentMap.has(payment.id)) continue;
-    if (typeof payment.notes === 'string' && payment.notes.includes('پرداخت قسط')) {
-      if (payment.discount !== 0 || payment.grossAmount !== payment.netAmount ||
+    const isInstallmentReceipt = typeof payment.notes === 'string' && payment.notes.includes('پرداخت قسط');
+    const hasInstallmentLink = payment.installmentPlanId !== undefined || payment.installmentId !== undefined;
+    if (isInstallmentReceipt || hasInstallmentLink) {
+      if (!isInstallmentReceipt || typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() ||
+          typeof payment.installmentId !== 'string' || !payment.installmentId.trim() ||
+          !Number.isSafeInteger(payment.fileNumber) || payment.fileNumber <= 0 ||
+          !Number.isSafeInteger(payment.grossAmount) || payment.grossAmount <= 0 ||
+          !Number.isSafeInteger(payment.discount) || payment.discount !== 0 ||
           !Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 ||
+          !Number.isSafeInteger(payment.cashAmount) || payment.cashAmount < 0 ||
+          !Number.isSafeInteger(payment.cardAmount) || payment.cardAmount < 0 ||
+          payment.grossAmount !== payment.netAmount ||
           payment.cashAmount + payment.cardAmount !== payment.netAmount) {
-        throw new Error('رسید پرداخت قسط باید بدون تخفیف و با مبلغ دریافتی معتبر باشد.');
+        throw new Error('رسید پرداخت قسط باید شناسه طرح و قسط صحیح، بدون تخفیف و با مبلغ دریافتی معتبر داشته باشد.');
       }
-      addToMap(installmentReceiptTotals, payment.fileNumber, payment.netAmount, 'رسید پرداخت قسط');
+      const installmentKey = JSON.stringify([payment.installmentPlanId, payment.installmentId]);
+      const expected = installmentPaidDeltas.get(installmentKey);
+      if (!expected || expected.fileNumber !== payment.fileNumber) {
+        throw new Error('رسید پرداخت قسط باید به همان طرح، همان قسط و همان پرونده متصل باشد.');
+      }
+      const total = (installmentReceiptTotals.get(installmentKey) || 0) + payment.netAmount;
+      if (!Number.isSafeInteger(total)) throw new Error('مجموع رسید قسط از محدوده عددی مجاز خارج است.');
+      installmentReceiptTotals.set(installmentKey, total);
       continue;
     }
     const amount = payment.isFullDiscountZeroReceipt === true
@@ -182,13 +199,11 @@ function calculatePatientBalanceDeltas(
     add(payment.fileNumber, -amount);
   }
 
-  const installmentFiles = new Set([
-    ...installmentPaidDeltas.keys(),
-    ...installmentReceiptTotals.keys(),
-  ]);
-  for (const fileNumber of installmentFiles) {
-    if ((installmentPaidDeltas.get(fileNumber) || 0) !== (installmentReceiptTotals.get(fileNumber) || 0)) {
-      throw new Error('رسید پرداخت قسط باید دقیقاً با افزایش مبلغ پرداخت‌شده همان پرونده و طرح مطابقت داشته باشد.');
+  const installmentKeys = new Set([...installmentPaidDeltas.keys(), ...installmentReceiptTotals.keys()]);
+  for (const installmentKey of installmentKeys) {
+    const expected = installmentPaidDeltas.get(installmentKey);
+    if (!expected || installmentReceiptTotals.get(installmentKey) !== expected.amount) {
+      throw new Error('رسید پرداخت قسط باید دقیقاً با افزایش پرداخت همان قسط در همان طرح مطابقت داشته باشد.');
     }
   }
 
@@ -382,8 +397,8 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments') || permissions.has('view_accounting');
-  const canViewToday = canViewAll || permissions.has('view_treatments');
+  const canViewAll = manager || permissions.has('view_all_treatments');
+  const canViewToday = canViewAll || permissions.has('view_treatments') || permissions.has('view_accounting');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
@@ -408,8 +423,10 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
 function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  if (session?.role === 'manager' || permissions.has('view_all_payments') || permissions.has('view_accounting')) return JSON.stringify(payments);
-  if (!permissions.has('view_payments')) return JSON.stringify([]);
+  const canViewAll = session?.role === 'manager' || permissions.has('view_all_payments');
+  const canViewToday = canViewAll || permissions.has('view_payments') || permissions.has('view_accounting');
+  if (canViewAll) return JSON.stringify(payments);
+  if (!canViewToday) return JSON.stringify([]);
   return JSON.stringify(payments.filter(payment => normalizeJalaliDate(payment.dateJalali) === today));
 }
 
@@ -610,8 +627,31 @@ function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session
   return deltas;
 }
 
-function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaymentsRaw, balanceDeltas) {
-  const deltas = balanceDeltas instanceof Map ? balanceDeltas : new Map();
+function getRestrictedInstallmentPaymentDeltas(existingRaw, incomingRaw, session, selectedFileNumber) {
+  const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
+  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber);
+  const before = recordMap(existing, 'طرح قسط');
+  const deltas = new Map();
+  for (const plan of incoming) {
+    const previous = before.get(plan.id);
+    if (!previous || plan.fileNumber !== selectedFileNumber) continue;
+    const previousItems = recordMap(previous.installments || [], 'قسط');
+    for (const item of plan.installments || []) {
+      const old = previousItems.get(item.id);
+      const delta = item.paidAmount - (old?.paidAmount || 0);
+      if (delta <= 0) continue;
+      if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(plan.fileNumber) || plan.fileNumber <= 0) {
+        throw new Error('افزایش پرداخت قسط برای اتصال به طرح و پرونده معتبر نیست.');
+      }
+      deltas.set(JSON.stringify([plan.id, item.id]), { fileNumber: plan.fileNumber, amount: delta });
+    }
+  }
+  return deltas;
+}
+
+function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaymentsRaw, installmentDeltas) {
+  const deltas = installmentDeltas instanceof Map ? installmentDeltas : new Map();
   if (incomingPaymentsRaw === undefined || incomingPaymentsRaw === null) {
     if (deltas.size) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
     return true;
@@ -622,18 +662,36 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
   const totals = new Map();
   for (const payment of incoming) {
     if (before.has(payment.id)) continue;
-    if (typeof payment.notes !== 'string' || !payment.notes.includes('پرداخت قسط')) continue;
-    if (!Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 || !Number.isSafeInteger(payment.fileNumber)) {
-      throw new Error('رسید پرداخت قسط معتبر نیست.');
+    const hasInstallmentLink = payment.installmentPlanId !== undefined || payment.installmentId !== undefined;
+    const isInstallmentReceipt = typeof payment.notes === 'string' && payment.notes.includes('پرداخت قسط');
+    if (!hasInstallmentLink && !isInstallmentReceipt) continue;
+    if (!isInstallmentReceipt || typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() ||
+        typeof payment.installmentId !== 'string' || !payment.installmentId.trim() ||
+        !Number.isSafeInteger(payment.fileNumber) || payment.fileNumber <= 0 ||
+        !Number.isSafeInteger(payment.grossAmount) || payment.grossAmount <= 0 ||
+        !Number.isSafeInteger(payment.discount) || payment.discount !== 0 ||
+        !Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 ||
+        !Number.isSafeInteger(payment.cashAmount) || payment.cashAmount < 0 ||
+        !Number.isSafeInteger(payment.cardAmount) || payment.cardAmount < 0 ||
+        payment.grossAmount !== payment.netAmount ||
+        payment.cashAmount + payment.cardAmount !== payment.netAmount) {
+      throw new Error('رسید پرداخت قسط باید شناسه طرح و قسط صحیح، بدون تخفیف و با مبلغ دریافتی معتبر داشته باشد.');
     }
-    if (!deltas.has(payment.fileNumber)) {
-      throw new Error('رسید پرداخت قسط باید همراه با تغییر معتبر همان طرح ثبت شود.');
+    const installmentKey = JSON.stringify([payment.installmentPlanId, payment.installmentId]);
+    const expected = deltas.get(installmentKey);
+    if (!expected || expected.fileNumber !== payment.fileNumber) {
+      throw new Error('رسید پرداخت قسط باید به همان طرح، همان قسط و همان پرونده متصل باشد.');
     }
-    totals.set(payment.fileNumber, (totals.get(payment.fileNumber) || 0) + payment.netAmount);
+    const total = (totals.get(installmentKey) || 0) + payment.netAmount;
+    if (!Number.isSafeInteger(total)) throw new Error('مجموع رسید قسط از محدوده عددی مجاز خارج است.');
+    totals.set(installmentKey, total);
   }
-  for (const [fileNumber, delta] of deltas) {
-    if (totals.get(fileNumber) === undefined) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
-    if (totals.get(fileNumber) !== delta) throw new Error('مبلغ رسیدهای پرداخت قسط با تغییر مانده اقساط مطابقت ندارد.');
+  const keys = new Set([...deltas.keys(), ...totals.keys()]);
+  for (const key of keys) {
+    const expected = deltas.get(key);
+    if (!expected || totals.get(key) !== expected.amount) {
+      throw new Error('مبلغ رسید پرداخت قسط باید دقیقاً با افزایش پرداخت همان قسط در همان طرح مطابقت داشته باشد.');
+    }
   }
   return true;
 }
@@ -1335,6 +1393,13 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
   const merged = JSON.parse(mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه'));
   const existing = recordMap(parseRecordArray(existingRaw, 'رسیدهای بیمه ذخیره‌شده'), 'رسید بیمه');
   const additions = merged.filter(receipt => !existing.has(receipt.id));
+  const claims = recordMap(parseRecordArray(claimsRaw, 'اسناد بیمه ذخیره‌شده'), 'سند بیمه');
+  for (const receipt of additions) {
+    const claim = claims.get(receipt.claimId);
+    if (!claim || claim.isClosed === true) {
+      throw new Error('ثبت وصول جدید برای مطالبه نامعتبر یا بسته‌شده بیمه مجاز نیست.');
+    }
+  }
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   if (additions.length && !actor) throw new Error('حساب ثبت‌کننده وصول بیمه معتبر نیست.');
@@ -1564,4 +1629,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
