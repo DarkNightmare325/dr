@@ -134,7 +134,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
-  const canViewHidden = manager || permissions.has('view_hidden_treatments');
+  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const visibleTreatments = canViewHidden ? visibleByDate : visibleByDate.filter(treatment => !treatment.isHiddenFromReception);
   if (canViewFinancials) return JSON.stringify(visibleTreatments);
   return JSON.stringify(visibleTreatments.map(treatment => ({
@@ -254,6 +254,77 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
     });
   }
   return JSON.stringify([...additions, ...existing]);
+}
+
+function sanitizeRestrictedInstallmentPlans(raw, fileNumber) {
+  const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
+  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber).map(plan => ({
+    id: plan.id,
+    planNumber: 0,
+    fileNumber: plan.fileNumber,
+    patientName: '',
+    totalAmount: 0,
+    downpayment: 0,
+    installmentCount: 0,
+    firstDueDateJalali: '',
+    status: 'active',
+    installments: (Array.isArray(plan.installments) ? plan.installments : [])
+      .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
+      .map(item => ({
+        id: item.id,
+        installmentIndex: item.installmentIndex,
+        dueDateJalali: item.dueDateJalali,
+        amount: item.amount,
+        paidAmount: item.paidAmount,
+        status: item.paidAmount > 0 ? 'partial' : 'unpaid',
+      })),
+    createdBy: '',
+    createdAtJalali: '',
+  })));
+}
+
+function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber) {
+  if (!session.permissions.includes('manage_installments_restricted')) {
+    throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
+  }
+  if (!Number.isSafeInteger(selectedFileNumber) || selectedFileNumber <= 0) {
+    throw new Error('پرونده انتخاب‌شده برای پرداخت قسط معتبر نیست.');
+  }
+  const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
+  const before = recordMap(existing, 'طرح قسط');
+  const updates = new Map();
+  for (const plan of incoming) {
+    if (plan.fileNumber !== selectedFileNumber) throw new Error('پرداخت قسط خارج از پرونده انتخاب‌شده مجاز نیست.');
+    const previous = before.get(plan.id);
+    if (!previous || previous.fileNumber !== selectedFileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
+    if (!Array.isArray(plan.installments)) throw new Error('اقساط ارسالی معتبر نیستند.');
+    const previousItems = recordMap(previous.installments || [], 'قسط');
+    const nextItems = new Map();
+    for (const item of plan.installments) {
+      const old = previousItems.get(item.id);
+      if (!old || old.installmentIndex !== item.installmentIndex || old.amount !== item.amount ||
+          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < (old.paidAmount || 0) || item.paidAmount > old.amount) {
+        throw new Error('اطلاعات قسط خارج از محدوده پرداخت مجاز است.');
+      }
+      if (item.paidAmount > (old.paidAmount || 0)) {
+        const paidDate = normalizeJalaliDate(item.paidDateJalali);
+        if (!/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(paidDate)) {
+          throw new Error('تاریخ پرداخت قسط معتبر نیست.');
+        }
+      }
+      const status = item.paidAmount >= old.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid';
+      nextItems.set(item.id, {
+        ...old,
+        paidAmount: item.paidAmount,
+        status,
+        ...(item.paidAmount > (old.paidAmount || 0) ? { paidDateJalali: normalizeJalaliDate(item.paidDateJalali) } : {}),
+      });
+    }
+    const mergedInstallments = (previous.installments || []).map(item => nextItems.get(item.id) || item);
+    updates.set(plan.id, { ...previous, installments: mergedInstallments });
+  }
+  return JSON.stringify(existing.map(plan => updates.get(plan.id) || plan));
 }
 
 function sanitizeStaffList(raw, session) {
@@ -615,4 +686,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
