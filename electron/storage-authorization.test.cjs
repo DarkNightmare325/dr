@@ -783,6 +783,9 @@ test('restricted installment payments require matching new receipts and preserve
   assert.throws(() => validateRestrictedInstallmentReceipts([], [{
     id: 'orphan-installment-receipt', fileNumber: 31, netAmount: 500, notes: 'پرداخت قسط 1',
   }], deltas), /همراه با تغییر معتبر/);
+  assert.throws(() => validateRestrictedInstallmentReceipts([], [{
+    id: 'unpaired-installment-receipt', fileNumber: 30, netAmount: 500, notes: 'پرداخت قسط 1',
+  }], new Map()), /همراه با تغییر معتبر/);
   const completed = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existingPlans, incomingPlans, session, 30));
   assert.equal(completed[0].status, 'completed');
 });
