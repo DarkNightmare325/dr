@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -813,4 +813,38 @@ test('restricted installment snapshots tolerate unchanged completed plans but re
       { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 500, status: 'partial' },
     ],
   }], session, 44), /طرح بسته‌شده/);
+});
+
+
+test('single-key treatment writes prepare financial audit records using the authenticated Main actor', () => {
+  const existingTreatments = [{ id: 't-single', grossAmount: 1000, insuranceShare: 200, patientShare: 800 }];
+  const incomingTreatments = [{ id: 't-single', grossAmount: 1200, insuranceShare: 300, patientShare: 900 }];
+  const users = [{ id: 'u-main', fullName: 'Trusted Main Actor', isActive: true }];
+  const prepared = prepareTreatmentUpdateWithAudit(
+    existingTreatments, incomingTreatments,
+    { role: 'doctor', userId: 'u-main', permissions: ['edit_treatment_financials'] },
+    users, [],
+    new Date('2026-11-19T10:00:00.000Z'),
+  );
+  const events = JSON.parse(prepared.audit);
+  assert.equal(JSON.parse(prepared.treatments)[0].grossAmount, 1200);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actorId, 'u-main');
+  assert.equal(events[0].actorName, 'Trusted Main Actor');
+  assert.equal(events[0].treatmentId, 't-single');
+  assert.deepEqual(events[0].changedFields, ['grossAmount', 'insuranceShare', 'patientShare']);
+  assert.throws(() => prepareTreatmentUpdateWithAudit(
+    existingTreatments, incomingTreatments,
+    { role: 'doctor', userId: 'renderer-spoof', permissions: ['edit_treatment_financials'] },
+    users, [],
+  ), /حساب ثبت‌کننده/);
+});
+
+test('a single-key installment IPC write cannot bypass the atomic restricted-payment path', () => {
+  const session = { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] };
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(
+    [{ id: 'plan-1', fileNumber: 1, status: 'active', installments: [] }],
+    [{ id: 'plan-1', fileNumber: 1, installments: [] }],
+    session, 1,
+  ), /اطلاعات قسط|شناسه قسط/);
 });
