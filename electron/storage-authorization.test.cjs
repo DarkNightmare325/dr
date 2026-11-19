@@ -1353,3 +1353,24 @@ test('Main requires a separate grant to create insurance-only treatments and val
     permissions: ['create_treatments', 'create_insurance_only_treatments'],
   }, users, today), /درمان اصلی معتبر/);
 });
+
+
+test('claim updates preserve patient contact and national identifiers hidden from the insurance operator', () => {
+  const original = [{
+    id: 'claim-1', fileNumber: 1, patientName: 'A B',
+    patientNationalId: '1234567890', patientPhone: '09120000000',
+    insurerId: 'ins-1', insurerName: 'Insurer', treatmentId: 't-billing',
+    serviceName: 'Service', claimedAmount: 1000, expectedInsuranceAmount: 800,
+    acceptedAmount: 0, rejectedAmount: 0, status: 'submitted', submissionStatus: 'unsubmitted',
+  }];
+  const session = { role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments', 'view_insurance'] };
+  const [visible] = JSON.parse(sanitizeClaimList(original, session));
+  assert.equal(visible.patientNationalId, undefined);
+  assert.equal(visible.patientPhone, undefined);
+  const [updated] = JSON.parse(mergeClaims(original, [{
+    ...visible, acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
+    managerDecision: 'remain_receivable', decisionAppliedToPatient: false,
+  }], session, [], [{ id: 'u-1', fullName: 'Insurance Operator', isActive: true }]));
+  assert.equal(updated.patientNationalId, '1234567890');
+  assert.equal(updated.patientPhone, '09120000000');
+});

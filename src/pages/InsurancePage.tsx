@@ -576,7 +576,7 @@ export const InsurancePage: React.FC = () => {
                     return (
                       <tr key={row.key} className="hover:bg-[#2B2D39]/50 transition-colors">
                         <td className="no-print py-3 text-center">
-                          <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
+                          <input type="checkbox" disabled={!canSubmitInsuranceClaims || row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
                         </td>
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[10px] text-[#85869A]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>

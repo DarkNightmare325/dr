@@ -1149,8 +1149,17 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const canSubmit = manager || session.permissions.includes('submit_insurance_claims') || session.permissions.includes('manage_tariffs');
   const canReceive = manager || session.permissions.includes('receive_insurance_payments') || session.permissions.includes('manage_tariffs');
 
-  for (const [id, next] of after) {
+  for (const [id, rawNext] of after) {
     const previous = before.get(id);
+    const next = previous ? { ...rawNext } : rawNext;
+    if (previous && !manager && !session.permissions.includes('view_national_id')) {
+      if (Object.prototype.hasOwnProperty.call(previous, 'patientNationalId')) next.patientNationalId = previous.patientNationalId;
+      else delete next.patientNationalId;
+    }
+    if (previous && !manager && !session.permissions.includes('view_patients') && !session.permissions.includes('view_appointments')) {
+      if (Object.prototype.hasOwnProperty.call(previous, 'patientPhone')) next.patientPhone = previous.patientPhone;
+      else delete next.patientPhone;
+    }
     if (!previous) {
       if (!manager && !session.permissions.includes('create_treatments')) {
         throw new Error('ایجاد سند بیمه فقط همراه با ثبت درمان مجاز است.');
