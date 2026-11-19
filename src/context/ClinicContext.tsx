@@ -240,6 +240,7 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       setItem: (key: string, value: string) => void;
       setOwnToothNumberDisplay: (display: ToothNumberDisplay) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
@@ -3124,6 +3125,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_hidden_treatments') || hasPermission(currentUser, 'manage_hidden_treatments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_accounting');
   const clientInsuranceReferralPatients = exposeRecordsToClient(canExposeClinicData && canViewInsurance, patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })));
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
@@ -3136,16 +3138,40 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
   const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
   patientSelectionState.current = { canExposeClinicData, currentUser, patients };
+  const installmentSelectionFileNumber = useRef<number | null>(null);
   const selectActivePatient = useCallback((candidate: Patient | null) => {
     const state = patientSelectionState.current;
     if (!state.canExposeClinicData || !candidate || !canAccessPatientRecords(state.currentUser)) {
       setActivePatient(null);
       setActiveReferralLetterId(null);
+      installmentSelectionFileNumber.current = null;
+      if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) setInstallmentPlans([]);
       return;
     }
     const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
     setActivePatient(storedPatient || null);
     setActiveReferralLetterId(null);
+    const user = state.currentUser;
+    const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
+      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted')));
+    if (!storedPatient || !needsPatientScopedPlans) {
+      installmentSelectionFileNumber.current = null;
+      return;
+    }
+    const fileNumber = storedPatient.fileNumber;
+    installmentSelectionFileNumber.current = fileNumber;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
+      window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
+        if (installmentSelectionFileNumber.current !== fileNumber) return;
+        const parsed: unknown = JSON.parse(serialized || '[]');
+        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as InstallmentPlan[]);
+      }).catch((error) => {
+        if (installmentSelectionFileNumber.current === fileNumber) setInstallmentPlans([]);
+        console.error('Could not load the selected patient installment plans:', error);
+      });
+    } else {
+      setInstallmentPlans((previous) => previous.filter((plan) => plan.fileNumber === fileNumber));
+    }
   }, []);
 
   return (
@@ -3191,7 +3217,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         setEmployeeDiscountDeduction,
-        installmentPlans: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewAllInstallments(currentUser)),
+        installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPatientInstallments,
           (canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
