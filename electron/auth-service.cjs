@@ -275,7 +275,9 @@ class ClinicAuthService {
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
     const allowedRoles = new Set(['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin']);
-    const permissions = Array.isArray(input.permissions) ? [...input.permissions] : null;
+    const permissions = Array.isArray(input.permissions)
+      ? [...input.permissions]
+      : [...(permissionRegistry.roleTemplates[input.role] || [])];
     const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
     let staff = [];
     try {
