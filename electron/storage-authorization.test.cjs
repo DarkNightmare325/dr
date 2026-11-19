@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -840,11 +840,13 @@ test('single-key treatment writes prepare financial audit records using the auth
   ), /حساب ثبت‌کننده/);
 });
 
-test('a single-key installment IPC write cannot bypass the atomic restricted-payment path', () => {
-  const session = { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] };
-  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(
-    [{ id: 'plan-1', fileNumber: 1, status: 'active', installments: [] }],
-    [{ id: 'plan-1', fileNumber: 1, installments: [] }],
-    session, 1,
-  ), /اطلاعات قسط|شناسه قسط/);
+test('single-key installment writes are reserved for full installment managers', () => {
+  assert.equal(assertSingleInstallmentWriteAllowed({ role: 'manager', permissions: [] }), true);
+  assert.equal(assertSingleInstallmentWriteAllowed({ role: 'accountant', permissions: ['manage_installments'] }), true);
+  assert.throws(() => assertSingleInstallmentWriteAllowed({
+    role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'],
+  }), /مسیر اتمیک/);
+  assert.throws(() => assertSingleInstallmentWriteAllowed({
+    role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'],
+  }), /مسیر اتمیک/);
 });
