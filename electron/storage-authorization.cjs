@@ -313,7 +313,7 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
 
 function sanitizeRestrictedInstallmentPlans(raw, fileNumber) {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
-  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber).map(plan => ({
+  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
     id: plan.id,
     planNumber: 0,
     fileNumber: plan.fileNumber,
@@ -393,7 +393,7 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   for (const plan of incoming) {
     if (plan.fileNumber !== selectedFileNumber) throw new Error('پرداخت قسط خارج از پرونده انتخاب‌شده مجاز نیست.');
     const previous = before.get(plan.id);
-    if (!previous || previous.fileNumber !== selectedFileNumber || previous.status !== 'active') throw new Error('طرح قسط انتخاب‌شده معتبر یا فعال نیست.');
+    if (!previous || previous.fileNumber !== selectedFileNumber || previous.status === 'voided' || previous.status === 'completed') throw new Error('طرح قسط انتخاب‌شده معتبر یا فعال نیست.');
     if (!Array.isArray(plan.installments)) throw new Error('اقساط ارسالی معتبر نیستند.');
     const previousItems = recordMap(previous.installments || [], 'قسط');
     const seenInstallments = new Set();
