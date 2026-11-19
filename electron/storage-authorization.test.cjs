@@ -767,3 +767,15 @@ test('restricted installment payments require matching new receipts and preserve
   const completed = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existingPlans, incomingPlans, session, 30));
   assert.equal(completed[0].status, 'completed');
 });
+
+
+test('restricted installment balance changes require the exact Main-validated payment delta', () => {
+  const original = [patient({ installmentBalance: 500, balance: 1000 })];
+  const paid = [patient({ installmentBalance: 400, balance: 900 })];
+  const session = { role: 'receptionist', permissions: ['create_payments'] };
+  assert.throws(() => mergePatientUpdates(original, paid, session), /پرداخت معتبر/);
+  const merged = JSON.parse(mergePatientUpdates(original, paid, session, new Map([[1, 100]])));
+  assert.equal(merged[0].installmentBalance, 400);
+  assert.equal(merged[0].balance, 900);
+  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 0, balance: 900 })], session, new Map([[1, 100]])), /پرداخت معتبر/);
+});
