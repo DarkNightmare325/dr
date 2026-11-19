@@ -26,6 +26,7 @@ import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission } from '../utils/authorization';
+import permissionRegistry from '../../shared/permission-registry.json';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
 export const SettingsPage: React.FC = () => {
@@ -269,6 +270,66 @@ export const SettingsPage: React.FC = () => {
       { key: 'view_audit', label: 'مشاهده گزارش ممیزی' }, { key: 'close_workday', label: 'بستن روز کاری' },
     ]},
   ];
+
+  // Extend the existing permission editor from the central registry without changing its layout.
+  const permissionModuleGroups: Record<string, string> = {
+    dashboard: 'مدیریت و امنیت', patients: 'پرونده بیماران', appointments: 'نوبت‌دهی و درمان',
+    treatments: 'نوبت‌دهی و درمان', dental_chart: 'نوبت‌دهی و درمان', insurance_services: 'نوبت‌دهی و درمان',
+    hidden_treatments: 'نوبت‌دهی و درمان', payments: 'مالی و بیمه', installments: 'مالی و بیمه',
+    accounting: 'مالی و بیمه', expenses: 'مالی و بیمه', insurance: 'مالی و بیمه', tariffs: 'مالی و بیمه',
+    payroll: 'مالی و بیمه', reports: 'عملیات مطب', staff: 'عملیات مطب', shifts: 'عملیات مطب',
+    inventory: 'عملیات مطب', documents: 'عملیات مطب', settings: 'مدیریت و امنیت', users: 'مدیریت و امنیت',
+    permissions: 'مدیریت و امنیت', audit: 'مدیریت و امنیت', backup: 'مدیریت و امنیت', workday: 'مدیریت و امنیت',
+  };
+  const permissionModuleLabels: Record<string, string> = {
+    dashboard: 'داشبورد', patients: 'پرونده بیماران', appointments: 'نوبت‌ها', treatments: 'درمان‌ها',
+    dental_chart: 'دندان‌نگاری', insurance_services: 'خدمات بیمه‌ای', hidden_treatments: 'درمان‌های مخفی',
+    payments: 'پرداخت‌ها', installments: 'اقساط', accounting: 'حسابداری', expenses: 'هزینه‌ها',
+    insurance: 'بیمه', tariffs: 'تعرفه‌ها', payroll: 'حقوق', reports: 'گزارش‌ها', staff: 'پرسنل',
+    shifts: 'شیفت‌ها', inventory: 'انبار', documents: 'اسناد', settings: 'تنظیمات', users: 'کاربران',
+    permissions: 'مجوزها', audit: 'سوابق فعالیت', backup: 'پشتیبان‌گیری', workday: 'روز کاری',
+  };
+  const permissionActionLabels: Record<string, string> = {
+    view: 'مشاهده', view_all: 'مشاهده همه', create: 'ایجاد', edit: 'ویرایش', delete: 'حذف',
+    void: 'ابطال', print: 'چاپ', approve: 'تأیید', manage: 'مدیریت', export: 'خروجی',
+    submit: 'ارسال', receive: 'دریافت', pay: 'پرداخت', adjust: 'اصلاح', close: 'بستن',
+    reopen: 'بازگشایی', reset: 'بازنشانی', deactivate: 'غیرفعال‌سازی', settle: 'تسویه', record: 'ثبت',
+    view_patient: 'مشاهده اقساط بیمار', view_insurance_only: 'مشاهده خدمات صرفاً بیمه‌ای',
+    create_insurance_only: 'ثبت خدمات صرفاً بیمه‌ای',
+  };
+  const specialPermissionLabels: Partial<Record<Permission, string>> = {
+    view_hidden_treatments: 'مشاهده درمان‌های مخفی',
+    manage_hidden_treatments: 'مدیریت درمان مخفی از پذیرش',
+    manage_installments_restricted: 'ثبت محدود پرداخت قسط',
+    manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
+    view_financial_balance: 'مشاهده مانده مالی',
+    create_payroll_payments: 'ثبت پرداخت حقوق',
+    receive_insurance_payments: 'ثبت دریافتی بیمه',
+    submit_insurance_claims: 'ارسال اسناد و مطالبات بیمه',
+    reset_user_passwords: 'بازنشانی رمز کاربران',
+    manage_document_templates: 'مدیریت قالب اسناد',
+    adjust_inventory: 'اصلاح موجودی انبار',
+    reopen_workday: 'بازگشایی روز کاری',
+  };
+  const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
+  for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
+    if (existingPermissionKeys.has(key as Permission)) continue;
+    const groupTitle = permissionModuleGroups[definition.module] || 'مدیریت و امنیت';
+    let group = permissionGroups.find(item => item.title === groupTitle);
+    if (!group) {
+      group = { title: groupTitle, items: [] };
+      permissionGroups.push(group);
+    }
+    const action = key.startsWith('view_all_') ? 'view_all'
+      : key.startsWith('view_patient_') ? 'view_patient'
+      : key.startsWith('view_insurance_only_') ? 'view_insurance_only'
+      : key.startsWith('create_insurance_only_') ? 'create_insurance_only'
+      : key.split('_')[0];
+    const label = specialPermissionLabels[key as Permission] ||
+      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[definition.module] || definition.module));
+    group.items.push({ key: key as Permission, label });
+    existingPermissionKeys.add(key as Permission);
+  }
 
 
   const handleExportBackupClick = () => {
