@@ -266,6 +266,18 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
   return events;
 }
 
+function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, existingAuditRaw, now = new Date()) {
+  const treatments = mergeTreatments(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw);
+  const financialEvents = createTreatmentFinancialAuditEvents(
+    existingTreatmentsRaw, treatments, session, usersRaw, now,
+  );
+  const existingAudit = parseRecordArray(existingAuditRaw, 'گزارش ممیزی ذخیره‌شده');
+  return {
+    treatments,
+    audit: JSON.stringify([...financialEvents, ...existingAudit]),
+  };
+}
+
 function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
   if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
   const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
@@ -804,4 +816,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
