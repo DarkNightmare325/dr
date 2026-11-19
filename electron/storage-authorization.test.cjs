@@ -946,3 +946,21 @@ test('payment creation without history access preserves all existing receipts', 
   const merged = JSON.parse(mergePayments(existing, incoming, { role: 'receptionist', userId: 'u-1', permissions: ['create_payments'] }, '1405/08/28'));
   assert.deepEqual(merged.map(item => item.id), ['pay-old', 'pay-new']);
 });
+
+
+test('staff role changes cannot silently desynchronize a linked insurance-manager account', () => {
+  const existing = [{
+    id: 'staff-insurance', fullName: 'Insurance Operator', nationalId: '1234567891',
+    role: 'insurance_manager', status: 'active', payModel: 'fixed', baseRate: 0,
+  }];
+  const users = [{
+    id: 'user-insurance', username: 'insurer', role: 'insurance_manager',
+    staffId: 'staff-insurance', isActive: true,
+  }];
+  const manager = { role: 'manager', userId: 'manager-1', permissions: [] };
+  assert.throws(() => mergeStaffUpdates(
+    existing, [{ ...existing[0], role: 'assistant' }], manager, users,
+  ), /تغییر نقش پرسنل متصل/);
+  const unchanged = JSON.parse(mergeStaffUpdates(existing, existing, manager, users));
+  assert.equal(unchanged[0].role, 'insurance_manager');
+});
