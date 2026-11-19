@@ -1,0 +1,728 @@
+{
+  "version": 1,
+  "roles": {
+    "manager": {
+      "label": "مدیر",
+      "kind": "standard"
+    },
+    "receptionist": {
+      "label": "منشی",
+      "kind": "standard"
+    },
+    "insurance_manager": {
+      "label": "مسئول بیمه",
+      "kind": "standard"
+    },
+    "assistant": {
+      "label": "دستیار",
+      "kind": "standard"
+    },
+    "doctor": {
+      "label": "پزشک",
+      "kind": "standard"
+    },
+    "accountant": {
+      "label": "حسابدار (قدیمی)",
+      "kind": "legacy"
+    },
+    "tech_admin": {
+      "label": "مسئول فنی (قدیمی)",
+      "kind": "legacy"
+    },
+    "software_support": {
+      "label": "پشتیبان نرم‌افزار",
+      "kind": "internal"
+    }
+  },
+  "permissions": {
+    "view_dashboard": {
+      "module": "dashboard",
+      "label": "view dashboard",
+      "legacy": true
+    },
+    "view_patients": {
+      "module": "patients",
+      "label": "view patients",
+      "legacy": true
+    },
+    "view_all_patients": {
+      "module": "patients",
+      "label": "view all patients",
+      "legacy": true
+    },
+    "view_national_id": {
+      "module": "patients",
+      "label": "view national id",
+      "legacy": true
+    },
+    "create_patients": {
+      "module": "patients",
+      "label": "create patients",
+      "legacy": true
+    },
+    "edit_patients": {
+      "module": "patients",
+      "label": "edit patients",
+      "legacy": true
+    },
+    "delete_patients": {
+      "module": "patients",
+      "label": "delete patients",
+      "legacy": true
+    },
+    "print_patients": {
+      "module": "patients",
+      "label": "print patients",
+      "legacy": false
+    },
+    "view_appointments": {
+      "module": "appointments",
+      "label": "view appointments",
+      "legacy": true
+    },
+    "create_appointments": {
+      "module": "appointments",
+      "label": "create appointments",
+      "legacy": true
+    },
+    "edit_appointments": {
+      "module": "appointments",
+      "label": "edit appointments",
+      "legacy": true
+    },
+    "cancel_appointments": {
+      "module": "appointments",
+      "label": "cancel appointments",
+      "legacy": true
+    },
+    "delete_appointments": {
+      "module": "appointments",
+      "label": "delete appointments",
+      "legacy": false
+    },
+    "print_appointments": {
+      "module": "appointments",
+      "label": "print appointments",
+      "legacy": false
+    },
+    "approve_appointments": {
+      "module": "appointments",
+      "label": "approve appointments",
+      "legacy": false
+    },
+    "view_treatments": {
+      "module": "treatments",
+      "label": "view treatments",
+      "legacy": true
+    },
+    "view_all_treatments": {
+      "module": "treatments",
+      "label": "view all treatments",
+      "legacy": false
+    },
+    "create_treatments": {
+      "module": "treatments",
+      "label": "create treatments",
+      "legacy": true
+    },
+    "edit_treatments": {
+      "module": "treatments",
+      "label": "edit treatments",
+      "legacy": true
+    },
+    "delete_treatments": {
+      "module": "treatments",
+      "label": "delete treatments",
+      "legacy": false
+    },
+    "print_treatments": {
+      "module": "treatments",
+      "label": "print treatments",
+      "legacy": false
+    },
+    "view_insurance_only_treatments": {
+      "module": "treatments",
+      "label": "view insurance only treatments",
+      "legacy": false
+    },
+    "create_insurance_only_treatments": {
+      "module": "treatments",
+      "label": "create insurance only treatments",
+      "legacy": false
+    },
+    "manage_hidden_treatments": {
+      "module": "treatments",
+      "label": "manage hidden treatments",
+      "legacy": false
+    },
+    "view_dental_chart": {
+      "module": "dental_chart",
+      "label": "view dental chart",
+      "legacy": false
+    },
+    "edit_dental_chart": {
+      "module": "dental_chart",
+      "label": "edit dental chart",
+      "legacy": false
+    },
+    "print_dental_chart": {
+      "module": "dental_chart",
+      "label": "print dental chart",
+      "legacy": false
+    },
+    "view_insurance_services": {
+      "module": "insurance_services",
+      "label": "view insurance services",
+      "legacy": false
+    },
+    "create_insurance_services": {
+      "module": "insurance_services",
+      "label": "create insurance services",
+      "legacy": false
+    },
+    "edit_insurance_services": {
+      "module": "insurance_services",
+      "label": "edit insurance services",
+      "legacy": false
+    },
+    "delete_insurance_services": {
+      "module": "insurance_services",
+      "label": "delete insurance services",
+      "legacy": false
+    },
+    "approve_insurance_services": {
+      "module": "insurance_services",
+      "label": "approve insurance services",
+      "legacy": false
+    },
+    "print_insurance_services": {
+      "module": "insurance_services",
+      "label": "print insurance services",
+      "legacy": false
+    },
+    "view_hidden_treatments": {
+      "module": "hidden_treatments",
+      "label": "view hidden treatments",
+      "legacy": false
+    },
+    "view_payments": {
+      "module": "payments",
+      "label": "view payments",
+      "legacy": true
+    },
+    "create_payments": {
+      "module": "payments",
+      "label": "create payments",
+      "legacy": true
+    },
+    "edit_payments": {
+      "module": "payments",
+      "label": "edit payments",
+      "legacy": false
+    },
+    "void_payments": {
+      "module": "payments",
+      "label": "void payments",
+      "legacy": false
+    },
+    "print_payments": {
+      "module": "payments",
+      "label": "print payments",
+      "legacy": false
+    },
+    "approve_payments": {
+      "module": "payments",
+      "label": "approve payments",
+      "legacy": false
+    },
+    "manage_discounts": {
+      "module": "payments",
+      "label": "manage discounts",
+      "legacy": true
+    },
+    "view_installments": {
+      "module": "installments",
+      "label": "view installments",
+      "legacy": false
+    },
+    "view_all_installments": {
+      "module": "installments",
+      "label": "view all installments",
+      "legacy": true
+    },
+    "view_patient_installments": {
+      "module": "installments",
+      "label": "view patient installments",
+      "legacy": false
+    },
+    "create_installment_plans": {
+      "module": "installments",
+      "label": "create installment plans",
+      "legacy": true
+    },
+    "edit_installment_plans": {
+      "module": "installments",
+      "label": "edit installment plans",
+      "legacy": false
+    },
+    "void_installment_plans": {
+      "module": "installments",
+      "label": "void installment plans",
+      "legacy": false
+    },
+    "pay_installments": {
+      "module": "installments",
+      "label": "pay installments",
+      "legacy": true
+    },
+    "approve_installments": {
+      "module": "installments",
+      "label": "approve installments",
+      "legacy": false
+    },
+    "print_installments": {
+      "module": "installments",
+      "label": "print installments",
+      "legacy": false
+    },
+    "view_accounting": {
+      "module": "accounting",
+      "label": "view accounting",
+      "legacy": true
+    },
+    "manage_accounting": {
+      "module": "accounting",
+      "label": "manage accounting",
+      "legacy": false
+    },
+    "export_accounting": {
+      "module": "accounting",
+      "label": "export accounting",
+      "legacy": false
+    },
+    "view_expenses": {
+      "module": "expenses",
+      "label": "view expenses",
+      "legacy": false
+    },
+    "create_expenses": {
+      "module": "expenses",
+      "label": "create expenses",
+      "legacy": false
+    },
+    "edit_expenses": {
+      "module": "expenses",
+      "label": "edit expenses",
+      "legacy": false
+    },
+    "delete_expenses": {
+      "module": "expenses",
+      "label": "delete expenses",
+      "legacy": false
+    },
+    "approve_expenses": {
+      "module": "expenses",
+      "label": "approve expenses",
+      "legacy": false
+    },
+    "print_expenses": {
+      "module": "expenses",
+      "label": "print expenses",
+      "legacy": false
+    },
+    "view_insurance": {
+      "module": "insurance",
+      "label": "view insurance",
+      "legacy": true
+    },
+    "create_insurance": {
+      "module": "insurance",
+      "label": "create insurance",
+      "legacy": false
+    },
+    "edit_insurance": {
+      "module": "insurance",
+      "label": "edit insurance",
+      "legacy": false
+    },
+    "delete_insurance": {
+      "module": "insurance",
+      "label": "delete insurance",
+      "legacy": false
+    },
+    "approve_insurance": {
+      "module": "insurance",
+      "label": "approve insurance",
+      "legacy": false
+    },
+    "submit_insurance_claims": {
+      "module": "insurance",
+      "label": "submit insurance claims",
+      "legacy": false
+    },
+    "receive_insurance_payments": {
+      "module": "insurance",
+      "label": "receive insurance payments",
+      "legacy": false
+    },
+    "view_tariffs": {
+      "module": "tariffs",
+      "label": "view tariffs",
+      "legacy": false
+    },
+    "create_tariffs": {
+      "module": "tariffs",
+      "label": "create tariffs",
+      "legacy": false
+    },
+    "edit_tariffs": {
+      "module": "tariffs",
+      "label": "edit tariffs",
+      "legacy": false
+    },
+    "delete_tariffs": {
+      "module": "tariffs",
+      "label": "delete tariffs",
+      "legacy": false
+    },
+    "approve_tariffs": {
+      "module": "tariffs",
+      "label": "approve tariffs",
+      "legacy": false
+    },
+    "manage_tariffs": {
+      "module": "tariffs",
+      "label": "manage tariffs",
+      "legacy": true
+    },
+    "view_reports": {
+      "module": "reports",
+      "label": "view reports",
+      "legacy": true
+    },
+    "print_reports": {
+      "module": "reports",
+      "label": "print reports",
+      "legacy": false
+    },
+    "export_reports": {
+      "module": "reports",
+      "label": "export reports",
+      "legacy": false
+    },
+    "view_staff": {
+      "module": "staff",
+      "label": "view staff",
+      "legacy": true
+    },
+    "create_staff": {
+      "module": "staff",
+      "label": "create staff",
+      "legacy": false
+    },
+    "edit_staff": {
+      "module": "staff",
+      "label": "edit staff",
+      "legacy": false
+    },
+    "delete_staff": {
+      "module": "staff",
+      "label": "delete staff",
+      "legacy": false
+    },
+    "manage_staff": {
+      "module": "staff",
+      "label": "manage staff",
+      "legacy": true
+    },
+    "view_shifts": {
+      "module": "shifts",
+      "label": "view shifts",
+      "legacy": false
+    },
+    "create_shifts": {
+      "module": "shifts",
+      "label": "create shifts",
+      "legacy": false
+    },
+    "edit_shifts": {
+      "module": "shifts",
+      "label": "edit shifts",
+      "legacy": false
+    },
+    "delete_shifts": {
+      "module": "shifts",
+      "label": "delete shifts",
+      "legacy": false
+    },
+    "approve_shifts": {
+      "module": "shifts",
+      "label": "approve shifts",
+      "legacy": false
+    },
+    "manage_shifts": {
+      "module": "shifts",
+      "label": "manage shifts",
+      "legacy": true
+    },
+    "view_payroll": {
+      "module": "payroll",
+      "label": "view payroll",
+      "legacy": false
+    },
+    "create_payroll_payments": {
+      "module": "payroll",
+      "label": "create payroll payments",
+      "legacy": false
+    },
+    "edit_payroll": {
+      "module": "payroll",
+      "label": "edit payroll",
+      "legacy": false
+    },
+    "approve_payroll": {
+      "module": "payroll",
+      "label": "approve payroll",
+      "legacy": false
+    },
+    "settle_doctors": {
+      "module": "payroll",
+      "label": "settle doctors",
+      "legacy": true
+    },
+    "manage_payroll_adjustments": {
+      "module": "payroll",
+      "label": "manage payroll adjustments",
+      "legacy": true
+    },
+    "view_inventory": {
+      "module": "inventory",
+      "label": "view inventory",
+      "legacy": true
+    },
+    "create_inventory_items": {
+      "module": "inventory",
+      "label": "create inventory items",
+      "legacy": false
+    },
+    "edit_inventory_items": {
+      "module": "inventory",
+      "label": "edit inventory items",
+      "legacy": false
+    },
+    "delete_inventory_items": {
+      "module": "inventory",
+      "label": "delete inventory items",
+      "legacy": false
+    },
+    "adjust_inventory": {
+      "module": "inventory",
+      "label": "adjust inventory",
+      "legacy": false
+    },
+    "manage_inventory": {
+      "module": "inventory",
+      "label": "manage inventory",
+      "legacy": true
+    },
+    "view_documents": {
+      "module": "documents",
+      "label": "view documents",
+      "legacy": false
+    },
+    "print_documents": {
+      "module": "documents",
+      "label": "print documents",
+      "legacy": true
+    },
+    "manage_document_templates": {
+      "module": "documents",
+      "label": "manage document templates",
+      "legacy": false
+    },
+    "view_settings": {
+      "module": "settings",
+      "label": "view settings",
+      "legacy": false
+    },
+    "manage_settings": {
+      "module": "settings",
+      "label": "manage settings",
+      "legacy": true
+    },
+    "manage_features": {
+      "module": "settings",
+      "label": "manage features",
+      "legacy": true
+    },
+    "view_users": {
+      "module": "users",
+      "label": "view users",
+      "legacy": false
+    },
+    "create_users": {
+      "module": "users",
+      "label": "create users",
+      "legacy": false
+    },
+    "edit_users": {
+      "module": "users",
+      "label": "edit users",
+      "legacy": false
+    },
+    "deactivate_users": {
+      "module": "users",
+      "label": "deactivate users",
+      "legacy": false
+    },
+    "reset_user_passwords": {
+      "module": "users",
+      "label": "reset user passwords",
+      "legacy": false
+    },
+    "view_permissions": {
+      "module": "permissions",
+      "label": "view permissions",
+      "legacy": false
+    },
+    "manage_permissions": {
+      "module": "permissions",
+      "label": "manage permissions",
+      "legacy": false
+    },
+    "view_audit": {
+      "module": "audit",
+      "label": "view audit",
+      "legacy": true
+    },
+    "export_audit": {
+      "module": "audit",
+      "label": "export audit",
+      "legacy": false
+    },
+    "record_audit_events": {
+      "module": "audit",
+      "label": "record audit events",
+      "legacy": false
+    },
+    "create_backup": {
+      "module": "backup",
+      "label": "create backup",
+      "legacy": false
+    },
+    "restore_backup": {
+      "module": "backup",
+      "label": "restore backup",
+      "legacy": false
+    },
+    "close_workday": {
+      "module": "workday",
+      "label": "close workday",
+      "legacy": true
+    },
+    "reopen_workday": {
+      "module": "workday",
+      "label": "reopen workday",
+      "legacy": false
+    },
+    "view_financial_balance": {
+      "module": "patients",
+      "label": "view financial balance",
+      "legacy": true
+    },
+    "manage_installments": {
+      "module": "installments",
+      "label": "manage installments",
+      "legacy": true
+    },
+    "manage_installments_restricted": {
+      "module": "installments",
+      "label": "manage installments restricted",
+      "legacy": true
+    },
+    "manage_expenses": {
+      "module": "expenses",
+      "label": "manage expenses",
+      "legacy": true
+    }
+  },
+  "legacyPermissionIds": [
+    "view_dashboard",
+    "view_patients",
+    "view_all_patients",
+    "view_national_id",
+    "create_patients",
+    "edit_patients",
+    "delete_patients",
+    "view_financial_balance",
+    "view_appointments",
+    "create_appointments",
+    "edit_appointments",
+    "cancel_appointments",
+    "view_treatments",
+    "create_treatments",
+    "edit_treatments",
+    "view_payments",
+    "create_payments",
+    "manage_discounts",
+    "manage_installments",
+    "manage_installments_restricted",
+    "create_installment_plans",
+    "pay_installments",
+    "view_all_installments",
+    "manage_payroll_adjustments",
+    "view_accounting",
+    "manage_expenses",
+    "settle_doctors",
+    "view_insurance",
+    "manage_tariffs",
+    "view_staff",
+    "manage_shifts",
+    "manage_staff",
+    "view_inventory",
+    "manage_inventory",
+    "view_reports",
+    "print_documents",
+    "manage_settings",
+    "manage_features",
+    "view_audit",
+    "close_workday"
+  ],
+  "roleTemplates": {
+    "receptionist": [
+      "view_dashboard",
+      "view_patients",
+      "view_appointments",
+      "create_appointments",
+      "edit_appointments",
+      "view_payments",
+      "create_payments"
+    ],
+    "doctor": [
+      "view_dashboard",
+      "view_patients",
+      "view_treatments",
+      "create_treatments",
+      "edit_treatments",
+      "view_dental_chart",
+      "edit_dental_chart"
+    ],
+    "insurance_manager": [
+      "view_dashboard",
+      "view_insurance",
+      "view_insurance_services",
+      "create_insurance_services",
+      "edit_insurance_services",
+      "view_insurance_only_treatments",
+      "view_treatments"
+    ],
+    "assistant": [
+      "view_dashboard",
+      "view_patients",
+      "view_appointments",
+      "view_treatments",
+      "view_dental_chart",
+      "edit_dental_chart"
+    ]
+  }
+}
