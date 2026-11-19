@@ -252,7 +252,7 @@ declare global {
   }
 }
 
-function normalizeAndValidateStaffRecord(
+export function normalizeAndValidateStaffRecord(
   input: Omit<Staff, 'id'>,
   existing: readonly Staff[],
   excludeId?: string
