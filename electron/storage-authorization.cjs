@@ -351,6 +351,24 @@ function canAccessPatientForRestrictedInstallments(session, fileNumber, sources 
   return false;
 }
 
+function validateNewPaymentPatientAccess(existingPaymentsRaw, incomingPaymentsRaw, patientsRaw, session, sources = {}) {
+  const existingPayments = parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده');
+  const incomingPayments = parseRecordArray(incomingPaymentsRaw, 'پرداخت‌های ارسالی');
+  const before = recordMap(existingPayments, 'رسید پرداخت');
+  const patients = parseRecordArray(patientsRaw, 'فهرست بیماران ذخیره‌شده');
+  for (const payment of incomingPayments) {
+    if (before.has(payment.id)) continue;
+    if (!Number.isSafeInteger(payment.fileNumber) ||
+        !patients.some(patient => patient.fileNumber === payment.fileNumber && patient.isActive !== false)) {
+      throw new Error('پرونده فعال برای ثبت دریافت وجه معتبر نیست.');
+    }
+    if (!canAccessPatientForRestrictedInstallments(session, payment.fileNumber, sources)) {
+      throw new Error('ثبت دریافت برای پرونده خارج از محدوده دسترسی مجاز نیست.');
+    }
+  }
+  return true;
+}
+
 function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '') {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
@@ -909,4 +927,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, assertSingleKeyFinancialWriteAllowed, canAccessPatientForRestrictedInstallments, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, assertSingleKeyFinancialWriteAllowed, canAccessPatientForRestrictedInstallments, validateNewPaymentPatientAccess, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
