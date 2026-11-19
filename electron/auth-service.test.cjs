@@ -214,9 +214,10 @@ test('password change requires the current password and updates the stored hash'
 });
 
 test('manager-only user creation hashes passwords in the main process and never returns hashes', async () => {
-  const store = fakeStore([], [{ id: 'staff-1', status: 'active', role: 'receptionist', fullName: 'Clinic Secretary' }]);
+  const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([{ id: 'staff-1', status: 'active', role: 'receptionist', fullName: 'Clinic Secretary' }]));
   const created = await service.createUser(10, {
     username: 'secretary', fullName: 'Clinic Secretary', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1',
     permissions: ['view_patients', 'create_appointments'], password: 'SecretaryPass!2026',
@@ -238,6 +239,7 @@ test('manager password reset revokes target sessions and requires a new login', 
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([{ id: 'doctor-1', status: 'active', role: 'doctor', fullName: 'Clinic Doctor' }]));
   const target = await service.createUser(10, {
     username: 'doctor1', fullName: 'Clinic Doctor', role: 'doctor', roleTitle: 'پزشک',
     permissions: ['view_patients'], password: 'DoctorPass!2026',
@@ -253,6 +255,7 @@ test('users with a temporary password can change it but cannot access clinic rec
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026' }, 10);
+  store.setItem('staff', JSON.stringify([{ id: 'doctor-new', status: 'active', role: 'doctor', fullName: 'New Doctor' }]));
   const user = await service.createUser(10, {
     username: 'newdoctor', fullName: 'New Doctor', role: 'doctor', roleTitle: 'پزشک',
     permissions: ['view_patients'], password: 'TemporaryPass!2026',
@@ -369,8 +372,9 @@ test('wrong passwords for ordinary users do not consume the support-device lock 
 });
 
 test('insurance_manager is a distinct role and new accounts require an active staff link',async()=>{
- const store=fakeStore([],[{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]);const service=new ClinicAuthService({store});
+ const store=fakeStore();const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
+ store.setItem('staff',JSON.stringify([{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]));
  const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance','view_insurance_services'],password:'InsurancePass!2026'});
  assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,1);
  await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
@@ -383,17 +387,19 @@ test('insurance_manager is a distinct role and new accounts require an active st
 
 });
 test('account creation rejects duplicate and unknown permission IDs',async()=>{
- const store=fakeStore([],[{id:'staff-1',status:'active',role:'assistant',fullName:'Operator'}]);const service=new ClinicAuthService({store});
+ const store=fakeStore();const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
+ store.setItem('staff',JSON.stringify([{id:'staff-1',status:'active',role:'assistant',fullName:'Operator'}]));
  const base={username:'operator',fullName:'Operator',role:'assistant',roleTitle:'دستیار',staffId:'staff-1',password:'OperatorPass!2026'};
  await assert.rejects(()=>service.createUser(10,{...base,permissions:['view_patients','view_patients']}),/مجوزها/);
  await assert.rejects(()=>service.createUser(10,{...base,permissions:['unknown_permission']}),/مجوزها/);
 });
 
 test('new user links automatically only to one exact active staff member with the same role', async () => {
- const store=fakeStore([],[{id:'doctor-staff',status:'active',role:'doctor',fullName:'Clinic Doctor'}]);
+ const store=fakeStore();
  const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
+ store.setItem('staff',JSON.stringify([{id:'doctor-staff',status:'active',role:'doctor',fullName:'Clinic Doctor'}]));
  const created=await service.createUser(10,{username:'doctor',fullName:'Clinic Doctor',role:'doctor',roleTitle:'پزشک',permissions:['view_treatments'],password:'DoctorPass!2026'});
  assert.equal(created.staffId,'doctor-staff');
 });
