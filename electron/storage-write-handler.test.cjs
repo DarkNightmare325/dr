@@ -70,6 +70,135 @@ const users = [{
   isActive: true,
 }];
 
+
+function makeInstallmentPlan(overrides = {}) {
+  return {
+    id: 'plan-main',
+    planNumber: 201,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    totalAmount: 1000,
+    downpayment: 200,
+    installmentCount: 2,
+    firstDueDateJalali: '1405/09/01',
+    status: 'active',
+    balanceTransferred: true,
+    createdBy: 'Renderer Spoof',
+    createdAtJalali: '1300/01/01',
+    installments: [
+      { id: 'inst-main-1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+      { id: 'inst-main-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+    ],
+    ...overrides,
+  };
+}
+
+function makeInstallmentStore(options = {}) {
+  return createFakeStore({
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 1000, installmentBalance: 0, isActive: true,
+    }],
+    installment_plans: [],
+    payments: [],
+    treatments: [],
+    claims: [],
+    insurance_receipts: [],
+    users: [{ id: 'u-plan', fullName: 'Authenticated Plan Manager', isActive: true }],
+    audit: [],
+  }, options);
+}
+
+function makeDownpaymentReceipt(overrides = {}) {
+  return {
+    id: 'pay-main-down',
+    receiptNumber: 5001,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    grossAmount: 200,
+    discount: 0,
+    netAmount: 200,
+    cashAmount: 200,
+    cardAmount: 0,
+    paymentMethod: 'نقدی',
+    dateJalali: '1405/08/29',
+    time: '10:00',
+    notes: 'پیش‌پرداخت طرح اقساط 201',
+    installmentPlanId: 'plan-main',
+    installmentPaymentKind: 'downpayment',
+    createdBy: 'Renderer Spoof',
+    ...overrides,
+  };
+}
+
+test('Main commits a new installment plan, its downpayment receipt, both patient balances and audit in one atomic write', () => {
+  const store = makeInstallmentStore();
+  let completed = 0;
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans', 'create_payments'],
+    },
+    afterSuccessfulWrite: () => { completed += 1; },
+  });
+  const result = handler({ sender: { id: 81 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(completed, 1);
+  const [savedPatient] = store.read('patients');
+  const [savedPlan] = store.read('installment_plans');
+  const [savedReceipt] = store.read('payments');
+  assert.equal(savedPatient.balance, 0);
+  assert.equal(savedPatient.installmentBalance, 800);
+  assert.equal(savedPlan.patientName, 'A B');
+  assert.equal(savedPlan.createdBy, 'Authenticated Plan Manager');
+  assert.notEqual(savedPlan.createdAtJalali, '1300/01/01');
+  assert.equal(savedReceipt.installmentPaymentKind, 'downpayment');
+  assert.equal(savedReceipt.installmentPlanId, savedPlan.id);
+  assert.equal(savedReceipt.createdBy, 'Authenticated Plan Manager');
+  const audit = store.read('audit');
+  assert.ok(audit.some(event => event.action === 'ایجاد طرح اقساط' && event.actorId === 'u-plan'));
+  assert.ok(audit.some(event => event.action === 'ثبت رسید دریافت وجه' && event.actorId === 'u-plan'));
+});
+
+test('Main rejects a transferred installment plan with no downpayment receipt or a receipt linked to another plan', () => {
+  const session = {
+    userId: 'u-plan',
+    role: 'accountant',
+    permissions: ['create_installment_plans', 'create_payments'],
+  };
+  const candidatePatient = {
+    id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+    balance: 0, installmentBalance: 800, isActive: true,
+  };
+  const storeMissing = makeInstallmentStore();
+  const missingHandler = createHandler({ store: storeMissing, session });
+  assert.throws(() => missingHandler({ sender: { id: 82 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    patients: [candidatePatient],
+  }), /پیش‌پرداخت/);
+  assert.equal(storeMissing.writeCount, 0);
+
+  const storeMismatched = makeInstallmentStore();
+  const mismatchedHandler = createHandler({ store: storeMismatched, session });
+  assert.throws(() => mismatchedHandler({ sender: { id: 83 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt({ installmentPlanId: 'another-plan' })],
+    patients: [candidatePatient],
+  }), /طرح جدید/);
+  assert.equal(storeMismatched.writeCount, 0);
+});
+
 test('registered Main IPC handler denies direct writes without the domain permission before touching SQLite', () => {
   const store = createFakeStore({
     claims: [makeClaim()],
