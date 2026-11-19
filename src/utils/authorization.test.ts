@@ -428,3 +428,14 @@ test('claim submitters may update referral fields through the dedicated workflow
   };
   assert.deepEqual(filterPatientUpdatesByPermission(submitter, updates), updates);
 });
+
+
+test('legacy manage_tariffs permission retains its historical insurance worklist visibility', () => {
+  const legacy: Pick<User, 'role' | 'permissions'> = {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  };
+  assert.equal(canAccessPatientRecords(legacy), true);
+  assert.equal(canViewInsuranceWorklist(legacy), true);
+  assert.equal(canViewInsuranceReferralPatients(legacy), true);
+  assert.equal(canViewInsuranceReceipts(legacy), true);
+});

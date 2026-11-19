@@ -123,3 +123,11 @@ test('insurance submission and receipt worklists can read insurer identities but
   assert.equal(hasKeyPermission(submitter, 'insurers', 'write'), false);
   assert.equal(hasKeyPermission(receiver, 'insurers', 'write'), false);
 });
+
+
+test('legacy manage_tariffs retains read access to insurance worklists without new permission migration', () => {
+  const legacy = { role: 'accountant', permissions: ['manage_tariffs'] };
+  for (const key of ['patients', 'insurers', 'tariffs', 'claims', 'insurance_receipts']) {
+    assert.equal(hasKeyPermission(legacy, key, 'read'), true);
+  }
+});

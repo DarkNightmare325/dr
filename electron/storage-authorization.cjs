@@ -19,7 +19,7 @@ function sanitizePatientList(raw, session) {
   const canViewPatients = manager || permissions.has('view_patients');
   const canViewAppointments = manager || permissions.has('view_appointments');
   const canViewNationalId = manager || permissions.has('view_national_id');
-  const canViewInsurance = manager || permissions.has('view_insurance');
+  const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatments = manager || permissions.has('view_treatments');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
@@ -264,7 +264,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       const candidate = { ...patient };
       // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
-      if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
+      if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
         for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) delete candidate[field];
       }
       if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
@@ -279,12 +279,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     const candidate = { ...patient };
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
-    if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
+    if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
       for (const field of ['insuranceNumber', 'insuranceExpiry']) {
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
       }
-      if (!session.permissions.includes('submit_insurance_claims')) {
+      if (!session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
         if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
         else delete candidate.referralLetters;
       } else {
@@ -307,7 +307,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive'
     );
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
-      (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('submit_insurance_claims'));
+      (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));
     if (demographicChanges && !referralMaterialsOnly &&
         !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');

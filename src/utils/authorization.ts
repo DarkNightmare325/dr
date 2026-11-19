@@ -53,6 +53,7 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_payments',
   'view_accounting',
   'view_insurance',
+  'manage_tariffs',
   'submit_insurance_claims',
   'view_reports',
 ];
@@ -66,6 +67,7 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
 export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||
+    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims') ||
     hasPermission(user, 'receive_insurance_payments');
 }
@@ -73,12 +75,14 @@ export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
 export function canViewInsuranceReferralPatients(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||
+    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims');
 }
 
 export function canViewInsuranceReceipts(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||
+    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'receive_insurance_payments');
 }
 
@@ -178,7 +182,7 @@ export function filterPatientUpdatesByPermission(
     Object.entries(updates).filter(([field]) => {
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
-        return hasPermission(user, 'view_insurance') || hasPermission(user, 'submit_insurance_claims');
+        return hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
