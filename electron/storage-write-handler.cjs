@@ -136,6 +136,8 @@ function createClinicStorageSetManyHandler({
           values.claims ?? store.getItem('claims'),
           values.treatments ?? store.getItem('treatments'),
           store.getItem('users'));
+      } else if (key === 'doctor_commission_payments') {
+        mergedValue = merger(store.getItem(key), incoming, session, store.getItem('users'));
       } else {
         mergedValue = merger(store.getItem(key), incoming, session);
       }

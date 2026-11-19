@@ -470,6 +470,33 @@ test('payroll-only users can append a pending deduction and approve only its dec
   assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], permissions), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
 });
 
+
+test('Main stamps payroll adjustment creator and payroll payment actor for new records', () => {
+  const users = [{ id: 'u-payroll', fullName: 'Authenticated Payroll Actor', isActive: true }];
+  const manager = { role: 'manager', userId: 'u-payroll', permissions: [] };
+  const base = [staffMember()];
+  const adjustment = payrollDeduction({ createdBy: 'Renderer Spoof' });
+  const withAdjustment = JSON.parse(mergeStaffUpdates(base,
+    [staffMember({ payrollAdjustments: [adjustment] })], manager, users))[0];
+  assert.equal(withAdjustment.payrollAdjustments[0].createdBy, 'Authenticated Payroll Actor');
+
+  const payment = salaryPayment({ paidBy: 'Renderer Spoof' });
+  const withPayment = JSON.parse(mergeStaffUpdates(base,
+    [staffMember({ payrollPayments: [payment] })], manager, users))[0];
+  assert.equal(withPayment.payrollPayments[0].paidBy, 'Authenticated Payroll Actor');
+  assert.throws(() => mergeStaffUpdates(base,
+    [staffMember({ payrollPayments: [payment] })], manager, []), /حساب ثبت‌کننده واریز حقوق/);
+  assert.throws(() => mergeStaffUpdates(base,
+    [staffMember({ payrollAdjustments: [adjustment] })], manager, []), /حساب ثبت‌کننده قلم فیش حقوقی/);
+});
+
+test('new staff records cannot smuggle payroll history into the staff collection', () => {
+  const manager = { role: 'manager', userId: 'u-payroll', permissions: [] };
+  assert.throws(() => mergeStaffUpdates([], [staffMember({
+    payrollPayments: [salaryPayment()],
+  })], manager, [{ id: 'u-payroll', fullName: 'Manager', isActive: true }]), /سابقه حقوق پرسنل باید/);
+});
+
 test('new salary deductions remain pending and unauthorized payroll changes are rejected', () => {
   assert.throws(() => mergeStaffUpdates([staffMember()], [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })], { role: 'accountant', permissions: ['manage_payroll_adjustments'] }), /کسورات جدید باید ابتدا در انتظار تصمیم بمانند/);
   assert.throws(() => mergeStaffUpdates([staffMember()], [staffMember({ payrollAdjustments: [payrollDeduction()] })], { role: 'receptionist', permissions: ['view_staff'] }), /مجوز لازم را ندارید/);
@@ -913,12 +940,26 @@ test('Main tariffs validate financial splits and prevent changes to historical t
   }, [insurer], []), /مجوز لازم/);
 });
 
-test('doctor commission settlements are immutable and append-only', () => {
+test('doctor commission settlements are append-only, permission-checked and Main-stamped', () => {
   const original = [{ id: 'settle-1', doctorId: 'd-1', amount: 5000 }];
-  const added = [...original, { id: 'settle-2', doctorId: 'd-2', amount: 7000 }];
-  assert.equal(JSON.parse(mergeDoctorCommissionPayments(original, added)).length, 2);
-  assert.throws(() => mergeDoctorCommissionPayments(original, []), /حذف سند تسویه پزشک/);
-  assert.throws(() => mergeDoctorCommissionPayments(original, [{ ...original[0], amount: 1 }]), /ویرایش سند تسویه پزشک/);
+  const added = [...original, {
+    id: 'settle-2', doctorId: 'd-2', doctorName: 'Doctor Two', periodType: 'patient_month',
+    periodKey: '1405/08', amount: 7000, paidAtJalali: '1405/08/29',
+    paidBy: 'Renderer Spoof', method: 'انتقال بانکی',
+  }];
+  const session = { role: 'accountant', userId: 'u-settlement', permissions: ['settle_doctors'] };
+  const users = [{ id: 'u-settlement', fullName: 'Authenticated Accountant', isActive: true }];
+  const merged = JSON.parse(mergeDoctorCommissionPayments(original, added, session, users));
+  assert.equal(merged.length, 2);
+  assert.equal(merged[1].paidBy, 'Authenticated Accountant');
+  assert.throws(() => mergeDoctorCommissionPayments(original, added,
+    { role: 'accountant', userId: 'u-no-permission', permissions: ['view_accounting'] }, users), /مجوز مستقل/);
+  assert.throws(() => mergeDoctorCommissionPayments(original, added, session, []), /حساب ثبت‌کننده/);
+  assert.throws(() => mergeDoctorCommissionPayments(original, [], session, users), /حذف سند تسویه پزشک/);
+  assert.throws(() => mergeDoctorCommissionPayments(original, [{ ...original[0], amount: 1 }], session, users), /ویرایش سند تسویه پزشک/);
+  assert.throws(() => mergeDoctorCommissionPayments(original, [...original, {
+    ...added[1], id: 'bad-period', periodKey: '1405/14',
+  }], session, users), /اطلاعات تسویه کارانه/);
 });
 
 test('hidden treatment rows are filtered in Main before crossing the IPC boundary', () => {

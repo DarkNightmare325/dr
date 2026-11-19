@@ -1227,6 +1227,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const after = recordMap(incoming, 'پرسنل');
   const isManager = session.role === 'manager';
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
   const canManageStaff = isManager || session.permissions.includes('manage_staff');
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
   const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments');
@@ -1239,7 +1240,6 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
         typeof payment.periodKey !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(payment.periodKey) ||
         !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
         typeof payment.paidAtJalali !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(payment.paidAtJalali) ||
-        typeof payment.paidBy !== 'string' || !payment.paidBy.trim() || payment.paidBy.length > 100 ||
         typeof payment.method !== 'string' || !payment.method.trim() || payment.method.length > 100 ||
         (payment.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300))) return false;
     return true;
@@ -1252,7 +1252,6 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
         !['addition', 'deduction'].includes(adjustment.direction) ||
         !Number.isSafeInteger(adjustment.amount) || adjustment.amount <= 0 ||
         typeof adjustment.reason !== 'string' || !adjustment.reason.trim() || adjustment.reason.length > 500 ||
-        typeof adjustment.createdBy !== 'string' || !adjustment.createdBy.trim() ||
         typeof adjustment.dateJalali !== 'string' ||
         !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(adjustment.dateJalali)) return false;
     if (adjustment.direction === 'deduction' && adjustment.deductFromSalary === true) return false;
@@ -1264,6 +1263,10 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     const previous = before.get(id);
     if (!previous) {
       if (!canManageStaff) throw new Error('برای افزودن پرسنل مجوز مدیریت پرسنل لازم است.');
+      if ((Array.isArray(incomingRaw.payrollAdjustments) && incomingRaw.payrollAdjustments.length > 0) ||
+          (Array.isArray(incomingRaw.payrollPayments) && incomingRaw.payrollPayments.length > 0)) {
+        throw new Error('سابقه حقوق پرسنل باید پس از ایجاد رکورد پرسنل، در عملیات مستقل ثبت شود.');
+      }
       continue;
     }
     const next = { ...incomingRaw };
@@ -1299,9 +1302,14 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
           throw new Error('سابقه واریز حقوق پس از ثبت قابل ویرایش نیست.');
         }
       }
-      for (const [paymentId, newPayment] of nextById) {
-        if (previousById.has(paymentId)) continue;
+      const addedPayments = [...nextById].filter(([paymentId]) => !previousById.has(paymentId));
+      for (const [, newPayment] of addedPayments) {
         if (!validNewPayrollPayment(newPayment)) throw new Error('اطلاعات واریز حقوق معتبر نیست.');
+      }
+      if (addedPayments.length && usersRaw !== undefined) {
+        if (!actor) throw new Error('حساب ثبت‌کننده واریز حقوق معتبر نیست.');
+        next.payrollPayments = next.payrollPayments.map(payment => previousById.has(payment.id)
+          ? payment : { ...payment, paidBy: actor.fullName });
       }
     }
     const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
@@ -1338,11 +1346,16 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
           throw new Error('قلم فیش حقوقی پس از ثبت قابل ویرایش نیست؛ فقط تصمیم کسر از حقوق قابل تغییر است.');
         }
       }
-      for (const [adjustmentId, newAdjustment] of nextById) {
-        if (previousById.has(adjustmentId)) continue;
+      const addedAdjustments = [...nextById].filter(([adjustmentId]) => !previousById.has(adjustmentId));
+      for (const [, newAdjustment] of addedAdjustments) {
         if (!validNewAdjustment(newAdjustment)) {
           throw new Error('قلم جدید فیش حقوقی نامعتبر است؛ کسورات جدید باید ابتدا در انتظار تصمیم بمانند.');
         }
+      }
+      if (addedAdjustments.length && usersRaw !== undefined) {
+        if (!actor) throw new Error('حساب ثبت‌کننده قلم فیش حقوقی معتبر نیست.');
+        next.payrollAdjustments = nextPayroll.map(adjustment => previousById.has(adjustment.id)
+          ? adjustment : { ...adjustment, createdBy: actor.fullName });
       }
     }
 
@@ -1822,8 +1835,35 @@ function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, 
   return JSON.stringify(merged);
 }
 
-function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
-  return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
+function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersRaw) {
+  const merged = JSON.parse(mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک'));
+  const existing = recordMap(parseRecordArray(existingRaw, 'تسویه‌های ذخیره‌شده'), 'تسویه پزشک');
+  const additions = merged.filter(payment => !existing.has(payment.id));
+  if (!additions.length) return JSON.stringify(merged);
+  if (!session || (session.role !== 'manager' && !session.permissions.includes('settle_doctors'))) {
+    throw new Error('برای ثبت تسویه کارانه پزشک مجوز مستقل لازم است.');
+  }
+  const users = usersRaw === undefined ? null : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users?.find(user => user.id === session.userId && user.isActive);
+  if (users && !actor) throw new Error('حساب ثبت‌کننده تسویه کارانه معتبر نیست.');
+  const normalized = merged.map(payment => {
+    if (existing.has(payment.id)) return payment;
+    const validPeriod = payment.periodType === 'patient_month'
+      ? typeof payment.periodKey === 'string' && /^\d{4}\/(0[1-9]|1[0-2])$/.test(payment.periodKey)
+      : payment.periodType === 'insurance_quarter' && typeof payment.periodKey === 'string' && /^\d{4}-Q[1-4]$/.test(payment.periodKey);
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
+        typeof payment.id !== 'string' || !payment.id || payment.id.length > 128 ||
+        typeof payment.doctorId !== 'string' || !payment.doctorId.trim() ||
+        typeof payment.doctorName !== 'string' || !payment.doctorName.trim() || payment.doctorName.length > 120 ||
+        !validPeriod || !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+        typeof payment.paidAtJalali !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(payment.paidAtJalali) ||
+        (payment.method !== undefined && (typeof payment.method !== 'string' || !payment.method.trim() || payment.method.length > 100)) ||
+        (payment.note !== undefined && (typeof payment.note !== 'string' || payment.note.length > 300))) {
+      throw new Error('اطلاعات تسویه کارانه پزشک معتبر نیست.');
+    }
+    return usersRaw !== undefined ? { ...payment, paidBy: actor.fullName } : payment;
+  });
+  return JSON.stringify(normalized);
 }
 
 module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };

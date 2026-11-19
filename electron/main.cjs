@@ -784,7 +784,8 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session,
         store.getItem('claims'), store.getItem('treatments'), store.getItem('users'));
     }
-    if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
+    if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(
+      store.getItem('doctor_commission_payments'), value, session, store.getItem('users'));
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
