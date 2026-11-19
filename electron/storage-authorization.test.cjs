@@ -332,6 +332,23 @@ test('treatment list hides financial amounts unless the user has financial visib
     permissions: ['view_accounting'],
   }));
   assert.deepEqual(financial, treatment);
+
+  const historicalTreatments = [
+    { ...treatment, id: 't-today', dateJalali: '1405/08/29' },
+    { ...treatment, id: 't-old', dateJalali: '1405/08/28' },
+  ];
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(historicalTreatments, {
+      role: 'doctor', permissions: ['view_treatments'],
+    }, '1405/08/29')).map(record => record.id),
+    ['t-today'],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(historicalTreatments, {
+      role: 'accountant', permissions: ['view_accounting'],
+    }, '1405/08/29')).map(record => record.id),
+    ['t-today', 't-old'],
+  );
 });
 
 const staffMember = (overrides = {}) => ({
@@ -603,6 +620,7 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   ];
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
 });
 

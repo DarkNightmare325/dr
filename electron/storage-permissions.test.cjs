@@ -42,3 +42,10 @@ test('manager and software-support storage exceptions remain narrowly scoped', (
   assert.equal(hasKeyPermission({ role: 'software_support', permissions: [] }, 'users', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'software_support', permissions: [] }, 'patients', 'read'), false);
 });
+
+
+test('legacy accounting access retains complete treatment and payment reads', () => {
+  const accountant = { role: 'accountant', permissions: ['view_accounting'] };
+  assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);
+});
