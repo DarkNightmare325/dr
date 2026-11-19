@@ -4,7 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -411,9 +411,9 @@ function requireStorage(event, options = {}) {
 const KEY_PERMISSIONS = Object.freeze({
   patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'view_payments', 'view_accounting', 'view_national_id', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
-  treatments: { read: ['view_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'create_treatments', 'edit_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments'] },
-  payments: { read: ['view_payments', 'create_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
-  installment_plans: { read: ['view_payments', 'manage_installments', 'manage_installments_restricted', 'view_accounting'], write: ['manage_installments', 'manage_installments_restricted'] },
+  treatments: { read: ['view_treatments', 'view_all_treatments'], write: ['create_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
+  payments: { read: ['view_payments', 'view_all_payments'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
+  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['manage_installments', 'manage_installments_restricted'] },
   insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
@@ -470,22 +470,39 @@ function mergeSafeAuditUpdates(store, incoming, session) {
   if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
   const additions = [];
   const seen = new Set(existingIds);
+  const now = new Date();
+  const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
   for (const entry of incoming) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
         typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
-        typeof entry.actorId !== 'string' || entry.actorId !== session.userId ||
         typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
         typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
-        typeof entry.timestampJalali !== 'string' || entry.timestampJalali.length > 64 ||
         (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
         (entry.details !== undefined && (typeof entry.details !== 'string' || entry.details.length > 3000)) ||
         (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
-        (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000))) {
-      throw new Error('ساختار رویداد ممیزی جدید معتبر نیست.');
+        (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000)) ||
+        entry.treatmentId !== undefined || entry.changedFields !== undefined ||
+        entry.previousValues !== undefined || entry.newValues !== undefined ||
+        entry.occurredAtUtc !== undefined ||
+        (entry.module === 'درمان' && entry.action === 'ویرایش اطلاعات مالی درمان')) {
+      throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
     }
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
-    additions.push({ ...entry, actorName: actor.fullName });
+    additions.push({
+      id: entry.id,
+      actorId: session.userId,
+      actorName: actor.fullName,
+      module: entry.module,
+      action: entry.action,
+      target: entry.target,
+      details: entry.details,
+      outcome: entry.outcome,
+      reason: entry.reason,
+      timestampJalali,
+      occurredAtUtc: now.toISOString(),
+    });
   }
   return JSON.stringify([...additions, ...existing]);
 }
@@ -637,7 +654,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
     if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
@@ -680,9 +697,22 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
     values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
   }
+  let auditRecords = null;
   if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
     const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
-    values = { ...values, audit: mergeSafeAuditUpdates(store, incoming, session) };
+    auditRecords = JSON.parse(mergeSafeAuditUpdates(store, incoming, session));
+  }
+  if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
+    const financialEvents = createTreatmentFinancialAuditEvents(
+      store.getItem('treatments'), values.treatments, session, store.getItem('users'),
+    );
+    if (financialEvents.length) {
+      const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
+      values = { ...values, audit: JSON.stringify([...financialEvents, ...currentAudit]) };
+    }
+  }
+  if (auditRecords && !Object.prototype.hasOwnProperty.call(values, 'audit')) {
+    values = { ...values, audit: JSON.stringify(auditRecords) };
   }
   store.setMany(values);
   if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
