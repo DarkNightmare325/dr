@@ -3160,6 +3160,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const fileNumber = storedPatient.fileNumber;
     installmentSelectionFileNumber.current = fileNumber;
+    setInstallmentPlans([]);
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
       window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
         if (installmentSelectionFileNumber.current !== fileNumber) return;
