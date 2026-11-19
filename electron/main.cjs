@@ -651,7 +651,9 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
     const merged = key === 'treatments'
       ? merger(store.getItem(key), incoming, session, store.getItem('users'))
-      : merger(store.getItem(key), incoming, session);
+      : key === 'claims'
+        ? merger(store.getItem(key), incoming, session, values.treatments ?? store.getItem('treatments'), store.getItem('users'))
+        : merger(store.getItem(key), incoming, session);
     values = { ...values, [key]: merged };
     premergedFinancialKeys.add(key);
   }
@@ -692,6 +694,13 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
     auditRecords = JSON.parse(mergeSafeAuditUpdates(store.getItem('audit'), incoming, session, store.getItem('users')));
     values = { ...values, audit: JSON.stringify(auditRecords) };
+  }
+  if (Object.prototype.hasOwnProperty.call(values, 'claims') || Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
+    validateInsuranceClaimReceipts(
+      values.claims ?? store.getItem('claims'),
+      values.insurance_receipts ?? store.getItem('insurance_receipts'),
+      values.treatments ?? store.getItem('treatments'),
+    );
   }
   if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
     const financialEvents = createTreatmentFinancialAuditEvents(
@@ -852,8 +861,14 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     }
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
-    if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
-    if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
+    if (key === 'claims') {
+      value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
+      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));
+    }
+    if (key === 'insurance_receipts') {
+      value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
+      validateInsuranceClaimReceipts(store.getItem('claims'), value, store.getItem('treatments'));
+    }
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));

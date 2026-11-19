@@ -20,6 +20,7 @@ function sanitizePatientList(raw, session) {
   const canViewAppointments = manager || permissions.has('view_appointments');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance');
+  const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatments = manager || permissions.has('view_treatments');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
 
@@ -42,6 +43,7 @@ function sanitizePatientList(raw, session) {
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
+    referralLetters: canViewInsurance || canSubmitInsuranceClaims ? patient.referralLetters : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatments ? patient.currentMedications : undefined,
@@ -211,6 +213,36 @@ function calculatePatientBalanceDeltas(
   return deltas;
 }
 
+
+function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
+  if (!Array.isArray(previousRaw) || !Array.isArray(incomingRaw) || previousRaw.length !== incomingRaw.length) return null;
+  const fields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'];
+  let changed = false;
+  const merged = [];
+  for (let index = 0; index < previousRaw.length; index += 1) {
+    const previous = previousRaw[index];
+    const proposed = incomingRaw[index];
+    if (!previous || !proposed || typeof previous !== 'object' || typeof proposed !== 'object' ||
+        previous.id !== proposed.id) return null;
+    const stripFlags = value => {
+      const copy = { ...value };
+      for (const field of fields) delete copy[field];
+      return copy;
+    };
+    if (JSON.stringify(stable(stripFlags(previous))) !== JSON.stringify(stable(stripFlags(proposed)))) return null;
+    const next = { ...previous };
+    for (const field of fields) {
+      if (proposed[field] !== undefined && typeof proposed[field] !== 'boolean') return null;
+      if (proposed[field] !== undefined && proposed[field] !== previous[field]) {
+        next[field] = proposed[field];
+        changed = true;
+      }
+    }
+    merged.push(next);
+  }
+  return changed ? merged : null;
+}
+
 function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map()) {
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
@@ -248,9 +280,18 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const candidate = { ...patient };
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
     if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
-      for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) {
+      for (const field of ['insuranceNumber', 'insuranceExpiry']) {
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
+      }
+      if (!session.permissions.includes('submit_insurance_claims')) {
+        if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
+        else delete candidate.referralLetters;
+      } else {
+        const materialUpdates = mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters);
+        if (materialUpdates) candidate.referralLetters = materialUpdates;
+        else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
+        else delete candidate.referralLetters;
       }
     }
     if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
@@ -265,7 +306,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const demographicChanges = Array.from(changed).some(key =>
       key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive'
     );
-    if (demographicChanges && !session.permissions.includes('edit_patients') && session.role !== 'manager') {
+    const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
+      (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('submit_insurance_claims'));
+    if (demographicChanges && !referralMaterialsOnly &&
+        !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
     if (changed.has('balance') && session.role !== 'manager') {
@@ -1065,7 +1109,182 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   return JSON.stringify(incoming.map(item => after.get(item.id)));
 }
 
-function mergeClaims(existingRaw, incomingRaw) {
+
+const CLAIM_SUBMISSION_FIELDS = new Set(['submissionStatus', 'submissionDateJalali', 'submittedBy', 'submissionBatchNo']);
+const CLAIM_DOCUMENT_FIELDS = new Set(['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived']);
+const CLAIM_REVIEW_FIELDS = new Set(['acceptedAmount', 'rejectedAmount', 'status', 'managerDecision', 'decisionDateJalali', 'decisionAppliedToPatient', 'decisionNotes']);
+const CLAIM_CLOSE_FIELDS = new Set(['isClosed', 'closedAtJalali', 'closedBy']);
+const CLAIM_IDENTITY_FIELDS = new Set([
+  'id', 'fileNumber', 'patientName', 'patientNationalId', 'patientPhone', 'insurerId', 'insurerName',
+  'referralLetterId', 'isInsuranceOnly', 'treatmentId', 'serviceName', 'isImplant',
+  'letterOfIntroDateJalali', 'letterOfIntroNumber', 'insurancePolicyNumber',
+  'expectedInsuranceAmount', 'claimedAmount',
+]);
+function validateInsuranceClaimLink(claim, treatments) {
+  const treatmentMap = recordMap(treatments, 'درمان');
+  const billingLine = treatmentMap.get(claim.treatmentId);
+  const parent = billingLine && treatmentMap.get(billingLine.parentTreatmentId);
+  if (!billingLine || billingLine.serviceRole !== 'insurance_claim' || !parent ||
+      parent.serviceRole !== 'performed' || parent.fileNumber !== claim.fileNumber ||
+      billingLine.fileNumber !== claim.fileNumber || parent.insurerId !== claim.insurerId ||
+      billingLine.insurerId !== claim.insurerId || parent.referralLetterId !== claim.referralLetterId ||
+      billingLine.serviceName !== claim.serviceName || parent.insuranceClaimServiceName !== claim.serviceName ||
+      parent.insuranceClaimBaseAmount !== claim.claimedAmount ||
+      parent.insuranceShare !== claim.expectedInsuranceAmount ||
+      Boolean(parent.isInsuranceOnly) !== Boolean(claim.isInsuranceOnly) ||
+      billingLine.grossAmount !== 0 || billingLine.insuranceShare !== 0 ||
+      billingLine.patientShare !== 0 || billingLine.discount !== 0 || billingLine.netPayable !== 0) {
+    throw new Error('سند بیمه باید به ردیف مالی معتبر و درمان اصلی همان پرونده و بیمه‌گر متصل باشد.');
+  }
+}
+function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw) {
+  const existing = parseRecordArray(existingRaw, 'اسناد بیمه ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'اسناد بیمه ارسالی');
+  const before = recordMap(existing, 'سند بیمه');
+  const after = recordMap(incoming, 'سند بیمه');
+  const treatments = parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با اسناد بیمه');
+  const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  const manager = session.role === 'manager';
+  const canSubmit = manager || session.permissions.includes('submit_insurance_claims') || session.permissions.includes('manage_tariffs');
+  const canReceive = manager || session.permissions.includes('receive_insurance_payments') || session.permissions.includes('manage_tariffs');
+
+  for (const [id, next] of after) {
+    const previous = before.get(id);
+    if (!previous) {
+      if (!manager && !session.permissions.includes('create_treatments')) {
+        throw new Error('ایجاد سند بیمه فقط همراه با ثبت درمان مجاز است.');
+      }
+      validateInsuranceClaimLink(next, treatments);
+      if (existing.some(claim => claim.treatmentId === next.treatmentId)) {
+        throw new Error('برای این ردیف مالی بیمه قبلاً سند مطالبه ثبت شده است.');
+      }
+      const accepted = next.acceptedAmount ?? 0;
+      const rejected = next.rejectedAmount ?? 0;
+      if (![accepted, rejected, next.claimedAmount, next.expectedInsuranceAmount].every(Number.isSafeInteger) ||
+          accepted < 0 || rejected < 0 || next.claimedAmount < 0 || next.expectedInsuranceAmount < 0 ||
+          accepted + rejected > next.expectedInsuranceAmount ||
+          next.submissionStatus !== 'unsubmitted' ||
+          (next.managerDecision !== undefined && !['transfer_to_patient', 'discount', 'remain_receivable'].includes(next.managerDecision)) ||
+          (next.isInsuranceOnly === true && next.decisionAppliedToPatient === true)) {
+        throw new Error('مقادیر اولیه سند بیمه معتبر نیست.');
+      }
+      continue;
+    }
+
+    const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(field =>
+      JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))
+    ));
+    if (!changed.size) continue;
+    for (const field of CLAIM_IDENTITY_FIELDS) {
+      if (changed.has(field)) throw new Error('هویت سند بیمه و ارتباط آن با درمان اصلی قابل تغییر نیست.');
+    }
+    const submissionChanges = [...changed].filter(field => CLAIM_SUBMISSION_FIELDS.has(field));
+    const documentChanges = [...changed].filter(field => CLAIM_DOCUMENT_FIELDS.has(field));
+    const reviewChanges = [...changed].filter(field => CLAIM_REVIEW_FIELDS.has(field));
+    const closeChanges = [...changed].filter(field => CLAIM_CLOSE_FIELDS.has(field));
+    const classified = new Set([...submissionChanges, ...documentChanges, ...reviewChanges, ...closeChanges]);
+    if ([...changed].some(field => !classified.has(field))) {
+      throw new Error('فیلد ناشناخته یا غیرمجاز در سند بیمه ارسال شده است.');
+    }
+    if (submissionChanges.length && !canSubmit) throw new Error('برای ارسال اسناد بیمه مجوز مستقل لازم است.');
+    if (documentChanges.length && !canSubmit) throw new Error('برای به‌روزرسانی مدارک بیمه مجوز مستقل لازم است.');
+    if (reviewChanges.length && !canReceive) throw new Error('برای ثبت نتیجه رسیدگی و وصول بیمه مجوز مستقل لازم است.');
+    if (closeChanges.length && !canReceive) throw new Error('برای بستن مطالبه بیمه مجوز مستقل لازم است.');
+
+    if (submissionChanges.length &&
+        (previous.submissionStatus !== 'unsubmitted' || next.submissionStatus !== 'submitted' ||
+         typeof next.submissionBatchNo !== 'string' || !next.submissionBatchNo.trim())) {
+      throw new Error('وضعیت ارسال سند بیمه فقط یک‌بار از «ارسال‌نشده» به «ارسال‌شده» قابل تغییر است.');
+    }
+    for (const field of documentChanges) {
+      if (typeof next[field] !== 'boolean') throw new Error('وضعیت مدارک بیمه باید درست/نادرست باشد.');
+    }
+    if (reviewChanges.length) {
+      const accepted = next.acceptedAmount;
+      const rejected = next.rejectedAmount;
+      const limit = next.expectedInsuranceAmount ?? next.claimedAmount;
+      if (!Number.isSafeInteger(accepted) || accepted < 0 ||
+          !Number.isSafeInteger(rejected) || rejected < 0 ||
+          !Number.isSafeInteger(limit) || limit < 0 || accepted + rejected > limit ||
+          !['submitted', 'accepted', 'rejected', 'paid'].includes(next.status) ||
+          (next.managerDecision !== undefined && !['transfer_to_patient', 'discount', 'remain_receivable'].includes(next.managerDecision)) ||
+          (next.decisionAppliedToPatient !== undefined && typeof next.decisionAppliedToPatient !== 'boolean') ||
+          (next.decisionAppliedToPatient === true && (next.managerDecision !== 'transfer_to_patient' || next.isInsuranceOnly === true)) ||
+          (next.isInsuranceOnly === true && next.managerDecision !== undefined && next.managerDecision !== 'remain_receivable') ||
+          (next.decisionNotes !== undefined && (typeof next.decisionNotes !== 'string' || next.decisionNotes.length > 1000))) {
+        throw new Error('نتیجه مالی رسیدگی بیمه معتبر نیست.');
+      }
+    }
+    if (closeChanges.length && (previous.isClosed === true || next.isClosed !== true)) {
+      throw new Error('بستن مطالبه بیمه فقط یک‌بار مجاز است و قابل بازگشایی نیست.');
+    }
+    const normalized = { ...next };
+    if (submissionChanges.length) {
+      if (!actor) throw new Error('حساب ثبت‌کننده ارسال بیمه معتبر نیست.');
+      normalized.submissionDateJalali = getCurrentJalaliDateTehran();
+      normalized.submittedBy = actor.fullName;
+      normalized.submissionStatus = 'submitted';
+    }
+    if (closeChanges.length) {
+      if (!actor) throw new Error('حساب ثبت‌کننده بستن مطالبه معتبر نیست.');
+      normalized.closedAtJalali = getCurrentJalaliDateTehran();
+      normalized.closedBy = actor.fullName;
+    }
+    after.set(id, normalized);
+  }
+
+  for (const id of before.keys()) {
+    if (!after.has(id)) throw new Error('حذف فیزیکی سند بیمه مجاز نیست؛ وضعیت آن باید با سابقه قابل پیگیری اصلاح شود.');
+  }
+  return JSON.stringify(incoming.map(claim => after.get(claim.id) || claim));
+}
+
+function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw) {
+  const claims = parseRecordArray(claimsRaw, 'اسناد بیمه ذخیره‌شده');
+  const receipts = parseRecordArray(receiptsRaw, 'رسیدهای بیمه ذخیره‌شده');
+  const treatments = recordMap(parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با رسید بیمه'), 'درمان');
+  const claimMap = recordMap(claims, 'سند بیمه');
+  const totals = new Map();
+  for (const receipt of receipts) {
+    const claim = claimMap.get(receipt.claimId);
+    const billingLine = treatments.get(receipt.treatmentId);
+    const date = normalizeJalaliDate(receipt.dateJalali);
+    const [year, month, day] = date.split('/').map(Number);
+    if (!claim || !billingLine || billingLine.serviceRole !== 'insurance_claim' ||
+        claim.treatmentId !== receipt.treatmentId || claim.fileNumber !== receipt.fileNumber ||
+        claim.patientName !== receipt.patientName || claim.insurerId !== receipt.insurerId ||
+        claim.insurerName !== receipt.insurerName || billingLine.fileNumber !== receipt.fileNumber ||
+        billingLine.insurerId !== receipt.insurerId || billingLine.doctorId !== receipt.doctorId ||
+        billingLine.doctorName !== receipt.doctorName ||
+        !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0 ||
+        typeof receipt.method !== 'string' || !receipt.method.trim() ||
+        !/^\d{4}\/\d{2}\/\d{2}$/.test(date) ||
+        !Number.isInteger(year) || year < 1200 || year > 1600 ||
+        !Number.isInteger(month) || month < 1 || month > 12 ||
+        !Number.isInteger(day) || day < 1 || day > 31 ||
+        typeof receipt.createdBy !== 'string' || !receipt.createdBy.trim()) {
+      throw new Error('رسید بیمه باید به مطالبه، درمان، بیمار و بیمه‌گر معتبر متصل باشد و مبلغ/تاریخ صحیح داشته باشد.');
+    }
+    const total = (totals.get(receipt.claimId) || 0) + receipt.amount;
+    if (!Number.isSafeInteger(total)) throw new Error('مجموع وصول بیمه از محدوده عددی مجاز خارج است.');
+    totals.set(receipt.claimId, total);
+  }
+  for (const claim of claims) {
+    const received = totals.get(claim.id) || 0;
+    const accepted = Number.isSafeInteger(claim.acceptedAmount) ? claim.acceptedAmount : 0;
+    const rejected = Number.isSafeInteger(claim.rejectedAmount) ? claim.rejectedAmount : 0;
+    const dueIncludesRejected = claim.isInsuranceOnly === true ||
+      claim.managerDecision === undefined || claim.managerDecision === 'remain_receivable';
+    const insurerDue = accepted + (dueIncludesRejected ? rejected : 0);
+    if (!Number.isSafeInteger(insurerDue) || received > insurerDue) {
+      throw new Error('وصول ثبت‌شده بیمه نمی‌تواند از مانده مجاز مطالبه بیشتر باشد.');
+    }
+  }
+  return true;
+}
+
+
   const existing = parseRecordArray(existingRaw, 'اسناد بیمه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'اسناد بیمه ارسالی');
   const before = recordMap(existing, 'سند بیمه');
@@ -1099,4 +1318,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
