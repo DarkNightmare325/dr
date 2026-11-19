@@ -560,7 +560,10 @@ ipcMain.handle('clinic-installments:clear-selection', (event) => {
 
 ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   const { store, session } = requireStorage(event);
-  if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
+  if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) {
+    restrictedInstallmentSelectionBySender.delete(event.sender.id);
+    throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
+  }
   const permissions = new Set(session.permissions || []);
   const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
   const canViewPatient = canAccessPatientForRestrictedInstallments(session, fileNumber, {
@@ -571,7 +574,10 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
     today: getCurrentJalaliDateTehran(),
   });
   const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('pay_installments') || permissions.has('view_patient_installments')) && canViewPatient;
-  if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
+  if (!canViewAll && !canViewRestricted) {
+    restrictedInstallmentSelectionBySender.delete(event.sender.id);
+    return { ok: true, value: '[]' };
+  }
   const patients = JSON.parse(store.getItem('patients') || '[]');
   const selectedPatient = patients.find(patient => patient.fileNumber === fileNumber && patient.isActive !== false);
   if (!selectedPatient) {
