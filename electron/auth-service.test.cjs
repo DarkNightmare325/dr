@@ -403,3 +403,23 @@ test('new user links automatically only to one exact active staff member with th
  const created=await service.createUser(10,{username:'doctor',fullName:'Clinic Doctor',role:'doctor',roleTitle:'پزشک',permissions:['view_treatments'],password:'DoctorPass!2026'});
  assert.equal(created.staffId,'doctor-staff');
 });
+
+
+test('insurance manager staff can be linked to an insurance_manager account', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'admin', fullName: 'Clinic Manager', password: 'StrongClinicPass!2026',
+  }, 10);
+  store.setItem('staff', JSON.stringify([{
+    id: 'insurance-staff-1', status: 'active', role: 'insurance_manager', fullName: 'Insurance Manager',
+  }]));
+  const created = await service.createUser(10, {
+    username: 'insmanager', fullName: 'Insurance Manager', role: 'insurance_manager',
+    roleTitle: 'مسئول بیمه', staffId: 'insurance-staff-1',
+    permissions: ['view_insurance', 'view_patient_installments'], password: 'InsurancePass!2026',
+  });
+  assert.equal(created.role, 'insurance_manager');
+  assert.equal(created.staffId, 'insurance-staff-1');
+  assert.equal(store.users()[1].staffId, 'insurance-staff-1');
+});
