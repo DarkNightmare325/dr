@@ -1285,15 +1285,6 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw) {
 }
 
 
-  const existing = parseRecordArray(existingRaw, 'اسناد بیمه ذخیره‌شده');
-  const incoming = parseRecordArray(incomingRaw, 'اسناد بیمه ارسالی');
-  const before = recordMap(existing, 'سند بیمه');
-  const after = recordMap(incoming, 'سند بیمه');
-  for (const id of before.keys()) {
-    if (!after.has(id)) throw new Error('حذف فیزیکی سند بیمه مجاز نیست؛ وضعیت آن باید با سابقه قابل پیگیری اصلاح شود.');
-  }
-  return JSON.stringify(incoming);
-}
 
 function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
   const existing = parseRecordArray(existingRaw, label + ' ذخیره‌شده');
