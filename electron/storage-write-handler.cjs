@@ -183,6 +183,5 @@ function createClinicStorageSetManyHandler({
   return { ok: true };
   };
 }
-}
 
 module.exports = { createClinicStorageSetManyHandler };
