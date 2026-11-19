@@ -592,6 +592,12 @@ ipcMain.on('clinic-branding:get-identity', (event) => {
   }
 });
 
+ipcMain.handle('clinic-installments:clear-selection', (event) => {
+  requireStorage(event);
+  restrictedInstallmentSelectionBySender.delete(event.sender.id);
+  return { ok: true };
+});
+
 ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   const { store, session } = requireStorage(event);
   if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
