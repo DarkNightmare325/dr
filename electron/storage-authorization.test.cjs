@@ -1186,3 +1186,61 @@ test('installment receipt text alone cannot bypass patient balance validation', 
   };
   assert.throws(() => calculatePatientBalanceDeltas([], [], [], [forged], [], [], [], []), /مطابقت داشته باشد/);
 });
+
+
+test('insurance-only treatment rows are hidden at the Main boundary without their dedicated view grant', () => {
+  const today = getCurrentJalaliDateTehran();
+  const treatments = [
+    { id: 'ordinary', dateJalali: today, serviceRole: 'performed', isInsuranceOnly: false },
+    { id: 'insurance-only', dateJalali: today, serviceRole: 'performed', isInsuranceOnly: true },
+    { id: 'insurance-billing-line', dateJalali: today, serviceRole: 'insurance_claim', isInsuranceOnly: true },
+  ];
+  const standard = JSON.parse(sanitizeTreatmentList(treatments, {
+    role: 'receptionist', permissions: ['view_treatments'],
+  }));
+  assert.deepEqual(standard.map(item => item.id), ['ordinary']);
+  const permitted = JSON.parse(sanitizeTreatmentList(treatments, {
+    role: 'insurance_manager', permissions: ['view_treatments', 'view_insurance_only_treatments'],
+  }));
+  assert.deepEqual(permitted.map(item => item.id), ['ordinary', 'insurance-only', 'insurance-billing-line']);
+});
+
+test('Main requires a separate grant to create insurance-only treatments and validates linked billing rows', () => {
+  const today = getCurrentJalaliDateTehran();
+  const base = {
+    id: 't-parent', fileNumber: 5, patientName: 'A B', dateJalali: today,
+    serviceCode: 'S-1', serviceName: 'Service', grossAmount: 1000,
+    insuranceShare: 700, patientShare: 300, discount: 0, netPayable: 300,
+    insuranceClaimBaseAmount: 1000, insuranceClaimServiceCode: 'I-1',
+    insuranceClaimServiceName: 'Insurance service', serviceRole: 'performed',
+    isInsuranceOnly: true, createdBy: 'spoof', createdAtJalali: 'spoof',
+  };
+  const users = [{ id: 'u-1', fullName: 'Insurance User', isActive: true }];
+  assert.throws(() => mergeTreatments([], [base], {
+    role: 'doctor', userId: 'u-1', permissions: ['create_treatments'],
+  }, users, today), /خدمت صرفاً بیمه‌ای/);
+  const parent = { ...base, createdBy: 'Insurance User' };
+  const child = {
+    ...parent,
+    id: 't-child',
+    serviceRole: 'insurance_claim',
+    parentTreatmentId: 't-parent',
+    serviceCode: 'I-1',
+    serviceName: 'Insurance service',
+    grossAmount: 0,
+    insuranceShare: 0,
+    patientShare: 0,
+    discount: 0,
+    netPayable: 0,
+  };
+  const merged = JSON.parse(mergeTreatments([], [parent, child], {
+    role: 'insurance_manager', userId: 'u-1',
+    permissions: ['create_treatments', 'create_insurance_only_treatments'],
+  }, users, today));
+  assert.equal(merged.length, 2);
+  assert.equal(merged[1].parentTreatmentId, 't-parent');
+  assert.throws(() => mergeTreatments([], [{ ...child, parentTreatmentId: 'missing' }], {
+    role: 'insurance_manager', userId: 'u-1',
+    permissions: ['create_treatments', 'create_insurance_only_treatments'],
+  }, users, today), /درمان اصلی معتبر/);
+});

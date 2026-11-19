@@ -62,3 +62,11 @@ test('atomic patient writes are permitted for the linked financial workflow perm
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_installment_plans'] }, 'installment_plans', 'write'), true);
 });
+
+
+test('insurance-only treatment permissions unlock the treatment collection independently', () => {
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['create_insurance_only_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patients'] }, 'treatments', 'read'), false);
+});

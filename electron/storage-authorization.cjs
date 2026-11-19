@@ -344,7 +344,11 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
-  const visibleTreatments = canViewHidden ? visibleByDate : visibleByDate.filter(treatment => !treatment.isHiddenFromReception);
+  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const visibleTreatments = visibleByDate.filter(treatment =>
+    (canViewHidden || !treatment.isHiddenFromReception) &&
+    (canViewInsuranceOnly || (!treatment.isInsuranceOnly && treatment.serviceRole !== 'insurance_claim'))
+  );
   if (canViewFinancials) return JSON.stringify(visibleTreatments);
   return JSON.stringify(visibleTreatments.map(treatment => ({
     ...treatment,
@@ -726,9 +730,12 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const canViewAll = manager || permissions.has('view_all_treatments');
   const canViewToday = canViewAll || permissions.has('view_treatments');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
+  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
   const canSeeExistingTreatment = treatment => canViewToday &&
     (canViewAll || normalizeJalaliDate(treatment.dateJalali) === today) &&
-    (canViewHidden || !treatment.isHiddenFromReception);
+    (canViewHidden || !treatment.isHiddenFromReception) &&
+    (canViewInsuranceOnly || !isInsuranceOnlyRecord(treatment));
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const now = new Date();
@@ -739,6 +746,16 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     if (!previous) {
       validateTreatmentFinancialValues(next);
       if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
+      if (next.serviceRole !== undefined && !['performed', 'insurance_claim'].includes(next.serviceRole)) {
+        throw new Error('نوع نقش خدمت درمانی معتبر نیست.');
+      }
+      if (next.serviceRole === 'insurance_claim' && !next.parentTreatmentId) {
+        throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
+      }
+      if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
+          !manager && !session.permissions.includes('create_insurance_only_treatments')) {
+        throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+      }
       if (next.isHiddenFromReception && !manager && !session.permissions.includes('manage_hidden_treatments')) {
         throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
       }
@@ -752,6 +769,16 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))));
     if (!changed.size) return next;
     if (changed.has('createdBy') || changed.has('createdAtJalali')) throw new Error('تغییر ثبت‌کننده یا زمان ثبت درمان از مسیر ویرایش مجاز نیست.');
+    if (previous.serviceRole === 'insurance_claim') {
+      throw new Error('ردیف مالی بیمه از مسیر ویرایش مستقیم قابل تغییر نیست.');
+    }
+    for (const field of ['id', 'fileNumber', 'serviceRole', 'parentTreatmentId']) {
+      if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
+    }
+    if (changed.has('isInsuranceOnly') && next.isInsuranceOnly === true &&
+        !manager && !session.permissions.includes('create_insurance_only_treatments')) {
+      throw new Error('برای تبدیل خدمت به خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+    }
     if (changed.has('isHiddenFromReception') && !manager && !session.permissions.includes('manage_hidden_treatments')) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
@@ -772,6 +799,20 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     }
   }
   const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
+  for (const treatment of normalized) {
+    if (treatment.serviceRole !== 'insurance_claim') continue;
+    const parent = normalizedById.get(treatment.parentTreatmentId) || before.get(treatment.parentTreatmentId);
+    if (!parent || parent.serviceRole !== 'performed' ||
+        parent.fileNumber !== treatment.fileNumber ||
+        parent.patientName !== treatment.patientName ||
+        parent.insuranceClaimServiceCode !== treatment.serviceCode ||
+        parent.insuranceClaimServiceName !== treatment.serviceName ||
+        parent.insuranceClaimBaseAmount !== treatment.insuranceClaimBaseAmount ||
+        treatment.grossAmount !== 0 || treatment.insuranceShare !== 0 ||
+        treatment.patientShare !== 0 || treatment.discount !== 0 || treatment.netPayable !== 0) {
+      throw new Error('ردیف مالی بیمه باید به درمان اصلی معتبر متصل باشد و مبلغ مستقلی نداشته باشد.');
+    }
+  }
   const merged = existing.map(previous => normalizedById.get(previous.id) || previous);
   for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
   return JSON.stringify(merged);

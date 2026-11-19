@@ -6,7 +6,7 @@ const ALL_PERMISSION_IDS = new Set(Object.keys(permissionRegistry.permissions));
 const KEY_PERMISSIONS = Object.freeze({
   patients: { read: ['view_patients', 'view_all_patients', 'view_financial_balance', 'view_payments', 'view_accounting', 'view_national_id', 'create_patients', 'edit_patients'], write: ['create_patients', 'edit_patients', 'delete_patients', 'create_payments', 'create_treatments', 'edit_treatment_financials', 'manage_tariffs', 'create_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
-  treatments: { read: ['view_treatments', 'view_all_treatments', 'view_accounting'], write: ['create_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
+  treatments: { read: ['view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'view_accounting'], write: ['create_treatments', 'create_insurance_only_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
   payments: { read: ['view_payments', 'view_all_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
   installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['create_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments'] },
   insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },

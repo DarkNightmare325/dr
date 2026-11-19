@@ -1291,8 +1291,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
     if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
+    if (tData.isInsuranceOnly && !hasPermission(currentUser, 'create_insurance_only_treatments')) {
+      logAuditEvent('ثبت درمان', 'رد ثبت خدمت صرفاً بیمه‌ای فاقد مجوز', 'مجوز مستقل ثبت خدمت صرفاً بیمه‌ای برای این حساب فعال نیست.', `پرونده ${tData.fileNumber}`, 'failure');
+      return null;
+    }
     if (tData.isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
-      logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز بیمه یا مدیریت برای مخفی‌کردن درمان وجود ندارد.', `پرونده ${tData.fileNumber}`, 'failure');
+      logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز مستقل مدیریت درمان مخفی برای این حساب فعال نیست.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
     if (!isCurrentWorkDayOpen) {
