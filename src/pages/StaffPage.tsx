@@ -87,6 +87,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'manage_discounts', label: 'اعطای تخفیف با ثبت دلیل' },
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
+      { key: 'view_patient_installments', label: 'مشاهده اقساط پرونده انتخاب‌شده' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
       { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' },
       { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
