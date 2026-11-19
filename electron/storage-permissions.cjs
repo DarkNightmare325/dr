@@ -8,7 +8,7 @@ const KEY_PERMISSIONS = Object.freeze({
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
   treatments: { read: ['view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'view_accounting'], write: ['create_treatments', 'create_insurance_only_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
   payments: { read: ['view_payments', 'view_all_payments', 'view_accounting'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
-  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['create_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments'] },
+  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['create_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans'] },
   insurers: { read: ['view_insurance', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   claims: { read: ['view_insurance', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_accounting'], write: ['create_treatments', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs'] },

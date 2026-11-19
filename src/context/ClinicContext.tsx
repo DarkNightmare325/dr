@@ -1790,8 +1790,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const voidInstallmentPlan = (planId: string): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_installments'))) {
-      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'لغو طرح فقط با مجوز مدیریت کامل اقساط امکان‌پذیر است.', `طرح ${planId}`, 'failure');
+    const canVoidInstallments = currentUser?.role === 'manager' ||
+      hasPermission(currentUser, 'manage_installments') ||
+      (hasPermission(currentUser, 'void_installment_plans') && canViewAllInstallments(currentUser));
+    if (!canExposeClinicData || !canVoidInstallments) {
+      logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'برای مشاهده سوابق کامل و لغو طرح، مجوزهای مستقل لازم است.', `طرح ${planId}`, 'failure');
       return false;
     }
     const plan = installmentPlans.find((item) => item.id === planId);

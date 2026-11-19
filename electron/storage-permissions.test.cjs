@@ -55,12 +55,14 @@ test('atomic patient writes are permitted for the linked financial workflow perm
   for (const permission of [
     'create_payments', 'create_treatments', 'edit_treatment_financials',
     'manage_tariffs', 'create_installment_plans', 'manage_installments',
-    'manage_installments_restricted', 'pay_installments',
+    'manage_installments_restricted', 'pay_installments', 'void_installment_plans',
   ]) {
     assert.equal(hasKeyPermission({ role: 'accountant', permissions: [permission] }, 'patients', 'write'), true);
   }
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_installment_plans'] }, 'installment_plans', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['void_installment_plans'] }, 'installment_plans', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['void_installment_plans'] }, 'installment_plans', 'read'), false);
 });
 
 
