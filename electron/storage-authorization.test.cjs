@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -652,4 +652,60 @@ test('audit history cannot be deleted or forged as a financial audit from Render
     treatmentId: 't-1', changedFields: ['grossAmount'], previousValues: { grossAmount: 1 },
     newValues: { grossAmount: 2 }, outcome: 'success',
   }], { userId: 'u-real' }, [{ id: 'u-real', fullName: 'Actor', isActive: true }]), /رزروشده/);
+});
+
+
+test('restricted installment reader returns only the selected patient and payment-minimum fields', () => {
+  const plans = [
+    { id: 'plan-a', fileNumber: 10, patientName: 'Private Patient', totalAmount: 9000, notes: 'private note', createdBy: 'manager', installments: [
+      { id: 'inst-a', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 3000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/20' },
+    ] },
+    { id: 'plan-b', fileNumber: 20, patientName: 'Other Patient', totalAmount: 8000, installments: [
+      { id: 'inst-b', installmentIndex: 1, dueDateJalali: '1405/09/02', amount: 4000, paidAmount: 0, status: 'unpaid' },
+    ] },
+  ];
+  const scoped = JSON.parse(sanitizeRestrictedInstallmentPlans(plans, 10));
+  assert.equal(scoped.length, 1);
+  assert.equal(scoped[0].fileNumber, 10);
+  assert.equal(scoped[0].patientName, '');
+  assert.equal(scoped[0].totalAmount, 0);
+  assert.equal(scoped[0].notes, undefined);
+  assert.equal(scoped[0].createdBy, '');
+  assert.deepEqual(scoped[0].installments[0], {
+    id: 'inst-a', installmentIndex: 1, dueDateJalali: '1405/09/01',
+    amount: 3000, paidAmount: 1000, status: 'partial',
+  });
+});
+
+test('restricted installment payment merges only selected patient payment amounts and preserves all other records', () => {
+  const existing = [
+    { id: 'plan-a', fileNumber: 10, patientName: 'Patient A', totalAmount: 3000, notes: 'private', installments: [
+      { id: 'inst-a', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 3000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/20' },
+    ] },
+    { id: 'plan-b', fileNumber: 20, patientName: 'Patient B', totalAmount: 4000, installments: [
+      { id: 'inst-b', installmentIndex: 1, dueDateJalali: '1405/09/02', amount: 4000, paidAmount: 0, status: 'unpaid' },
+    ] },
+  ];
+  const restrictedIncoming = [{
+    id: 'plan-a', fileNumber: 10, patientName: '', totalAmount: 0,
+    installments: [{ id: 'inst-a', installmentIndex: 1, amount: 3000, paidAmount: 2000, status: 'partial', paidDateJalali: '1405/08/29' }],
+  }];
+  const merged = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
+    role: 'receptionist', permissions: ['manage_installments_restricted'],
+  }, 10));
+  assert.equal(merged[0].totalAmount, 3000);
+  assert.equal(merged[0].notes, 'private');
+  assert.equal(merged[0].installments[0].dueDateJalali, '1405/09/01');
+  assert.equal(merged[0].installments[0].paidAmount, 2000);
+  assert.equal(merged[1].patientName, 'Patient B');
+  assert.equal(merged[1].installments[0].paidAmount, 0);
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
+    role: 'receptionist', permissions: ['manage_installments_restricted'],
+  }, 20), /پرونده انتخاب‌شده/);
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, [{
+    ...restrictedIncoming[0], installments: [{ ...restrictedIncoming[0].installments[0], paidAmount: 4000 }],
+  }], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, 10), /محدوده پرداخت/);
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
+    role: 'receptionist', permissions: ['view_patient_installments'],
+  }, 10), /مجوز محدود اقساط/);
 });
