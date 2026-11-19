@@ -14,3 +14,13 @@ test('existing users can log in after migration with the original password hash'
  const session=await service.login({username:'legacyuser',password},77);
  assert.equal(session.id,'legacy-user-1');assert.deepEqual(service.requireSession(77).permissions,['view_accounting']);
 });
+
+test('legacy grants remain unchanged and do not silently acquire new financial or all-history access',()=>{
+ const s=mk([{id:'legacy',username:'legacy',role:'doctor',isActive:true,passwordHash:'h',permissions:['view_treatments','edit_treatments','view_payments','create_payments','manage_tariffs']}]);
+ migratePermissionSchema(s);
+ const grants=s.users()[0].permissions;
+ assert.deepEqual(grants,['view_treatments','edit_treatments','view_payments','create_payments','manage_tariffs']);
+ assert.equal(grants.includes('edit_treatment_financials'),false);
+ assert.equal(grants.includes('view_all_treatments'),false);
+ assert.equal(grants.includes('view_all_payments'),false);
+});
