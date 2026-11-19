@@ -793,3 +793,23 @@ test('Main-process treatment merge rejects invalid financial values even with th
   assert.throws(() => mergeTreatments([], [{ id: 't-percent', grossAmount: 100, franchisePercent: 150 }], session, users), /درصد مالی درمان/);
   assert.throws(() => mergeTreatments([], [{ id: 't-reason', grossAmount: 100, discountReason: 'x'.repeat(501) }], session, users), /علت تخفیف/);
 });
+
+
+test('restricted installment snapshots tolerate unchanged completed plans but reject reopening them', () => {
+  const completed = [{
+    id: 'plan-done', fileNumber: 44, status: 'completed', installments: [
+      { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 1000, status: 'paid' },
+    ],
+  }];
+  const session = { role: 'receptionist', permissions: ['manage_installments_restricted'] };
+  assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(completed, [{
+    id: 'plan-done', fileNumber: 44, installments: [
+      { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 1000, status: 'paid' },
+    ],
+  }], session, 44)), completed);
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(completed, [{
+    id: 'plan-done', fileNumber: 44, installments: [
+      { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 500, status: 'partial' },
+    ],
+  }], session, 44), /طرح بسته‌شده/);
+});
