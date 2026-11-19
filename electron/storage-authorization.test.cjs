@@ -1079,7 +1079,7 @@ test('single-key treatment writes prepare financial audit records using the auth
   assert.throws(() => prepareTreatmentUpdateWithAudit(
     existingTreatments, incomingTreatments,
     { role: 'doctor', userId: 'renderer-spoof', permissions: ['view_treatments', 'edit_treatment_financials'] },
-    users, [],
+    users, [], now,
   ), /حساب ثبت‌کننده/);
 });
 
