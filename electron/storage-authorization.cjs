@@ -370,8 +370,11 @@ function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session
 }
 
 function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaymentsRaw, balanceDeltas) {
-  if (!(balanceDeltas instanceof Map) || balanceDeltas.size === 0) return true;
-  if (incomingPaymentsRaw === undefined || incomingPaymentsRaw === null) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
+  const deltas = balanceDeltas instanceof Map ? balanceDeltas : new Map();
+  if (incomingPaymentsRaw === undefined || incomingPaymentsRaw === null) {
+    if (deltas.size) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
+    return true;
+  }
   const existing = parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingPaymentsRaw, 'پرداخت‌های ارسالی');
   const before = recordMap(existing, 'رسید پرداخت');
@@ -382,12 +385,12 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
     if (!Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 || !Number.isSafeInteger(payment.fileNumber)) {
       throw new Error('رسید پرداخت قسط معتبر نیست.');
     }
-    if (!balanceDeltas.has(payment.fileNumber)) {
+    if (!deltas.has(payment.fileNumber)) {
       throw new Error('رسید پرداخت قسط باید همراه با تغییر معتبر همان طرح ثبت شود.');
     }
     totals.set(payment.fileNumber, (totals.get(payment.fileNumber) || 0) + payment.netAmount);
   }
-  for (const [fileNumber, delta] of balanceDeltas) {
+  for (const [fileNumber, delta] of deltas) {
     if (totals.get(fileNumber) === undefined) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
     if (totals.get(fileNumber) !== delta) throw new Error('مبلغ رسیدهای پرداخت قسط با تغییر مانده اقساط مطابقت ندارد.');
   }
