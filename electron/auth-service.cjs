@@ -276,14 +276,20 @@ class ClinicAuthService {
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
     const allowedRoles = new Set(['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin']);
     const permissions = Array.isArray(input.permissions) ? [...input.permissions] : null;
-    const staffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
+    const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
     let staff = [];
     try {
       const rawStaff = this.store.getItem('staff');
       staff = rawStaff ? (typeof rawStaff === 'string' ? JSON.parse(rawStaff) : rawStaff) : [];
     } catch { throw new Error('فهرست پرسنل برای اتصال حساب قابل خواندن نیست.'); }
-    if (!Array.isArray(staff) || !staff.some(record => record && record.id === staffId && record.status === 'active')) {
-      throw new Error('برای ایجاد حساب، اتصال به یک پرسنل فعال الزامی است.');
+    if (!Array.isArray(staff)) throw new Error('ساختار فهرست پرسنل معتبر نیست.');
+    const normalizedName = fullName.toLocaleLowerCase('fa-IR');
+    const matchingStaff = staff.filter(record => record && record.status === 'active' &&
+      record.role === input.role && typeof record.fullName === 'string' &&
+      record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
+    const staffId = requestedStaffId || (matchingStaff.length === 1 ? matchingStaff[0].id : '');
+    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role)) {
+      throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
     }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
         !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
