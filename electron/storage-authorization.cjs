@@ -301,7 +301,7 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
         entry.treatmentId !== undefined || entry.changedFields !== undefined ||
         entry.previousValues !== undefined || entry.newValues !== undefined ||
         entry.occurredAtUtc !== undefined ||
-        ['ویرایش اطلاعات مالی درمان', 'ثبت درمان با اطلاعات مالی'].includes(entry.action)) {
+        typeof entry.action === 'string' && (entry.action.trim().includes('اطلاعات مالی درمان') || entry.action.trim().includes('ثبت درمان با اطلاعات مالی'))) {
       throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
     }
     if (seen.has(entry.id)) continue;
