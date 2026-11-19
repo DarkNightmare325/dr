@@ -76,6 +76,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
       if (!canUpdateBalance) candidate.balance = 0;
+      if (session.role !== 'manager') candidate.installmentBalance = 0;
       if (!canUpdateVisit) candidate.lastVisitJalali = '';
       return candidate;
     }
