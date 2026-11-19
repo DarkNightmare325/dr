@@ -314,6 +314,27 @@ function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session
   return deltas;
 }
 
+function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaymentsRaw, balanceDeltas) {
+  if (!(balanceDeltas instanceof Map) || balanceDeltas.size === 0) return true;
+  if (incomingPaymentsRaw === undefined || incomingPaymentsRaw === null) throw new Error('ثبت پرداخت قسط بدون رسید دریافت وجه مجاز نیست.');
+  const existing = parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingPaymentsRaw, 'پرداخت‌های ارسالی');
+  const before = recordMap(existing, 'رسید پرداخت');
+  const totals = new Map();
+  for (const payment of incoming) {
+    if (before.has(payment.id)) continue;
+    if (typeof payment.notes !== 'string' || !payment.notes.includes('پرداخت قسط')) continue;
+    if (!Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 || !Number.isSafeInteger(payment.fileNumber)) {
+      throw new Error('رسید پرداخت قسط معتبر نیست.');
+    }
+    totals.set(payment.fileNumber, (totals.get(payment.fileNumber) || 0) + payment.netAmount);
+  }
+  for (const [fileNumber, delta] of balanceDeltas) {
+    if (totals.get(fileNumber) !== delta) throw new Error('مبلغ رسیدهای پرداخت قسط با تغییر مانده اقساط مطابقت ندارد.');
+  }
+  return true;
+}
+
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber) {
   if (!session.permissions.includes('manage_installments_restricted')) {
     throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
@@ -728,4 +749,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
