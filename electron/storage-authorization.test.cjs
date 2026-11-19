@@ -1072,3 +1072,76 @@ test('staff role changes cannot silently desynchronize a linked insurance-manage
   const unchanged = JSON.parse(mergeStaffUpdates(existing, existing, manager, users));
   assert.equal(unchanged[0].role, 'insurance_manager');
 });
+
+
+test('patient balance cannot be changed directly by operational permissions', () => {
+  const original = [patient({ balance: 1000 })];
+  for (const permissions of [
+    ['create_payments'], ['create_treatments'], ['manage_tariffs'],
+    ['manage_installments'], ['view_accounting'],
+  ]) {
+    assert.throws(() => mergePatientUpdates(original, [patient({ balance: 500 })], {
+      role: 'accountant', permissions,
+    }), /تغییر مانده بدهی/);
+  }
+});
+
+test('patient balance changes must exactly match Main-derived treatment and payment deltas', () => {
+  const original = [patient({ balance: 1000 })];
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 1100 })], {
+    role: 'doctor', permissions: ['create_treatments'],
+  }), /عملیات مالی معتبر/);
+  const [afterTreatment] = JSON.parse(mergePatientUpdates(
+    original, [patient({ balance: 1100 })],
+    { role: 'doctor', permissions: ['create_treatments'] },
+    new Map(), new Map([[1, 100]]),
+  ));
+  assert.equal(afterTreatment.balance, 1100);
+  assert.throws(() => mergePatientUpdates(
+    original, [patient({ balance: 900 })],
+    { role: 'receptionist', permissions: ['create_payments'] },
+    new Map(), new Map([[1, -50]]),
+  ), /عملیات مالی معتبر/);
+  const [afterPayment] = JSON.parse(mergePatientUpdates(
+    original, [patient({ balance: 900 })],
+    { role: 'receptionist', permissions: ['create_payments'] },
+    new Map(), new Map([[1, -100]]),
+  ));
+  assert.equal(afterPayment.balance, 900);
+});
+
+test('Main derives patient balance deltas from treatments, payments, insurance decisions and transferred plans', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const treatments = [{ id: 't-1', fileNumber: 1, netPayable: 500, serviceRole: 'performed' }];
+  const nextTreatments = [...treatments, { id: 't-2', fileNumber: 1, netPayable: 300, serviceRole: 'performed' }];
+  const payments = [{ id: 'pay-1', fileNumber: 1, netAmount: 100, discount: 0, notes: 'دریافت' }];
+  const nextPayments = [...payments,
+    { id: 'pay-2', fileNumber: 1, netAmount: 50, discount: 10, notes: 'دریافت' },
+    { id: 'pay-installment', fileNumber: 1, netAmount: 40, discount: 0, notes: 'پرداخت قسط ۱' },
+  ];
+  const claims = [{ id: 'claim-1', fileNumber: 1, rejectedAmount: 0, decisionAppliedToPatient: false }];
+  const nextClaims = [{ ...claims[0], rejectedAmount: 200, decisionAppliedToPatient: true }];
+  const plans = [];
+  const nextPlans = [{ id: 'plan-1', fileNumber: 1, totalAmount: 250, balanceTransferred: true, status: 'active' }];
+  const deltas = calculatePatientBalanceDeltas(
+    treatments, nextTreatments, payments, nextPayments,
+    claims, nextClaims, plans, nextPlans,
+  );
+  assert.equal(deltas.get(1), 700 - 60 + 200 - 250);
+});
+
+test('Main rejects moving a treatment or insurance claim to a different patient to manipulate balances', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [{ id: 't-1', fileNumber: 1, netPayable: 100 }],
+    [{ id: 't-1', fileNumber: 2, netPayable: 100 }],
+    [], [], [], [], [], [],
+  ), /انتقال سابقه درمان/);
+  assert.throws(() => calculatePatientBalanceDeltas(
+    [], [], [],
+    [],
+    [{ id: 'cl-1', fileNumber: 1, rejectedAmount: 0 }],
+    [{ id: 'cl-1', fileNumber: 2, rejectedAmount: 100, decisionAppliedToPatient: true }],
+    [], [],
+  ), /انتقال سند بیمه/);
+});

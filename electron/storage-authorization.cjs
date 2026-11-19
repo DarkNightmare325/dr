@@ -50,7 +50,107 @@ function sanitizePatientList(raw, session) {
     balance: canViewFinancialBalance ? patient.balance : 0,
   })));
 }
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map()) {
+
+function calculatePatientBalanceDeltas(
+  existingTreatmentsRaw, nextTreatmentsRaw,
+  existingPaymentsRaw, nextPaymentsRaw,
+  existingClaimsRaw, nextClaimsRaw,
+  existingPlansRaw, nextPlansRaw,
+) {
+  const deltas = new Map();
+  const add = (fileNumber, delta) => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 || !Number.isSafeInteger(delta)) {
+      throw new Error('اطلاعات ارتباط عملیات مالی با پرونده بیمار معتبر نیست.');
+    }
+    if (delta === 0) return;
+    const next = (deltas.get(fileNumber) || 0) + delta;
+    if (!Number.isSafeInteger(next)) throw new Error('مجموع تغییرات مانده بیمار از محدوده عددی مجاز خارج است.');
+    if (next === 0) deltas.delete(fileNumber);
+    else deltas.set(fileNumber, next);
+  };
+
+  const oldTreatments = parseRecordArray(existingTreatmentsRaw, 'درمان‌های ذخیره‌شده');
+  const newTreatments = parseRecordArray(nextTreatmentsRaw, 'درمان‌های ارسالی');
+  const oldTreatmentMap = recordMap(oldTreatments, 'درمان');
+  const newTreatmentMap = recordMap(newTreatments, 'درمان');
+  for (const [id, next] of newTreatmentMap) {
+    const previous = oldTreatmentMap.get(id);
+    if (previous && previous.fileNumber !== next.fileNumber) {
+      throw new Error('انتقال سابقه درمان به پرونده دیگر مجاز نیست.');
+    }
+    const previousAmount = previous && previous.serviceRole !== 'insurance_claim' ? previous.netPayable : 0;
+    const nextAmount = next.serviceRole !== 'insurance_claim' ? next.netPayable : 0;
+    if (!Number.isSafeInteger(previousAmount) || previousAmount < 0 ||
+        !Number.isSafeInteger(nextAmount) || nextAmount < 0) {
+      throw new Error('مبلغ درمان برای محاسبه مانده بیمار معتبر نیست.');
+    }
+    if (nextAmount !== previousAmount) add(next.fileNumber, nextAmount - previousAmount);
+  }
+
+  const oldPayments = parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده');
+  const newPayments = parseRecordArray(nextPaymentsRaw, 'پرداخت‌های ارسالی');
+  const oldPaymentMap = recordMap(oldPayments, 'رسید پرداخت');
+  for (const payment of newPayments) {
+    if (oldPaymentMap.has(payment.id)) continue;
+    if (typeof payment.notes === 'string' && payment.notes.includes('پرداخت قسط')) continue;
+    const amount = payment.isFullDiscountZeroReceipt === true
+      ? payment.discount
+      : payment.netAmount + payment.discount;
+    if (!Number.isSafeInteger(amount) || amount < 0) {
+      throw new Error('مبلغ رسید برای محاسبه مانده بیمار معتبر نیست.');
+    }
+    add(payment.fileNumber, -amount);
+  }
+
+  const oldClaims = parseRecordArray(existingClaimsRaw, 'اسناد بیمه ذخیره‌شده');
+  const newClaims = parseRecordArray(nextClaimsRaw, 'اسناد بیمه ارسالی');
+  const oldClaimMap = recordMap(oldClaims, 'سند بیمه');
+  const patientCharge = claim => claim?.decisionAppliedToPatient === true && claim?.isInsuranceOnly !== true
+    ? (claim.rejectedAmount || 0) : 0;
+  for (const claim of newClaims) {
+    const previous = oldClaimMap.get(claim.id);
+    if (previous && previous.fileNumber !== claim.fileNumber) {
+      throw new Error('انتقال سند بیمه به پرونده دیگر مجاز نیست.');
+    }
+    const previousCharge = patientCharge(previous);
+    const nextCharge = patientCharge(claim);
+    if (!Number.isSafeInteger(previousCharge) || previousCharge < 0 ||
+        !Number.isSafeInteger(nextCharge) || nextCharge < 0) {
+      throw new Error('مبلغ کسورات بیمه برای محاسبه مانده بیمار معتبر نیست.');
+    }
+    if (nextCharge !== previousCharge) add(claim.fileNumber, nextCharge - previousCharge);
+  }
+
+  const oldPlans = parseRecordArray(existingPlansRaw, 'طرح‌های اقساط ذخیره‌شده');
+  const newPlans = parseRecordArray(nextPlansRaw, 'طرح‌های اقساط ارسالی');
+  const oldPlanMap = recordMap(oldPlans, 'طرح قسط');
+  for (const plan of newPlans) {
+    const previous = oldPlanMap.get(plan.id);
+    if (previous && previous.fileNumber !== plan.fileNumber) {
+      throw new Error('انتقال طرح اقساط به پرونده دیگر مجاز نیست.');
+    }
+    if (!previous && plan.balanceTransferred === true) {
+      if (!Number.isSafeInteger(plan.totalAmount) || plan.totalAmount <= 0) {
+        throw new Error('مبلغ انتقالی طرح اقساط معتبر نیست.');
+      }
+      add(plan.fileNumber, -plan.totalAmount);
+    } else if (previous && previous.balanceTransferred === true &&
+        previous.status !== 'voided' && plan.status === 'voided') {
+      const outstanding = (previous.installments || []).reduce((sum, item) => {
+        if (!Number.isSafeInteger(item.amount) || item.amount < 0 ||
+            !Number.isSafeInteger(item.paidAmount) || item.paidAmount < 0 || item.paidAmount > item.amount) {
+          throw new Error('مانده اقساط طرح برای لغو معتبر نیست.');
+        }
+        return sum + item.amount - item.paidAmount;
+      }, 0);
+      if (!Number.isSafeInteger(outstanding)) throw new Error('مانده طرح اقساط از محدوده عددی مجاز خارج است.');
+      add(plan.fileNumber, outstanding);
+    }
+  }
+  return deltas;
+}
+
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map()) {
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const existingById = new Map();
@@ -65,10 +165,6 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     incomingIds.add(patient.id);
     const previous = existingById.get(patient.id);
-    const canUpdateBalance = session.role === 'manager' ||
-      session.permissions.includes('create_payments') ||
-      session.permissions.includes('create_treatments') ||
-      session.permissions.includes('manage_tariffs') || session.permissions.includes('manage_installments');
     const canUpdateVisit = session.role === 'manager' || session.permissions.includes('create_treatments');
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
@@ -81,7 +177,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
         for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) delete candidate[field];
       }
-      if (!canUpdateBalance) candidate.balance = 0;
+      const authorizedBalanceDelta = authorizedPatientBalanceDeltas.get(patient.fileNumber) || 0;
+      if (session.role !== 'manager' && candidate.balance !== authorizedBalanceDelta) {
+        throw new Error('مانده اولیه پرونده فقط بر اساس عملیات مالی معتبر و هم‌زمان قابل ثبت است.');
+      }
       if (session.role !== 'manager') candidate.installmentBalance = 0;
       if (!canUpdateVisit) candidate.lastVisitJalali = '';
       return candidate;
@@ -103,8 +202,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));
-    if (changed.has('balance') && !canUpdateBalance) {
-      throw new Error('برای تغییر مانده مالی بیمار مجوز لازم را ندارید.');
+    if (changed.has('balance') && session.role !== 'manager') {
+      const authorizedDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
+      const expectedBalance = (previous.balance || 0) + (authorizedDelta || 0);
+      if (authorizedDelta === undefined || candidate.balance !== expectedBalance) {
+        throw new Error('تغییر مانده بدهی فقط در برابر عملیات مالی معتبر و هم‌زمان مجاز است.');
+      }
     }
     if (changed.has('installmentBalance') && session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
       const delta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber) || 0;
@@ -136,6 +239,16 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const expectedBalance = previous ? Math.max(0, (previous.installmentBalance || 0) - delta) : null;
     if (!previous || !next || !delta || next.installmentBalance !== expectedBalance) {
       throw new Error('مانده اقساط باید دقیقاً مطابق پرداخت معتبر همان پرونده به‌روزرسانی شود.');
+    }
+  }
+  if (session.role !== 'manager') {
+    for (const [fileNumber, delta] of authorizedPatientBalanceDeltas) {
+      const previous = existing.find(patient => patient.fileNumber === fileNumber);
+      const next = normalized.find(patient => patient.fileNumber === fileNumber);
+      const expectedBalance = previous ? (previous.balance || 0) + delta : delta;
+      if (!next || next.balance !== expectedBalance) {
+        throw new Error('مانده بدهی باید دقیقاً مطابق عملیات مالی معتبر به‌روزرسانی شود.');
+      }
     }
   }
   for (const patient of existing) {
@@ -883,4 +996,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
