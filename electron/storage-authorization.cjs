@@ -211,6 +211,51 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
   return events;
 }
 
+function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
+  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
+  const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
+  const existingIds = new Set(existing.map(entry => entry.id));
+  const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
+  const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
+  const additions = [];
+  const seen = new Set(existingIds);
+  for (const entry of incoming) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
+        typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
+        typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
+        (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
+        (entry.details !== undefined && (typeof entry.details !== 'string' || entry.details.length > 3000)) ||
+        (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
+        (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000)) ||
+        entry.treatmentId !== undefined || entry.changedFields !== undefined ||
+        entry.previousValues !== undefined || entry.newValues !== undefined ||
+        entry.occurredAtUtc !== undefined ||
+        (entry.module === 'درمان' && entry.action === 'ویرایش اطلاعات مالی درمان')) {
+      throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
+    }
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    additions.push({
+      id: entry.id,
+      actorId: session.userId,
+      actorName: actor.fullName,
+      module: entry.module,
+      action: entry.action,
+      target: entry.target,
+      details: entry.details,
+      outcome: entry.outcome,
+      reason: entry.reason,
+      timestampJalali,
+      occurredAtUtc: now.toISOString(),
+    });
+  }
+  return JSON.stringify([...additions, ...existing]);
+}
+
 function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -570,4 +615,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
