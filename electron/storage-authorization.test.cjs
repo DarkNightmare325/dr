@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -849,4 +849,46 @@ test('single-key installment writes are reserved for full installment managers',
   assert.throws(() => assertSingleInstallmentWriteAllowed({
     role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'],
   }), /مسیر اتمیک/);
+});
+
+
+test('daily treatment readers can update today while older and hidden records remain preserved', () => {
+  const today = '1405/08/28';
+  const existing = [
+    { id: 't-old', dateJalali: '1405/08/27', serviceName: 'Past', notes: 'keep' },
+    { id: 't-today', dateJalali: today, serviceName: 'Today', notes: 'before' },
+    { id: 't-hidden', dateJalali: today, serviceName: 'Hidden', isHiddenFromReception: true, notes: 'private' },
+  ];
+  const incoming = [
+    { ...existing[1], notes: 'updated' },
+    { id: 't-new', dateJalali: today, serviceName: 'New', amount: 100 },
+  ];
+  const session = { role: 'assistant', userId: 'u-1', permissions: ['view_treatments', 'edit_treatments', 'create_treatments'] };
+  const merged = JSON.parse(mergeTreatments(existing, incoming, session, undefined, today));
+  assert.deepEqual(merged.map(item => item.id), ['t-old', 't-today', 't-hidden', 't-new']);
+  assert.equal(merged[0].notes, 'keep');
+  assert.equal(merged[1].notes, 'updated');
+  assert.equal(merged[2].notes, 'private');
+});
+
+test('daily treatment readers cannot edit older records or omit visible same-day records', () => {
+  const today = '1405/08/28';
+  const existing = [
+    { id: 't-old', dateJalali: '1405/08/27', serviceName: 'Past', notes: 'keep' },
+    { id: 't-today', dateJalali: today, serviceName: 'Today', notes: 'before' },
+  ];
+  const session = { role: 'doctor', userId: 'u-1', permissions: ['view_treatments', 'edit_treatments'] };
+  assert.throws(() => mergeTreatments(existing, [
+    { ...existing[0], notes: 'tampered' }, existing[1],
+  ], session, undefined, today), /خارج از محدوده مشاهده/);
+  assert.throws(() => mergeTreatments(existing, [], session, undefined, today), /حذف مستقیم/);
+});
+
+test('view-all treatment permission allows historical edits but never direct deletion', () => {
+  const today = '1405/08/28';
+  const existing = [{ id: 't-old', dateJalali: '1405/08/27', serviceName: 'Past', notes: 'before' }];
+  const session = { role: 'doctor', userId: 'u-1', permissions: ['view_all_treatments', 'edit_treatments'] };
+  const merged = JSON.parse(mergeTreatments(existing, [{ ...existing[0], notes: 'after' }], session, undefined, today));
+  assert.equal(merged[0].notes, 'after');
+  assert.throws(() => mergeTreatments(existing, [], session, undefined, today), /حذف مستقیم/);
 });
