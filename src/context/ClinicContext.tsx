@@ -257,7 +257,7 @@ function normalizeAndValidateStaffRecord(
 ): Omit<Staff, 'id'> | null {
   const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
   const nationalId = toEnglishDigits(String(input.nationalId || '')).trim();
-  const validRoles = ['doctor', 'assistant', 'receptionist', 'accountant', 'manager', 'tech_admin'];
+  const validRoles = ['doctor', 'assistant', 'receptionist', 'insurance_manager', 'accountant', 'manager', 'tech_admin'];
   const validPayModels = ['fixed', 'shift', 'hourly', 'fixed_overtime', 'percentage'];
   const validStatuses = ['active', 'inactive'];
   const startDateJalali = toEnglishDigits(String(input.startDateJalali || '')).trim();
