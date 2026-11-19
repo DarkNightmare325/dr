@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -784,6 +784,94 @@ test('insurance receipts are immutable, append-only and stamped by the authentic
     [], [first], { role: 'insurance_manager', userId: 'inactive', permissions: ['receive_insurance_payments'] },
     [claim], [treatment], users,
   ), /حساب ثبت‌کننده وصول بیمه معتبر نیست/);
+});
+
+
+test('Main expenses are append-only, require active configured options and stamp the trusted actor', () => {
+  const today = getCurrentJalaliDateTehran();
+  const options = [
+    { id: 'opt-exp', categoryKey: 'expenseCategory', label: 'اجاره', isActive: true },
+    { id: 'opt-method', categoryKey: 'paymentMethod', label: 'نقدی', isActive: true },
+    { id: 'opt-disabled', categoryKey: 'expenseCategory', label: 'غیرفعال', isActive: false },
+  ];
+  const users = [{ id: 'u-exp', fullName: 'Trusted Accountant', isActive: true }];
+  const session = { role: 'accountant', userId: 'u-exp', permissions: ['manage_expenses'] };
+  const valid = {
+    id: 'exp-1', dateJalali: today, category: 'اجاره', amount: 2500000,
+    method: 'نقدی', description: 'اجاره ماهانه', createdBy: 'Renderer Spoof',
+  };
+  const result = JSON.parse(mergeExpenses([], [valid], session, users, options, {
+    dateJalali: today, isOpen: true,
+  }, today));
+  assert.equal(result[0].createdBy, 'Trusted Accountant');
+  assert.throws(() => mergeExpenses([], [valid], {
+    role: 'accountant', userId: 'u-exp', permissions: ['view_accounting'],
+  }, users, options, { dateJalali: today, isOpen: true }, today), /مجوز لازم/);
+  assert.throws(() => mergeExpenses([], [{ ...valid, amount: -1 }], session, users, options,
+    { dateJalali: today, isOpen: true }, today), /مبلغ، تاریخ/);
+  assert.throws(() => mergeExpenses([], [{ ...valid, category: 'غیرفعال' }], session, users, options,
+    { dateJalali: today, isOpen: true }, today), /مبلغ، تاریخ/);
+  assert.throws(() => mergeExpenses([], [valid], session, users, options,
+    { dateJalali: today, isOpen: false }, today), /روز کاری بسته/);
+  assert.throws(() => mergeExpenses([result[0]], [], session, users, options,
+    { dateJalali: today, isOpen: true }, today), /حذف هزینه/);
+  assert.throws(() => mergeExpenses([result[0]], [{ ...result[0], amount: 1 }], session, users, options,
+    { dateJalali: today, isOpen: true }, today), /ویرایش هزینه/);
+});
+
+test('Main insurer writes reject deletion, duplicate names and invalid contracts while preserving IDs', () => {
+  const session = { role: 'manager', userId: 'u-manager', permissions: [] };
+  const original = [{
+    id: 'ins-1', name: 'Insurer One', contractNumber: 'C-1',
+    validityJalali: '1405/08/29', capAmount: 5000000, isActive: true,
+  }];
+  const updated = [{ ...original[0], contractNumber: 'C-2' }];
+  assert.equal(JSON.parse(mergeInsurers(original, updated, session))[0].id, 'ins-1');
+  assert.throws(() => mergeInsurers(original, [], session), /حذف فیزیکی شرکت بیمه/);
+  assert.throws(() => mergeInsurers(original, [
+    original[0], { ...original[0], id: 'ins-2', name: ' insurer one ' },
+  ], session), /نام شرکت بیمه باید یکتا/);
+  assert.throws(() => mergeInsurers([], [{
+    id: 'ins-bad', name: 'Insurer', contractNumber: '', validityJalali: '1405/08/29',
+    capAmount: -1, isActive: true,
+  }], session), /اطلاعات شرکت بیمه معتبر/);
+  assert.throws(() => mergeInsurers(original, updated, {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  }), /مجوز لازم/);
+});
+
+test('Main tariffs validate financial splits and prevent changes to historical tariff versions', () => {
+  const session = { role: 'manager', userId: 'u-manager', permissions: [] };
+  const insurer = { id: 'ins-1', name: 'Insurer One', isActive: true };
+  const free = {
+    id: 'tar-free', tariffType: 'free', serviceCode: 'S-1', serviceName: 'Free service',
+    freePrice: 100000, contractPrice: 100000, insuranceShare: 0, patientShare: 0,
+    version: 'V1', validFromJalali: '1405/08/29', isActive: true,
+  };
+  const created = JSON.parse(mergeTariffs([], [free], session, [], []));
+  assert.equal(created[0].id, 'tar-free');
+  assert.throws(() => mergeTariffs([], [{ ...free, insuranceShare: 1000 }], session, [], []), /تعرفه آزاد/);
+  assert.throws(() => mergeTariffs([], [{
+    ...free, id: 'bad-insurance', tariffType: 'insurance', insuranceId: 'missing',
+  },], session, [], []), /شرکت بیمه تعرفه/);
+  assert.throws(() => mergeTariffs([free], [], session, [], []), /حذف فیزیکی نسخه تعرفه/);
+  assert.throws(() => mergeTariffs([free], [{ ...free, freePrice: 200000 }], session, [], [
+    { id: 't-used', serviceRole: 'performed', performedTariffId: 'tar-free' },
+  ]), /نسخه جدید بسازید/);
+  const deactivated = JSON.parse(mergeTariffs([free], [{ ...free, isActive: false }], session, [], []));
+  assert.equal(deactivated[0].isActive, false);
+
+  const insuranceTariff = {
+    id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+    serviceCode: 'I-1', serviceName: 'Insured service', freePrice: 0,
+    contractPrice: 500000, insuranceShare: 350000, patientShare: 150000,
+    version: 'V1', validFromJalali: '1405/08/29', isActive: true,
+  };
+  const validInsurance = JSON.parse(mergeTariffs([], [insuranceTariff], session, [insurer], []));
+  assert.equal(validInsurance[0].insuranceId, 'ins-1');
+  assert.throws(() => mergeTariffs([], [insuranceTariff], {
+    role: 'accountant', permissions: ['view_insurance'],
+  }, [insurer], []), /مجوز لازم/);
 });
 
 test('doctor commission settlements are immutable and append-only', () => {

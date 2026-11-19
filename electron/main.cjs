@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -644,6 +644,11 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
     );
   }
 
+  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
+    const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
+    values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
+  }
+
   // Normalize financial records in Main before trusting any matching patient-ledger update.
   const premergedFinancialKeys = new Set();
   for (const [key, merger] of [['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims]]) {
@@ -674,28 +679,49 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
       store.getItem('patients'), incoming, session, installmentBalanceDeltas, patientBalanceDeltas,
     ) };
   }
-  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
+  for (const [key, merger] of [
+    ['appointments', mergeAppointments],
+    ['insurers', mergeInsurers],
+    ['tariffs', mergeTariffs],
+    ['expenses', mergeExpenses],
+    ['treatments', mergeTreatments],
+    ['payments', mergePayments],
+    ['staff', mergeStaffUpdates],
+    ['claims', mergeClaims],
+    ['insurance_receipts', mergeInsuranceReceipts],
+    ['doctor_commission_payments', mergeDoctorCommissionPayments],
+  ]) {
     if (premergedFinancialKeys.has(key)) continue;
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
-      const mergedValue = key === 'treatments' || key === 'staff'
-        ? merger(store.getItem(key), incoming, session, store.getItem('users'))
-        : key === 'insurance_receipts'
-          ? merger(store.getItem(key), incoming, session,
-              values.claims ?? store.getItem('claims'),
-              values.treatments ?? store.getItem('treatments'),
-              store.getItem('users'))
-          : merger(store.getItem(key), incoming, session);
+      let mergedValue;
+      if (key === 'treatments' || key === 'staff') {
+        mergedValue = merger(store.getItem(key), incoming, session, store.getItem('users'));
+      } else if (key === 'insurers') {
+        mergedValue = merger(store.getItem(key), incoming, session);
+      } else if (key === 'tariffs') {
+        mergedValue = merger(store.getItem(key), incoming, session,
+          values.insurers ?? store.getItem('insurers'),
+          values.treatments ?? store.getItem('treatments'));
+      } else if (key === 'expenses') {
+        mergedValue = merger(store.getItem(key), incoming, session,
+          store.getItem('users'),
+          values.options ?? store.getItem('options'),
+          values.workday ?? store.getItem('workday'));
+      } else if (key === 'insurance_receipts') {
+        mergedValue = merger(store.getItem(key), incoming, session,
+          values.claims ?? store.getItem('claims'),
+          values.treatments ?? store.getItem('treatments'),
+          store.getItem('users'));
+      } else {
+        mergedValue = merger(store.getItem(key), incoming, session);
+      }
       values = { ...values, [key]: mergedValue };
     }
   }
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
     const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
     values = { ...values, users: mergeSafeUserUpdates(store.getItem('users'), incoming, session, MANAGER_PERMISSIONS) };
-  }
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
-    const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
-    values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
   }
   let auditRecords = null;
   if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
@@ -869,6 +895,11 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     }
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
+    if (key === 'insurers') value = mergeInsurers(store.getItem('insurers'), value, session);
+    if (key === 'tariffs') value = mergeTariffs(store.getItem('tariffs'), value, session,
+      store.getItem('insurers'), store.getItem('treatments'));
+    if (key === 'expenses') value = mergeExpenses(store.getItem('expenses'), value, session,
+      store.getItem('users'), store.getItem('options'), store.getItem('workday'));
     if (key === 'claims') {
       value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
       validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));

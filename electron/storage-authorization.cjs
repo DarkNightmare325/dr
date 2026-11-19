@@ -1346,8 +1346,215 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
   return normalizedText;
 }
 
+
+function isValidMainJalaliDate(value) {
+  const normalized = normalizeJalaliDate(value);
+  if (!/^\\d{4}\\/(0[1-9]|1[0-2])\\/(0[1-9]|[12]\\d|3[01])$/.test(normalized)) return false;
+  const [year, month, day] = normalized.split('/').map(Number);
+  if (year < 1200 || year > 1600) return false;
+  const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : 30;
+  return day <= maxDay;
+}
+
+function parseMainOptions(raw) {
+  return parseRecordArray(raw, 'گزینه‌های تنظیمات ذخیره‌شده');
+}
+
+function validateNewInsurerRecord(insurer) {
+  const capAmount = insurer.capAmount === undefined ? null : insurer.capAmount;
+  if (!insurer || typeof insurer !== 'object' || Array.isArray(insurer) ||
+      typeof insurer.id !== 'string' || !insurer.id.trim() ||
+      typeof insurer.name !== 'string' || !insurer.name.trim() || insurer.name.length > 160 ||
+      typeof insurer.contractNumber !== 'string' || !insurer.contractNumber.trim() || insurer.contractNumber.length > 120 ||
+      !isValidMainJalaliDate(insurer.validityJalali) ||
+      (capAmount !== null && (!Number.isSafeInteger(capAmount) || capAmount < 0)) ||
+      typeof insurer.isActive !== 'boolean' ||
+      (insurer.notes !== undefined && (typeof insurer.notes !== 'string' || insurer.notes.length > 1000))) {
+    throw new Error('اطلاعات شرکت بیمه معتبر نیست.');
+  }
+}
+
+function mergeInsurers(existingRaw, incomingRaw, session) {
+  if (session.role !== 'manager' && !session.permissions.includes('manage_tariffs')) {
+    throw new Error('برای مدیریت شرکت‌های بیمه مجوز لازم را ندارید.');
+  }
+  const existing = parseRecordArray(existingRaw, 'شرکت‌های بیمه ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'شرکت‌های بیمه ارسالی');
+  const before = recordMap(existing, 'شرکت بیمه');
+  const after = recordMap(incoming, 'شرکت بیمه');
+  const allowedFields = new Set(['id', 'name', 'contractNumber', 'validityJalali', 'capAmount', 'isActive', 'notes']);
+  for (const [id, next] of after) {
+    const previous = before.get(id);
+    if (previous && JSON.stringify(stable(previous)) === JSON.stringify(stable(next))) continue;
+    if (Object.keys(next).some(field => !allowedFields.has(field))) {
+      throw new Error('فیلد ناشناخته در اطلاعات شرکت بیمه مجاز نیست.');
+    }
+    validateNewInsurerRecord(next);
+    const duplicateName = [...after.values()].some(other =>
+      other.id !== id && typeof other.name === 'string' &&
+      other.name.trim().toLocaleLowerCase() === next.name.trim().toLocaleLowerCase()
+    );
+    if (duplicateName) throw new Error('نام شرکت بیمه باید یکتا باشد.');
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id)) throw new Error('حذف فیزیکی شرکت بیمه مجاز نیست؛ شرکت را غیرفعال کنید.');
+  }
+  return JSON.stringify(incoming);
+}
+
+function normalizeTariffType(tariff) {
+  return tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
+}
+function tariffDuplicateKey(tariff) {
+  return [
+    tariff.insuranceId ?? '',
+    normalizeTariffType(tariff),
+    typeof tariff.serviceCode === 'string' ? tariff.serviceCode.trim().toLowerCase() : '',
+    typeof tariff.version === 'string' ? tariff.version.trim().toLowerCase() : '',
+  ].join('::');
+}
+function validateMainTariff(tariff, insurers, requireActiveInsurer) {
+  const type = normalizeTariffType(tariff);
+  const amounts = [tariff.freePrice, tariff.contractPrice, tariff.insuranceShare, tariff.patientShare];
+  if (!['free', 'insurance'].includes(type) ||
+      !amounts.every(value => Number.isSafeInteger(value) && value >= 0) ||
+      typeof tariff.serviceCode !== 'string' || !tariff.serviceCode.trim() || tariff.serviceCode.length > 100 ||
+      typeof tariff.serviceName !== 'string' || !tariff.serviceName.trim() || tariff.serviceName.length > 240 ||
+      typeof tariff.version !== 'string' || !tariff.version.trim() || tariff.version.length > 100 ||
+      !isValidMainJalaliDate(tariff.validFromJalali) ||
+      (tariff.isActive !== undefined && typeof tariff.isActive !== 'boolean')) {
+    throw new Error('اطلاعات یا مبالغ نسخه تعرفه معتبر نیست.');
+  }
+  if (type === 'free') {
+    if (tariff.insuranceId && String(tariff.insuranceId).trim() ||
+        tariff.freePrice <= 0 || tariff.contractPrice !== tariff.freePrice ||
+        tariff.insuranceShare !== 0 || tariff.patientShare !== 0) {
+      throw new Error('تعرفه آزاد باید مبلغ مثبت داشته باشد و هیچ سهم بیمه‌ای برای آن تعریف نشود.');
+    }
+    return;
+  }
+  if (tariff.contractPrice <= 0) throw new Error('مبنای تعرفه بیمه باید بزرگ‌تر از صفر باشد.');
+  const allocated = tariff.insuranceShare + tariff.patientShare;
+  if (!Number.isSafeInteger(allocated) || (allocated !== 0 && allocated !== tariff.contractPrice)) {
+    throw new Error('تقسیم سهم تعرفه بیمه باید صفر یا دقیقاً برابر مبلغ قرارداد باشد.');
+  }
+  const insurer = insurers.find(item => item.id === tariff.insuranceId);
+  if (!insurer || (requireActiveInsurer && insurer.isActive !== true)) {
+    throw new Error('شرکت بیمه تعرفه باید معتبر و فعال باشد.');
+  }
+}
+function treatmentUsesTariff(treatment, tariff, insurers) {
+  if (!treatment || treatment.serviceRole === 'insurance_claim') return false;
+  if (treatment.performedTariffId === tariff.id) return true;
+  if (treatment.performedTariffId) return false;
+  const type = normalizeTariffType(tariff);
+  if (treatment.serviceCode !== tariff.serviceCode || treatment.tariffVersion !== tariff.version) return false;
+  if (type === 'free') return !treatment.insurerId;
+  const insurerName = insurers.find(item => item.id === tariff.insuranceId)?.name;
+  return treatment.insurerId === tariff.insuranceId ||
+    (!treatment.insurerId && typeof insurerName === 'string' && treatment.insuranceName === insurerName);
+}
+
+function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
+  if (session.role !== 'manager' && !session.permissions.includes('manage_tariffs')) {
+    throw new Error('برای مدیریت نسخه‌های تعرفه مجوز لازم را ندارید.');
+  }
+  const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
+  const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
+  const treatments = parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با تعرفه');
+  const before = recordMap(existing, 'نسخه تعرفه');
+  const after = recordMap(incoming, 'نسخه تعرفه');
+  const allowedFields = new Set([
+    'id', 'insuranceId', 'tariffType', 'serviceCode', 'serviceName',
+    'freePrice', 'contractPrice', 'insuranceShare', 'patientShare',
+    'version', 'validFromJalali', 'isActive',
+  ]);
+  for (const [id, next] of after) {
+    const previous = before.get(id);
+    const changed = previous
+      ? new Set([...Object.keys(previous), ...Object.keys(next)].filter(field =>
+          JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))))
+      : new Set(Object.keys(next));
+    if (!changed.size) continue;
+    if ([...changed].some(field => !allowedFields.has(field))) {
+      throw new Error('فیلد ناشناخته در نسخه تعرفه مجاز نیست.');
+    }
+    validateMainTariff(next, insurers, !previous);
+    const duplicate = [...after.values()].some(other =>
+      other.id !== id && tariffDuplicateKey(other) === tariffDuplicateKey(next)
+    );
+    if (duplicate) throw new Error('ترکیب بیمه‌گر، کد خدمت و نسخه تعرفه باید یکتا باشد.');
+    if (previous) {
+      const historicalFields = [
+        'insuranceId', 'tariffType', 'serviceCode', 'serviceName', 'freePrice',
+        'contractPrice', 'insuranceShare', 'patientShare', 'version', 'validFromJalali',
+      ];
+      const changesHistoricalData = historicalFields.some(field => changed.has(field));
+      if (changesHistoricalData && treatments.some(treatment => treatmentUsesTariff(treatment, previous, insurers))) {
+        throw new Error('این نسخه در درمان ثبت‌شده استفاده شده است؛ برای حفظ سوابق، نسخه جدید بسازید.');
+      }
+    }
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id)) throw new Error('حذف فیزیکی نسخه تعرفه مجاز نیست؛ نسخه را غیرفعال کنید.');
+  }
+  return JSON.stringify(incoming);
+}
+
+function workDayAllowsNewExpense(workdayRaw, today) {
+  if (workdayRaw === undefined || workdayRaw === null || workdayRaw === '') return true;
+  let workday;
+  try { workday = typeof workdayRaw === 'string' ? JSON.parse(workdayRaw) : workdayRaw; }
+  catch { throw new Error('اطلاعات روز کاری برای ثبت هزینه معتبر نیست.'); }
+  if (!workday || typeof workday !== 'object' || Array.isArray(workday) ||
+      typeof workday.isOpen !== 'boolean' || typeof workday.dateJalali !== 'string') {
+    throw new Error('اطلاعات روز کاری برای ثبت هزینه معتبر نیست.');
+  }
+  return workday.isOpen === true || normalizeJalaliDate(workday.dateJalali) !== today;
+}
+
+function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
+  if (session.role !== 'manager' && !session.permissions.includes('manage_expenses')) {
+    throw new Error('برای ثبت هزینه مجوز لازم را ندارید.');
+  }
+  const existing = parseRecordArray(existingRaw, 'هزینه‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'هزینه‌های ارسالی');
+  const merged = JSON.parse(mergeAppendOnlyRecords(existing, incoming, 'هزینه', 'هزینه'));
+  const before = recordMap(existing, 'هزینه');
+  const additions = merged.filter(expense => !before.has(expense.id));
+  if (!additions.length) return JSON.stringify(merged);
+  if (!workDayAllowsNewExpense(workdayRaw, today)) {
+    throw new Error('روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.');
+  }
+  const options = parseMainOptions(optionsRaw);
+  const categories = new Set(options.filter(option =>
+    option.categoryKey === 'expenseCategory' && option.isActive === true
+  ).map(option => option.label));
+  const methods = new Set(options.filter(option =>
+    option.categoryKey === 'paymentMethod' && option.isActive === true
+  ).map(option => option.label));
+  const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  if (!actor) throw new Error('حساب ثبت‌کننده هزینه معتبر نیست.');
+  for (const expense of additions) {
+    if (Object.keys(expense).some(field => !['id', 'dateJalali', 'category', 'amount', 'method', 'description', 'createdBy'].includes(field)) ||
+        !Number.isSafeInteger(expense.amount) || expense.amount <= 0 ||
+        normalizeJalaliDate(expense.dateJalali) !== today ||
+        typeof expense.category !== 'string' || !expense.category.trim() || expense.category.length > 120 ||
+        !categories.has(expense.category) ||
+        typeof expense.method !== 'string' || !expense.method.trim() || expense.method.length > 120 ||
+        !methods.has(expense.method) ||
+        typeof expense.description !== 'string' || expense.description.length > 2000) {
+      throw new Error('مبلغ، تاریخ، سرفصل، روش پرداخت یا شرح هزینه معتبر و فعال نیست.');
+    }
+    expense.createdBy = actor.fullName;
+  }
+  return JSON.stringify(merged);
+}
+
 function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
