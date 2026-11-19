@@ -822,14 +822,16 @@ test('restricted installment snapshots tolerate unchanged completed plans but re
 
 
 test('single-key treatment writes prepare financial audit records using the authenticated Main actor', () => {
-  const existingTreatments = [{ id: 't-single', grossAmount: 1000, insuranceShare: 200, patientShare: 800 }];
-  const incomingTreatments = [{ id: 't-single', grossAmount: 1200, insuranceShare: 300, patientShare: 900 }];
+  const now = new Date('2026-11-19T10:00:00.000Z');
+  const today = getCurrentJalaliDateTehran(now);
+  const existingTreatments = [{ id: 't-single', dateJalali: today, grossAmount: 1000, insuranceShare: 200, patientShare: 800 }];
+  const incomingTreatments = [{ id: 't-single', dateJalali: today, grossAmount: 1200, insuranceShare: 300, patientShare: 900 }];
   const users = [{ id: 'u-main', fullName: 'Trusted Main Actor', isActive: true }];
   const prepared = prepareTreatmentUpdateWithAudit(
     existingTreatments, incomingTreatments,
-    { role: 'doctor', userId: 'u-main', permissions: ['edit_treatment_financials'] },
+    { role: 'doctor', userId: 'u-main', permissions: ['view_treatments', 'edit_treatment_financials'] },
     users, [],
-    new Date('2026-11-19T10:00:00.000Z'),
+    now,
   );
   const events = JSON.parse(prepared.audit);
   assert.equal(JSON.parse(prepared.treatments)[0].grossAmount, 1200);
