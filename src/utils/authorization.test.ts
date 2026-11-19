@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -389,4 +389,32 @@ test('hidden-treatment viewing and management are separate permissions', () => {
   assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), true);
   assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), false);
   assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
+});
+
+
+test('claim submitters get referral patient context without insurance receipt access', () => {
+  const submitter: Pick<User, 'role' | 'permissions'> = {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  };
+  assert.equal(canAccessPatientRecords(submitter), true);
+  assert.equal(canViewInsuranceWorklist(submitter), true);
+  assert.equal(canViewInsuranceReferralPatients(submitter), true);
+  assert.equal(canViewInsuranceReceipts(submitter), false);
+});
+
+test('insurance payment receivers get claim and receipt worklists without referral patient context', () => {
+  const receiver: Pick<User, 'role' | 'permissions'> = {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments'],
+  };
+  assert.equal(canViewInsuranceWorklist(receiver), true);
+  assert.equal(canViewInsuranceReferralPatients(receiver), false);
+  assert.equal(canViewInsuranceReceipts(receiver), true);
+});
+
+test('claim submitters may update referral fields through the dedicated workflow grant', () => {
+  const submitter: Pick<User, 'role' | 'permissions'> = {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  };
+  const updates = { referralLetters: [{ id: 'ref-1', number: 'R-1', preOpPhotoReceived: true }] };
+  assert.deepEqual(filterPatientUpdatesByPermission(submitter, updates), updates);
 });

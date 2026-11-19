@@ -720,6 +720,20 @@ function sanitizeStaffList(raw, session) {
     payrollPayments: canViewPayroll ? member.payrollPayments : undefined,
   })));
 }
+
+function sanitizeInsurerList(raw, session) {
+  const insurers = parseRecordArray(raw, 'فهرست شرکت‌های بیمه ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const fullDetails = session?.role === 'manager' ||
+    permissions.has('view_insurance') || permissions.has('manage_tariffs') ||
+    permissions.has('view_accounting');
+  if (fullDetails) return JSON.stringify(insurers);
+  return JSON.stringify(insurers.map(insurer => ({
+    ...insurer, contractNumber: '', validityJalali: '',
+    capAmount: undefined, notes: undefined,
+  })));
+}
+
 function sanitizeClaimList(raw, session) {
   const claims = parseRecordArray(raw, 'فهرست اسناد بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -1336,4 +1350,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments };

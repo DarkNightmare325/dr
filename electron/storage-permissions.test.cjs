@@ -111,3 +111,15 @@ test('insurance manager permission template includes submission and payment work
   assert.ok(registry.roleTemplates.insurance_manager.includes('submit_insurance_claims'));
   assert.ok(registry.roleTemplates.insurance_manager.includes('receive_insurance_payments'));
 });
+
+
+test('insurance submission and receipt worklists can read insurer identities but not tariffs', () => {
+  const submitter = { role: 'insurance_manager', permissions: ['submit_insurance_claims'] };
+  const receiver = { role: 'insurance_manager', permissions: ['receive_insurance_payments'] };
+  assert.equal(hasKeyPermission(submitter, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(receiver, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(submitter, 'tariffs', 'read'), false);
+  assert.equal(hasKeyPermission(receiver, 'tariffs', 'read'), false);
+  assert.equal(hasKeyPermission(submitter, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(receiver, 'insurers', 'write'), false);
+});

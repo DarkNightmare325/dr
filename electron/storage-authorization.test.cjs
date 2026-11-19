@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -1410,4 +1410,29 @@ test('claim updates preserve patient contact and national identifiers hidden fro
   }], session, [], [{ id: 'u-1', fullName: 'Insurance Operator', isActive: true }]));
   assert.equal(updated.patientNationalId, '1234567890');
   assert.equal(updated.patientPhone, '09120000000');
+});
+
+
+test('insurance workflow readers see insurer names but not internal contract data without view_insurance', () => {
+  const records = [{
+    id: 'ins-1', name: 'Insurer One', contractNumber: 'SECRET-CONTRACT',
+    validityJalali: '1406/01/01', capAmount: 5000000, isActive: true, notes: 'Internal note',
+  }];
+  const submitter = JSON.parse(sanitizeInsurerList(records, {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  }));
+  assert.equal(submitter[0].name, 'Insurer One');
+  assert.equal(submitter[0].contractNumber, '');
+  assert.equal(submitter[0].validityJalali, '');
+  assert.equal(submitter[0].capAmount, undefined);
+  assert.equal(submitter[0].notes, undefined);
+  const receiver = JSON.parse(sanitizeInsurerList(records, {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments'],
+  }));
+  assert.equal(receiver[0].contractNumber, '');
+  const fullViewer = JSON.parse(sanitizeInsurerList(records, {
+    role: 'insurance_manager', permissions: ['view_insurance'],
+  }));
+  assert.equal(fullViewer[0].contractNumber, 'SECRET-CONTRACT');
+  assert.equal(fullViewer[0].capAmount, 5000000);
 });

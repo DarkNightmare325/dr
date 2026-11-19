@@ -465,7 +465,7 @@ export const InsurancePage: React.FC = () => {
               >
                 {insurers.filter((i) => i.id !== 'ins_free').map((ins) => (
                   <option key={ins.id} value={ins.id}>
-                    {ins.name} (قرارداد: {ins.contractNumber})
+                    {ins.name}{ins.contractNumber ? ` (قرارداد: ${ins.contractNumber})` : ''}
                   </option>
                 ))}
               </select>
