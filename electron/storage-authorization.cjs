@@ -292,6 +292,7 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   }
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
+  if (incoming.length === 0) return JSON.stringify(existing);
   const before = recordMap(existing, 'طرح قسط');
   const updates = new Map();
   for (const plan of incoming) {
