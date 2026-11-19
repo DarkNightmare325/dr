@@ -8,7 +8,7 @@ const KEY_PERMISSIONS = Object.freeze({
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments'] },
   treatments: { read: ['view_treatments', 'view_all_treatments'], write: ['create_treatments', 'edit_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] },
   payments: { read: ['view_payments', 'view_all_payments'], write: ['create_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
-  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['manage_installments', 'manage_installments_restricted'] },
+  installment_plans: { read: ['view_all_installments', 'manage_installments'], write: ['manage_installments', 'manage_installments_restricted', 'pay_installments'] },
   insurers: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   tariffs: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
   claims: { read: ['view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs'] },
