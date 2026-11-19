@@ -1349,7 +1349,7 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
 
 function isValidMainJalaliDate(value) {
   const normalized = normalizeJalaliDate(value);
-  if (!/^\\d{4}\\/(0[1-9]|1[0-2])\\/(0[1-9]|[12]\\d|3[01])$/.test(normalized)) return false;
+  if (!/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(normalized)) return false;
   const [year, month, day] = normalized.split('/').map(Number);
   if (year < 1200 || year > 1600) return false;
   const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : 30;
