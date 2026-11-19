@@ -1022,6 +1022,133 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
 });
 
+
+test('Main validates new installment plans and reconciles the downpayment without double-deducting patient balance', () => {
+  const now = new Date('2026-11-19T10:00:00.000Z');
+  const users = [{ id: 'u-plan', fullName: 'Authenticated Plan Manager', isActive: true }];
+  const session = { role: 'accountant', userId: 'u-plan', permissions: ['create_installment_plans', 'create_payments'] };
+  const storedPatient = patient({ balance: 1000, installmentBalance: 0 });
+  const plan = {
+    id: 'plan-new', planNumber: 201, fileNumber: 1, patientName: 'Renderer Patient',
+    totalAmount: 1000, downpayment: 200, installmentCount: 2,
+    firstDueDateJalali: '1405/09/01', status: 'active', balanceTransferred: true,
+    notes: 'two-month plan', createdBy: 'Renderer Spoof', createdAtJalali: '1300/01/01',
+    installments: [
+      { id: 'inst-1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+      { id: 'inst-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+    ],
+  };
+  const created = JSON.parse(mergeInstallmentPlanUpdates([], [plan], session, users, [storedPatient], now));
+  assert.equal(created[0].planNumber, 201);
+  assert.equal(created[0].patientName, 'A B');
+  assert.equal(created[0].createdBy, 'Authenticated Plan Manager');
+  assert.equal(created[0].createdAtJalali, getCurrentJalaliDateTehran(now));
+
+  const receipt = {
+    id: 'pay-downpayment', receiptNumber: 5001, fileNumber: 1, patientName: 'A B',
+    grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0,
+    paymentMethod: 'نقدی', dateJalali: '1405/08/29', time: '10:00',
+    notes: 'پیش‌پرداخت طرح اقساط 201', installmentPlanId: 'plan-new',
+    installmentPaymentKind: 'downpayment', createdBy: 'Renderer Spoof',
+  };
+  const patientDeltas = calculatePatientBalanceDeltas([], [], [], [receipt], [], [], [], created);
+  assert.deepEqual([...patientDeltas], [[1, -1000]]);
+  const installmentDeltas = getInstallmentBalanceDeltas([], created);
+  assert.deepEqual([...installmentDeltas], [[1, -800]]);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [], [], [], [], created), /پیش‌پرداخت/);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [{
+    ...receipt, installmentPlanId: 'wrong-plan',
+  }], [], [], [], created), /طرح جدید/);
+
+  const updatedPatient = patient({ balance: 0, installmentBalance: 800 });
+  const persisted = JSON.parse(mergePatientUpdates(
+    [storedPatient], [updatedPatient], session, installmentDeltas, patientDeltas,
+  ))[0];
+  assert.equal(persisted.balance, 0);
+  assert.equal(persisted.installmentBalance, 800);
+
+  const malformed = {
+    ...plan,
+    id: 'bad-plan',
+    planNumber: 202,
+    installments: [
+      plan.installments[0],
+      { ...plan.installments[1], amount: 799 },
+    ],
+  };
+  assert.throws(() => mergeInstallmentPlanUpdates(
+    created, [created[0], malformed], session, users, [storedPatient], now,
+  ), /ساختار اولیه/);
+  assert.throws(() => mergeInstallmentPlanUpdates([], [plan], {
+    role: 'accountant', userId: 'u-plan', permissions: ['create_payments'],
+  }, users, [storedPatient], now), /مجوز مستقل/);
+  assert.throws(() => mergeInstallmentPlanUpdates([], [plan], session, users, [
+    patient({ balance: 999, installmentBalance: 0 }),
+  ], now), /ساختار اولیه/);
+});
+
+test('Main installment payment and void restore the exact remaining patient balance', () => {
+  const now = new Date('2026-11-19T10:00:00.000Z');
+  const users = [{ id: 'u-plan', fullName: 'Authenticated Accountant', isActive: true }];
+  const oldPatient = patient({ balance: 0, installmentBalance: 800 });
+  const plan = {
+    id: 'plan-paid', planNumber: 201, fileNumber: 1, patientName: 'A B',
+    totalAmount: 1000, downpayment: 200, installmentCount: 2,
+    firstDueDateJalali: '1405/09/01', status: 'active', balanceTransferred: true,
+    createdBy: 'Authenticated Accountant', createdAtJalali: '1405/08/29',
+    installments: [
+      { id: 'inst-1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+      { id: 'inst-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+    ],
+  };
+  const paySession = { role: 'accountant', userId: 'u-plan', permissions: ['pay_installments', 'create_payments'] };
+  const paid = JSON.parse(mergeInstallmentPlanUpdates([plan], [{
+    ...plan,
+    installments: [
+      { ...plan.installments[0], paidAmount: 100, status: 'partial', paidDateJalali: '1300/01/01' },
+      plan.installments[1],
+    ],
+  }], paySession, users, [oldPatient], now));
+  assert.equal(paid[0].installments[0].paidDateJalali, getCurrentJalaliDateTehran(now));
+
+  const receipt = {
+    id: 'pay-one', fileNumber: 1, grossAmount: 100, discount: 0, netAmount: 100,
+    cashAmount: 100, cardAmount: 0, paymentMethod: 'نقدی - پرداخت قسط',
+    notes: 'پرداخت قسط 1 از طرح شماره 201', installmentPlanId: 'plan-paid',
+    installmentId: 'inst-1', installmentPaymentKind: 'installment',
+  };
+  const patientDeltas = calculatePatientBalanceDeltas([], [], [], [receipt], [], [], [plan], paid);
+  assert.deepEqual([...patientDeltas], []);
+  const installmentDeltas = getInstallmentBalanceDeltas([plan], paid);
+  assert.deepEqual([...installmentDeltas], [[1, 100]]);
+  const afterPayment = patient({ balance: 0, installmentBalance: 700 });
+  const paidPatient = JSON.parse(mergePatientUpdates(
+    [oldPatient], [afterPayment], paySession, installmentDeltas, patientDeltas,
+  ))[0];
+  assert.equal(paidPatient.installmentBalance, 700);
+
+  const voidSession = { role: 'accountant', userId: 'u-plan', permissions: ['void_installment_plans'] };
+  const voided = JSON.parse(mergeInstallmentPlanUpdates(
+    paid, [{ ...paid[0], status: 'voided' }], voidSession, users, [afterPayment], now,
+  ));
+  assert.equal(voided[0].status, 'voided');
+  const voidDeltas = getInstallmentBalanceDeltas(paid, voided);
+  const voidPatientDeltas = calculatePatientBalanceDeltas([], [], [], [], [], [], paid, voided);
+  assert.deepEqual([...voidDeltas], [[1, 700]]);
+  assert.deepEqual([...voidPatientDeltas], [[1, 700]]);
+  const restored = JSON.parse(mergePatientUpdates(
+    [afterPayment], [patient({ balance: 700, installmentBalance: 0 })],
+    voidSession, voidDeltas, voidPatientDeltas,
+  ))[0];
+  assert.equal(restored.balance, 700);
+  assert.equal(restored.installmentBalance, 0);
+  assert.throws(() => mergeInstallmentPlanUpdates(
+    paid, [{ ...paid[0], status: 'voided' }],
+    { role: 'accountant', userId: 'u-plan', permissions: ['view_all_installments'] },
+    users, [afterPayment], now,
+  ), /مجوز مستقل/);
+});
+
 test('restricted installment-payment permission never receives clinic-wide installment plans', () => {
   const plans = [
     { id: 'plan-1', fileNumber: 1, patientName: 'Patient One', totalAmount: 1000 },
@@ -1384,15 +1511,13 @@ test('single-key treatment writes prepare financial audit records using the auth
   ), /حساب ثبت‌کننده/);
 });
 
-test('single-key installment writes are reserved for full installment managers', () => {
-  assert.equal(assertSingleInstallmentWriteAllowed({ role: 'manager', permissions: [] }), true);
-  assert.equal(assertSingleInstallmentWriteAllowed({ role: 'accountant', permissions: ['manage_installments'] }), true);
-  assert.throws(() => assertSingleInstallmentWriteAllowed({
-    role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'],
-  }), /مسیر اتمیک/);
-  assert.throws(() => assertSingleInstallmentWriteAllowed({
-    role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'],
-  }), /مسیر اتمیک/);
+test('single-key installment writes are rejected for every role to preserve atomic patient, receipt and audit updates', () => {
+  for (const session of [
+    { role: 'manager', permissions: [] },
+    { role: 'accountant', permissions: ['manage_installments'] },
+    { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] },
+    { role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'] },
+  ]) assert.throws(() => assertSingleInstallmentWriteAllowed(session), /ذخیره‌سازی اتمیک/);
 });
 
 
@@ -1540,7 +1665,7 @@ test('Main derives patient balance deltas from treatments, payments, insurance d
     installments: [{ id: 'inst-1', installmentIndex: 1, amount: 100, paidAmount: 0 }],
   }];
   const nextPlans = [
-    { id: 'plan-new', fileNumber: 1, totalAmount: 250, balanceTransferred: true, status: 'active', installments: [] },
+    { id: 'plan-new', fileNumber: 1, totalAmount: 250, downpayment: 0, balanceTransferred: true, status: 'active', installments: [] },
     { ...plans[0], installments: [{ id: 'inst-1', installmentIndex: 1, amount: 100, paidAmount: 40 }] },
   ];
   const deltas = calculatePatientBalanceDeltas(
