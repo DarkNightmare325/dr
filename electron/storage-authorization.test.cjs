@@ -188,7 +188,7 @@ test('treatments cannot be created or edited with unrelated permissions or delet
   const today = getCurrentJalaliDateTehran();
   const original = [{ id: 't-1', dateJalali: today, amount: 100 }];
   assert.throws(() => mergeTreatments([], original, { role: 'assistant', permissions: ['edit_treatments'] }), /ثبت درمان/);
-  assert.throws(() => mergeTreatments(original, [{ ...original[0], amount: 200 }], { role: 'assistant', permissions: ['create_treatments'] }, undefined, today), /اطلاعات مالی/);
+  assert.throws(() => mergeTreatments(original, [{ ...original[0], amount: 200 }], { role: 'assistant', permissions: ['view_treatments', 'create_treatments'] }, undefined, today), /اطلاعات مالی/);
   assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /حذف مستقیم/);
 });
 test('payment receipts are immutable except authorized employee salary decisions', () => {
