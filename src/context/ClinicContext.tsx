@@ -3178,7 +3178,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
         if (installmentSelectionFileNumber.current !== fileNumber) return;
         const parsed: unknown = JSON.parse(serialized || '[]');
-        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as InstallmentPlan[]);
+        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as unknown as InstallmentPlan[]);
       }).catch((error) => {
         if (installmentSelectionFileNumber.current === fileNumber) setInstallmentPlans([]);
         console.error('Could not load the selected patient installment plans:', error);
