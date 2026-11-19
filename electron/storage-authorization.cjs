@@ -380,7 +380,7 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
 }
 
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber) {
-  if (!session.permissions.includes('manage_installments_restricted')) {
+  if (!session.permissions.includes('manage_installments_restricted') && !session.permissions.includes('pay_installments')) {
     throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
   }
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
