@@ -667,7 +667,7 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
-      values = { ...values, [key]: merger(store.getItem(key), incoming, session) };
+      values = { ...values, [key]: key === 'treatments' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
     }
   }
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
