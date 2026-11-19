@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -625,11 +625,120 @@ test('insurance claims redact patient identifiers and contact details independen
 });
 
 
-test('insurance claims may be updated but cannot be physically deleted', () => {
-  const original = [{ id: 'claim-1', status: 'submitted', claimedAmount: 1000 }];
-  const updated = [{ id: 'claim-1', status: 'accepted', claimedAmount: 1000, acceptedAmount: 900 }];
-  assert.equal(JSON.parse(mergeClaims(original, updated))[0].status, 'accepted');
-  assert.throws(() => mergeClaims(original, []), /حذف فیزیکی سند بیمه/);
+test('new insurance claims are created only with a valid linked billing line and treatment', () => {
+  const parent = {
+    id: 't-parent', fileNumber: 1, patientName: 'A B', doctorId: 'd-1', doctorName: 'Doctor',
+    serviceRole: 'performed', insurerId: 'ins-1', referralLetterId: 'ref-1',
+    insuranceClaimServiceName: 'Insurance service', insuranceClaimBaseAmount: 1000,
+    insuranceShare: 800, isInsuranceOnly: false,
+  };
+  const billing = {
+    ...parent, id: 't-billing', serviceRole: 'insurance_claim', parentTreatmentId: 't-parent',
+    serviceCode: 'I-1', serviceName: 'Insurance service', grossAmount: 0,
+    insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+  };
+  const claim = {
+    id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    referralLetterId: 'ref-1', treatmentId: 't-billing', serviceName: 'Insurance service',
+    claimedAmount: 1000, expectedInsuranceAmount: 800, acceptedAmount: 0, rejectedAmount: 0,
+    status: 'submitted', submissionStatus: 'unsubmitted', postOpPhotoReceived: false,
+  };
+  const users = [{ id: 'u-insurance', fullName: 'Insurance User', isActive: true }];
+  const created = JSON.parse(mergeClaims([], [claim], {
+    role: 'doctor', userId: 'u-insurance', permissions: ['create_treatments'],
+  }, [parent, billing], users));
+  assert.equal(created[0].treatmentId, 't-billing');
+  assert.throws(() => mergeClaims([], [{ ...claim, treatmentId: 'unrelated' }], {
+    role: 'doctor', userId: 'u-insurance', permissions: ['create_treatments'],
+  }, [parent, billing], users), /ردیف مالی معتبر/);
+  assert.throws(() => mergeClaims([], [claim], {
+    role: 'insurance_manager', userId: 'u-insurance', permissions: ['submit_insurance_claims'],
+  }, [parent, billing], users), /فقط همراه با ثبت درمان/);
+});
+
+test('insurance submission and review use separate Main-process permissions', () => {
+  const original = [{
+    id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    referralLetterId: 'ref-1', treatmentId: 't-billing', serviceName: 'Insurance service',
+    claimedAmount: 1000, expectedInsuranceAmount: 800, acceptedAmount: 0, rejectedAmount: 0,
+    status: 'submitted', submissionStatus: 'unsubmitted', postOpPhotoReceived: false,
+  }];
+  const users = [{ id: 'u-1', fullName: 'Insurance Operator', isActive: true }];
+  const submitted = JSON.parse(mergeClaims(original, [{
+    ...original[0], submissionStatus: 'submitted', submissionBatchNo: 'B-1',
+    submissionDateJalali: 'spoof', submittedBy: 'spoof',
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['submit_insurance_claims'],
+  }, [], users))[0];
+  assert.equal(submitted.submittedBy, 'Insurance Operator');
+  assert.match(submitted.submissionDateJalali, /^\d{4}\/\d{2}\/\d{2}$/);
+  assert.throws(() => mergeClaims(original, [{
+    ...original[0], acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['submit_insurance_claims'],
+  }, [], users), /مجوز مستقل/);
+  const reviewed = JSON.parse(mergeClaims(original, [{
+    ...original[0], acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
+    managerDecision: 'remain_receivable', decisionAppliedToPatient: false,
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
+  }, [], users))[0];
+  assert.equal(reviewed.acceptedAmount, 700);
+  assert.throws(() => mergeClaims(original, [], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
+  }, [], users), /حذف فیزیکی/);
+});
+
+test('referral photo checklist updates do not require patient demographic editing', () => {
+  const original = [patient({
+    referralLetters: [{
+      id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1',
+      dateJalali: '1405/08/29', franchisePercent: 20, insuranceCapAmount: 100000,
+      createdAtJalali: '1405/08/29', preOpPhotoReceived: false,
+    }],
+    insuranceNumber: 'PRIVATE-1',
+  })];
+  const [updated] = JSON.parse(mergePatientUpdates(original, [patient({
+    ...original[0], referralLetters: [{ ...original[0].referralLetters[0], preOpPhotoReceived: true }],
+  })], {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  }));
+  assert.equal(updated.referralLetters[0].preOpPhotoReceived, true);
+  assert.equal(updated.insuranceNumber, 'PRIVATE-1');
+  const [tamperAttempt] = JSON.parse(mergePatientUpdates(original, [patient({
+    ...original[0], referralLetters: [{ ...original[0].referralLetters[0], number: 'FORGED', preOpPhotoReceived: true }],
+  })], {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  }));
+  assert.equal(tamperAttempt.referralLetters[0].number, 'R-1');
+  assert.equal(tamperAttempt.referralLetters[0].preOpPhotoReceived, false);
+});
+
+test('insurance receipts must match a claim, billing treatment, insurer and cumulative approved ceiling', () => {
+  const billing = {
+    id: 't-billing', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
+    doctorId: 'd-1', doctorName: 'Doctor', serviceRole: 'insurance_claim',
+  };
+  const claim = {
+    id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    treatmentId: 't-billing', serviceName: 'Service', claimedAmount: 1000, expectedInsuranceAmount: 800,
+    acceptedAmount: 700, rejectedAmount: 100, managerDecision: 'remain_receivable',
+  };
+  const receipt = {
+    id: 'receipt-1', claimId: 'claim-1', treatmentId: 't-billing', doctorId: 'd-1', doctorName: 'Doctor',
+    fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    amount: 500, dateJalali: '1405/08/29', method: 'انتقال بانکی', trackingNumber: 'TR-1', createdBy: 'Insurance User',
+  };
+  assert.equal(validateInsuranceClaimReceipts([claim], [receipt], [billing]), true);
+  assert.throws(() => validateInsuranceClaimReceipts([claim], [
+    receipt, { ...receipt, id: 'receipt-2', amount: 301 },
+  ], [billing]), /بیشتر باشد/);
+  assert.throws(() => validateInsuranceClaimReceipts([claim], [
+    { ...receipt, insurerId: 'other-insurer' },
+  ], [billing]), /متصل باشد/);
+  assert.throws(() => validateInsuranceClaimReceipts([claim], [
+    { ...receipt, fileNumber: 2 },
+  ], [billing]), /متصل باشد/);
 });
 
 test('insurance receipts are immutable and append-only', () => {

@@ -225,7 +225,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
     ...(canViewInsurance && patient.insuranceNumber !== undefined ? { insuranceNumber: patient.insuranceNumber } : {}),
-    ...(canViewInsurance && patient.referralLetters !== undefined ? { referralLetters: patient.referralLetters } : {}),
+    ...((canViewInsurance || hasPermission(user, 'submit_insurance_claims')) && patient.referralLetters !== undefined
+      ? { referralLetters: patient.referralLetters }
+      : {}),
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
     drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,

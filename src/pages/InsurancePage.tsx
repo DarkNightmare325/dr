@@ -49,6 +49,8 @@ export const InsurancePage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
   const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
+  const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
+  const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -203,7 +205,7 @@ export const InsurancePage: React.FC = () => {
 
   // Batch Submit Action
   const handleExecuteBatchSubmission = () => {
-    if (!canManageInsurance) { alert('مجوز ارسال پرونده‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canSubmitInsuranceClaims) { alert('مجوز ارسال پرونده‌های بیمه برای این حساب فعال نیست.'); return; }
     if (selectedClaimIds.length === 0) {
       alert('لطفاً حداقل یک پرونده را برای ارسال به بیمه انتخاب کنید.');
       return;
@@ -354,7 +356,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleApplyClaimDecision = () => {
-    if (!canManageInsurance) { alert('ثبت تصمیم بیمه فقط با مجوز مدیر/مسئول تعرفه مجاز است.'); return; }
+    if (!canReceiveInsurancePayments) { alert('ثبت نتیجه رسیدگی بیمه به مجوز دریافت/رسیدگی بیمه نیاز دارد.'); return; }
     if (!activeClaimId) return;
     const claim = claims.find((item) => item.id === activeClaimId);
     if (!claim) return;
@@ -859,7 +861,7 @@ export const InsurancePage: React.FC = () => {
                     <td className="py-3 text-center">
                       <div className="flex flex-col items-center gap-1.5">
                         <button type="button" onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.isInsuranceOnly ? 'remain_receivable' : c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }} className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-[11px] cursor-pointer">رسیدگی / ثبت وصول</button>
-                        {canManageInsurance && <button type="button" onClick={() => { if (!window.confirm('این پرونده از کارتابل بیمه خارج و فقط در سوابق حسابداری نگهداری شود؟')) return; if (!closeInsuranceClaim(c.id)) alert('بستن پرونده انجام نشد؛ مجوز را بررسی کنید.'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/15 text-[#2EC4A6] text-[11px] cursor-pointer">بستن پرونده</button>}
+                        {canReceiveInsurancePayments && <button type="button" onClick={() => { if (!window.confirm('این پرونده از کارتابل بیمه خارج و فقط در سوابق حسابداری نگهداری شود؟')) return; if (!closeInsuranceClaim(c.id)) alert('بستن پرونده انجام نشد؛ مجوز را بررسی کنید.'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/15 text-[#2EC4A6] text-[11px] cursor-pointer">بستن پرونده</button>}
                       </div>
                     </td>
                   </tr>

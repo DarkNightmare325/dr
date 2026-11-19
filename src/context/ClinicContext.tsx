@@ -674,6 +674,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return false;
   };
 
+
+  const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'receive_insurance_payments', module: string, action: string): boolean => {
+    if (canExposeClinicData && (hasPermission(currentUser, permission) || hasPermission(currentUser, 'manage_tariffs'))) return true;
+    logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
+    return false;
+  };
+
   // Login handler
   const login = async (username: string, password: string): Promise<boolean> => {
     if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || password.length > 128) return false;
@@ -1990,7 +1997,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
+    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
@@ -2023,7 +2030,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
+    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
@@ -2070,7 +2077,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     notes?: string,
     receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }
   ): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه')) return false;
+    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
     if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
@@ -2150,7 +2157,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
 
   const closeInsuranceClaim = (claimId: string): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'بستن پرونده مطالبه بیمه')) return false;
+    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'بستن پرونده مطالبه بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim || claim.isClosed) return false;
     const closedAtJalali = getCurrentJalaliDate();
@@ -2163,7 +2170,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Update claim photo persistent checkboxes (Section 14.9)
   const updateClaimPhotos = (claimId: string, updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean }) => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
+    if (!requireInsuranceActionPermission('submit_insurance_claims', 'بیمه و تعرفه', 'به‌روزرسانی وضعیت مدارک')) return;
     const claim = claims.find((item) => item.id === claimId);
     const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
     const entries = Object.entries(updates);
@@ -2183,7 +2190,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     referralLetterId: string,
     updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean },
   ): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه')) return false;
+    if (!requireInsuranceActionPermission('submit_insurance_claims', 'بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه')) return false;
     const patient = patients.find((item) => item.id === patientId && item.isActive);
     const letter = patient?.referralLetters?.find((item) => item.id === referralLetterId);
     const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
@@ -2206,7 +2213,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Submit claim batch (Section 14.9)
   const submitClaimBatch = (claimIds: string[], batchNo: string): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return false;
+    if (!requireInsuranceActionPermission('submit_insurance_claims', 'بیمه و تعرفه', 'ارسال دسته‌ای پرونده‌ها')) return false;
     const safeBatchNo = typeof batchNo === 'string' ? batchNo.trim().slice(0, 100) : '';
     const uniqueClaimIds = Array.isArray(claimIds) ? [...new Set(claimIds.filter((id) => typeof id === 'string'))] : [];
     const selectedClaims = uniqueClaimIds.map((id) => claims.find((claim) => claim.id === id));

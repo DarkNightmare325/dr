@@ -70,3 +70,13 @@ test('insurance-only treatment permissions unlock the treatment collection indep
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_treatments'] }, 'treatments', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patients'] }, 'treatments', 'read'), false);
 });
+
+
+test('insurance claim submission and insurer receipt writes use independent permissions', () => {
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'claims', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['receive_insurance_payments'] }, 'claims', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['receive_insurance_payments'] }, 'insurance_receipts', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'insurance_receipts', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance'] }, 'claims', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'patients', 'write'), true);
+});
