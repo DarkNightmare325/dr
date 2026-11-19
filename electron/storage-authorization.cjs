@@ -408,18 +408,13 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
           !Number.isSafeInteger(item.paidAmount) || item.paidAmount < old.paidAmount || item.paidAmount > old.amount) {
         throw new Error('اطلاعات قسط خارج از محدوده پرداخت مجاز است.');
       }
-      if (item.paidAmount > (old.paidAmount || 0)) {
-        const paidDate = normalizeJalaliDate(item.paidDateJalali);
-        if (!/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(paidDate)) {
-          throw new Error('تاریخ پرداخت قسط معتبر نیست.');
-        }
-      }
+      const paymentIncreased = item.paidAmount > old.paidAmount;
       const status = item.paidAmount >= old.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid';
       nextItems.set(item.id, {
         ...old,
         paidAmount: item.paidAmount,
         status,
-        ...(item.paidAmount > (old.paidAmount || 0) ? { paidDateJalali: normalizeJalaliDate(item.paidDateJalali) } : {}),
+        ...(paymentIncreased ? { paidDateJalali: getCurrentJalaliDateTehran() } : {}),
       });
     }
     const mergedInstallments = (previous.installments || []).map(item => nextItems.get(item.id) || item);
