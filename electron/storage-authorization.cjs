@@ -323,6 +323,34 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
   return JSON.stringify([...additions, ...existing]);
 }
 
+function canAccessPatientForRestrictedInstallments(session, fileNumber, sources = {}) {
+  if (!session || !Array.isArray(session.permissions) || !Number.isSafeInteger(fileNumber) || fileNumber <= 0) return false;
+  const permissions = new Set(session.permissions);
+  if (['view_patients', 'view_all_patients', 'view_payments', 'view_accounting'].some(permission => permissions.has(permission))) {
+    return true;
+  }
+  if (permissions.has('view_appointments') &&
+      parseRecordArray(sources.appointmentsRaw, 'نوبت‌های ذخیره‌شده').some(record => record.fileNumber === fileNumber)) {
+    return true;
+  }
+  const today = sources.today || getCurrentJalaliDateTehran();
+  if ((permissions.has('view_treatments') || permissions.has('view_all_treatments')) &&
+      JSON.parse(sanitizeTreatmentList(sources.treatmentsRaw, session, today))
+        .some(record => record.fileNumber === fileNumber)) {
+    return true;
+  }
+  if ((permissions.has('view_payments') || permissions.has('view_all_payments')) &&
+      JSON.parse(sanitizePaymentList(sources.paymentsRaw, session, today))
+        .some(record => record.fileNumber === fileNumber)) {
+    return true;
+  }
+  if (permissions.has('view_insurance') &&
+      parseRecordArray(sources.claimsRaw, 'مطالبات بیمه ذخیره‌شده').some(record => record.fileNumber === fileNumber)) {
+    return true;
+  }
+  return false;
+}
+
 function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '') {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
@@ -865,4 +893,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, canAccessPatientForRestrictedInstallments, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments };
