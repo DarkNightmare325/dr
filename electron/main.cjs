@@ -872,6 +872,7 @@ function createWindow() {
   const windowWebContentsId = win.webContents.id;
   win.on('closed', () => {
     clinicAuth?.logout(windowWebContentsId);
+    restrictedInstallmentSelectionBySender.delete(windowWebContentsId);
     if (mainWindow === win) mainWindow = null;
   });
 
