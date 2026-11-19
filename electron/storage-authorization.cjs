@@ -382,6 +382,9 @@ function validateRestrictedInstallmentReceipts(existingPaymentsRaw, incomingPaym
     if (!Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 || !Number.isSafeInteger(payment.fileNumber)) {
       throw new Error('رسید پرداخت قسط معتبر نیست.');
     }
+    if (!balanceDeltas.has(payment.fileNumber)) {
+      throw new Error('رسید پرداخت قسط باید همراه با تغییر معتبر همان طرح ثبت شود.');
+    }
     totals.set(payment.fileNumber, (totals.get(payment.fileNumber) || 0) + payment.netAmount);
   }
   for (const [fileNumber, delta] of balanceDeltas) {
