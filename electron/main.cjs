@@ -4,7 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -69,6 +69,7 @@ function runDailyAutomaticBackup() {
 }
 let clinicStore = null;
 let storageStartupError = null;
+const restrictedInstallmentSelectionBySender = new Map();
 let clinicAuth = null;
 let deviceSecurity = null;
 let offlineLicenseService = null;
@@ -561,7 +562,7 @@ ipcMain.handle('clinic-auth:change-password', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('تغییر رمز در دسترس نیست.');
   return await clinicAuth.changeOwnPassword(event.sender.id, input);
 });
-ipcMain.on('clinic-auth:logout', (event) => { if (isTrustedStorageSender(event)) { clinicAuth?.logout(event.sender.id); event.returnValue = true; } else event.returnValue = false; });
+ipcMain.on('clinic-auth:logout', (event) => { if (isTrustedStorageSender(event)) { clinicAuth?.logout(event.sender.id); restrictedInstallmentSelectionBySender.delete(event.sender.id); event.returnValue = true; } else event.returnValue = false; });
 
 ipcMain.on('clinic-branding:get-identity', (event) => {
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || storageStartupError || !clinicStore) {
@@ -589,6 +590,25 @@ ipcMain.on('clinic-branding:get-identity', (event) => {
   } catch {
     event.returnValue = null;
   }
+});
+
+ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
+  const { store, session } = requireStorage(event);
+  if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
+  const permissions = new Set(session.permissions || []);
+  const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
+  const canViewPatient = permissions.has('view_patients') || permissions.has('view_payments');
+  const canViewRestricted = permissions.has('manage_installments_restricted') && canViewPatient;
+  if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
+  const patients = JSON.parse(store.getItem('patients') || '[]');
+  if (!patients.some(patient => patient.fileNumber === fileNumber && patient.isActive !== false)) {
+    restrictedInstallmentSelectionBySender.delete(event.sender.id);
+    return { ok: true, value: '[]' };
+  }
+  const rawPlans = store.getItem('installment_plans') || '[]';
+  if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
+  restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
+  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber) };
 });
 
 ipcMain.on('clinic-storage:get', (event, key) => {
@@ -632,6 +652,14 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
   for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+  if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') &&
+      session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
+    const selectedFileNumber = restrictedInstallmentSelectionBySender.get(event.sender.id);
+    const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
+    values = { ...values, installment_plans: mergeRestrictedInstallmentPlanUpdates(
+      store.getItem('installment_plans'), incoming, session, selectedFileNumber,
+    ) };
+  }
   if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(store.getItem('patients'), incoming, session) };
