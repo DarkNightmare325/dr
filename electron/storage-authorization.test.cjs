@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -296,7 +296,10 @@ test('new discounts require manage_discounts and employee deductions must start 
 test('financial permissions may update only the patient ledger summary fields', () => {
   const original = [patient()];
   const paid = [patient({ balance: -100 })];
-  assert.equal(JSON.parse(mergePatientUpdates(original, paid, { role: 'accountant', permissions: ['create_payments'] }))[0].balance, -100);
+  assert.equal(JSON.parse(mergePatientUpdates(
+    original, paid, { role: 'accountant', permissions: ['create_payments'] },
+    new Map(), new Map([[1, -100]]),
+  ))[0].balance, -100);
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: -100, firstName: 'Changed' })], {
     role: 'accountant', permissions: ['create_payments'],
   }), /ویرایش پرونده/);
@@ -305,7 +308,7 @@ test('financial permissions may update only the patient ledger summary fields', 
   }), /آخرین مراجعه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 200, lastVisitJalali: '1405/08/20' })], {
     role: 'doctor', permissions: ['create_treatments'],
-  }))[0].balance, 200);
+  }, new Map(), new Map([[1, 200]])))[0].balance, 200);
 });
 
 test('edit-patient permission cannot bypass separate ledger and last-visit permissions', () => {
@@ -315,13 +318,13 @@ test('edit-patient permission cannot bypass separate ledger and last-visit permi
   }))[0].firstName, 'Edited');
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
     role: 'assistant', permissions: ['edit_patients'],
-  }), /مانده مالی/);
+  }), /مانده مالی|پرداخت معتبر/);
   assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
     role: 'assistant', permissions: ['edit_patients'],
   }), /آخرین مراجعه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000, firstName: 'Changed' })], {
     role: 'accountant', permissions: ['edit_patients', 'create_payments'],
-  }))[0].balance, 900000);
+  }, new Map(), new Map([[1, 900000]])))[0].balance, 900000);
 });
 
 test('patient creation cannot inject financial balances or visit history without matching permissions', () => {
@@ -341,8 +344,8 @@ test('patient creation cannot inject financial balances or visit history without
   })], {
     role: 'accountant',
     permissions: ['create_patients', 'create_payments'],
-  }));
-  assert.equal(financial.balance, -500000);
+  }, new Map(), new Map([[1, -500000]])));
+  assert.equal(financial.balance, 0);
   assert.equal(financial.lastVisitJalali, '');
 });
 
@@ -359,7 +362,7 @@ test('insurance claim reviewers can apply approved balance adjustments without e
   const adjusted = [patient({ balance: 250 })];
   assert.equal(JSON.parse(mergePatientUpdates(original, adjusted, {
     role: 'accountant', permissions: ['manage_tariffs'],
-  }))[0].balance, 250);
+  }, new Map(), new Map([[1, 250]])))[0].balance, 250);
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: 250, mobile: '09120000000' })], {
     role: 'accountant', permissions: ['manage_tariffs'],
   }), /ویرایش پرونده/);
@@ -384,6 +387,7 @@ test('users without national-id permission cannot inject identifiers when creati
 test('treatment list hides financial amounts unless the user has financial visibility', () => {
   const treatment = {
     id: 't-1',
+    dateJalali: getCurrentJalaliDateTehran(),
     grossAmount: 1200000,
     insuranceShare: 400000,
     patientShare: 800000,
@@ -645,9 +649,10 @@ test('doctor commission settlements are immutable and append-only', () => {
 });
 
 test('hidden treatment rows are filtered in Main before crossing the IPC boundary', () => {
+  const today = getCurrentJalaliDateTehran();
   const treatments = [
-    { id: 'visible-1', isHiddenFromReception: false, grossAmount: 1000 },
-    { id: 'hidden-1', isHiddenFromReception: true, grossAmount: 2000 },
+    { id: 'visible-1', dateJalali: today, isHiddenFromReception: false, grossAmount: 1000 },
+    { id: 'hidden-1', dateJalali: today, isHiddenFromReception: true, grossAmount: 2000 },
   ];
   const restricted = JSON.parse(sanitizeTreatmentList(treatments, { role: 'receptionist', permissions: ['view_treatments'] }));
   assert.deepEqual(restricted.map(record => record.id), ['visible-1']);
@@ -893,14 +898,14 @@ test('restricted installment payments require matching new receipts and preserve
 
 test('restricted installment balance changes require the exact Main-validated payment delta', () => {
   const original = [patient({ installmentBalance: 500, balance: 1000 })];
-  const paid = [patient({ installmentBalance: 400, balance: 900 })];
+  const paid = [patient({ installmentBalance: 400, balance: 1000 })];
   const session = { role: 'receptionist', permissions: ['create_payments'] };
-  assert.throws(() => mergePatientUpdates(original, paid, session), /پرداخت معتبر/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 400, balance: 900 })], session), /پرداخت معتبر/);
   const merged = JSON.parse(mergePatientUpdates(original, paid, session, new Map([[1, 100]])));
   assert.equal(merged[0].installmentBalance, 400);
-  assert.equal(merged[0].balance, 900);
-  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 500, balance: 900 })], session, new Map([[1, 100]])), /مانده اقساط/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 0, balance: 900 })], session, new Map([[1, 100]])), /پرداخت معتبر/);
+  assert.equal(merged[0].balance, 1000);
+  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 500, balance: 1000 })], session, new Map([[1, 100]])), /مانده اقساط/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 400, balance: 900 })], session, new Map([[1, 100]])), /پرداخت معتبر/);
 });
 
 
@@ -1143,4 +1148,35 @@ test('Main rejects moving a treatment or insurance claim to a different patient 
     [{ id: 'cl-1', fileNumber: 2, rejectedAmount: 100, decisionAppliedToPatient: true }],
     [], [],
   ), /انتقال سند بیمه/);
+});
+
+
+test('installment receipts must match the exact paid-amount increase for the same patient', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const previousPlans = [{
+    id: 'plan-1', fileNumber: 1, balanceTransferred: true, totalAmount: 500,
+    status: 'active', installments: [{ id: 'inst-1', installmentIndex: 1, amount: 500, paidAmount: 0 }],
+  }];
+  const nextPlans = [{
+    ...previousPlans[0],
+    installments: [{ id: 'inst-1', installmentIndex: 1, amount: 500, paidAmount: 100 }],
+  }];
+  const receipt = {
+    id: 'pay-installment', fileNumber: 1, grossAmount: 100, netAmount: 100,
+    discount: 0, cashAmount: 100, cardAmount: 0, notes: 'پرداخت قسط ۱',
+  };
+  assert.deepEqual([...calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, nextPlans)], []);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [receipt], [], [], previousPlans, previousPlans), /افزایش مبلغ پرداخت‌شده/);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
+  const mismatchedReceipt = { ...receipt, fileNumber: 2 };
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [mismatchedReceipt], [], [], previousPlans, nextPlans), /مطابقت داشته باشد/);
+});
+
+test('installment receipt text alone cannot bypass patient balance validation', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const forged = {
+    id: 'pay-forged', fileNumber: 1, grossAmount: 100, netAmount: 100,
+    discount: 0, cashAmount: 100, cardAmount: 0, notes: 'پرداخت قسط جعلی',
+  };
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [], [forged], [], [], [], []), /مطابقت داشته باشد/);
 });
