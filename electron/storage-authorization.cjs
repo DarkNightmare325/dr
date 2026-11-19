@@ -185,7 +185,7 @@ const TREATMENT_FINANCIAL_FIELDS = Object.freeze([
   'amount', 'grossAmount', 'finalAmount', 'finalPrice', 'discountAmount', 'insuranceAmount', 'patientAmount', 'insuranceShare', 'patientShare', 'discount', 'discountReason',
   'netPayable', 'isFullySettled', 'isFullDiscount', 'franchisePercent',
   'franchiseAmount', 'insuranceCapAmount', 'insuranceClaimBaseAmount', 'insuranceClaimTariffVersion',
-  'performedTariffId', 'tariffVersion', 'isInsuranceOnly', 'serviceRole',
+  'performedTariffId', 'tariffVersion', 'isInsuranceOnly', 'isFreeByZeroFranchise', 'serviceRole',
 ]);
 
 function isTreatmentFinancialField(field) {
@@ -218,7 +218,7 @@ function validateTreatmentFinancialValues(treatment, changedFields = null) {
       (typeof treatment.discountReason !== 'string' || treatment.discountReason.length > 500)) {
     throw new Error('علت تخفیف درمان معتبر نیست.');
   }
-  for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly']) {
+  for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly', 'isFreeByZeroFranchise']) {
     if (!shouldValidate(field)) continue;
     if (treatment[field] !== undefined && typeof treatment[field] !== 'boolean') {
       throw new Error('وضعیت مالی درمان معتبر نیست: ' + field);
