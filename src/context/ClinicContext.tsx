@@ -3151,8 +3151,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActivePatient(null);
       setActiveReferralLetterId(null);
       installmentSelectionFileNumber.current = null;
-      if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) {
-        setInstallmentPlans([]);
+      if (state.currentUser?.role !== 'manager') {
+        if (!canViewAllInstallments(state.currentUser)) setInstallmentPlans([]);
         if (isPackagedDesktopRuntime()) {
           window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
             console.error('Could not clear the restricted installment selection:', error)
@@ -3165,25 +3165,30 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActivePatient(storedPatient || null);
     setActiveReferralLetterId(null);
     const user = state.currentUser;
-    const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
+    const needsPatientScopedPlans = Boolean(user && user.role !== 'manager' &&
       (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments')));
     if (!storedPatient || !needsPatientScopedPlans) {
       installmentSelectionFileNumber.current = null;
+      if (isPackagedDesktopRuntime() && user?.role !== 'manager') {
+        window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
+          console.error('Could not clear the restricted installment selection:', error)
+        );
+      }
       return;
     }
     const fileNumber = storedPatient.fileNumber;
     installmentSelectionFileNumber.current = fileNumber;
-    setInstallmentPlans([]);
+    if (!canViewAllInstallments(user)) setInstallmentPlans([]);
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
       window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
-        if (installmentSelectionFileNumber.current !== fileNumber) return;
+        if (installmentSelectionFileNumber.current !== fileNumber || canViewAllInstallments(user)) return;
         const parsed: unknown = JSON.parse(serialized || '[]');
         if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as unknown as InstallmentPlan[]);
       }).catch((error) => {
-        if (installmentSelectionFileNumber.current === fileNumber) setInstallmentPlans([]);
+        if (installmentSelectionFileNumber.current === fileNumber && !canViewAllInstallments(user)) setInstallmentPlans([]);
         console.error('Could not load the selected patient installment plans:', error);
       });
-    } else {
+    } else if (!canViewAllInstallments(user)) {
       setInstallmentPlans((previous) => previous.filter((plan) => plan.fileNumber === fileNumber));
     }
   }, []);
