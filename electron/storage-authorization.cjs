@@ -149,7 +149,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const canViewToday = canViewAll || permissions.has('view_treatments');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
-  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
+  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting') || permissions.has('edit_treatment_financials');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const visibleTreatments = canViewHidden ? visibleByDate : visibleByDate.filter(treatment => !treatment.isHiddenFromReception);
   if (canViewFinancials) return JSON.stringify(visibleTreatments);
