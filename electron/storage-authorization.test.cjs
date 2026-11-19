@@ -819,6 +819,23 @@ test('Main expenses are append-only, require active configured options and stamp
     { dateJalali: today, isOpen: true }, today), /ویرایش هزینه/);
 });
 
+test('Main insurer collection accepts built-in placeholders but rejects half-completed contract metadata', () => {
+  const manager = { role: 'manager', userId: 'u-manager', permissions: [] };
+  const placeholder = {
+    id: 'ins_iran', name: 'ایران', contractNumber: '', validityJalali: '',
+    capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.',
+  };
+  assert.deepEqual(JSON.parse(mergeInsurers([], [placeholder], manager)), [placeholder]);
+  assert.throws(() => mergeInsurers([], [{
+    ...placeholder, contractNumber: 'C-1',
+  }], manager), /اطلاعات شرکت بیمه معتبر/);
+  assert.throws(() => mergeInsurers([], [{
+    ...placeholder, validityJalali: '1405/08/29',
+  }], manager), /اطلاعات شرکت بیمه معتبر/);
+  const configured = { ...placeholder, contractNumber: 'C-1', validityJalali: '1405/08/29' };
+  assert.deepEqual(JSON.parse(mergeInsurers([placeholder], [configured], manager)), [configured]);
+});
+
 test('Main insurer writes reject deletion, duplicate names and invalid contracts while preserving IDs', () => {
   const session = { role: 'manager', userId: 'u-manager', permissions: [] };
   const original = [{

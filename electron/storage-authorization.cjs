@@ -1362,11 +1362,18 @@ function parseMainOptions(raw) {
 
 function validateNewInsurerRecord(insurer) {
   const capAmount = insurer.capAmount === undefined ? null : insurer.capAmount;
+  const contractNumber = typeof insurer?.contractNumber === 'string' ? insurer.contractNumber.trim() : null;
+  const validity = typeof insurer?.validityJalali === 'string' ? normalizeJalaliDate(insurer.validityJalali) : null;
+  // Built-in insurer placeholders intentionally start with both contract fields empty;
+  // a half-completed contract is never accepted.
+  const isBuiltInPlaceholder = contractNumber === '' && validity === '';
   if (!insurer || typeof insurer !== 'object' || Array.isArray(insurer) ||
       typeof insurer.id !== 'string' || !insurer.id.trim() ||
       typeof insurer.name !== 'string' || !insurer.name.trim() || insurer.name.length > 160 ||
-      typeof insurer.contractNumber !== 'string' || !insurer.contractNumber.trim() || insurer.contractNumber.length > 120 ||
-      !isValidMainJalaliDate(insurer.validityJalali) ||
+      typeof insurer.contractNumber !== 'string' || insurer.contractNumber.length > 120 ||
+      (!isBuiltInPlaceholder && (!contractNumber || !isValidMainJalaliDate(validity))) ||
+      (contractNumber === '' && validity !== '') || (contractNumber !== '' && !validity) ||
+      (contractNumber !== '' && !isValidMainJalaliDate(validity)) ||
       (capAmount !== null && (!Number.isSafeInteger(capAmount) || capAmount < 0)) ||
       typeof insurer.isActive !== 'boolean' ||
       (insurer.notes !== undefined && (typeof insurer.notes !== 'string' || insurer.notes.length > 1000))) {
