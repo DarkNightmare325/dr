@@ -61,6 +61,10 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
   return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
 }
 
+export function canViewHiddenTreatments(user: PermissionSubject): boolean {
+  return hasPermission(user, 'view_hidden_treatments') || hasPermission(user, 'manage_hidden_treatments');
+}
+
 export function canManageHiddenTreatments(user: PermissionSubject): boolean {
   return hasPermission(user, 'manage_hidden_treatments');
 }

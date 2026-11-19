@@ -118,8 +118,10 @@ function sanitizeTreatmentList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const canViewFinancials = session?.role === 'manager' ||
     permissions.has('view_financial_balance') || permissions.has('view_accounting');
-  if (canViewFinancials) return JSON.stringify(treatments);
-  return JSON.stringify(treatments.map(treatment => ({
+  const canViewHidden = session?.role === 'manager' || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
+  const visibleTreatments = canViewHidden ? treatments : treatments.filter(treatment => !treatment.isHiddenFromReception);
+  if (canViewFinancials) return JSON.stringify(visibleTreatments);
+  return JSON.stringify(visibleTreatments.map(treatment => ({
     ...treatment,
     grossAmount: 0,
     insuranceShare: 0,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, hasPermission, isKnownPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -381,4 +381,12 @@ test('unknown permissions are denied and manager has every registered permission
  assert.equal(hasPermission(doctor,'view_treatments'),true);assert.equal(hasPermission(doctor,'view_payments'),false);
  assert.equal(hasPermission(insuranceManager,'view_insurance'),true);assert.equal(isKnownPermission('unknown_permission'),false);
  assert.equal(hasPermission(manager,'unknown_permission' as keyof typeof registry.permissions),false);
+});
+
+test('hidden-treatment viewing and management are separate permissions', () => {
+  assert.equal(canViewHiddenTreatments({ role: 'manager', permissions: [] }), true);
+  assert.equal(canViewHiddenTreatments({ role: 'receptionist', permissions: ['view_treatments'] }), false);
+  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), false);
+  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
 });

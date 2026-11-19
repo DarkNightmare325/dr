@@ -544,3 +544,14 @@ test('doctor commission settlements are immutable and append-only', () => {
   assert.throws(() => mergeDoctorCommissionPayments(original, []), /حذف سند تسویه پزشک/);
   assert.throws(() => mergeDoctorCommissionPayments(original, [{ ...original[0], amount: 1 }]), /ویرایش سند تسویه پزشک/);
 });
+
+test('hidden treatment rows are filtered in Main before crossing the IPC boundary', () => {
+  const treatments = [
+    { id: 'visible-1', isHiddenFromReception: false, grossAmount: 1000 },
+    { id: 'hidden-1', isHiddenFromReception: true, grossAmount: 2000 },
+  ];
+  const restricted = JSON.parse(sanitizeTreatmentList(treatments, { role: 'receptionist', permissions: ['view_treatments'] }));
+  assert.deepEqual(restricted.map(record => record.id), ['visible-1']);
+  const permitted = JSON.parse(sanitizeTreatmentList(treatments, { role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }));
+  assert.deepEqual(permitted.map(record => record.id), ['visible-1', 'hidden-1']);
+});
