@@ -252,7 +252,7 @@
     },
     "view_patient_installments": {
       "module": "installments",
-      "label": "view patient installments",
+      "label": "view patient installment plan",
       "legacy": false
     },
     "create_installment_plans": {
