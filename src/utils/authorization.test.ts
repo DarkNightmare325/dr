@@ -439,3 +439,23 @@ test('legacy manage_tariffs permission retains its historical insurance worklist
   assert.equal(canViewInsuranceReferralPatients(legacy), true);
   assert.equal(canViewInsuranceReceipts(legacy), true);
 });
+
+
+test('legacy manage_tariffs permission keeps insurance referral details visible in the client projection', () => {
+  const patient = {
+    id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B',
+    gender: '', mobile: '', primaryDoctorId: '', primaryDoctorName: '',
+    imagingHandedToReception: false, registrationDateJalali: '1405/08/29',
+    lastVisitJalali: '', balance: 0, isActive: true,
+    insuranceNumber: 'INS-1',
+    referralLetters: [{
+      id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1',
+      dateJalali: '1405/08/29', createdAtJalali: '1405/08/29',
+    }],
+  } as unknown as import('../types').Patient;
+  const projection = redactPatientForPermission({
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }, patient);
+  assert.equal(projection.insuranceNumber, 'INS-1');
+  assert.equal(projection.referralLetters?.[0].number, 'R-1');
+});

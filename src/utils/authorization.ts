@@ -231,7 +231,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   if (user?.role === 'manager') return patient;
 
   const canViewPatients = hasPermission(user, 'view_patients');
-  const canViewInsurance = hasPermission(user, 'view_insurance');
+  const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
