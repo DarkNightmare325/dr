@@ -872,7 +872,7 @@ test('Main tariffs validate financial splits and prevent changes to historical t
     ...free, id: 'bad-insurance', tariffType: 'insurance', insuranceId: 'missing',
   },], session, [], []), /شرکت بیمه تعرفه/);
   assert.throws(() => mergeTariffs([free], [], session, [], []), /حذف فیزیکی نسخه تعرفه/);
-  assert.throws(() => mergeTariffs([free], [{ ...free, freePrice: 200000 }], session, [], [
+  assert.throws(() => mergeTariffs([free], [{ ...free, freePrice: 200000, contractPrice: 200000 }], session, [], [
     { id: 't-used', serviceRole: 'performed', performedTariffId: 'tar-free' },
   ]), /نسخه جدید بسازید/);
   const deactivated = JSON.parse(mergeTariffs([free], [{ ...free, isActive: false }], session, [], []));
