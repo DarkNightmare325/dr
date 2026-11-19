@@ -112,6 +112,14 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     return candidate;
   });
+  for (const [fileNumber, delta] of authorizedInstallmentBalanceDeltas) {
+    const previous = existing.find(patient => patient.fileNumber === fileNumber);
+    const next = normalized.find(patient => patient.fileNumber === fileNumber);
+    const expectedBalance = previous ? Math.max(0, (previous.installmentBalance || 0) - delta) : null;
+    if (!previous || !next || !delta || next.installmentBalance !== expectedBalance) {
+      throw new Error('مانده اقساط باید دقیقاً مطابق پرداخت معتبر همان پرونده به‌روزرسانی شود.');
+    }
+  }
   for (const patient of existing) {
     if (!incomingIds.has(patient.id) && !session.permissions.includes('delete_patients') && session.role !== 'manager') throw new Error('برای حذف پرونده بیمار مجوز لازم را ندارید.');
   }
