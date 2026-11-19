@@ -377,6 +377,7 @@ test('insurance_manager is a distinct role and new accounts require an active st
  store.setItem('staff',JSON.stringify([{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]));
  const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance','view_insurance_services'],password:'InsurancePass!2026'});
  assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,1);
+ await assert.rejects(()=>service.createUser(10,{username:'duplicateinsurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance'],password:'AnotherInsurancePass!2026'}),/قبلاً یک حساب کاربری متصل/);
  await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
  await service.logout(10);
  await service.login({username:'insurer',password:'InsurancePass!2026'},11);
