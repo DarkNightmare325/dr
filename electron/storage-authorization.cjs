@@ -166,11 +166,15 @@ function sanitizeInstallmentPlanList(raw, session) {
 }
 
 const TREATMENT_FINANCIAL_FIELDS = Object.freeze([
-  'grossAmount', 'insuranceShare', 'patientShare', 'discount', 'discountReason',
+  'amount', 'grossAmount', 'finalAmount', 'finalPrice', 'discountAmount', 'insuranceAmount', 'patientAmount', 'insuranceShare', 'patientShare', 'discount', 'discountReason',
   'netPayable', 'isFullySettled', 'isFullDiscount', 'franchisePercent',
-  'franchiseAmount', 'insuranceClaimBaseAmount', 'insuranceClaimTariffVersion',
+  'franchiseAmount', 'insuranceCapAmount', 'insuranceClaimBaseAmount', 'insuranceClaimTariffVersion',
   'performedTariffId', 'tariffVersion', 'isInsuranceOnly', 'serviceRole',
 ]);
+
+function isTreatmentFinancialField(field) {
+  return TREATMENT_FINANCIAL_FIELDS.includes(field) || /(?:amount|price|discount|share|payable|settled|tariff)/i.test(field);
+}
 
 function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, usersRaw, now = new Date()) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
@@ -186,8 +190,8 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
   for (const [id, next] of after) {
     const previous = before.get(id);
     if (!previous) continue;
-    const changedFields = TREATMENT_FINANCIAL_FIELDS.filter(field =>
-      JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field])));
+    const changedFields = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(field =>
+      isTreatmentFinancialField(field) && JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field])));
     if (!changedFields.length) continue;
     const previousValues = Object.fromEntries(changedFields.map(field => [field, previous[field] === undefined ? null : previous[field]]));
     const newValues = Object.fromEntries(changedFields.map(field => [field, next[field] === undefined ? null : next[field]]));
@@ -412,13 +416,13 @@ function mergeTreatments(existingRaw, incomingRaw, session) {
     if (changed.has('isHiddenFromReception') && !manager && !session.permissions.includes('manage_hidden_treatments')) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
-    const financialChanges = [...changed].filter(field => TREATMENT_FINANCIAL_FIELDS.includes(field));
+    const financialChanges = [...changed].filter(isTreatmentFinancialField);
     if (financialChanges.length && !manager && !session.permissions.includes('edit_treatment_financials')) {
-      throw new Error('برای ویرایش اطلاعات مالی درمان مجوز مستقل لازم است.');
+      throw new Error('برای ویرایش درمان، مجوز مستقل اطلاعات مالی لازم است.');
     }
     const nonFinancialChanges = [...changed].filter(field => !TREATMENT_FINANCIAL_FIELDS.includes(field) && field !== 'isHiddenFromReception');
     if (nonFinancialChanges.length && !manager && !session.permissions.includes('edit_treatments')) {
-      throw new Error('برای ویرایش اطلاعات غیرمالی درمان مجوز لازم را ندارید.');
+      throw new Error('برای ویرایش درمان (فیلدهای غیرمالی) مجوز لازم را ندارید.');
     }
   }
   for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
