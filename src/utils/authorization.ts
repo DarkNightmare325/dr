@@ -1,8 +1,14 @@
 import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+import permissionRegistry from '../../shared/permission-registry.json';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
+export function isKnownPermission(permission: string): permission is Permission {
+  return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
+}
+
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
+  if (!isKnownPermission(permission)) return false;
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
@@ -56,7 +62,7 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
 }
 
 export function canManageHiddenTreatments(user: PermissionSubject): boolean {
-  return user?.role === 'manager' || (user?.role !== 'receptionist' && hasPermission(user, 'view_insurance'));
+  return hasPermission(user, 'manage_hidden_treatments');
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {

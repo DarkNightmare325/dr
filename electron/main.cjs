@@ -38,7 +38,8 @@ const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
-const { ClinicAuthService, verifyPassword, MANAGER_PERMISSIONS } = require('./auth-service.cjs');
+const { ClinicAuthService, verifyPassword, MANAGER_PERMISSIONS, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
+const { migratePermissionSchema } = require('./permission-migration.cjs');
 const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
@@ -384,6 +385,8 @@ async function initializeClinicStorage() {
   } else if (clinicStore.hasStoredData()) {
     writePersistedDataMarker(SQLITE_DATA_MARKER());
   }
+  // Additive and idempotent permission-schema migration after legacy import.
+  migratePermissionSchema(clinicStore);
 }
 
 function isTrustedStorageSender(event) {
@@ -422,11 +425,11 @@ const KEY_PERMISSIONS = Object.freeze({
   inventory: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
   inventory_tx: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory'] },
   features: { read: ['manage_features'], write: ['manage_features'] },
-  audit: { read: ['view_audit'], write: [] },
-  options: { read: [], write: ['manage_settings'] },
+  audit: { read: ['view_audit'], write: [], allowAuthenticatedWrite: true },
+  options: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
   workday: { read: ['view_dashboard'], write: ['close_workday'] },
-  identity: { read: [], write: [] },
-  users: { read: [], write: [] },
+  identity: { read: [], write: [], allowAuthenticatedRead: true },
+  users: { read: [], write: [], allowAuthenticatedRead: true },
 });
 
 function hasKeyPermission(session, key, operation) {
@@ -437,7 +440,13 @@ function hasKeyPermission(session, key, operation) {
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;
   const permissions = rule[operation];
-  return permissions.length === 0 || permissions.some(permission => session.permissions.includes(permission));
+  if (!Array.isArray(permissions)) return false;
+  const explicitAuthenticatedAccess = operation === 'read'
+    ? rule.allowAuthenticatedRead === true
+    : rule.allowAuthenticatedWrite === true;
+  if (explicitAuthenticatedAccess) return true;
+  return permissions.length > 0 && permissions.some(permission =>
+    ALL_PERMISSION_IDS.includes(permission) && session.permissions.includes(permission));
 }
 
 function safeWorkDay(store, session) {
@@ -771,6 +780,7 @@ ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
   const credentials = healthySession ? null : request?.manager;
   const snapshot = await createStorageSnapshot(request?.backupJson, request?.password, credentials, verifyPassword, !healthySession);
   await recoverClinicStorageFromSnapshot(snapshot);
+  migratePermissionSchema(clinicStore);
   clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
   clinicAuth.clearAllSessions();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
@@ -783,9 +793,11 @@ ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
   clinicAuth.requireManager(event.sender.id);
   if (storageStartupError || !clinicStore) {
     await recoverClinicStorageFromSnapshot(values);
+    migratePermissionSchema(clinicStore);
     return { ok: true };
   }
   clinicStore.replaceAll(values);
+  migratePermissionSchema(clinicStore);
   if (clinicStore.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
   writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
   return { ok: true };

@@ -3,49 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type UserRole = 'manager' | 'receptionist' | 'doctor' | 'accountant' | 'assistant' | 'tech_admin' | 'software_support';
+import permissionRegistry from '../../shared/permission-registry.json';
 
-export type Permission =
-  | 'view_dashboard'
-  | 'view_patients'
-  | 'view_all_patients'
-  | 'view_national_id'
-  | 'create_patients'
-  | 'edit_patients'
-  | 'delete_patients'
-  | 'view_financial_balance'
-  | 'view_appointments'
-  | 'create_appointments'
-  | 'edit_appointments'
-  | 'cancel_appointments'
-  | 'view_treatments'
-  | 'create_treatments'
-  | 'edit_treatments'
-  | 'view_payments'
-  | 'create_payments'
-  | 'manage_discounts'
-  | 'manage_installments'
-  | 'manage_installments_restricted'
-  | 'create_installment_plans'
-  | 'pay_installments'
-  | 'view_all_installments'
-  | 'manage_payroll_adjustments'
-  | 'view_accounting'
-  | 'manage_expenses'
-  | 'settle_doctors'
-  | 'view_insurance'
-  | 'manage_tariffs'
-  | 'view_staff'
-  | 'manage_shifts'
-  | 'manage_staff'
-  | 'view_inventory'
-  | 'manage_inventory'
-  | 'view_reports'
-  | 'print_documents'
-  | 'manage_settings'
-  | 'manage_features'
-  | 'view_audit'
-  | 'close_workday';
+export type UserRole = keyof typeof permissionRegistry.roles;
+export type Permission = keyof typeof permissionRegistry.permissions;
 
 export type ToothNumberDisplay = 'fdi' | 'palmer';
 
@@ -63,6 +24,10 @@ export interface User {
   passwordHash?: string;
   /** Requires a unique password before the user can access clinic records. */
   mustChangePassword?: boolean;
+  /** Nullable only for legacy accounts; new staff accounts require an active Staff link. */
+  staffId?: string | null;
+  /** Additive permission-schema migration marker. */
+  permissionSchemaVersion?: number;
   /** Per-user notation preference; clinical tooth numbers remain stored canonically as FDI. */
   toothNumberDisplay?: ToothNumberDisplay;
 }
@@ -390,7 +355,7 @@ export interface Staff {
   fullName: string;
   nationalId: string;
   phone: string;
-  role: 'doctor' | 'assistant' | 'receptionist' | 'accountant' | 'manager' | 'tech_admin';
+  role: 'doctor' | 'assistant' | 'receptionist' | 'insurance_manager' | 'accountant' | 'manager' | 'tech_admin';
   payModel: 'fixed' | 'shift' | 'hourly' | 'fixed_overtime' | 'percentage';
   baseRate: number; // Monthly fixed or per shift rate or hourly rate
   overtimeRate?: number;
