@@ -301,6 +301,7 @@ class ClinicAuthService {
       throw new Error('اطلاعات حساب کاربری یا فهرست مجوزها معتبر نیست.');
     }
     const users = this.readUsers();
+    if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');
     if (users.some(user => user.username.trim().toLowerCase() === username)) throw new Error('این نام کاربری قبلاً ثبت شده است.');
     const user = {
       id: 'usr_' + crypto.randomUUID(),
