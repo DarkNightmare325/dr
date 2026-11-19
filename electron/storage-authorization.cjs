@@ -267,7 +267,7 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
 }
 
 function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, existingAuditRaw, now = new Date()) {
-  const treatments = mergeTreatments(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw);
+  const treatments = mergeTreatments(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, getCurrentJalaliDateTehran(now));
   const financialEvents = createTreatmentFinancialAuditEvents(
     existingTreatmentsRaw, treatments, session, usersRaw, now,
   );
@@ -517,12 +517,19 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
   for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
   return JSON.stringify(incoming);
 }
-function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
+function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran()) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
   const before = recordMap(existing, 'درمان');
   const after = recordMap(incoming, 'درمان');
   const manager = session.role === 'manager';
+  const permissions = new Set(session.permissions || []);
+  const canViewAll = manager || permissions.has('view_all_treatments');
+  const canViewToday = canViewAll || permissions.has('view_treatments');
+  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
+  const canSeeExistingTreatment = treatment => canViewToday &&
+    (canViewAll || normalizeJalaliDate(treatment.dateJalali) === today) &&
+    (canViewHidden || !treatment.isHiddenFromReception);
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const now = new Date();
@@ -538,6 +545,9 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
       }
       if (usersRaw !== undefined && !actor) throw new Error('حساب ثبت‌کننده درمان معتبر نیست.');
       return usersRaw !== undefined ? { ...next, createdBy: actor.fullName, createdAtJalali } : next;
+    }
+    if (!canSeeExistingTreatment(previous)) {
+      throw new Error('ویرایش این سابقه درمان خارج از محدوده مشاهده مجاز است.');
     }
     const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))));
@@ -557,8 +567,15 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw) {
     }
     return next;
   });
-  for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
-  return JSON.stringify(normalized);
+  for (const [id, previous] of before) {
+    if (!after.has(id) && canSeeExistingTreatment(previous)) {
+      throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
+    }
+  }
+  const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
+  const merged = existing.map(previous => normalizedById.get(previous.id) || previous);
+  for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
+  return JSON.stringify(merged);
 }
 function mergePayments(existingRaw, incomingRaw, session) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
