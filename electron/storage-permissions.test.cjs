@@ -49,3 +49,16 @@ test('legacy accounting access retains complete treatment and payment reads', ()
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), true);
   assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);
 });
+
+
+test('atomic patient writes are permitted for the linked financial workflow permissions', () => {
+  for (const permission of [
+    'create_payments', 'create_treatments', 'edit_treatment_financials',
+    'manage_tariffs', 'create_installment_plans', 'manage_installments',
+    'manage_installments_restricted', 'pay_installments',
+  ]) {
+    assert.equal(hasKeyPermission({ role: 'accountant', permissions: [permission] }, 'patients', 'write'), true);
+  }
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_installment_plans'] }, 'installment_plans', 'write'), true);
+});

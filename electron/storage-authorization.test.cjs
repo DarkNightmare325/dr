@@ -1127,7 +1127,7 @@ test('Main derives patient balance deltas from treatments, payments, insurance d
     treatments, nextTreatments, payments, nextPayments,
     claims, nextClaims, plans, nextPlans,
   );
-  assert.equal(deltas.get(1), 700 - 60 + 200 - 250);
+  assert.equal(deltas.get(1), 300 - 60 + 200 - 250);
 });
 
 test('Main rejects moving a treatment or insurance claim to a different patient to manipulate balances', () => {

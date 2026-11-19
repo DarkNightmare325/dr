@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, calculatePatientBalanceDeltas, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -643,13 +643,37 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
       installmentBalanceDeltas,
     );
   }
+
+  // Normalize financial records in Main before trusting any matching patient-ledger update.
+  const premergedFinancialKeys = new Set();
+  for (const [key, merger] of [['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims]]) {
+    if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
+    const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
+    const merged = key === 'treatments'
+      ? merger(store.getItem(key), incoming, session, store.getItem('users'))
+      : merger(store.getItem(key), incoming, session);
+    values = { ...values, [key]: merged };
+    premergedFinancialKeys.add(key);
+  }
+
+  const patientBalanceDeltas = calculatePatientBalanceDeltas(
+    store.getItem('treatments'), values.treatments ?? store.getItem('treatments'),
+    store.getItem('payments'), values.payments ?? store.getItem('payments'),
+    store.getItem('claims'), values.claims ?? store.getItem('claims'),
+    store.getItem('installment_plans'), values.installment_plans ?? store.getItem('installment_plans'),
+  );
+  if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+    throw new Error('تغییر مانده بدهی باید همراه با سند مالی و پرونده بیمار در یک تراکنش ذخیره شود.');
+  }
+
   if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(
-      store.getItem('patients'), incoming, session, installmentBalanceDeltas,
+      store.getItem('patients'), incoming, session, installmentBalanceDeltas, patientBalanceDeltas,
     ) };
   }
   for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
+    if (premergedFinancialKeys.has(key)) continue;
     if (Object.prototype.hasOwnProperty.call(values, key)) {
       const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
       values = { ...values, [key]: key === 'treatments' || key === 'staff' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
@@ -813,6 +837,13 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
         store.getItem('treatments'), value, session, store.getItem('users'),
         store.getItem('audit'),
       );
+      const ledgerDeltas = calculatePatientBalanceDeltas(
+        store.getItem('treatments'), prepared.treatments,
+        store.getItem('payments'), store.getItem('payments'),
+        store.getItem('claims'), store.getItem('claims'),
+        store.getItem('installment_plans'), store.getItem('installment_plans'),
+      );
+      if (ledgerDeltas.size) throw new Error('تغییر مانده درمان باید همراه با پرونده بیمار در یک ذخیره‌سازی اتمیک انجام شود.');
       store.setMany(prepared);
       if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
       writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
@@ -828,6 +859,25 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
     if (key === 'installment_plans') assertSingleInstallmentWriteAllowed(session);
+    if (['payments', 'claims', 'installment_plans'].includes(key)) {
+      const nextPayments = key === 'payments' ? value : store.getItem('payments');
+      const nextClaims = key === 'claims' ? value : store.getItem('claims');
+      const nextPlans = key === 'installment_plans' ? value : store.getItem('installment_plans');
+      const ledgerDeltas = calculatePatientBalanceDeltas(
+        store.getItem('treatments'), store.getItem('treatments'),
+        store.getItem('payments'), nextPayments,
+        store.getItem('claims'), nextClaims,
+        store.getItem('installment_plans'), nextPlans,
+      );
+      if (ledgerDeltas.size) throw new Error('تغییر مانده مالی باید همراه با پرونده بیمار در یک ذخیره‌سازی اتمیک انجام شود.');
+      if (key === 'payments') {
+        const oldIds = new Set(JSON.parse(store.getItem('payments') || '[]').map(item => item.id));
+        const next = JSON.parse(value || '[]');
+        if (next.some(item => !oldIds.has(item.id) && typeof item.notes === 'string' && item.notes.includes('پرداخت قسط'))) {
+          throw new Error('رسید پرداخت قسط باید همراه با به‌روزرسانی طرح و مانده اقساط در یک تراکنش ثبت شود.');
+        }
+      }
+    }
     store.setItem(key, value);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
