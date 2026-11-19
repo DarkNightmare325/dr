@@ -47,10 +47,20 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
   const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
   const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
   const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
+  const canViewInsuranceDetails = currentUser?.role === 'manager' || Boolean(
+    currentUser?.permissions?.some((permission) =>
+      ['view_insurance', 'manage_tariffs', 'view_accounting'].includes(permission),
+    ),
+  );
+  const initialInsuranceTab = canSubmitInsuranceClaims
+    ? 'patient_claims'
+    : canReceiveInsurancePayments
+      ? 'deductions'
+      : 'tariffs';
+  const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -383,6 +393,7 @@ export const InsurancePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {canManageInsurance && (
           <button
             onClick={handleOpenAddInsurer}
             className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050] cursor-pointer"
@@ -390,6 +401,8 @@ export const InsurancePage: React.FC = () => {
             <Plus size={15} />
             <span>افزودن شرکت بیمه جدید</span>
           </button>
+          )}
+          {canManageInsurance && (
           <button
             onClick={() => { setEditingTariffId(null); setTariffType('insurance'); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
@@ -397,11 +410,13 @@ export const InsurancePage: React.FC = () => {
             <Plus size={15} />
             <span>نسخه جدید تعرفه</span>
           </button>
+          )}
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">
+        {canSubmitInsuranceClaims && (
         <button
           onClick={() => setActiveTab('patient_claims')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -411,6 +426,8 @@ export const InsurancePage: React.FC = () => {
           <Send size={14} />
           <span>بیماران بیمه‌ای و ارسال به بیمه</span>
         </button>
+        )}
+        {canSubmitInsuranceClaims && (
         <button
           onClick={() => setActiveTab('submission_history')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -420,6 +437,8 @@ export const InsurancePage: React.FC = () => {
           <Clock size={14} />
           <span>تاریخچه ارسال‌ها ({toPersianDigits(submissionHistory.length)})</span>
         </button>
+        )}
+        {canViewInsuranceDetails && (
         <button
           onClick={() => setActiveTab('insurers')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -429,6 +448,8 @@ export const InsurancePage: React.FC = () => {
           <ShieldCheck size={14} />
           <span>شرکت‌های بیمه و سقف‌ها ({toPersianDigits(insurers.length)})</span>
         </button>
+        )}
+        {canViewInsuranceDetails && (
         <button
           onClick={() => setActiveTab('tariffs')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -438,6 +459,8 @@ export const InsurancePage: React.FC = () => {
           <FileText size={14} />
           <span>جدول تعرفه‌ها و نسخه‌ها ({toPersianDigits(tariffs.length)})</span>
         </button>
+        )}
+        {canReceiveInsurancePayments && (
         <button
           onClick={() => setActiveTab('deductions')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -447,6 +470,7 @@ export const InsurancePage: React.FC = () => {
           <AlertTriangle size={14} />
           <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0))).length)})</span>
         </button>
+        )}
       </div>
       {/* ===================== TAB 1: PATIENT CLAIMS & SUBMISSION (Section 14.9) ===================== */}
       {activeTab === 'patient_claims' && (
