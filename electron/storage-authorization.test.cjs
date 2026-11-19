@@ -780,5 +780,6 @@ test('restricted installment balance changes require the exact Main-validated pa
   const merged = JSON.parse(mergePatientUpdates(original, paid, session, new Map([[1, 100]])));
   assert.equal(merged[0].installmentBalance, 400);
   assert.equal(merged[0].balance, 900);
+  assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 500, balance: 900 })], session, new Map([[1, 100]])), /مانده اقساط/);
   assert.throws(() => mergePatientUpdates(original, [patient({ installmentBalance: 0, balance: 900 })], session, new Map([[1, 100]])), /پرداخت معتبر/);
 });
