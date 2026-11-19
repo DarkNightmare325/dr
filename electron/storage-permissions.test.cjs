@@ -80,3 +80,34 @@ test('insurance claim submission and insurer receipt writes use independent perm
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance'] }, 'claims', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'patients', 'write'), true);
 });
+
+
+test('insurance workflow grants provide only the patient and worklist reads required by each task', () => {
+  const submitter = { role: 'insurance_manager', permissions: ['submit_insurance_claims'] };
+  const receiver = { role: 'insurance_manager', permissions: ['receive_insurance_payments'] };
+  const viewInsurance = { role: 'insurance_manager', permissions: ['view_insurance'] };
+
+  assert.equal(hasKeyPermission(submitter, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(submitter, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(submitter, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(submitter, 'claims', 'write'), true);
+  assert.equal(hasKeyPermission(submitter, 'insurance_receipts', 'read'), false);
+  assert.equal(hasKeyPermission(submitter, 'insurance_receipts', 'write'), false);
+
+  assert.equal(hasKeyPermission(receiver, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(receiver, 'claims', 'write'), true);
+  assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'read'), true);
+  assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'write'), true);
+  assert.equal(hasKeyPermission(receiver, 'tariffs', 'write'), false);
+
+  assert.equal(hasKeyPermission(viewInsurance, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(viewInsurance, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(viewInsurance, 'insurance_receipts', 'read'), true);
+  assert.equal(hasKeyPermission(viewInsurance, 'claims', 'write'), false);
+});
+
+test('insurance manager permission template includes submission and payment workflow defaults', () => {
+  const registry = require('../shared/permission-registry.json');
+  assert.ok(registry.roleTemplates.insurance_manager.includes('submit_insurance_claims'));
+  assert.ok(registry.roleTemplates.insurance_manager.includes('receive_insurance_payments'));
+});

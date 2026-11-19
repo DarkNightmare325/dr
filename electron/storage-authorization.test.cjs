@@ -741,12 +741,49 @@ test('insurance receipts must match a claim, billing treatment, insurer and cumu
   ], [billing]), /متصل باشد/);
 });
 
-test('insurance receipts are immutable and append-only', () => {
-  const original = [{ id: 'receipt-1', amount: 1000, trackingNumber: 'TR-1' }];
-  const added = [...original, { id: 'receipt-2', amount: 500 }];
-  assert.equal(JSON.parse(mergeInsuranceReceipts(original, added)).length, 2);
-  assert.throws(() => mergeInsuranceReceipts(original, []), /حذف رسید بیمه/);
-  assert.throws(() => mergeInsuranceReceipts(original, [{ ...original[0], amount: 2000 }]), /ویرایش رسید بیمه/);
+test('insurance receipts are immutable, append-only and stamped by the authenticated Main actor', () => {
+  const claim = {
+    id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    treatmentId: 't-billing', serviceName: 'Service', claimedAmount: 1000, expectedInsuranceAmount: 1000,
+    acceptedAmount: 1000, rejectedAmount: 0, managerDecision: 'discount',
+  };
+  const treatment = {
+    id: 't-billing', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
+    doctorId: 'd-1', doctorName: 'Doctor', serviceRole: 'insurance_claim',
+  };
+  const session = {
+    role: 'insurance_manager', userId: 'u-insurance', permissions: ['receive_insurance_payments'],
+  };
+  const users = [{ id: 'u-insurance', fullName: 'Trusted Insurance User', isActive: true }];
+  const first = {
+    id: 'receipt-1', claimId: 'claim-1', treatmentId: 't-billing', doctorId: 'd-1', doctorName: 'Doctor',
+    fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    amount: 100, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    trackingNumber: 'TR-1', createdBy: 'Renderer Spoof',
+  };
+  const normalized = JSON.parse(mergeInsuranceReceipts(
+    [], [first], session, [claim], [treatment], users,
+  ));
+  assert.equal(normalized.length, 1);
+  assert.equal(normalized[0].createdBy, 'Trusted Insurance User');
+
+  const second = { ...first, id: 'receipt-2', amount: 200 };
+  const appended = JSON.parse(mergeInsuranceReceipts(
+    normalized, [...normalized, second], session, [claim], [treatment], users,
+  ));
+  assert.equal(appended.length, 2);
+  assert.equal(appended[1].createdBy, 'Trusted Insurance User');
+
+  assert.throws(() => mergeInsuranceReceipts(
+    normalized, [], session, [claim], [treatment], users,
+  ), /حذف رسید بیمه/);
+  assert.throws(() => mergeInsuranceReceipts(
+    normalized, [{ ...normalized[0], amount: 500 }], session, [claim], [treatment], users,
+  ), /ویرایش رسید بیمه/);
+  assert.throws(() => mergeInsuranceReceipts(
+    [], [first], { role: 'insurance_manager', userId: 'inactive', permissions: ['receive_insurance_payments'] },
+    [claim], [treatment], users,
+  ), /حساب ثبت‌کننده وصول بیمه معتبر نیست/);
 });
 
 test('doctor commission settlements are immutable and append-only', () => {
