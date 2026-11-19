@@ -70,15 +70,19 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'ثبت خدمات و درمان',
     permissions: [
-      { key: 'view_treatments', label: 'مشاهده درمان‌های ثبت شده' },
+      { key: 'view_treatments', label: 'مشاهده درمان‌های ثبت شده (روز جاری)' },
+      { key: 'view_all_treatments', label: 'مشاهده تمام سوابق درمان' },
       { key: 'create_treatments', label: 'ثبت درمان و خدمت دندان‌پزشکی' },
-      { key: 'edit_treatments', label: 'ویرایش درمان‌های قبلی' },
+      { key: 'edit_treatments', label: 'ویرایش فیلدهای غیرمالی درمان' },
+      { key: 'edit_treatment_financials', label: 'ویرایش مبالغ و اطلاعات مالی درمان' },
+      { key: 'manage_hidden_treatments', label: 'مدیریت وضعیت مخفی بودن درمان' },
     ],
   },
   {
     groupName: 'صندوق، مالی و اقساط',
     permissions: [
-      { key: 'view_payments', label: 'مشاهده صندوق و تراکنش‌ها' },
+      { key: 'view_payments', label: 'مشاهده پرداخت‌های روز جاری' },
+      { key: 'view_all_payments', label: 'مشاهده تمام سوابق پرداخت' },
       { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
       { key: 'manage_discounts', label: 'اعطای تخفیف با ثبت دلیل' },
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
