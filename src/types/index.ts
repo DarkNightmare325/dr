@@ -461,6 +461,12 @@ export interface AuditLog {
   details?: string;
   reason?: string;
   outcome: 'success' | 'failure';
+  /** Main-process generated financial audit metadata; never accepted from Renderer. */
+  treatmentId?: string;
+  occurredAtUtc?: string;
+  changedFields?: string[];
+  previousValues?: Record<string, number | string | boolean | null>;
+  newValues?: Record<string, number | string | boolean | null>;
 }
 
 export interface WorkDay {
