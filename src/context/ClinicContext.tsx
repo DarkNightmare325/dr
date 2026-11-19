@@ -774,7 +774,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (isPackagedDesktopRuntime()) {
         const created = await (window as any).clinicAuth.createUser({
           username, fullName, role: userData.role, roleTitle: userData.roleTitle,
-          permissions: userData.permissions, password: userData.password,
+          staffId: userData.staffId, permissions: userData.permissions, password: userData.password,
         });
         setUsers(previous => [...previous, created]);
         logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${created.roleTitle} ایجاد شد.`);
