@@ -393,9 +393,18 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
   for (const plan of incoming) {
     if (plan.fileNumber !== selectedFileNumber) throw new Error('پرداخت قسط خارج از پرونده انتخاب‌شده مجاز نیست.');
     const previous = before.get(plan.id);
-    if (!previous || previous.fileNumber !== selectedFileNumber || previous.status === 'voided' || previous.status === 'completed') throw new Error('طرح قسط انتخاب‌شده معتبر یا فعال نیست.');
+    if (!previous || previous.fileNumber !== selectedFileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
     if (!Array.isArray(plan.installments)) throw new Error('اقساط ارسالی معتبر نیستند.');
     const previousItems = recordMap(previous.installments || [], 'قسط');
+    if (previous.status === 'voided' || previous.status === 'completed') {
+      for (const item of plan.installments) {
+        const old = previousItems.get(item.id);
+        if (!old || old.installmentIndex !== item.installmentIndex || old.amount !== item.amount || old.paidAmount !== item.paidAmount) {
+          throw new Error('طرح بسته‌شده قابل تغییر نیست.');
+        }
+      }
+      continue;
+    }
     const seenInstallments = new Set();
     const nextItems = new Map();
     for (const item of plan.installments) {
