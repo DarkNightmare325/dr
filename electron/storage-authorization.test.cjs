@@ -892,3 +892,35 @@ test('view-all treatment permission allows historical edits but never direct del
   assert.equal(merged[0].notes, 'after');
   assert.throws(() => mergeTreatments(existing, [], session, undefined, today), /حذف مستقیم/);
 });
+
+
+test('daily payment readers can add today receipts without replacing hidden historical payment rows', () => {
+  const today = '1405/08/28';
+  const existing = [
+    { id: 'pay-old', dateJalali: '1405/08/27', grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash' },
+    { id: 'pay-today', dateJalali: today, grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0, paymentMethod: 'cash' },
+  ];
+  const newPayment = { id: 'pay-new', dateJalali: today, grossAmount: 300, discount: 0, netAmount: 300, cashAmount: 300, cardAmount: 0, paymentMethod: 'cash' };
+  const session = { role: 'receptionist', userId: 'u-1', permissions: ['view_payments', 'create_payments'] };
+  const merged = JSON.parse(mergePayments(existing, [existing[1], newPayment], session, today));
+  assert.deepEqual(merged.map(item => item.id), ['pay-old', 'pay-today', 'pay-new']);
+  assert.equal(merged[0].grossAmount, 100);
+});
+
+test('daily payment readers cannot edit historical receipts or omit visible same-day receipts', () => {
+  const today = '1405/08/28';
+  const existing = [
+    { id: 'pay-old', dateJalali: '1405/08/27', grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash' },
+    { id: 'pay-today', dateJalali: today, grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0, paymentMethod: 'cash' },
+  ];
+  const session = { role: 'receptionist', userId: 'u-1', permissions: ['view_payments', 'create_payments'] };
+  assert.throws(() => mergePayments(existing, [{ ...existing[0], notes: 'tampered' }, existing[1]], session, today), /خارج از محدوده/);
+  assert.throws(() => mergePayments(existing, [existing[0]], session, today), /حذف رسید/);
+});
+
+test('payment creation without history access preserves all existing receipts', () => {
+  const existing = [{ id: 'pay-old', dateJalali: '1405/08/27', grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash' }];
+  const incoming = [{ id: 'pay-new', dateJalali: '1405/08/28', grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0, paymentMethod: 'cash' }];
+  const merged = JSON.parse(mergePayments(existing, incoming, { role: 'receptionist', userId: 'u-1', permissions: ['create_payments'] }, '1405/08/28'));
+  assert.deepEqual(merged.map(item => item.id), ['pay-old', 'pay-new']);
+});
