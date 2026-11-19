@@ -415,6 +415,16 @@ test('claim submitters may update referral fields through the dedicated workflow
   const submitter: Pick<User, 'role' | 'permissions'> = {
     role: 'insurance_manager', permissions: ['submit_insurance_claims'],
   };
-  const updates = { referralLetters: [{ id: 'ref-1', number: 'R-1', preOpPhotoReceived: true }] };
+  const updates = {
+    referralLetters: [{
+      id: 'ref-1',
+      number: 'R-1',
+      insurerId: 'ins-1',
+      insurerName: 'Insurer',
+      dateJalali: '1405/08/29',
+      createdAtJalali: '1405/08/29',
+      preOpPhotoReceived: true,
+    }],
+  };
   assert.deepEqual(filterPatientUpdatesByPermission(submitter, updates), updates);
 });
