@@ -524,6 +524,194 @@ function createTreatmentFinancialAuditEvents(existingRaw, incomingRaw, session, 
   return events;
 }
 
+
+function createFinancialAuditEvents(previousState, nextState, session, usersRaw, now = new Date()) {
+  const previous = previousState || {};
+  const next = nextState || {};
+  const actorUsers = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const events = [];
+  const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+      timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit',
+      second: '2-digit', hourCycle: 'h23',
+    }).format(now);
+
+  const rows = (state, key, label) => parseRecordArray(state[key], label);
+  const scalarFields = (record, fields) => fields.filter(field =>
+    record && Object.prototype.hasOwnProperty.call(record, field) &&
+    (record[field] === null || ['string', 'number', 'boolean'].includes(typeof record[field]))
+  );
+  const addEvent = (module, action, target, beforeRecord, afterRecord, fields, details) => {
+    const changedFields = fields.filter(field =>
+      JSON.stringify(stable(beforeRecord?.[field])) !== JSON.stringify(stable(afterRecord?.[field]))
+    );
+    if (!changedFields.length) return;
+    const previousValues = Object.fromEntries(changedFields.map(field => [
+      field, beforeRecord?.[field] === undefined ? null : beforeRecord[field],
+    ]));
+    const newValues = Object.fromEntries(changedFields.map(field => [
+      field, afterRecord?.[field] === undefined ? null : afterRecord[field],
+    ]));
+    events.push({
+      id: require('node:crypto').randomUUID(),
+      actorId: session.userId,
+      actorName: '',
+      module,
+      action,
+      target: String(target || '').slice(0, 160),
+      details,
+      timestampJalali,
+      occurredAtUtc: now.toISOString(),
+      changedFields,
+      previousValues,
+      newValues,
+      outcome: 'success',
+    });
+  };
+  const diffCollection = (key, label, config) => {
+    const before = recordMap(rows(previous, key, label), label);
+    const after = recordMap(rows(next, key, label), label);
+    for (const [id, record] of after) {
+      const old = before.get(id);
+      if (!old) {
+        addEvent(config.module, config.createdAction, id, null, record,
+          scalarFields(record, config.fields), config.createdDetails);
+        continue;
+      }
+      const changed = config.fields.filter(field =>
+        JSON.stringify(stable(old[field])) !== JSON.stringify(stable(record[field]))
+      );
+      if (!changed.length) continue;
+      const action = config.updatedAction ? config.updatedAction(old, record, changed) : config.createdAction;
+      addEvent(config.module, action, id, old, record, changed, config.updatedDetails || config.createdDetails);
+    }
+  };
+
+  diffCollection('payments', 'رسید پرداخت', {
+    module: 'پرداخت',
+    createdAction: 'ثبت رسید دریافت وجه',
+    updatedAction: (_old, _record, changed) => changed.includes('discountDeductFromSalary')
+      ? 'تعیین تکلیف کسر تخفیف کارکنان از حقوق' : 'تغییر اطلاعات مالی رسید',
+    fields: ['receiptNumber', 'fileNumber', 'grossAmount', 'discount', 'netAmount',
+      'cashAmount', 'cardAmount', 'paymentMethod', 'trackingNumber', 'dateJalali',
+      'notes', 'discountReason', 'discountCategory', 'discountDeductFromSalary'],
+    createdDetails: 'رسید دریافت وجه در Main Process ثبت شد.',
+    updatedDetails: 'تصمیم مجاز مرتبط با رسید دریافت وجه تغییر کرد.',
+  });
+
+  diffCollection('claims', 'سند بیمه', {
+    module: 'بیمه',
+    createdAction: 'ایجاد مطالبه بیمه',
+    updatedAction: (_old, _record, changed) => {
+      if (changed.some(field => ['isClosed', 'closedAtJalali', 'closedBy'].includes(field))) return 'بستن مطالبه بیمه';
+      if (changed.some(field => ['acceptedAmount', 'rejectedAmount', 'managerDecision',
+        'decisionAppliedToPatient', 'decisionNotes', 'decisionDateJalali', 'status'].includes(field))) return 'ثبت نتیجه رسیدگی و تصمیم مالی بیمه';
+      if (changed.some(field => ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'].includes(field))) return 'به‌روزرسانی چک‌لیست مدارک بیمه';
+      if (changed.some(field => ['submissionStatus', 'submissionBatchNo', 'submissionDateJalali', 'submittedBy'].includes(field))) return 'ارسال مطالبه بیمه';
+      return 'به‌روزرسانی مطالبه بیمه';
+    },
+    fields: ['fileNumber', 'treatmentId', 'insurerId', 'claimedAmount', 'expectedInsuranceAmount',
+      'acceptedAmount', 'rejectedAmount', 'managerDecision', 'decisionAppliedToPatient',
+      'decisionDateJalali', 'submissionStatus', 'submissionBatchNo', 'submissionDateJalali',
+      'submittedBy', 'preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived',
+      'status', 'isClosed', 'closedAtJalali', 'closedBy'],
+    createdDetails: 'مطالبه بیمه در Main Process ثبت شد.',
+    updatedDetails: 'وضعیت یا اطلاعات مالی مطالبه بیمه در Main Process تغییر کرد.',
+  });
+
+  diffCollection('insurance_receipts', 'رسید وصول بیمه', {
+    module: 'بیمه',
+    createdAction: 'ثبت وصول وجه بیمه',
+    fields: ['claimId', 'treatmentId', 'fileNumber', 'insurerId', 'amount',
+      'dateJalali', 'method', 'trackingNumber', 'createdBy'],
+    createdDetails: 'رسید وصول بیمه پس از اعتبارسنجی ارتباط و سقف مطالبه ثبت شد.',
+  });
+
+  diffCollection('expenses', 'هزینه', {
+    module: 'حسابداری',
+    createdAction: 'ثبت هزینه',
+    fields: ['dateJalali', 'category', 'amount', 'method', 'description', 'createdBy'],
+    createdDetails: 'هزینه در Main Process ثبت شد.',
+  });
+
+  diffCollection('doctor_commission_payments', 'تسویه کارانه پزشک', {
+    module: 'حسابداری',
+    createdAction: 'ثبت تسویه کارانه پزشک',
+    fields: ['doctorId', 'doctorName', 'periodType', 'periodKey', 'amount',
+      'paidAtJalali', 'paidBy', 'method', 'note'],
+    createdDetails: 'سند تسویه کارانه پزشک ثبت شد.',
+  });
+
+  diffCollection('doctor_payroll_payments', 'پرداخت حقوق پزشک', {
+    module: 'حسابداری',
+    createdAction: 'ثبت پرداخت حقوق پزشک',
+    fields: ['doctorId', 'doctorName', 'periodKey', 'paidAtJalali', 'paidBy',
+      'method', 'purpose', 'allocations'],
+    createdDetails: 'پرداخت حقوق پزشک در Main Process ثبت شد.',
+  });
+
+  const oldPlans = recordMap(rows(previous, 'installment_plans', 'طرح‌های اقساط'), 'طرح قسط');
+  const newPlans = recordMap(rows(next, 'installment_plans', 'طرح‌های اقساط'), 'طرح قسط');
+  for (const [planId, plan] of newPlans) {
+    const oldPlan = oldPlans.get(planId);
+    if (!oldPlan) {
+      addEvent('اقساط', 'ایجاد طرح اقساط', planId, null, plan,
+        scalarFields(plan, ['fileNumber', 'totalAmount', 'downpayment', 'installmentCount',
+          'firstDueDateJalali', 'status', 'balanceTransferred', 'createdBy']),
+        'طرح اقساط در Main Process ثبت شد.');
+    } else if (oldPlan.status !== 'voided' && plan.status === 'voided') {
+      addEvent('اقساط', 'ابطال طرح اقساط', planId, oldPlan, plan, ['status'],
+        'طرح اقساط با حفظ سابقه و محاسبه مانده ابطال شد.');
+    }
+    if (!oldPlan) continue;
+    const oldItems = recordMap(oldPlan.installments || [], 'قسط');
+    const newItems = recordMap(plan.installments || [], 'قسط');
+    for (const [installmentId, item] of newItems) {
+      const oldItem = oldItems.get(installmentId);
+      if (!oldItem) continue;
+      const changed = ['paidAmount', 'status', 'paidDateJalali'].filter(field =>
+        JSON.stringify(stable(oldItem[field])) !== JSON.stringify(stable(item[field]))
+      );
+      if (changed.length) {
+        addEvent('اقساط', 'ثبت پرداخت قسط', String(planId) + '/' + installmentId,
+          oldItem, item, changed, 'پرداخت قسط به شناسه همان طرح و همان قسط متصل شد.');
+      }
+    }
+  }
+
+  const oldStaff = recordMap(rows(previous, 'staff', 'پرسنل'), 'پرسنل');
+  const newStaff = recordMap(rows(next, 'staff', 'پرسنل'), 'پرسنل');
+  for (const [staffId, staff] of newStaff) {
+    const old = oldStaff.get(staffId);
+    if (!old) continue;
+    for (const [collection, module, createdAction, fieldList] of [
+      ['payrollAdjustments', 'حقوق پرسنل', 'ثبت قلم فیش حقوقی',
+        ['category', 'direction', 'dateJalali', 'amount', 'reason', 'createdBy', 'deductFromSalary']],
+      ['payrollPayments', 'حقوق پرسنل', 'ثبت واریز حقوق پرسنل',
+        ['periodKey', 'amount', 'paidAtJalali', 'paidBy', 'method', 'note']],
+    ]) {
+      const oldRows = recordMap(Array.isArray(old[collection]) ? old[collection] : [], 'سابقه حقوق');
+      const newRows = recordMap(Array.isArray(staff[collection]) ? staff[collection] : [], 'سابقه حقوق');
+      for (const [recordId, record] of newRows) {
+        const oldRecord = oldRows.get(recordId);
+        const changed = oldRecord
+          ? fieldList.filter(field => JSON.stringify(stable(oldRecord[field])) !== JSON.stringify(stable(record[field])))
+          : scalarFields(record, fieldList);
+        if (!changed.length) continue;
+        const action = oldRecord && changed.includes('deductFromSalary')
+          ? 'تأیید کسر از حقوق' : createdAction;
+        addEvent(module, action, String(staffId) + '/' + recordId,
+          oldRecord || null, record, changed, 'سابقه حقوق پرسنل در Main Process تغییر کرد.');
+      }
+    }
+  }
+
+  if (!events.length) return events;
+  const actor = actorUsers.find(user => user.id === session?.userId && user.isActive);
+  if (!actor) throw new Error('حساب ثبت‌کننده گزارش مالی معتبر نیست.');
+  return events.map(event => ({ ...event, actorName: actor.fullName }));
+}
+
 function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, existingAuditRaw, now = new Date()) {
   const treatments = mergeTreatments(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, getCurrentJalaliDateTehran(now));
   const financialEvents = createTreatmentFinancialAuditEvents(
@@ -935,7 +1123,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
   return JSON.stringify(merged);
 }
-function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran()) {
+function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran(), usersRaw) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
   const before = recordMap(existing, 'پرداخت');
@@ -1021,7 +1209,14 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
     }
   }
   const merged = existing.map(previous => after.get(previous.id) || previous);
-  for (const payment of incoming) if (!before.has(payment.id)) merged.push(payment);
+  const users = usersRaw === undefined ? null : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users?.find(user => user.id === session.userId && user.isActive);
+  for (const payment of incoming) {
+    if (before.has(payment.id)) continue;
+    if (users && !actor) throw new Error('حساب ثبت‌کننده رسید پرداخت معتبر نیست.');
+    if (users) payment.createdBy = actor.fullName;
+    merged.push(payment);
+  }
   return JSON.stringify(merged);
 }
 
@@ -1631,4 +1826,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw) {
   return mergeAppendOnlyRecords(existingRaw, incomingRaw, 'تسویه پزشک', 'سند تسویه پزشک');
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
+module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };

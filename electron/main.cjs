@@ -5,7 +5,7 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -662,7 +662,9 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
       ? merger(store.getItem(key), incoming, session, store.getItem('users'))
       : key === 'claims'
         ? merger(store.getItem(key), incoming, session, values.treatments ?? store.getItem('treatments'), store.getItem('users'))
-        : merger(store.getItem(key), incoming, session);
+        : key === 'payments'
+          ? merger(store.getItem(key), incoming, session, getCurrentJalaliDateTehran(), store.getItem('users'))
+          : merger(store.getItem(key), incoming, session);
     values = { ...values, [key]: merged };
     premergedFinancialKeys.add(key);
   }
@@ -740,14 +742,24 @@ ipcMain.handle('clinic-storage:set-many', (event, values) => {
       values.treatments ?? store.getItem('treatments'),
     );
   }
-  if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
-    const financialEvents = createTreatmentFinancialAuditEvents(
-      store.getItem('treatments'), values.treatments, session, store.getItem('users'),
-    );
-    if (financialEvents.length) {
-      const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
-      values = { ...values, audit: JSON.stringify([...financialEvents, ...currentAudit]) };
-    }
+  const previousFinancialState = {};
+  const nextFinancialState = {};
+  for (const key of ['payments', 'claims', 'insurance_receipts', 'installment_plans',
+    'expenses', 'doctor_commission_payments', 'doctor_payroll_payments', 'staff']) {
+    previousFinancialState[key] = store.getItem(key);
+    nextFinancialState[key] = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : store.getItem(key);
+  }
+  const generatedFinancialEvents = createFinancialAuditEvents(
+    previousFinancialState, nextFinancialState, session, store.getItem('users'),
+  );
+  const generatedTreatmentEvents = Object.prototype.hasOwnProperty.call(values, 'treatments')
+    ? createTreatmentFinancialAuditEvents(
+        store.getItem('treatments'), values.treatments, session, store.getItem('users'),
+      )
+    : [];
+  if (generatedFinancialEvents.length || generatedTreatmentEvents.length) {
+    const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
+    values = { ...values, audit: JSON.stringify([...generatedFinancialEvents, ...generatedTreatmentEvents, ...currentAudit]) };
   }
   store.setMany(values);
   if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
@@ -897,7 +909,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       event.returnValue = { ok: true };
       return;
     }
-    if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
+    if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session, getCurrentJalaliDateTehran(), store.getItem('users'));
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
     if (key === 'insurers') value = mergeInsurers(store.getItem('insurers'), value, session);
     if (key === 'tariffs') value = mergeTariffs(store.getItem('tariffs'), value, session,
@@ -936,7 +948,19 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
         }
       }
     }
-    store.setItem(key, value);
+    const financialAuditKeys = new Set(['payments', 'claims', 'insurance_receipts', 'installment_plans',
+      'expenses', 'doctor_commission_payments', 'doctor_payroll_payments', 'staff']);
+    const writeValues = { [key]: value };
+    if (financialAuditKeys.has(key)) {
+      const events = createFinancialAuditEvents(
+        { [key]: store.getItem(key) }, { [key]: value }, session, store.getItem('users'),
+      );
+      if (events.length) {
+        const existingAudit = JSON.parse(store.getItem('audit') || '[]');
+        writeValues.audit = JSON.stringify([...events, ...existingAudit]);
+      }
+    }
+    store.setMany(writeValues);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
     event.returnValue = { ok: true };

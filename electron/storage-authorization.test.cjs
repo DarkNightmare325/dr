@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
@@ -291,6 +291,20 @@ test('new discounts require manage_discounts and employee deductions must start 
   assert.throws(() => mergePayments([], [{ ...clinicDiscount, discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: true }], { role: 'manager', permissions: [] }), /در وضعیت اطلاعاتی ثبت شود/);
   assert.throws(() => mergePayments([], [{ ...clinicDiscount, discountCategory: 'employee', discountDeductFromSalary: false }], { role: 'manager', permissions: [] }), /کارمند دریافت‌کننده/);
   assert.throws(() => mergePayments([], [{ ...clinicDiscount, cardAmount: 900, cashAmount: 0, trackingNumber: '' }], { role: 'manager', permissions: [] }), /شماره پیگیری/);
+});
+
+test('Main payment persistence replaces Renderer creator with the authenticated account', () => {
+  const today = getCurrentJalaliDateTehran();
+  const receipt = {
+    id: 'pay-main-actor', receiptNumber: 5100, fileNumber: 20, patientName: 'Patient',
+    grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500, cardAmount: 0,
+    paymentMethod: 'نقدی', dateJalali: today, time: '10:00', createdBy: 'Renderer Spoof',
+  };
+  const session = { role: 'accountant', userId: 'u-cashier', permissions: ['create_payments'] };
+  const users = [{ id: 'u-cashier', fullName: 'Authenticated Cashier', isActive: true }];
+  const [stored] = JSON.parse(mergePayments([], [receipt], session, today, users));
+  assert.equal(stored.createdBy, 'Authenticated Cashier');
+  assert.throws(() => mergePayments([], [receipt], session, today, []), /حساب ثبت‌کننده رسید/);
 });
 
 test('financial permissions may update only the patient ledger summary fields', () => {
@@ -991,6 +1005,99 @@ test('financial audit events are Main-generated with actor, treatment, timestamp
   assert.throws(() => createTreatmentFinancialAuditEvents(previous, next, { userId: 'spoofed' }, [{ id: 'u-1', fullName: 'Trusted Actor', isActive: true }]), /حساب ثبت‌کننده/);
 });
 
+
+
+test('Main-generated financial audit covers payments, submission, review, insurance receipts, installments and payroll', () => {
+  const previous = {
+    payments: [],
+    claims: [
+      { id: 'claim-submit', fileNumber: 8, treatmentId: 'billing-audit', insurerId: 'ins-audit',
+        claimedAmount: 800, expectedInsuranceAmount: 800, acceptedAmount: 0, rejectedAmount: 0,
+        submissionStatus: 'unsubmitted', status: 'submitted' },
+      { id: 'claim-review', fileNumber: 9, treatmentId: 'billing-review', insurerId: 'ins-audit',
+        claimedAmount: 900, expectedInsuranceAmount: 900, acceptedAmount: 0, rejectedAmount: 0,
+        submissionStatus: 'submitted', status: 'submitted' },
+    ],
+    insurance_receipts: [],
+    installment_plans: [{
+      id: 'plan-audit', fileNumber: 8, totalAmount: 500, status: 'active',
+      installments: [{ id: 'inst-audit', amount: 500, paidAmount: 0, status: 'unpaid' }],
+    }],
+    expenses: [],
+    doctor_commission_payments: [],
+    staff: [{ id: 'staff-audit', payrollAdjustments: [], payrollPayments: [] }],
+  };
+  const next = {
+    payments: [{
+      id: 'pay-audit', receiptNumber: 5001, fileNumber: 8, grossAmount: 100,
+      discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
+      paymentMethod: 'نقدی', dateJalali: '1405/08/29', createdBy: 'Renderer Spoof',
+    }],
+    claims: [
+      { ...previous.claims[0], submissionStatus: 'submitted', submissionBatchNo: 'BATCH-A',
+        submissionDateJalali: '1405/08/29', submittedBy: 'Trusted Insurance Actor' },
+      { ...previous.claims[1], acceptedAmount: 600, rejectedAmount: 100,
+        managerDecision: 'remain_receivable', decisionDateJalali: '1405/08/29' },
+    ],
+    insurance_receipts: [{
+      id: 'insurance-receipt-audit', claimId: 'claim-review', treatmentId: 'billing-review',
+      fileNumber: 9, amount: 50, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+      createdBy: 'Trusted Insurance Actor',
+    }],
+    installment_plans: [{
+      ...previous.installment_plans[0],
+      installments: [{ id: 'inst-audit', amount: 500, paidAmount: 100, status: 'partial', paidDateJalali: '1405/08/29' }],
+    }],
+    expenses: [{
+      id: 'expense-audit', dateJalali: '1405/08/29', category: 'مواد', amount: 200,
+      method: 'نقدی', description: 'خرید مواد', createdBy: 'Trusted Actor',
+    }],
+    doctor_commission_payments: [{
+      id: 'commission-audit', doctorId: 'doctor-1', doctorName: 'Doctor',
+      periodType: 'patient_month', periodKey: '1405/08', amount: 300,
+      paidAtJalali: '1405/08/29', paidBy: 'Renderer Spoof', method: 'انتقال بانکی',
+    }],
+    staff: [{
+      id: 'staff-audit',
+      payrollAdjustments: [{
+        id: 'adjustment-audit', category: 'fine', direction: 'deduction',
+        dateJalali: '1405/08/29', amount: 40, reason: 'ثبت تستی',
+        createdBy: 'Renderer Spoof', deductFromSalary: true,
+      }],
+      payrollPayments: [{
+        id: 'payroll-audit', periodKey: '1405/08', amount: 1000,
+        paidAtJalali: '1405/08/29', paidBy: 'Renderer Spoof', method: 'انتقال بانکی',
+      }],
+    }],
+  };
+  const now = new Date('2026-11-19T10:00:00.000Z');
+  const events = createFinancialAuditEvents(previous, next,
+    { userId: 'u-audit', role: 'accountant', permissions: [] },
+    [{ id: 'u-audit', fullName: 'Authenticated Financial Actor', isActive: true }],
+    now,
+  );
+  const actions = events.map(event => event.action);
+  for (const action of [
+    'ثبت رسید دریافت وجه', 'ارسال مطالبه بیمه',
+    'ثبت نتیجه رسیدگی و تصمیم مالی بیمه', 'ثبت وصول وجه بیمه',
+    'ثبت پرداخت قسط', 'ثبت هزینه', 'ثبت تسویه کارانه پزشک',
+    'ثبت قلم فیش حقوقی', 'ثبت واریز حقوق پرسنل',
+  ]) assert.ok(actions.includes(action), action);
+  assert.equal(events.length, 9);
+  for (const event of events) {
+    assert.equal(event.actorId, 'u-audit');
+    assert.equal(event.actorName, 'Authenticated Financial Actor');
+    assert.equal(event.occurredAtUtc, now.toISOString());
+    assert.equal(event.outcome, 'success');
+    assert.ok(Array.isArray(event.changedFields));
+    assert.ok(Object.keys(event.newValues).length > 0);
+  }
+  assert.throws(() => createFinancialAuditEvents(previous, next,
+    { userId: 'spoofed', role: 'accountant', permissions: [] },
+    [{ id: 'u-audit', fullName: 'Authenticated Financial Actor', isActive: true }],
+    now,
+  ), /حساب ثبت‌کننده گزارش مالی/);
+});
 
 test('audit history is append-only and Renderer cannot forge actor or timestamp', () => {
   const original = [{ id: 'old-log', actorId: 'u-old', actorName: 'Old Actor', module: 'patients', action: 'old event', timestampJalali: '1405/01/01', outcome: 'success' }];
