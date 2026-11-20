@@ -13,6 +13,15 @@ test('patient-scoped installment access includes treatment users and plan creato
     role: 'accountant', permissions: ['view_accounting', 'view_patient_installments'],
   }), { canViewAll: false, canViewRestricted: true });
   assert.deepEqual(getPatientInstallmentAccess({
+    role: 'receptionist', permissions: ['create_appointments', 'pay_installments'],
+  }), { canViewAll: false, canViewRestricted: true });
+  assert.deepEqual(getPatientInstallmentAccess({
+    role: 'accountant', permissions: ['view_accounting'],
+  }), { canViewAll: false, canViewRestricted: false });
+  assert.deepEqual(getPatientInstallmentAccess({
+    role: 'assistant', permissions: ['view_reports'],
+  }), { canViewAll: false, canViewRestricted: false });
+  assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments'],
   }), { canViewAll: false, canViewRestricted: false });
   assert.deepEqual(getPatientInstallmentAccess({
