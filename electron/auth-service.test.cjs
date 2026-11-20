@@ -52,9 +52,10 @@ test('legacy employee account with a unique matching staff record is linked on l
 
 test('linked user cannot log in or retain a session after their staff record becomes inactive', async () => {
   const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
-  const store = fakeStore([], staff);
+  const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 41);
+  store.setItem('staff', JSON.stringify(staff));
   await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026' });
   assert.ok(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 42));
   store.setItem('staff', JSON.stringify([{ ...staff[0], fullName: 'مریم جدید' }]));
@@ -66,11 +67,12 @@ test('linked user cannot log in or retain a session after their staff record bec
 
 test('user creation requires one active staff record with matching role and name', async () => {
   const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
-  const store = fakeStore([], staff);
+  const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, {
     username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
   }, 31);
+  store.setItem('staff', JSON.stringify(staff));
 
   await assert.rejects(() => service.createUser(31, {
     username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
@@ -479,11 +481,12 @@ test('new login accounts cannot be created with retired clinic roles', async () 
     { id: 'legacy-accountant', fullName: 'Legacy Accountant', role: 'accountant', status: 'active' },
     { id: 'legacy-tech', fullName: 'Legacy Technical Manager', role: 'tech_admin', status: 'active' },
   ];
-  const store = fakeStore([], staff);
+  const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await setupManager(service, store, {
     username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
   }, 81);
+  store.setItem('staff', JSON.stringify(staff));
 
   for (const [role, fullName, staffId] of [
     ['accountant', 'Legacy Accountant', 'legacy-accountant'],

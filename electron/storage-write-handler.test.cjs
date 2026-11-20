@@ -222,15 +222,11 @@ test('Main rejects multiple new installment plans whose combined principal excee
     planNumber,
     totalAmount: 600,
     downpayment: 0,
-    installmentCount: 1,
-    installments: [{
-      id: installmentId,
-      installmentIndex: 1,
-      dueDateJalali: '1405/09/01',
-      amount: 600,
-      paidAmount: 0,
-      status: 'unpaid',
-    }],
+    installmentCount: 2,
+    installments: [
+      { id: installmentId, installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 300, paidAmount: 0, status: 'unpaid' },
+      { id: installmentId + '-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 300, paidAmount: 0, status: 'unpaid' },
+    ],
   });
   assert.throws(() => handler({ sender: { id: 85 } }, {
     installment_plans: [
@@ -239,7 +235,7 @@ test('Main rejects multiple new installment plans whose combined principal excee
     ],
     patients: [{
       id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
-      balance: 0, installmentBalance: 1200, isActive: true,
+      balance: 1000, installmentBalance: 0, isActive: true,
     }],
   }), /مجموع طرح‌های جدید/);
   assert.equal(store.writeCount, 0);
