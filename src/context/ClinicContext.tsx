@@ -3570,17 +3570,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments');
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
-  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_accounting');
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_accounting');
+  const canViewInsuranceDirectory = canViewInsuranceWorklist(currentUser) || hasPermission(currentUser, 'view_tariffs');
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
   const clientInsuranceReferralPatients = exposeRecordsToClient(
     canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
     patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
   );
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
-  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
+  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'create_shifts') || hasPermission(currentUser, 'edit_shifts') || hasPermission(currentUser, 'manage_shifts') || hasPermission(currentUser, 'delete_shifts') || hasPermission(currentUser, 'approve_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
   const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
-  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'view_accounting');
+  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
+  const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
+  const canViewPayroll = hasPermission(currentUser, 'view_payroll') || hasPermission(currentUser, 'view_accounting');
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
@@ -3693,7 +3696,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createInstallmentPlanWithDownpayment,
         payInstallment,
         voidInstallmentPlan,
-        insurers: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, insurers),
+        insurers: exposeRecordsToClient(canExposeClinicData && canViewInsuranceDirectory, insurers),
         tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
         claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims.filter((claim) => {
           const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
@@ -3724,12 +3727,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addShift,
         updateShiftPresence,
         updateShiftDate,
-        doctorPayrollPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorPayrollPayments),
+        doctorPayrollPayments: exposeRecordsToClient(canExposeClinicData && canViewPayroll, doctorPayrollPayments),
         addDoctorPayrollPayment,
         doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorCommissionPayments),
         addDoctorCommissionPayment,
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
-        inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventoryTransactions),
+        inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventoryTransactions, inventoryTransactions),
         addInventoryItem,
         updateInventoryItem,
         deactivateInventoryItem,
@@ -3738,7 +3741,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getOptionsFor: (categoryKey) => canExposeClinicData ? getOptionsFor(categoryKey) : [],
         addConfigurableOption,
         updateConfigurableOption,
-        featureFlags: exposeRecordsToClient(canExposeClinicData && hasPermission(currentUser, 'manage_features'), featureFlags),
+        featureFlags: exposeRecordsToClient(canExposeClinicData, featureFlags),
         isFeatureLocked,
         toggleFeatureLock,
         auditLogs: exposeRecordsToClient(canExposeClinicData && (hasPermission(currentUser, 'view_audit') || hasPermission(currentUser, 'export_audit')), auditLogs),
