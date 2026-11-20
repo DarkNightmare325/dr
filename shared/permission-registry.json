@@ -654,6 +654,9 @@
       "module": "treatments",
       "label": "edit insurance-only treatment flag",
       "legacy": false
+    },
+    "export_inventory": {
+      "label": "خروجی اطلاعات انبار"
     }
   },
   "legacyPermissionIds": [
