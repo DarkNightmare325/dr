@@ -325,7 +325,9 @@ class ClinicAuthService {
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
     const allowedRoles = new Set(Object.keys(permissionRegistry.roleTemplates));
-    if (!allowedRoles.has(input.role)) throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+    if (!allowedRoles.has(input.role) || input.role === 'manager' || input.role === 'software_support') {
+      throw new Error('ساخت حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
+    }
     const permissions = Array.isArray(input.permissions)
       ? [...input.permissions]
       : [...(permissionRegistry.roleTemplates[input.role] || [])];
@@ -346,7 +348,8 @@ class ClinicAuthService {
       throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
     }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
-        !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
+        !allowedRoles.has(input.role) || input.role === 'manager' || input.role === 'software_support' ||
+        typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
         input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
         permissions.some(permission => typeof permission !== 'string' ||
           !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
