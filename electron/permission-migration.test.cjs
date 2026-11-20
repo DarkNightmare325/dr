@@ -48,7 +48,7 @@ test('manager migration grants every registered permission without changing iden
   assert.equal(manager.username, original[0].username);
   assert.equal(manager.passwordHash, original[0].passwordHash);
   assert.deepEqual(manager.permissions, ALL_PERMISSION_IDS);
-  assert.equal(manager.permissionSchemaVersion, 2);
+  assert.equal(manager.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('manager without a permission list is upgraded to the complete registered grant set', () => {
@@ -78,11 +78,11 @@ test('non-manager permissions are normalized to unique known IDs without gaining
   assert.deepEqual(store.users()[0].permissions, legacyPermissions);
   assert.equal(store.users()[0].permissions.includes('edit_treatment_financials'), false);
   assert.equal(store.users()[0].permissions.includes('view_all_treatments'), false);
-  assert.equal(store.users()[0].permissionSchemaVersion, 2);
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('non-manager migration strips manager-only and unimplemented permissions', () => {
-  const rejected = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable];
+  const rejected = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable, ...(permissionPolicy.systemOnly || [])];
   const store = makeStore([{
     id: 'assistant-1',
     username: 'assistant',
@@ -135,7 +135,7 @@ test('legacy accounts without a staff link remain unlinked', () => {
   assert.equal(store.users()[0].staffId, null);
 });
 
-test('migration is idempotent and does not rewrite users after schema version two', () => {
+test('migration is idempotent and does not rewrite users after current schema version', () => {
   const store = makeStore([{
     id: 'doctor-1',
     username: 'doctor',
