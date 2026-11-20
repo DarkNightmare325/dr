@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -2537,4 +2537,139 @@ test('Main leaves an uncapped referral on the original insurance settlement path
     fixture.patients,
     fixture.existingClaims,
   ), true);
+});
+
+
+function makeInventoryFixture() {
+  const items = [{
+    id: 'inv-1',
+    name: 'ماسک',
+    category: 'consumables',
+    categoryLabel: 'مواد مصرفی',
+    quantity: 10,
+    alertThreshold: 3,
+    unit: 'عدد',
+    status: 'normal',
+    lastRestockedJalali: '1405/08/01',
+    isActive: true,
+  }];
+  const users = [{ id: 'inventory-user', fullName: 'مسئول انبار', isActive: true }];
+  return { items, transactions: [], users, session: { userId: 'inventory-user', role: 'assistant', permissions: [] } };
+}
+
+function validateInventoryFixture(fixture, nextItems, nextTransactions, session = fixture.session) {
+  return mergeInventoryUpdates(
+    fixture.items,
+    nextItems,
+    fixture.transactions,
+    nextTransactions,
+    session,
+    fixture.users,
+  );
+}
+
+test('inventory item creation requires create permission and validates the initial stock', () => {
+  const fixture = makeInventoryFixture();
+  const newItem = {
+    id: 'inv-2', name: 'دستکش', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 25, alertThreshold: 5, unit: 'جفت', status: 'normal',
+    lastRestockedJalali: '1405/09/01', isActive: true,
+  };
+  assert.throws(() => validateInventoryFixture(fixture, [...fixture.items, newItem], []), /افزودن کالای جدید/);
+  const saved = validateInventoryFixture(
+    { ...fixture, session: { ...fixture.session, permissions: ['create_inventory_items'] } },
+    [...fixture.items, newItem],
+    [],
+    { ...fixture.session, permissions: ['create_inventory_items'] },
+  );
+  assert.equal(JSON.parse(saved.inventory).find(item => item.id === 'inv-2').quantity, 25);
+});
+
+test('inventory metadata edits and soft deletion use separate grants', () => {
+  const fixture = makeInventoryFixture();
+  const renamed = { ...fixture.items[0], name: 'ماسک پزشکی' };
+  assert.throws(() => validateInventoryFixture(fixture, [renamed], []), /ویرایش مشخصات کالا/);
+  const edited = validateInventoryFixture(
+    fixture,
+    [renamed],
+    [],
+    { ...fixture.session, permissions: ['edit_inventory_items'] },
+  );
+  assert.equal(JSON.parse(edited.inventory)[0].name, 'ماسک پزشکی');
+
+  const inactive = { ...fixture.items[0], isActive: false };
+  assert.throws(() => validateInventoryFixture(fixture, [inactive], []), /غیرفعال‌سازی کالا/);
+  const deleted = validateInventoryFixture(
+    fixture,
+    [inactive],
+    [],
+    { ...fixture.session, permissions: ['delete_inventory_items'] },
+  );
+  assert.equal(JSON.parse(deleted.inventory)[0].isActive, false);
+});
+
+test('inventory quantity cannot be changed without a matching append-only stock movement', () => {
+  const fixture = makeInventoryFixture();
+  const changed = { ...fixture.items[0], quantity: 8, status: 'normal' };
+  assert.throws(() => validateInventoryFixture(
+    fixture,
+    [changed],
+    [],
+    { ...fixture.session, permissions: ['adjust_inventory'] },
+  ), /گردش ورود یا خروج متناظر/);
+});
+
+test('inventory adjustment requires an authenticated movement record matching the exact stock delta', () => {
+  const fixture = makeInventoryFixture();
+  const changed = { ...fixture.items[0], quantity: 8, status: 'normal' };
+  const movement = {
+    id: 'tx-1', itemId: 'inv-1', itemName: 'ماسک', type: 'out', quantity: 2,
+    dateJalali: '1405/09/01', description: 'مصرف درمان', createdBy: 'مسئول انبار',
+  };
+  const saved = validateInventoryFixture(
+    fixture,
+    [changed],
+    [movement],
+    { ...fixture.session, permissions: ['adjust_inventory'] },
+  );
+  assert.equal(JSON.parse(saved.inventory)[0].quantity, 8);
+  assert.equal(JSON.parse(saved.inventoryTransactions).length, 1);
+
+  const forged = { ...movement, quantity: 3 };
+  assert.throws(() => validateInventoryFixture(
+    fixture,
+    [changed],
+    [forged],
+    { ...fixture.session, permissions: ['adjust_inventory'] },
+  ), /مطابقت ندارد/);
+});
+
+test('inventory transaction history is append-only and cannot be deleted or rewritten', () => {
+  const fixture = makeInventoryFixture();
+  const oldMovement = {
+    id: 'tx-old', itemId: 'inv-1', itemName: 'ماسک', type: 'in', quantity: 5,
+    dateJalali: '1405/08/01', description: 'رسید اولیه', createdBy: 'مسئول انبار',
+  };
+  const withHistory = { ...fixture, transactions: [oldMovement] };
+  assert.throws(() => validateInventoryFixture(withHistory, fixture.items, []), /حذف فیزیکی گردش/);
+  assert.throws(() => validateInventoryFixture(
+    withHistory,
+    fixture.items,
+    [{ ...oldMovement, quantity: 6 }],
+  ), /قابل ویرایش نیست/);
+});
+
+test('inventory validator rejects a stock transaction whose authenticated actor or item name was forged', () => {
+  const fixture = makeInventoryFixture();
+  const movement = {
+    id: 'tx-1', itemId: 'inv-1', itemName: 'نام جعلی', type: 'in', quantity: 2,
+    dateJalali: '1405/09/01', description: 'تحویل', createdBy: 'کاربر دیگر',
+  };
+  const changed = { ...fixture.items[0], quantity: 12, status: 'normal' };
+  assert.throws(() => validateInventoryFixture(
+    fixture,
+    [changed],
+    [movement],
+    { ...fixture.session, permissions: ['adjust_inventory'] },
+  ), /نام ثبت‌کننده|نام کالا/);
 });
