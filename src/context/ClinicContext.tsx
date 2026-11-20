@@ -131,6 +131,7 @@ interface ClinicContextType {
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
+  updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
   setEmployeeDiscountDeduction: (paymentId: string, deductFromSalary: boolean) => boolean;
   installmentPlans: InstallmentPlan[];
   organizationInstallmentDues: { organizationName: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
@@ -1585,6 +1586,49 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       `رسید ${newReceipt}`
     );
     return newPayment;
+  };
+
+  const updatePayment = (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>): boolean => {
+    if (!requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
+    const existing = payments.find((payment) => payment.id === paymentId);
+    if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
+      logAuditEvent('پرداخت', 'رد ویرایش رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ویرایش نیست.', paymentId, 'failure');
+      return false;
+    }
+    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    if (!patient) return false;
+    const updated: PaymentRecord = { ...existing, ...updates };
+    const previousDeduction = existing.isFullDiscountZeroReceipt
+      ? existing.discount : existing.netAmount + existing.discount;
+    const nextDeduction = updated.isFullDiscountZeroReceipt
+      ? updated.discount : updated.netAmount + updated.discount;
+    const validationError = validatePaymentAmounts(updated, patient.balance + previousDeduction);
+    const configuredPaymentMethods = configurableOptions
+      .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive && !/نقد|cash/i.test(option.label))
+      .map((option) => option.label);
+    const invalidCardChannel = updated.cardAmount > 0 &&
+      !matchesConfiguredPaymentMethod(updated.paymentMethod, configuredPaymentMethods);
+    const missingCardTrackingNumber = updated.cardAmount > 0 && !updated.trackingNumber?.trim();
+    if (validationError || invalidCardChannel || missingCardTrackingNumber ||
+        !Number.isSafeInteger(patient.balance + previousDeduction - nextDeduction)) {
+      logAuditEvent('پرداخت', 'رد ویرایش رسید نامعتبر', validationError ||
+        (invalidCardChannel ? 'روش غیرنقدی در فهرست روش‌های فعال تعریف نشده است.' :
+          missingCardTrackingNumber ? 'برای پرداخت کارتخوان، شماره پیگیری الزامی است.' :
+            'مانده جدید بیمار از محدوده عددی مجاز خارج است.'), paymentId, 'failure');
+      return false;
+    }
+
+    setPayments((previous) => previous.map((payment) => payment.id === paymentId ? updated : payment));
+    const balanceDelta = previousDeduction - nextDeduction;
+    if (balanceDelta !== 0) {
+      setPatients((previous) => previous.map((item) => item.id === patient.id
+        ? { ...item, balance: item.balance + balanceDelta } : item));
+      setActivePatient((previous) => previous?.id === patient.id
+        ? { ...previous, balance: previous.balance + balanceDelta } : previous);
+    }
+    logAuditEvent('پرداخت', 'ویرایش رسید پرداخت', 'اطلاعات مجاز رسید اصلاح شد؛ جزئیات مبلغ در گزارش ممیزی امن ثبت می‌شود.', paymentId);
+    return true;
   };
 
   // Installment Plans
@@ -3269,6 +3313,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
+        updatePayment,
         setEmployeeDiscountDeduction,
         installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPatientInstallments,
           (canViewAllInstallments(currentUser)
