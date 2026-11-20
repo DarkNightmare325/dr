@@ -213,10 +213,44 @@ function createClinicStorageSetManyHandler({
     const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
     values = { ...values, audit: JSON.stringify([...generatedFinancialEvents, ...generatedTreatmentEvents, ...currentAudit]) };
   }
-  store.setMany(values);
-  afterSuccessfulWrite(store);
+  try {
+    store.setMany(values);
+    afterSuccessfulWrite(store);
+  } catch (error) {
+    const originalCode = String(error?.code || '');
+    const message = String(error?.message || '');
+    let code = 'WRITE_REJECTED';
+    if (/SQLITE_(?:CORRUPT|NOTADB)/i.test(originalCode) ||
+        /database disk image is malformed|file is not a database|database corruption/i.test(message)) {
+      code = 'STORAGE_CORRUPT';
+    } else if (/SQLITE_(?:IOERR|FULL|READONLY|CANTOPEN|PROTOCOL|BUSY|LOCKED)/i.test(originalCode) ||
+        /^(?:EIO|ENOSPC|EROFS|EACCES|EPERM)$/.test(originalCode)) {
+      code = 'STORAGE_UNAVAILABLE';
+    }
+    const classified = new Error(message || 'ذخیره اطلاعات در پایگاه داده انجام نشد.');
+    classified.code = code;
+    throw classified;
+  }
   return { ok: true, installmentPlanNumbers };
   };
 }
 
-module.exports = { createClinicStorageSetManyHandler };
+function createClinicStorageSetManyIpcHandler(options) {
+  const handler = createClinicStorageSetManyHandler(options);
+  return (event, values) => {
+    try {
+      return handler(event, values);
+    } catch (error) {
+      const code = ['STORAGE_CORRUPT', 'STORAGE_UNAVAILABLE'].includes(error?.code)
+        ? error.code
+        : 'WRITE_REJECTED';
+      return {
+        ok: false,
+        code,
+        error: String(error?.message || 'درخواست ذخیره‌سازی انجام نشد.'),
+      };
+    }
+  };
+}
+
+module.exports = { createClinicStorageSetManyHandler, createClinicStorageSetManyIpcHandler };
