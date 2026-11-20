@@ -348,3 +348,12 @@ test('accounting summary does not implicitly grant treatment administration, tar
   assert.equal(hasKeyPermission(accounting, 'inventory', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'inventory_tx', 'read'), false);
 });
+
+
+test('treatment-only grants can read tariff and insurer references but cannot manage them', () => {
+  const creator = { role: 'doctor', permissions: ['create_treatments'] };
+  assert.equal(hasKeyPermission(creator, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'tariffs', 'write'), false);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
+});
