@@ -15,6 +15,9 @@ test('patient-scoped installment access includes treatment users and plan creato
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'manager', permissions: [],
   }), { canViewAll: true, canViewRestricted: false });
+  assert.deepEqual(getPatientInstallmentAccess({
+    role: 'accountant', permissions: ['view_installments'],
+  }), { canViewAll: true, canViewRestricted: false });
 });
 
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
