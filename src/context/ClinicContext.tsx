@@ -2340,9 +2340,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateTariff = (id: string, updates: Partial<TariffItem>): boolean => {
-    if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
+    const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
+    if (statusOnlyUpdate) {
+      const permission = updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs';
+      if (!requireAnyPermission([permission, 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    } else if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
+      return false;
+    }
     const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
     const updated = {
       ...target,
