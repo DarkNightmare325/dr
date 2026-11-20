@@ -508,6 +508,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Staff & Shifts
   const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
+  const staffListRef = useRef(staffList);
+  useEffect(() => { staffListRef.current = staffList; }, [staffList]);
   const [shifts, setShifts] = useState<StaffShift[]>(() => loadFromStorage<StaffShift[]>('shifts', []));
   const [doctorCommissionPayments, setDoctorCommissionPayments] = useState<DoctorCommissionPayment[]>(() => loadFromStorage<DoctorCommissionPayment[]>('doctor_commission_payments', []));
   const [doctorPayrollPayments, setDoctorPayrollPayments] = useState<DoctorPayrollPayment[]>(() => loadFromStorage<DoctorPayrollPayment[]>('doctor_payroll_payments', []));
@@ -804,7 +806,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
-    const linkedStaff = staffList.find((member) => member.id === userData.staffId && member.status === 'active' && member.role === userData.role);
+    const linkedStaff = staffListRef.current.find((member) => member.id === userData.staffId && member.status === 'active' && member.role === userData.role);
     const normalizedFullName = fullName.toLocaleLowerCase('fa-IR');
     if (!linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
         users.some((user) => user.staffId === userData.staffId) ||
@@ -2477,7 +2479,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return null;
       }
     }
-    setStaffList((prev) => [newStaff, ...prev]);
+    const nextStaffList = [newStaff, ...staffListRef.current];
+    staffListRef.current = nextStaffList;
+    setStaffList(nextStaffList);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
     return redactStaffForPermission(currentUser, newStaff);
   };
