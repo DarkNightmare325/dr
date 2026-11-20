@@ -2526,7 +2526,7 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
   return JSON.stringify(normalized);
 }
 
-function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw, staffRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
+function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw, staffRaw, optionsRaw, workdayRaw, legacyPaymentsRaw, today = getCurrentJalaliDateTehran()) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های حقوق پزشکان ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های حقوق پزشکان ارسالی');
   const merged = JSON.parse(mergeAppendOnlyRecords(existing, incoming, 'پرداخت حقوق پزشک', 'پرداخت حقوق پزشک'));
@@ -2554,10 +2554,7 @@ function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw,
   const activeMethods = new Set(options.filter(option =>
     option.categoryKey === 'paymentMethod' && option.isActive === true
   ).map(option => option.label));
-  const legacyPayments = parseRecordArray(
-    arguments.length > 8 ? arguments[8] : [],
-    'تسویه‌های قدیمی کارانه پزشکان',
-  );
+  const legacyPayments = parseRecordArray(legacyPaymentsRaw ?? [], 'تسویه‌های قدیمی کارانه پزشکان');
 
   const priorPaymentsByDoctor = new Map();
   for (const payment of existing) {
