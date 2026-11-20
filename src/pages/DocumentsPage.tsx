@@ -22,17 +22,18 @@ import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization'
 export const DocumentsPage: React.FC = () => {
   const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, patients, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
   const canPrintTreatment = canPrintDocumentTemplate(currentUser, 'treatment_sheet');
-  const canPrintInsurance = canPrintDocumentTemplate(currentUser, 'insurance_list');
+  const canPrintInsuranceReport = canPrintDocumentTemplate(currentUser, 'insurance_list');
+  const canPrintOfficialInsurance = canPrintDocumentTemplate(currentUser, 'insurance_report_form');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
-    canPrintInsurance ? 'insurance_list' : canPrintAppointment ? 'appointment_card' : 'insurance_report_form'
+    canPrintInsuranceReport ? 'insurance_list' : canPrintOfficialInsurance ? 'insurance_report_form' : canPrintAppointment ? 'appointment_card' : 'insurance_report_form'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
   useEffect(() => {
-    if (selectedReferralLetter?.insurerId) {
+    if (selectedReferralLetter?.insurerId && canPrintOfficialInsurance) {
       setSelectedInsurerId(selectedReferralLetter.insurerId);
       setSelectedTemplate('insurance_report_form');
     }
@@ -41,11 +42,11 @@ export const DocumentsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
   const canPrintSelectedTemplate = selectedTemplate === 'insurance_report_form'
-    ? canPrintInsurance && Boolean(activePatient)
+    ? canPrintOfficialInsurance && Boolean(activePatient)
     : selectedTemplate === 'insurance_service_sheet'
-      ? canPrintInsurance && Boolean(activePatient)
+      ? canPrintOfficialInsurance && Boolean(activePatient)
       : selectedTemplate === 'insurance_list'
-        ? canPrintInsurance
+        ? canPrintInsuranceReport
         : selectedTemplate === 'appointment_card'
           ? canPrintAppointment && Boolean(activePatient)
           : canPrintTreatment && Boolean(activePatient);
@@ -197,7 +198,7 @@ export const DocumentsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className="text-[#85869A]">قالب سند:</span>
           <div className="flex gap-1.5">
-            {canPrintInsurance && (
+            {canPrintOfficialInsurance && (
               <button
                 onClick={() => setSelectedTemplate('insurance_report_form')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
@@ -209,7 +210,7 @@ export const DocumentsPage: React.FC = () => {
                 فرم رسمی بیمه (معرفی‌نامه)
               </button>
             )}
-            {canPrintInsurance && (
+            {canPrintInsuranceReport && (
               <button
                 onClick={() => setSelectedTemplate('insurance_list')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
@@ -236,7 +237,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         </div>
 
-        {(selectedTemplate === 'insurance_list' || selectedTemplate === 'insurance_report_form') && canPrintInsurance && (
+        {((selectedTemplate === 'insurance_list' && canPrintInsuranceReport) || (selectedTemplate === 'insurance_report_form' && canPrintOfficialInsurance)) && (
           <label className="flex items-center gap-2 text-[#B9B8C8]">
             شرکت بیمه برای چاپ
             <select value={selectedInsurerId || selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
@@ -383,7 +384,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
 
-        {selectedTemplate === 'insurance_report_form' && canPrintInsurance && activePatient && (
+        {selectedTemplate === 'insurance_report_form' && canPrintOfficialInsurance && activePatient && (
           <section className="print-surface insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[8mm] text-[9px] font-sans" dir="rtl">
             <header className="grid grid-cols-[1fr_2fr_1fr] items-center border-b border-black pb-2 mb-2">
               <div className="w-28 h-14 justify-self-start">
@@ -472,7 +473,7 @@ export const DocumentsPage: React.FC = () => {
           </section>
         )}
         {/* TEMPLATE 2A: INSURANCE-ONLY TREATMENT DETAILS */}
-        {selectedTemplate === 'insurance_service_sheet' && canPrintInsurance && activePatient && (
+        {selectedTemplate === 'insurance_service_sheet' && canPrintOfficialInsurance && activePatient && (
           <div className="print-surface w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-5 font-sans">
             <div className="flex items-center justify-between border-b-2 border-slate-900 pb-4">
               <div>
@@ -519,7 +520,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {/* TEMPLATE 2: INSURANCE LIST */}
-        {selectedTemplate === 'insurance_list' && canPrintInsurance && (
+        {selectedTemplate === 'insurance_list' && canPrintInsuranceReport && (
           <div className="print-surface insurance-report-batch w-full">
             {submittedInsuranceReportGroups.length === 0 ? (
               <div className="w-full max-w-3xl mx-auto bg-white text-slate-700 p-8 text-center rounded-xl">

@@ -138,21 +138,29 @@ export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan)
 export type DocumentTemplate = 'treatment_sheet' | 'insurance_list' | 'appointment_card';
 
 const DOCUMENT_TEMPLATE_PERMISSION: Record<DocumentTemplate, Permission> = {
-  treatment_sheet: 'view_treatments',
-  insurance_list: 'view_insurance',
-  appointment_card: 'view_appointments',
+  treatment_sheet: 'print_treatments',
+  insurance_report_form: 'print_insurance_services',
+  insurance_list: 'print_reports',
+  appointment_card: 'print_appointments',
 };
 
-/** Printing is not a substitute for permission to read the underlying patient data. */
+/** Printing requires both a print grant and permission to read the source data. */
 export function canPrintDocumentTemplate(user: PermissionSubject, template: DocumentTemplate): boolean {
-  return hasPermission(user, 'print_documents') &&
-    hasPermission(user, 'view_patients') &&
-    hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template]) &&
-    (template !== 'treatment_sheet' || hasPermission(user, 'view_financial_balance'));
+  if (!hasPermission(user, 'print_documents') || !hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template])) return false;
+  if (template === 'insurance_list') return hasPermission(user, 'view_insurance');
+  if (template === 'insurance_report_form') {
+    return hasPermission(user, 'view_patients') && hasPermission(user, 'view_insurance');
+  }
+  if (template === 'appointment_card') {
+    return hasPermission(user, 'view_patients') && hasPermission(user, 'view_appointments');
+  }
+  return hasPermission(user, 'view_patients') &&
+    hasPermission(user, 'view_treatments') &&
+    hasPermission(user, 'view_financial_balance');
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  return (['treatment_sheet', 'insurance_list', 'appointment_card'] as const)
+  return (['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const)
     .some((template) => canPrintDocumentTemplate(user, template));
 }
 

@@ -706,7 +706,9 @@
       "create_appointments",
       "edit_appointments",
       "view_payments",
-      "create_payments"
+      "create_payments",
+      "print_documents",
+      "print_appointments"
     ],
     "doctor": [
       "view_dashboard",
@@ -726,7 +728,11 @@
       "view_insurance_only_treatments",
       "view_treatments",
       "submit_insurance_claims",
-      "receive_insurance_payments"
+      "receive_insurance_payments",
+      "view_patients",
+      "print_documents",
+      "print_reports",
+      "print_insurance_services"
     ],
     "assistant": [
       "view_dashboard",
