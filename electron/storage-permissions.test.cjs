@@ -287,16 +287,23 @@ test('patient storage writes never authorize patient deletion, including legacy 
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'patients', 'write'), true);
 });
 
-test('patient data reads follow appointment and treatment visibility, not create permission alone', () => {
+test('patient lookup reads support authorized clinical and payment workflows without granting unrelated access', () => {
   const creatorOnly = { role: 'doctor', permissions: ['create_treatments'] };
   const treatmentViewer = { role: 'doctor', permissions: ['view_treatments', 'create_treatments'] };
-  const appointmentViewer = { role: 'receptionist', permissions: ['view_appointments'] };
-  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), false);
+  const appointmentCreator = { role: 'receptionist', permissions: ['create_appointments'] };
+  const paymentCreator = { role: 'receptionist', permissions: ['create_payments'] };
+  const accountantOnly = { role: 'accountant', permissions: ['view_accounting'] };
+
+  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(treatmentViewer, 'patients', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(appointmentViewer, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_appointments'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(appointmentCreator, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(paymentCreator, 'patients', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_dental_chart'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_dental_chart'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(accountantOnly, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_staff'] }, 'patients', 'read'), false);
   assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
 });
 
