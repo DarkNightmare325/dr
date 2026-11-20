@@ -1,4 +1,4 @@
-import type { InstallmentPlan, PaymentRecord, Permission, Patient, Staff, StaffShift, TreatmentRecord, User } from '../types';
+import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, Staff, StaffShift, TreatmentRecord, User } from '../types';
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
@@ -362,7 +362,9 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
-  const canViewAppointments = hasPermission(user, 'view_appointments');
+  const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'edit_appointments') ||
+    hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
+  const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
   const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
 
   return {
@@ -402,7 +404,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
-    balance: canViewFinancialBalance ? patient.balance : 0,
+    balance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.balance : 0,
   };
 }
 
@@ -412,6 +414,29 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
   return sessionReady ? records : [];
 }
 
+
+/** Schedule-only projection for appointment creation; existing patient identity stays private. */
+export function projectAppointmentsForPermission(user: PermissionSubject, appointments: Appointment[]): Appointment[] {
+  if (user?.role === 'manager') return appointments;
+  const canReadPatientAppointments = [
+    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+  ].some(permission => hasPermission(user, permission));
+  if (canReadPatientAppointments) return appointments;
+
+  if (!hasPermission(user, 'create_appointments')) return [];
+  return appointments.map(appointment => ({
+    ...appointment,
+    fileNumber: undefined,
+    patientName: '',
+    patientPhone: '',
+    reason: '',
+    amount: undefined,
+    followUp: undefined,
+    followUpBy: undefined,
+    createdBy: '',
+    cancelReason: undefined,
+  }));
+}
 
 /** Payroll readers receive only employee/doctor discount deductions, never patient receipts. */
 export function filterPayrollDiscountPayments(user: PermissionSubject, payments: PaymentRecord[]): PaymentRecord[] {
@@ -465,7 +490,8 @@ export function projectPaymentRecordsForPermission(
     hasPermission(user, 'view_accounting');
   if (canViewAll) return payments;
 
-  const canViewToday = hasPermission(user, 'view_payments');
+  const canViewToday = hasPermission(user, 'view_payments') || hasPermission(user, 'edit_payments') ||
+    hasPermission(user, 'void_payments') || hasPermission(user, 'approve_payments');
   const payrollDeductions = filterPayrollDiscountPayments(user, payments);
   if (!canViewToday) return payrollDeductions;
 
@@ -487,7 +513,7 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
     delete safe.isHiddenFromReception;
   }
   if (!hasPermission(user, 'view_insurance_only_treatments')) delete safe.isInsuranceOnly;
-  if (hasPermission(user, 'view_financial_balance')) return safe;
+  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'edit_treatment_financials')) return safe;
   for (const field of [
     'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
     'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',
