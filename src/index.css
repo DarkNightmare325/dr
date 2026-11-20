@@ -63,7 +63,7 @@
 
 /* Six selectable clinic appearance palettes. Component utility colors are mapped centrally. */
 :root[data-theme='cream-silver'] {
-  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#66696B; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
+  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#5B6063; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
 }
 :root[data-theme='arctic-silver'] {
   color-scheme:light; --app-bg:#EEF3F7; --sidebar-bg:#E2EAF0; --surface-1:#FFFFFF; --surface-2:#F3F7FA; --surface-3:#E7EEF3; --border:#C9D5DF; --border-subtle:#DCE5EC; --text-primary:#293744; --text-secondary:#536574; --text-muted:#586B78; --primary:#477FAF; --primary-text:#2F6894; --primary-hover:#376D9B; --primary-pressed:#2D5C85; --primary-soft:#DDEAF4;
