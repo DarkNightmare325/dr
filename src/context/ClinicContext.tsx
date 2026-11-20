@@ -2585,7 +2585,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
 
   const closeInsuranceClaim = (claimId: string): boolean => {
-    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'بستن پرونده مطالبه بیمه')) return false;
+    if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'بستن و نهایی‌سازی پرونده مطالبه بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim || claim.isClosed) return false;
     const closedAtJalali = getCurrentJalaliDate();
