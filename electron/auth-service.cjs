@@ -64,8 +64,13 @@ async function verifyPassword(password, storedHash) {
   }
 }
 
+function effectiveUserPermissions(user) {
+  if (user?.role === 'manager') return Array.from(ALL_PERMISSION_IDS);
+  return Array.isArray(user?.permissions) ? Array.from(user.permissions) : [];
+}
+
 function publicUser(user) {
-  const safeUser = { ...user };
+  const safeUser = { ...user, permissions: effectiveUserPermissions(user) };
   delete safeUser.passwordHash;
   return safeUser;
 }
@@ -215,7 +220,7 @@ class ClinicAuthService {
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
         staffId: null, // First-owner bootstrap exception; staff association follows setup.
-        permissionSchemaVersion: 1,
+        permissionSchemaVersion: 2,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
@@ -268,7 +273,7 @@ class ClinicAuthService {
     this.sessions.set(webContentsId, {
       userId: user.id,
       role: user.role,
-      permissions: Array.isArray(user.permissions) ? Array.from(user.permissions) : [],
+      permissions: effectiveUserPermissions(user),
     });
     return publicUser(user);
   }
@@ -283,7 +288,7 @@ class ClinicAuthService {
       return null;
     }
     session.role = user.role;
-    session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
+    session.permissions = effectiveUserPermissions(user);
     return publicUser(user);
   }
 
@@ -300,7 +305,7 @@ class ClinicAuthService {
       throw new Error('برای دسترسی به اطلاعات مطب، ابتدا رمز عبور اختصاصی خود را تعیین کنید.');
     }
     session.role = user.role;
-    session.permissions = Array.isArray(user.permissions) ? Array.from(user.permissions) : [];
+    session.permissions = effectiveUserPermissions(user);
     return Object.freeze({ userId: session.userId, role: session.role, permissions: Array.from(session.permissions) });
   }
 
