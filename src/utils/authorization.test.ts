@@ -604,6 +604,21 @@ test('operational personnel selectors are least-privilege and separate from the 
   assert.deepEqual(treatmentOnly.map(item => item.id), ['doctor-1', 'assistant-1']);
   assert.equal(treatmentOnly.every(item => item.phone === '' && item.nationalId === '' && item.baseRate === 0), true);
 
+  const shiftOnly = filterStaffListForPermission(
+    { role: 'assistant', permissions: ['view_shifts'] }, roster,
+  );
+  assert.deepEqual(shiftOnly.map(item => item.id), ['doctor-1', 'assistant-1']);
+  assert.equal(shiftOnly.every(item => item.phone === '' && item.baseRate === 0), true);
+
+  const inactiveRoster = [...roster, {
+    id: 'doctor-inactive', fullName: 'پزشک غیرفعال', nationalId: '', phone: '',
+    role: 'doctor', payModel: 'fixed', baseRate: 0, status: 'inactive', startDateJalali: '',
+  } as unknown as import('../types').Staff];
+  assert.deepEqual(
+    filterStaffListForPermission({ role: 'receptionist', permissions: ['view_appointments'] }, inactiveRoster).map(item => item.id),
+    ['doctor-1'],
+  );
+
   const discountOnly = filterStaffListForPermission(
     { role: 'receptionist', permissions: ['manage_discounts'] }, roster,
   );
