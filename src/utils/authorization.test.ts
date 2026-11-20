@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -553,4 +553,62 @@ test('clinic-wide activity lists show only today unless all-history permission i
   assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_treatments', '۱۴۰۵/۰۸/۲۰').map((item) => item.id), ['today']);
   assert.deepEqual(filterClinicActivityForUser(manager, records, 'view_all_treatments', '1405/08/20').map((item) => item.id), ['old', 'today']);
   assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_payments', '1405/08/20').map((item) => item.id), ['today']);
+});
+
+
+test('operational personnel selectors are least-privilege and separate from the staff directory', () => {
+  const roster = [
+    {
+      id: 'doctor-1', fullName: 'پزشک یک', nationalId: '0012345678', phone: '09120000001',
+      role: 'doctor', payModel: 'fixed', baseRate: 900000, status: 'active', startDateJalali: '1405/01/01',
+      bankInfo: 'doctor-bank', notes: 'doctor HR note',
+    },
+    {
+      id: 'assistant-1', fullName: 'دستیار یک', nationalId: '0012345679', phone: '09120000002',
+      role: 'assistant', payModel: 'hourly', baseRate: 300000, status: 'active', startDateJalali: '1405/01/01',
+      bankInfo: 'assistant-bank', notes: 'assistant HR note',
+    },
+    {
+      id: 'receptionist-1', fullName: 'پذیرش یک', nationalId: '0012345680', phone: '09120000003',
+      role: 'receptionist', payModel: 'fixed', baseRate: 500000, status: 'active', startDateJalali: '1405/01/01',
+      bankInfo: 'reception-bank', notes: 'reception HR note',
+    },
+  ] as unknown as import('../types').Staff[];
+
+  const appointmentOnly = filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['view_appointments'] }, roster,
+  );
+  assert.deepEqual(appointmentOnly.map(item => item.id), ['doctor-1']);
+  assert.equal(appointmentOnly[0].fullName, 'پزشک یک');
+  assert.equal(appointmentOnly[0].phone, '');
+  assert.equal(appointmentOnly[0].nationalId, '');
+  assert.equal(appointmentOnly[0].baseRate, 0);
+  assert.equal(appointmentOnly[0].bankInfo, undefined);
+
+  const treatmentOnly = filterStaffListForPermission(
+    { role: 'doctor', permissions: ['create_treatments'] }, roster,
+  );
+  assert.deepEqual(treatmentOnly.map(item => item.id), ['doctor-1', 'assistant-1']);
+  assert.equal(treatmentOnly.every(item => item.phone === '' && item.nationalId === '' && item.baseRate === 0), true);
+
+  const discountOnly = filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['manage_discounts'] }, roster,
+  );
+  assert.deepEqual(discountOnly.map(item => item.id), ['assistant-1', 'receptionist-1']);
+  assert.equal(discountOnly.some(item => item.role === 'doctor'), false);
+
+  const directory = filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['view_staff'] }, roster,
+  );
+  assert.equal(directory.length, 3);
+  assert.equal(directory[0].phone, '09120000001');
+  assert.equal(directory[0].nationalId, '');
+  assert.equal(directory[0].baseRate, 0);
+  assert.equal(directory[0].notes, undefined);
+
+  assert.deepEqual(filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['view_payments'] }, roster,
+  ), []);
+  assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['create_appointments'] }), true);
+  assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['view_payments'] }), false);
 });
