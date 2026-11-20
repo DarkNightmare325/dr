@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -2874,4 +2874,36 @@ test('staff IPC projection returns only names required by the authorized workflo
   assert.equal(directory.length, 3);
   assert.equal(directory[0].phone, '09120000001');
   assert.equal(directory[0].baseRate, 0);
+});
+
+
+test('payroll-only shift access receives attendance inputs without shift-management details', () => {
+  const shift = {
+    id: 'shift-1', staffId: 'staff-1', staffName: 'Staff One', dateJalali: '1405/01/02',
+    startTime: '08:00', endTime: '16:00', doctorIds: ['doctor-1'], doctorNames: ['Doctor One'],
+    shiftUnits: 2, presence: 'present', overtimeHours: 1.5, createdBy: 'Manager',
+    notes: 'Private shift note',
+  };
+
+  const [payroll] = JSON.parse(sanitizeShiftList([shift], {
+    role: 'accountant', permissions: ['view_payroll'],
+  }));
+  assert.equal(payroll.staffId, 'staff-1');
+  assert.equal(payroll.startTime, '08:00');
+  assert.equal(payroll.endTime, '16:00');
+  assert.equal(payroll.shiftUnits, 2);
+  assert.equal(payroll.presence, 'present');
+  assert.equal(payroll.overtimeHours, 1.5);
+  assert.deepEqual(payroll.doctorIds, []);
+  assert.deepEqual(payroll.doctorNames, []);
+  assert.equal(payroll.createdBy, '');
+  assert.equal(payroll.notes, undefined);
+
+  const [shiftManager] = JSON.parse(sanitizeShiftList([shift], {
+    role: 'assistant', permissions: ['view_shifts'],
+  }));
+  assert.deepEqual(shiftManager, shift);
+  assert.deepEqual(JSON.parse(sanitizeShiftList([shift], {
+    role: 'receptionist', permissions: ['view_staff'],
+  })), []);
 });
