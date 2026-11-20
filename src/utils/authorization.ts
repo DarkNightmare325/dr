@@ -10,12 +10,14 @@ export function isKnownPermission(permission: string): permission is Permission 
 
 const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
+const SYSTEM_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.systemOnly || []);
 
 /** Only permissions backed by an implemented, delegable workflow may be assigned to non-manager accounts. */
 export function canAssignPermission(permission: string): permission is Permission {
   return isKnownPermission(permission) &&
     !MANAGER_ONLY_PERMISSIONS.has(permission) &&
-    !UNAVAILABLE_PERMISSIONS.has(permission);
+    !UNAVAILABLE_PERMISSIONS.has(permission) &&
+    !SYSTEM_ONLY_PERMISSIONS.has(permission);
 }
 
 export function getPermissionAssignmentRestriction(permission: string): 'manager-only' | 'unavailable' | null {
