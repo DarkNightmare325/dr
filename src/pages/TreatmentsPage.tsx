@@ -289,10 +289,6 @@ export const TreatmentsPage: React.FC = () => {
       return;
     }
 
-    if (referralCapExcessToPatient > 0 && !canViewFinancialBalance) {
-      alert('سقف معرفی‌نامه برای این خدمت کافی نیست و مازاد به سهم بیمار منتقل می‌شود. برای مشاهده مبلغ دقیق و تأیید افزایش بدهی، مجوز «مشاهده مانده مالی» لازم است.');
-      return;
-    }
     if (referralCapExcessToPatient > 0 && referralCapAdjustment && latestReferralLetter && !capOverrunConfirmed) {
       setShowReferralCapConfirmation(true);
       return;
