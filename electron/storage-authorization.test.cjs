@@ -2907,3 +2907,54 @@ test('payroll-only shift access receives attendance inputs without shift-managem
     role: 'receptionist', permissions: ['view_staff'],
   })), []);
 });
+
+
+test('payroll payment reads return only discount deductions without patient receipt data', () => {
+  const rows = [
+    {
+      id: 'employee-discount', receiptNumber: 55, fileNumber: 10, patientName: 'Private Patient',
+      grossAmount: 900000, discount: 50000, discountCategory: 'employee',
+      discountEmployeeId: 'staff-1', discountEmployeeName: 'Staff One',
+      discountDeductFromSalary: true, netAmount: 850000, cashAmount: 850000,
+      cardAmount: 0, paymentMethod: 'نقدی', dateJalali: '1405/08/29', time: '10:00',
+      notes: 'private patient receipt note', trackingNumber: 'secret-track',
+    },
+    {
+      id: 'doctor-discount', receiptNumber: 56, fileNumber: 11, patientName: 'Another Private Patient',
+      grossAmount: 700000, discount: 30000, discountCategory: 'doctor',
+      discountDoctorId: 'doctor-1', netAmount: 670000, cashAmount: 670000,
+      cardAmount: 0, paymentMethod: 'کارت', dateJalali: '1405/08/29', time: '11:00',
+    },
+    {
+      id: 'regular-receipt', receiptNumber: 57, fileNumber: 12, patientName: 'Third Private Patient',
+      grossAmount: 600000, discount: 0, netAmount: 600000, cashAmount: 600000,
+      cardAmount: 0, paymentMethod: 'کارت', dateJalali: '1405/08/29', time: '12:00',
+    },
+  ];
+
+  const payroll = JSON.parse(sanitizePaymentList(rows, {
+    role: 'accountant', permissions: ['view_payroll'],
+  }));
+  assert.deepEqual(payroll.map(item => item.id), ['employee-discount', 'doctor-discount']);
+  assert.equal(payroll[0].discountDeductFromSalary, true);
+  assert.equal(payroll[0].discountEmployeeId, 'staff-1');
+  assert.equal(payroll[1].discountDoctorId, 'doctor-1');
+  for (const item of payroll) {
+    assert.equal(item.patientName, undefined);
+    assert.equal(item.fileNumber, undefined);
+    assert.equal(item.receiptNumber, undefined);
+    assert.equal(item.grossAmount, undefined);
+    assert.equal(item.netAmount, undefined);
+    assert.equal(item.paymentMethod, undefined);
+    assert.equal(item.trackingNumber, undefined);
+    assert.equal(item.notes, undefined);
+    assert.equal(item.discountReason, undefined);
+  }
+
+  const settlement = JSON.parse(sanitizePaymentList(rows, {
+    role: 'accountant', permissions: ['settle_doctors'],
+  }));
+  assert.deepEqual(settlement.map(item => item.id), ['doctor-discount']);
+  assert.equal(settlement[0].discountEmployeeId, undefined);
+  assert.equal(settlement[0].discountDeductFromSalary, undefined);
+});
