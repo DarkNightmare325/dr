@@ -1580,7 +1580,7 @@ test('existing Main-owned financial audit rows can be echoed while new forged fi
     { id: 'new-log', module: 'patients', action: 'view record', outcome: 'success' },
   ];
 
-  const merged = JSON.parse(mergeSafeAuditUpdates(incomingEcho.length ? original : [], incomingEcho, {
+  const merged = JSON.parse(mergeSafeAuditUpdates(original, incomingEcho, {
     userId: 'u-real',
   }, [{ id: 'u-real', fullName: 'Authenticated Actor', isActive: true }],
   new Date('2026-11-20T10:00:00.000Z')));
