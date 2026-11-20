@@ -478,6 +478,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setInstallmentPlans(previous => previous.map(plan => numbers.has(plan.id)
         ? { ...plan, planNumber: numbers.get(plan.id)! }
         : plan));
+      setPayments(previous => previous.map(payment => {
+        const assignedNumber = payment.installmentPaymentKind === 'downpayment' && payment.installmentPlanId
+          ? numbers.get(payment.installmentPlanId)
+          : undefined;
+        return assignedNumber === undefined
+          ? payment
+          : { ...payment, notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber };
+      }));
     };
     window.addEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
     return () => window.removeEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
