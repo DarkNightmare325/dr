@@ -114,7 +114,7 @@ class ClinicAuthService {
       const matches = staff.filter(record => record && record.status === 'active' && record.role === user.role &&
         typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
       const linked = typeof user.staffId === 'string' && user.staffId
-        ? matches.find(record => record.id === user.staffId)
+        ? staff.find(record => record && record.id === user.staffId && record.status === 'active' && record.role === user.role)
         : matches.length === 1 ? matches[0] : null;
       if (!linked) return false;
       if (!user.staffId) {
