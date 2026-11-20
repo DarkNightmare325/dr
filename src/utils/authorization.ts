@@ -1,8 +1,14 @@
 import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+import permissionRegistry from '../../shared/permission-registry.json';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
+export function isKnownPermission(permission: string): permission is Permission {
+  return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
+}
+
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
+  if (!isKnownPermission(permission)) return false;
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
@@ -55,8 +61,12 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
   return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
 }
 
+export function canViewHiddenTreatments(user: PermissionSubject): boolean {
+  return hasPermission(user, 'view_hidden_treatments') || hasPermission(user, 'manage_hidden_treatments');
+}
+
 export function canManageHiddenTreatments(user: PermissionSubject): boolean {
-  return user?.role === 'manager' || (user?.role !== 'receptionist' && hasPermission(user, 'view_insurance'));
+  return hasPermission(user, 'manage_hidden_treatments');
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
@@ -235,7 +245,7 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 
 /** Hide treatment amounts from users who can see clinical care but not financial balances. */
 export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
-  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'view_accounting')) return treatment;
+  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'view_accounting') || hasPermission(user, 'edit_treatment_financials')) return treatment;
   return {
     ...treatment,
     grossAmount: 0,

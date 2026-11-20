@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
+const permissionRegistry = require('../shared/permission-registry.json');
 const pbkdf2 = promisify(crypto.pbkdf2);
 
 const HASH_SCHEME = 'pbkdf2';
@@ -20,16 +21,8 @@ const BOOTSTRAP_EMPTY_KEYS = Object.freeze([
   'doctor_commission_payments', 'inventory', 'inventory_tx', 'options', 'features', 'audit',
 ]);
 
-const MANAGER_PERMISSIONS = Object.freeze([
-  'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
-  'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments',
-  'edit_appointments', 'cancel_appointments', 'view_treatments', 'create_treatments',
-  'edit_treatments', 'view_payments', 'create_payments', 'manage_discounts', 'manage_installments',
-  'manage_installments_restricted', 'create_installment_plans', 'pay_installments', 'view_all_installments', 'manage_payroll_adjustments', 'view_accounting', 'manage_expenses', 'settle_doctors',
-  'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff',
-  'view_inventory', 'manage_inventory', 'view_reports', 'print_documents',
-  'manage_settings', 'manage_features', 'view_audit', 'close_workday',
-]);
+const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
+const MANAGER_PERMISSIONS = ALL_PERMISSION_IDS; // Compatibility export; manager has full access by role.
 
 function decodeBase64(value) {
   if (typeof value !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
@@ -187,6 +180,8 @@ class ClinicAuthService {
         role: 'manager',
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
+        staffId: null, // First-owner bootstrap exception; staff association follows setup.
+        permissionSchemaVersion: 1,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
@@ -279,19 +274,39 @@ class ClinicAuthService {
     this.requireManager(webContentsId);
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
-    const allowedRoles = new Set(['receptionist', 'doctor', 'accountant', 'assistant', 'tech_admin']);
-    const permissions = Array.isArray(input.permissions) ? [...new Set(input.permissions)] : [];
+    const allowedRoles = new Set(['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin']);
+    if (!allowedRoles.has(input.role)) throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+    const permissions = Array.isArray(input.permissions)
+      ? [...input.permissions]
+      : [...(permissionRegistry.roleTemplates[input.role] || [])];
+    const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
+    let staff = [];
+    try {
+      const rawStaff = this.store.getItem('staff');
+      staff = rawStaff ? (typeof rawStaff === 'string' ? JSON.parse(rawStaff) : rawStaff) : [];
+    } catch { throw new Error('فهرست پرسنل برای اتصال حساب قابل خواندن نیست.'); }
+    if (!Array.isArray(staff)) throw new Error('ساختار فهرست پرسنل معتبر نیست.');
+    const normalizedName = fullName.toLocaleLowerCase('fa-IR');
+    const matchingStaff = staff.filter(record => record && record.status === 'active' &&
+      record.role === input.role && typeof record.fullName === 'string' &&
+      record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
+    const staffId = requestedStaffId || (matchingStaff.length === 1 ? matchingStaff[0].id : '');
+    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role)) {
+      throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
+    }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
         !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
-        input.roleTitle.length > 60 || permissions.some(permission => !MANAGER_PERMISSIONS.includes(permission))) {
-      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
+        input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
+        permissions.some(permission => typeof permission !== 'string' || !ALL_PERMISSION_IDS.includes(permission))) {
+      throw new Error('اطلاعات حساب کاربری یا فهرست مجوزها معتبر نیست.');
     }
     const users = this.readUsers();
+    if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');
     if (users.some(user => user.username.trim().toLowerCase() === username)) throw new Error('این نام کاربری قبلاً ثبت شده است.');
     const user = {
       id: 'usr_' + crypto.randomUUID(),
-      username, fullName, role: input.role, roleTitle: input.roleTitle.trim(),
-      permissions, isActive: true, mustChangePassword: true,
+      username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
+      permissionSchemaVersion: 1, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);
@@ -354,6 +369,7 @@ module.exports = {
   verifyPassword,
   publicUser,
   MANAGER_PERMISSIONS,
+  ALL_PERMISSION_IDS,
   MIN_PASSWORD_LENGTH,
   MAX_PASSWORD_LENGTH,
 };

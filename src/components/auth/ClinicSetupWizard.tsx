@@ -7,7 +7,7 @@ import { isValidJalaliDate } from '../../utils/financialValidation';
 
 const roleLabels: Record<Exclude<UserRole, 'software_support'>, string> = {
   manager: 'مدیر مطب', receptionist: 'پذیرش', doctor: 'دندان‌پزشک',
-  accountant: 'حسابدار', assistant: 'دستیار', tech_admin: 'مسئول فنی',
+  accountant: 'حسابدار', assistant: 'دستیار', insurance_manager: 'مسئول بیمه', tech_admin: 'مسئول فنی',
 };
 const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
   { title: 'پرونده بیماران', items: [
@@ -46,6 +46,7 @@ const roleTemplates: Record<EmployeeRole, Permission[]> = {
   doctor: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'print_documents'],
   accountant: ['view_dashboard', 'view_payments', 'view_accounting', 'manage_expenses', 'settle_doctors', 'manage_installments', 'view_reports'],
   assistant: ['view_patients', 'view_appointments', 'view_treatments', 'create_treatments', 'print_documents'],
+  insurance_manager: ['view_dashboard', 'view_insurance', 'view_treatments', 'view_insurance_only_treatments'],
   tech_admin: ['view_dashboard', 'manage_features', 'view_audit'],
 };
 
@@ -166,29 +167,24 @@ export const ClinicSetupWizard: React.FC = () => {
     }
     setBusy(true);
     try {
-      let createdUserId: string | null = null;
-      if (createLoginUser) {
-        const created = await addUser({
-          username: cleanUsername, fullName: cleanName, role, roleTitle: roleLabels[role],
-          permissions, isActive: true, password, mustChangePassword: true,
-        });
-        if (!created) {
-          setError('ساخت حساب ورود ناموفق بود؛ پرونده پرسنلی ثبت نشد. نام کاربری و ذخیره‌سازی را بررسی کنید.');
-          return;
-        }
-        createdUserId = created.id;
-      }
       const staff = addStaff({
         fullName: cleanName, nationalId: normalizedNationalId, phone: phoneNumber.trim(), role,
         payModel, baseRate: rate, overtimeRate: payModel === 'fixed_overtime' ? parsedOvertimeRate : undefined, status: 'active', startDateJalali: getCurrentJalaliDate(),
         doctorCommissionRate: role === 'doctor' ? 40 : undefined,
       });
       if (!staff) {
-        if (createdUserId) updateUser(createdUserId, { isActive: false });
-        setError(createdUserId
-          ? 'ثبت پرونده پرسنل انجام نشد؛ حساب ورود ساخته‌شده به‌صورت خودکار غیرفعال شد. پس از ثبت موفق پرسنل می‌توانید آن را فعال کنید.'
-          : 'ثبت پرونده پرسنل انجام نشد؛ مجوز و اطلاعات حقوق و کد ملی را بررسی کنید.');
+        setError('ثبت پرونده پرسنل انجام نشد؛ مجوز و اطلاعات حقوق و کد ملی را بررسی کنید.');
         return;
+      }
+      if (createLoginUser) {
+        const created = await addUser({
+          username: cleanUsername, fullName: cleanName, role, roleTitle: roleLabels[role],
+          staffId: staff.id, permissions, isActive: true, password, mustChangePassword: true,
+        });
+        if (!created) {
+          setError('پرونده پرسنل ثبت شد اما ساخت حساب ورود انجام نشد؛ حساب را پس از بررسی اتصال پرسنل دوباره ایجاد کنید.');
+          return;
+        }
       }
       setEmployeeName(''); setUsername(''); setPhoneNumber(''); setNationalId('');
       setPassword(''); setConfirmPassword(''); setBaseRate('0'); setOvertimeRate('0');

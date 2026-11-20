@@ -70,19 +70,24 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'ثبت خدمات و درمان',
     permissions: [
-      { key: 'view_treatments', label: 'مشاهده درمان‌های ثبت شده' },
+      { key: 'view_treatments', label: 'مشاهده درمان‌های ثبت شده (روز جاری)' },
+      { key: 'view_all_treatments', label: 'مشاهده تمام سوابق درمان' },
       { key: 'create_treatments', label: 'ثبت درمان و خدمت دندان‌پزشکی' },
-      { key: 'edit_treatments', label: 'ویرایش درمان‌های قبلی' },
+      { key: 'edit_treatments', label: 'ویرایش فیلدهای غیرمالی درمان' },
+      { key: 'edit_treatment_financials', label: 'ویرایش مبالغ و اطلاعات مالی درمان' },
+      { key: 'manage_hidden_treatments', label: 'مدیریت وضعیت مخفی بودن درمان' },
     ],
   },
   {
     groupName: 'صندوق، مالی و اقساط',
     permissions: [
-      { key: 'view_payments', label: 'مشاهده صندوق و تراکنش‌ها' },
+      { key: 'view_payments', label: 'مشاهده پرداخت‌های روز جاری' },
+      { key: 'view_all_payments', label: 'مشاهده تمام سوابق پرداخت' },
       { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
       { key: 'manage_discounts', label: 'اعطای تخفیف با ثبت دلیل' },
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
+      { key: 'view_patient_installments', label: 'مشاهده اقساط پرونده انتخاب‌شده' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
       { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' },
       { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
@@ -436,31 +441,13 @@ export const StaffPage: React.FC = () => {
     const roleTitles: Record<UserRole, string> = {
       manager: 'مدیر کلینیک',
       doctor: 'دندان‌پزشک',
+      insurance_manager: 'مسئول بیمه',
       receptionist: 'منشی و پذیرش',
       accountant: 'حسابدار',
       assistant: 'دستیار دندان‌پزشک',
       tech_admin: 'مسئول فنی',
       software_support: 'پشتیبان نرم‌افزار',
     };
-    let createdUserId: string | null = null;
-    if (createLoginUser) {
-      const createdUser = await addUser({
-        username: loginUsername,
-        fullName: staffFullName.trim(),
-        role: selectedRole,
-        roleTitle: roleTitles[selectedRole],
-        permissions: selectedNewPermissions,
-        isActive: true,
-        password: loginPassword,
-        mustChangePassword: true,
-      });
-      if (!createdUser) {
-        alert('ساخت حساب ورود انجام نشد؛ هیچ پرونده پرسنلی ثبت نشد. نام کاربری و ذخیره‌سازی را بررسی کنید.');
-        return;
-      }
-      createdUserId = createdUser.id;
-    }
-
     const newStaff = addStaff({
       fullName: staffFullName.trim(),
       nationalId: toEnglishDigits(staffNationalId).trim(),
@@ -476,11 +463,25 @@ export const StaffPage: React.FC = () => {
       notes: staffNotesInput.trim() || undefined,
     });
     if (!newStaff) {
-      if (createdUserId) updateUser(createdUserId, { isActive: false });
-      alert(createdUserId
-        ? 'ثبت پرونده پرسنل انجام نشد؛ حساب ورود ساخته‌شده به‌صورت خودکار غیرفعال شد. برای تکمیل، ابتدا پرونده پرسنل را ثبت و سپس حساب را از مدیریت کاربران فعال کنید.'
-        : 'ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
+      alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
       return;
+    }
+    if (createLoginUser) {
+      const createdUser = await addUser({
+        username: loginUsername,
+        fullName: staffFullName.trim(),
+        role: selectedRole,
+        roleTitle: roleTitles[selectedRole],
+        staffId: newStaff.id,
+        permissions: selectedNewPermissions,
+        isActive: true,
+        password: loginPassword,
+        mustChangePassword: true,
+      });
+      if (!createdUser) {
+        alert('پرونده پرسنل ثبت شد اما حساب ورود ساخته نشد؛ می‌توانید حساب را بعداً از مدیریت کاربران ایجاد کنید.');
+        return;
+      }
     }
 
     if (createLoginUser) {
@@ -1064,6 +1065,7 @@ export const StaffPage: React.FC = () => {
                     <option value="receptionist">منشی و پذیرش</option>
                     <option value="doctor">دندان‌پزشک</option>
                     <option value="accountant">حسابدار</option>
+                    <option value="insurance_manager">مسئول بیمه</option>
                     <option value="manager">مدیر کلینیک</option>
                     <option value="tech_admin">مسئول فنی</option>
                   </select>

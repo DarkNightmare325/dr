@@ -1,0 +1,44 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { hasKeyPermission } = require('./storage-permissions.cjs');
+
+test('treatment storage reads require treatment view and distinguish all-history access', () => {
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'treatments', 'read'), true);
+});
+
+test('payment creation does not grant payment-history reads', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_payments'] }, 'payments', 'read'), true);
+});
+
+test('patient-scoped installment grants cannot read the entire installment collection', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_installments_restricted'] }, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_installments'] }, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_installments'] }, 'installment_plans', 'read'), true);
+});
+
+test('treatment financial editing is independent from treatment editing and tariff management', () => {
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['manage_tariffs'] }, 'treatments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_treatment_financials'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_hidden_treatments'] }, 'treatments', 'write'), true);
+});
+
+test('audit write remains authenticated for ordinary and failure events but audit reads are explicit', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_audit'] }, 'audit', 'read'), true);
+});
+
+test('manager and software-support storage exceptions remain narrowly scoped', () => {
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'software_support', permissions: [] }, 'users', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'software_support', permissions: [] }, 'patients', 'read'), false);
+});

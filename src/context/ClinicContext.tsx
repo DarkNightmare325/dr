@@ -41,7 +41,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from '../utils/authorization';
 import { calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
@@ -240,6 +240,8 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
+      clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
       setOwnToothNumberDisplay: (display: ToothNumberDisplay) => void;
       setMany: (values: Record<string, unknown>) => Promise<void>;
@@ -250,14 +252,14 @@ declare global {
   }
 }
 
-function normalizeAndValidateStaffRecord(
+export function normalizeAndValidateStaffRecord(
   input: Omit<Staff, 'id'>,
   existing: readonly Staff[],
   excludeId?: string
 ): Omit<Staff, 'id'> | null {
   const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
   const nationalId = toEnglishDigits(String(input.nationalId || '')).trim();
-  const validRoles = ['doctor', 'assistant', 'receptionist', 'accountant', 'manager', 'tech_admin'];
+  const validRoles = ['doctor', 'assistant', 'receptionist', 'insurance_manager', 'accountant', 'manager', 'tech_admin'];
   const validPayModels = ['fixed', 'shift', 'hourly', 'fixed_overtime', 'percentage'];
   const validStatuses = ['active', 'inactive'];
   const startDateJalali = toEnglishDigits(String(input.startDateJalali || '')).trim();
@@ -774,7 +776,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (isPackagedDesktopRuntime()) {
         const created = await (window as any).clinicAuth.createUser({
           username, fullName, role: userData.role, roleTitle: userData.roleTitle,
-          permissions: userData.permissions, password: userData.password,
+          staffId: userData.staffId, permissions: userData.permissions, password: userData.password,
         });
         setUsers(previous => [...previous, created]);
         logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${created.roleTitle} ایجاد شد.`);
@@ -2278,6 +2280,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...normalizedStaff,
       id: createRecordId('staff'),
     };
+    // Persist manager-created staff synchronously before the linked account IPC call.
+    if (currentUser?.role === 'manager' && isPackagedDesktopRuntime()) {
+      try {
+        window.clinicStorage?.setItem('staff', JSON.stringify([newStaff, ...staffList]));
+      } catch {
+        logAuditEvent('مدیریت پرسنل', 'خطای ذخیره فوری پرسنل', 'ذخیره پرسنل برای اتصال حساب جدید ناموفق بود.', 'شناسه ' + newStaff.id, 'failure');
+        return null;
+      }
+    }
     setStaffList((prev) => [newStaff, ...prev]);
     logAuditEvent('مدیریت پرسنل', 'افزودن پرسنل جدید', `پرسنل با نقش ${newStaff.role} ثبت شد`, `شناسه پرسنلی ${newStaff.id}`);
     return redactStaffForPermission(currentUser, newStaff);
@@ -2287,6 +2298,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
+    const linkedAccount = users.find((user) => user.staffId === id);
+    if (linkedAccount && updates.role !== undefined && updates.role !== linkedAccount.role) {
+      logAuditEvent('مدیریت پرسنل', 'رد تغییر نقش پرسنل متصل', 'برای جلوگیری از ناسازگاری نقش حساب ورود، ابتدا اتصال حساب باید توسط مدیر اصلاح شود.', id, 'failure');
+      return false;
+    }
     const { id: _staffId, ...mergedData } = { ...existing, ...updates };
     if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
       const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
@@ -3113,8 +3129,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));
   const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
-  const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_accounting');
-  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments') || hasPermission(currentUser, 'view_hidden_treatments') || hasPermission(currentUser, 'manage_hidden_treatments') || hasPermission(currentUser, 'view_accounting');
+  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_accounting');
   const clientInsuranceReferralPatients = exposeRecordsToClient(canExposeClinicData && canViewInsurance, patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })));
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
@@ -3127,16 +3144,53 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
   const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
   patientSelectionState.current = { canExposeClinicData, currentUser, patients };
+  const installmentSelectionFileNumber = useRef<number | null>(null);
   const selectActivePatient = useCallback((candidate: Patient | null) => {
     const state = patientSelectionState.current;
     if (!state.canExposeClinicData || !candidate || !canAccessPatientRecords(state.currentUser)) {
       setActivePatient(null);
       setActiveReferralLetterId(null);
+      installmentSelectionFileNumber.current = null;
+      if (state.currentUser?.role !== 'manager') {
+        if (!canViewAllInstallments(state.currentUser)) setInstallmentPlans([]);
+        if (isPackagedDesktopRuntime()) {
+          window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
+            console.error('Could not clear the restricted installment selection:', error)
+          );
+        }
+      }
       return;
     }
     const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
     setActivePatient(storedPatient || null);
     setActiveReferralLetterId(null);
+    const user = state.currentUser;
+    const needsPatientScopedPlans = Boolean(user && user.role !== 'manager' &&
+      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments')));
+    if (!storedPatient || !needsPatientScopedPlans) {
+      installmentSelectionFileNumber.current = null;
+      if (isPackagedDesktopRuntime() && user?.role !== 'manager') {
+        window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
+          console.error('Could not clear the restricted installment selection:', error)
+        );
+      }
+      return;
+    }
+    const fileNumber = storedPatient.fileNumber;
+    installmentSelectionFileNumber.current = fileNumber;
+    if (!canViewAllInstallments(user)) setInstallmentPlans([]);
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
+      window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
+        if (installmentSelectionFileNumber.current !== fileNumber || canViewAllInstallments(user)) return;
+        const parsed: unknown = JSON.parse(serialized || '[]');
+        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as unknown as InstallmentPlan[]);
+      }).catch((error) => {
+        if (installmentSelectionFileNumber.current === fileNumber && !canViewAllInstallments(user)) setInstallmentPlans([]);
+        console.error('Could not load the selected patient installment plans:', error);
+      });
+    } else if (!canViewAllInstallments(user)) {
+      setInstallmentPlans((previous) => previous.filter((plan) => plan.fileNumber === fileNumber));
+    }
   }, []);
 
   return (
@@ -3177,12 +3231,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateAppointment,
         cancelAppointment,
         deleteAppointment,
-        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canManageHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
+        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canViewHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
         addTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         setEmployeeDiscountDeduction,
-        installmentPlans: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewAllInstallments(currentUser)),
+        installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPatientInstallments,
           (canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
@@ -3196,7 +3250,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
         claims: exposeRecordsToClient(canExposeClinicData && canViewInsurance, claims.filter((claim) => {
           const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
-          return !linkedTreatment?.isHiddenFromReception || canManageHiddenTreatments(currentUser);
+          return !linkedTreatment?.isHiddenFromReception || canViewHiddenTreatments(currentUser);
         })),
         insuranceReceipts: exposeRecordsToClient(canExposeClinicData && canViewInsurance, insuranceReceipts),
         addInsuranceCompany,

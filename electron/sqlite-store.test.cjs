@@ -218,3 +218,45 @@ test('valid full restore replaces all collections and survives reopening the enc
     assert.equal(reopened.integrityCheck(), true);
   } finally { reopened.close(); }
 });
+
+
+test('financial treatment and audit writes roll back together when the audit insert fails', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [{ id: 't-1', fileNumber: 1, grossAmount: 1000 }],
+    audit: [],
+  });
+  assert.throws(() => f.store.setMany({
+    treatments: [{ id: 't-1', fileNumber: 1, grossAmount: 2500 }],
+    audit: [{ id: 'duplicate-audit' }, { id: 'duplicate-audit' }],
+  }));
+  assert.equal(JSON.parse(f.store.getItem('treatments'))[0].grossAmount, 1000);
+  assert.deepEqual(JSON.parse(f.store.getItem('audit')), []);
+});
+
+
+test('treatment and audit collections roll back together when the audit write fails', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    users: [{ id: 'actor-1', username: 'actor', role: 'doctor', isActive: true }],
+    patients: [patient('patient-1', 1, '0012345678')],
+    treatments: [{ id: 't-atomic', fileNumber: 1, grossAmount: 1000 }],
+    audit: [],
+  });
+  f.store.db.exec(`
+    CREATE TRIGGER reject_audit_insert
+    BEFORE INSERT ON audit
+    BEGIN
+      SELECT RAISE(ABORT, 'simulated audit storage failure');
+    END;
+  `);
+  assert.throws(() => f.store.setMany({
+    treatments: [{ id: 't-atomic', fileNumber: 1, grossAmount: 1500 }],
+    audit: [{ id: 'audit-atomic', actorId: 'actor-1', module: 'درمان', action: 'ویرایش اطلاعات مالی درمان', timestampJalali: '1405/08/29' }],
+  }), /simulated audit storage failure/);
+  assert.equal(JSON.parse(f.store.getItem('treatments'))[0].grossAmount, 1000);
+  assert.deepEqual(JSON.parse(f.store.getItem('audit')), []);
+});
