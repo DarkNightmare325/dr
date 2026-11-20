@@ -28,6 +28,11 @@ import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, 
 export const InventoryPage: React.FC = () => {
   const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
   const canManageInventory = hasPermission(currentUser, 'manage_inventory');
+  const canCreateInventory = canManageInventory || hasPermission(currentUser, 'create_inventory_items');
+  const canEditInventory = canManageInventory || hasPermission(currentUser, 'edit_inventory_items');
+  const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
+  const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
+  const canExportInventory = hasPermission(currentUser, 'export_inventory');
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
@@ -154,8 +159,8 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>
-        {canManageInventory && <button
+        {canExportInventory && <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>}
+        {canCreateInventory && <button
           onClick={() => { resetItemForm(); setIsNewItemModalOpen(true); }}
           className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
         >
@@ -293,19 +298,19 @@ export const InventoryPage: React.FC = () => {
                         <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] text-[11px] font-semibold">ناموجود</span>
                       )}
                     </td>
-                    {canManageInventory && <td className="py-3 text-center">
+                    {canAdjustInventory && <td className="py-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
                         <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('in'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/20 hover:bg-[#2EC4A6]/30 text-[#2EC4A6] font-semibold flex items-center gap-1"><ArrowDownRight size={13} /><span>ورود</span></button>
                         <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('out'); }} className="px-2.5 py-1 rounded-lg bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] font-semibold flex items-center gap-1"><ArrowUpLeft size={13} /><span>خروج</span></button>
                       </div>
                     </td>}
-                    {canManageInventory && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
-                      <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
+                    {canAdjustInventory && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
+                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
                       <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>
                     </div></td>}
                   </tr>
                 ))}
-                {displayedItems.length === 0 && <tr><td colSpan={canManageInventory ? 7 : 5} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
+                {displayedItems.length === 0 && <tr><td colSpan={(canAdjustInventory ? 1 : 0) + (canEditInventory || canDeleteInventory ? 1 : 0) + 5} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>
