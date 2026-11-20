@@ -3,6 +3,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
+test('active staff linked to an active user cannot be deactivated through storage IPC', () => {
+  const existing = [{ id: 'staff-1', fullName: 'Staff', role: 'assistant', status: 'active', nationalId: '1234567890', phone: '09120000000', payModel: 'fixed', baseRate: 0, startDateJalali: '1405/01/01' }];
+  const users = [{ id: 'user-1', staffId: 'staff-1', role: 'assistant', isActive: true }];
+  assert.throws(() => mergeStaffUpdates(existing, [{ ...existing[0], status: 'inactive' }], {
+    role: 'manager', permissions: [],
+  }, users), /ابتدا حساب ورود پرسنل را غیرفعال کنید/);
+});
+
 test('patient records cannot be deleted or deactivated even by a manager', () => {
   const original = [patient()];
   assert.throws(() => mergePatientUpdates(original, [], { role: 'manager', permissions: [] }), /حذف کامل پرونده بیمار/);

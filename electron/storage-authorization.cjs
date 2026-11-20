@@ -1628,6 +1628,9 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       if (linkedUsers.some(user => user.role !== next.role)) {
         throw new Error('تغییر نقش پرسنل متصل به حساب کاربری مجاز نیست؛ ابتدا اتصال حساب را با مدیر اصلاح کنید.');
       }
+      if (linkedUsers.some(user => user.isActive && next.status !== 'active')) {
+        throw new Error('ابتدا حساب ورود پرسنل را غیرفعال کنید؛ پرسنل دارای حساب فعال را نمی‌توان غیرفعال کرد.');
+      }
     }
     if (Object.prototype.hasOwnProperty.call(next, 'payrollAdjustments') &&
         next.payrollAdjustments !== undefined && !Array.isArray(next.payrollAdjustments)) {
