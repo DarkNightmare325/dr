@@ -148,6 +148,7 @@ export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
     hasPermission(user, 'view_accounting') ||
     hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims') ||
+    hasPermission(user, 'approve_insurance') ||
     hasPermission(user, 'receive_insurance_payments');
 }
 
@@ -162,6 +163,7 @@ export function canViewInsuranceReceipts(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||
     hasPermission(user, 'manage_tariffs') ||
+    hasPermission(user, 'approve_insurance') ||
     hasPermission(user, 'receive_insurance_payments');
 }
 
