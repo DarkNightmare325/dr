@@ -131,7 +131,10 @@ export const Sidebar: React.FC = () => {
 
     // Clinic settings are available to users explicitly granted the settings permission.
     if (item.id === 'settings') {
-      return currentUser?.role === 'manager' || currentUser?.permissions?.includes('manage_settings');
+      return currentUser?.role === 'manager' ||
+        currentUser?.permissions?.includes('manage_settings') ||
+        currentUser?.permissions?.includes('view_settings') ||
+        currentUser?.permissions?.includes('view_audit');
     }
 
     if (item.id === 'staff') {
