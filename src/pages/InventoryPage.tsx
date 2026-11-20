@@ -33,6 +33,9 @@ export const InventoryPage: React.FC = () => {
   const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
   const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
   const canExportInventory = hasPermission(currentUser, 'export_inventory');
+  const canViewInventoryTransactions = canManageInventory ||
+    hasPermission(currentUser, 'view_inventory_transactions') ||
+    hasPermission(currentUser, 'view_accounting');
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
@@ -244,18 +247,19 @@ export const InventoryPage: React.FC = () => {
         >
           ناموجودها ({toPersianDigits(depletedItems.length)})
         </button>
-        <button
+        {canViewInventoryTransactions && <button
+          type="button"
           onClick={() => setActiveTab('transactions')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'transactions' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           تاریخچه گردش کالا (کاردکس)
-        </button>
+        </button>}
       </div>
 
       {/* Items Table */}
-      {activeTab !== 'transactions' ? (
+      {activeTab !== 'transactions' || !canViewInventoryTransactions ? (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
           <div className="mb-4 flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1"><input type="search" value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="جستجوی نام کالا، دسته‌بندی یا واحد..." className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 pr-9 text-xs text-[#F4F3F8]" /><Search size={14} className="absolute right-3 top-3 text-[#85869A]" /></div>
