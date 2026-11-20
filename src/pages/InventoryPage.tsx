@@ -33,8 +33,9 @@ export const InventoryPage: React.FC = () => {
   const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
   const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
   const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') || canManageInventory ||
-    hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') ||
-    hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
+    canCreateInventory || hasPermission(currentUser, 'edit_inventory_items') ||
+    hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory') ||
+    hasPermission(currentUser, 'view_accounting');
   const canExportInventory = hasPermission(currentUser, 'export_inventory') && canReadInventoryCatalogue;
   const canViewInventoryTransactions = canManageInventory ||
     hasPermission(currentUser, 'view_inventory_transactions') ||
