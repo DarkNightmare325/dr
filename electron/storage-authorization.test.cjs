@@ -2641,7 +2641,12 @@ test('inventory adjustment requires an authenticated movement record matching th
     [changed],
     [forged],
     { ...fixture.session, permissions: ['adjust_inventory'] },
-  ), /مطابقت ندارد/);
+  ), /گردش ورود یا خروج متناظر/);
+});
+
+test('inventory items cannot be physically deleted', () => {
+  const fixture = makeInventoryFixture();
+  assert.throws(() => validateInventoryFixture(fixture, [], []), /حذف فیزیکی قلم انبار/);
 });
 
 test('inventory transaction history is append-only and cannot be deleted or rewritten', () => {
