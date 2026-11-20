@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { ClinicAuthService, hashPassword, verifyPassword, publicUser, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 const permissionRegistry = require('../shared/permission-registry.json');
+const { PERMISSION_SCHEMA_VERSION } = require('./permission-migration.cjs');
 
 const TEST_BOOTSTRAP_PASSWORD = 'TestBootstrap!2026';
 const TEST_CHANGED_PASSWORD = 'ChangedBootstrap!2026';
@@ -180,8 +181,8 @@ test('manager receives every registered permission in storage, renderer profile 
   assert.deepEqual(manager.permissions, ALL_PERMISSION_IDS);
   assert.deepEqual(store.users()[0].permissions, ALL_PERMISSION_IDS);
   assert.deepEqual(service.requireSession(171).permissions, ALL_PERMISSION_IDS);
-  assert.equal(store.users()[0].permissionSchemaVersion, 2);
-  assert.equal(ALL_PERMISSION_IDS.length, 124);
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+  assert.equal(ALL_PERMISSION_IDS.length, 125);
 });
 
 test('secure account creation cannot create another manager or a software support identity', async () => {
@@ -215,6 +216,7 @@ test('secure account creation rejects manager-only and unavailable permissions',
   const rejectedPermissions = [
     permissionPolicy.managerOnly[0],
     permissionPolicy.unavailable.find(id => permissionRegistry.permissions[id]),
+    (permissionPolicy.systemOnly || []).find(id => permissionRegistry.permissions[id]),
   ].filter(Boolean);
   for (const permission of rejectedPermissions) {
     await assert.rejects(() => service.createUser(172, {
@@ -510,16 +512,16 @@ test('insurance_manager is a distinct role and new accounts require an active st
  const store=fakeStore();const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
  store.setItem('staff',JSON.stringify([{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]));
- const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance','view_insurance_services'],password:'InsurancePass!2026'});
- assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,1);
+ const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance'],password:'InsurancePass!2026'});
+ assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,PERMISSION_SCHEMA_VERSION);
  await assert.rejects(()=>service.createUser(10,{username:'duplicateinsurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance'],password:'AnotherInsurancePass!2026'}),/قبلاً یک حساب کاربری متصل/);
  await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
  await service.logout(10);
  await service.login({username:'insurer',password:'InsurancePass!2026'},11);
- assert.deepEqual(service.getSessionUser(11).permissions,['view_insurance','view_insurance_services']);
+ assert.deepEqual(service.getSessionUser(11).permissions,['view_insurance']);
  await service.logout(11);
  await service.login({username:'insurer',password:'InsurancePass!2026'},12);
- assert.deepEqual(service.getSessionUser(12).permissions,['view_insurance','view_insurance_services']);
+ assert.deepEqual(service.getSessionUser(12).permissions,['view_insurance']);
 
 });
 test('account creation rejects duplicate and unknown permission IDs',async()=>{
