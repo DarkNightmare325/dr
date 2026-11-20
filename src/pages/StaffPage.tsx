@@ -591,9 +591,10 @@ export const StaffPage: React.FC = () => {
 
     let loginUsername = '';
     const loginPassword = newUserPassword;
+    const assignableNewPermissions = selectedNewPermissions.filter(canAssignPermission);
     if (createLoginUser) {
       if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
-      if (selectedNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز لازم را صریحاً انتخاب کنید.'); return; }
+      if (assignableNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز قابل واگذاری را صریحاً انتخاب کنید.'); return; }
       if (currentUser?.role !== 'manager') {
         alert('ساخت حساب ورود فقط توسط مدیر مطب امکان‌پذیر است. مشخصات پرسنل ثبت نشد.');
         return;
@@ -647,7 +648,7 @@ export const StaffPage: React.FC = () => {
         role: selectedRole,
         roleTitle: roleTitles[selectedRole],
         staffId: newStaff.id,
-        permissions: selectedNewPermissions,
+        permissions: assignableNewPermissions,
         isActive: true,
         password: loginPassword,
         mustChangePassword: true,
