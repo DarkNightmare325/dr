@@ -291,7 +291,8 @@ class ClinicAuthService {
       record.role === input.role && typeof record.fullName === 'string' &&
       record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
     const staffId = requestedStaffId || (matchingStaff.length === 1 ? matchingStaff[0].id : '');
-    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role)) {
+    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role &&
+      typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName)) {
       throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
     }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||

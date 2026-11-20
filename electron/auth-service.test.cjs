@@ -39,6 +39,20 @@ async function setupManager(service, store, input, webContentsId) {
   return service.setupFirstManager(input, webContentsId);
 }
 
+test('user creation requires one active staff record with matching role and name', async () => {
+  const store = createStore({
+    users: JSON.stringify([]),
+    staff: JSON.stringify([{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }]),
+  });
+  const service = createAuthService({ store });
+  const manager = await service.initializeFirstManager(1, { username: 'owner', fullName: 'مدیر', password: 'secure-password' });
+  assert.ok(manager);
+  assert.throws(() => service.createUser(1, {
+    username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'missing', permissions: [], password: 'secure-password',
+  }), /اتصال یکتای حساب به پرسنل/);
+});
+
 test('hashes passwords with bounded PBKDF2-SHA256 parameters', async () => {
   const encoded = await hashPassword('StrongClinicPass!2026');
   assert.match(encoded, /^pbkdf2\$600000\$/);

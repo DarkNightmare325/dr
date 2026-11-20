@@ -804,7 +804,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager') return null;
     const username = userData.username.trim().toLowerCase();
     const fullName = userData.fullName.trim();
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
+    const linkedStaff = staffList.find((member) => member.id === userData.staffId && member.status === 'active' && member.role === userData.role);
+    const normalizedFullName = fullName.toLocaleLowerCase('fa-IR');
+    if (!linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
+        users.some((user) => user.staffId === userData.staffId) ||
+        !/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
       logAuditEvent('مدیریت کاربران', 'رد تعریف کاربر', 'اطلاعات کاربر نامعتبر یا نام کاربری تکراری است.', undefined, 'failure');
       return null;
