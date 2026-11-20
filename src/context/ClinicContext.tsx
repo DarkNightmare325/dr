@@ -3453,7 +3453,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const persistedCurrentUser = currentUser ? users.find((user) => user.id === currentUser.id) : null;
   const clientCurrentUser = currentUser ? sanitizeUserForClient({ ...currentUser, toothNumberDisplay: persistedCurrentUser?.toothNumberDisplay || currentUser.toothNumberDisplay || 'fdi' }) : null;
-  const clientUsers = canExposeClinicData && currentUser?.role === 'manager' ? users.map(sanitizeUserForClient) : [];
+  const canViewUserDirectory = currentUser?.role === 'manager' || hasPermission(currentUser, 'view_users');
+  const clientUsers = canExposeClinicData && canViewUserDirectory ? users.map(sanitizeUserForClient) : [];
   const canViewAllPatientRows = hasPermission(currentUser, 'view_all_patients');
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const visiblePatientRows = canViewAllPatientRows ? patients : canViewPatientBalances ? patients.filter((patient) => patient.balance !== 0) : [];
