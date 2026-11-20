@@ -15,7 +15,7 @@ import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
-import { canAccessDocumentsModule } from './utils/authorization';
+import { canAccessClinicModule } from './utils/authorization';
 
 // Load module pages on demand so the initial application bundle stays smaller.
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
@@ -204,22 +204,8 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
-  const manager = currentUser.role === 'manager';
-  // Technical administration is not blanket access to patient or financial records.
-  const elevated = manager;
-  const modulePermissions: Record<string, import('./types').Permission> = {
-    patients: 'view_patients',
-    appointments: 'view_appointments',
-    treatments: 'view_treatments',
-    payments: 'view_payments',
-    insurance: 'view_insurance',
-    accounting: 'view_accounting',
-    staff: 'view_staff',
-    inventory: 'view_inventory',
-    reports: 'view_reports',
-    documents: 'print_documents',
-  };
+  // Module entry and data access are separate: this gate lets an action-capable
+  // user open the workflow, while Context and Electron IPC enforce view/write grants.
   const moduleFeatures: Record<string, string> = {
     patients: 'module_patients',
     appointments: 'module_appointments',
@@ -232,23 +218,7 @@ const AppContent: React.FC = () => {
     reports: 'module_reports',
     documents: 'module_documents',
   };
-  const hasModulePermission =
-    activeModule === 'change-password'
-      ? true
-      : activeModule === 'dashboard'
-      ? elevated || currentUser.permissions?.includes('view_dashboard')
-      : activeModule === 'settings'
-        ? elevated || currentUser.permissions?.includes('manage_settings') || currentUser.permissions?.includes('view_settings') || currentUser.permissions?.includes('view_audit')
-        : activeModule === 'documents'
-          ? elevated || canAccessDocumentsModule(currentUser)
-          : activeModule === 'staff'
-            ? elevated || Boolean(currentUser.permissions?.some(permission =>
-                ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
-                  'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts',
-                  'view_payroll', 'manage_payroll_adjustments', 'settle_doctors',
-                  'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)
-              ))
-            : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+  const hasModulePermission = canAccessClinicModule(currentUser, activeModule);
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
