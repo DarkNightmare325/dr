@@ -22,12 +22,14 @@ function sanitizePatientList(raw, session) {
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatments = manager || permissions.has('view_treatments');
+  const canViewDentalChart = manager || permissions.has('view_dental_chart') || permissions.has('edit_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
   return JSON.stringify(patients.map(patient => ({
     ...patient,
+    ...(canViewDentalChart ? {} : { dentalChart: undefined }),
     nationalId: canViewNationalId ? patient.nationalId : '',
     fatherName: canViewPatients ? patient.fatherName : undefined,
     birthDateJalali: canViewPatients ? patient.birthDateJalali : undefined,
@@ -547,6 +549,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         throw new Error('پرونده جدید باید فعال ایجاد شود؛ غیرفعال‌سازی یا حذف پرونده مجاز نیست.');
       }
       // Enforce field-level write permissions even when a caller bypasses the UI.
+      if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) delete candidate.dentalChart;
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
         for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) delete candidate[field];
@@ -562,6 +565,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       return candidate;
     }
     const candidate = { ...patient };
+    if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) candidate.dentalChart = previous.dentalChart;
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
     if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
       for (const field of ['insuranceNumber', 'insuranceExpiry']) {
@@ -588,7 +592,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));
     const demographicChanges = Array.from(changed).some(key =>
-      key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive'
+      key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive' && key !== 'dentalChart'
     );
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
       (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));

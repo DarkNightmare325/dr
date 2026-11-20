@@ -2096,3 +2096,27 @@ test('insurance workflow readers see insurer names but not internal contract dat
   assert.equal(fullViewer[0].contractNumber, 'SECRET-CONTRACT');
   assert.equal(fullViewer[0].capAmount, 5000000);
 });
+
+
+test('patient dental charts are redacted unless the user has a chart-specific view or edit grant', () => {
+  const source = patient({ dentalChart: { teeth: { '11': ['caries'] } } });
+  const [withoutGrant] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients'] }));
+  const [viewGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients', 'view_dental_chart'] }));
+  const [editGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients', 'edit_dental_chart'] }));
+  assert.equal(withoutGrant.dentalChart, undefined);
+  assert.deepEqual(viewGranted.dentalChart, source.dentalChart);
+  assert.deepEqual(editGranted.dentalChart, source.dentalChart);
+});
+
+test('dental chart edits require their own permission and do not require general patient editing', () => {
+  const original = [patient({ dentalChart: { teeth: { '11': ['caries'] } } })];
+  const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
+  assert.throws(() => mergePatientUpdates(original, [updated], {
+    role: 'doctor', permissions: ['edit_patients'],
+  }), /ویرایش پرونده/);
+  const [saved] = JSON.parse(mergePatientUpdates(original, [updated], {
+    role: 'doctor', permissions: ['edit_dental_chart'],
+  }));
+  assert.deepEqual(saved.dentalChart, updated.dentalChart);
+  assert.equal(saved.firstName, original[0].firstName);
+});
