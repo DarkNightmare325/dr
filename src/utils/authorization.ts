@@ -188,7 +188,6 @@ export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
 
 export function canViewInsuranceReferralPatients(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
-    hasPermission(user, 'view_accounting') ||
     hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims');
 }
