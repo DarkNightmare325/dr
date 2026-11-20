@@ -434,6 +434,23 @@ test('insurance approvers can read claim decisions and receipt totals without re
   assert.equal(canAccessPatientRecords(approver), false);
 });
 
+test('report print and export grants do not open or expose reports without view_reports', () => {
+  const printOnly: Pick<User, 'role' | 'permissions'> = {
+    role: 'assistant', permissions: ['print_reports'],
+  };
+  const exportOnly: Pick<User, 'role' | 'permissions'> = {
+    role: 'assistant', permissions: ['export_reports'],
+  };
+  const viewer: Pick<User, 'role' | 'permissions'> = {
+    role: 'assistant', permissions: ['view_reports'],
+  };
+  assert.equal(canAccessClinicModule(printOnly, 'reports'), false);
+  assert.equal(canAccessClinicModule(exportOnly, 'reports'), false);
+  assert.equal(canAccessClinicModule(viewer, 'reports'), true);
+  assert.equal(hasPermission(printOnly, 'view_reports'), false);
+  assert.equal(hasPermission(exportOnly, 'view_reports'), false);
+});
+
 test('view_reports opens the report workspace independently of accounting and does not grant report sources', () => {
   const reportViewer: Pick<User, 'role' | 'permissions'> = {
     role: 'assistant', permissions: ['view_reports'],
