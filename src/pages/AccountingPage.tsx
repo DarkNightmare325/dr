@@ -487,9 +487,13 @@ export const AccountingPage: React.FC = () => {
 
       {/* TAB 3: EXPENSES */}
       {activeTab === 'expenses' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+        <div className="print-surface accounting-expenses-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت و فهرست هزینه‌های مطب</h3>
+            <div className="no-print flex items-center gap-2">
+            {canPrintExpenses && <button type="button" onClick={() => printElement('.accounting-expenses-print-surface')} className="h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-semibold text-[#D8D7E1] flex items-center gap-1.5">
+              <Printer size={13} /> چاپ هزینه‌ها
+            </button>}
             <button
               onClick={() => setIsExpenseModalOpen(true)}
               className="h-9 px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-1.5"
@@ -497,6 +501,7 @@ export const AccountingPage: React.FC = () => {
               <Plus size={15} />
               <span>ثبت هزینه جدید</span>
             </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto text-xs">
