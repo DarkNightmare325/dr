@@ -1434,7 +1434,7 @@ function sanitizeStaffList(raw, session) {
   const manager = session?.role === 'manager';
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
 
-  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff']);
+  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'edit_staff', 'delete_staff']);
   const canViewAllPayroll = hasAny([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ]);
