@@ -650,16 +650,49 @@ const payrollDeduction = (overrides = {}) => ({
   amount: 100000, reason: 'جریمه ثبت‌شده', createdBy: 'مدیر', deductFromSalary: false, ...overrides,
 });
 
-test('payroll-only users can append a pending deduction and approve only its decision flag', () => {
+test('payroll adjustment creation and approval require separate permissions', () => {
   const original = [staffMember()];
   const appended = [staffMember({ payrollAdjustments: [payrollDeduction()] })];
-  const permissions = { role: 'accountant', permissions: ['manage_payroll_adjustments'] };
-  assert.equal(JSON.parse(mergeStaffUpdates(original, appended, permissions))[0].payrollAdjustments.length, 1);
+  const payrollEditor = { role: 'accountant', permissions: ['manage_payroll_adjustments'] };
+  const approvalOnly = { role: 'accountant', permissions: ['approve_payroll'] };
+  assert.equal(JSON.parse(mergeStaffUpdates(original, appended, payrollEditor))[0].payrollAdjustments.length, 1);
+
   const approved = [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })];
-  assert.equal(JSON.parse(mergeStaffUpdates(appended, approved, permissions))[0].payrollAdjustments[0].deductFromSalary, true);
-  assert.throws(() => mergeStaffUpdates(original, [staffMember({ baseRate: 9000000 })], permissions), /مجوز مستقل/);
-  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ amount: 999999 })] })], permissions), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
-  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], permissions), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+  assert.throws(() => mergeStaffUpdates(appended, approved, payrollEditor), /مجوز لازم را ندارید/);
+  assert.equal(JSON.parse(mergeStaffUpdates(appended, approved, approvalOnly))[0].payrollAdjustments[0].deductFromSalary, true);
+
+  assert.throws(() => mergeStaffUpdates(original, [staffMember({ baseRate: 9000000 })], payrollEditor), /ویرایش مدل و مبلغ حقوق/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ amount: 999999 })] })], payrollEditor), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+  assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], approvalOnly), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+});
+
+test('staff management cannot read or change payroll configuration, bank data, or salary payments', () => {
+  const original = [staffMember()];
+  const staffManager = { role: 'receptionist', permissions: ['manage_staff'] };
+  const attempted = [staffMember({
+    baseRate: 9000000,
+    bankInfo: 'attacker-bank',
+    payrollPayments: [salaryPayment()],
+  })];
+  const result = JSON.parse(mergeStaffUpdates(original, attempted, staffManager))[0];
+  assert.equal(result.baseRate, original[0].baseRate);
+  assert.equal(result.bankInfo, original[0].bankInfo);
+  assert.deepEqual(result.payrollPayments, original[0].payrollPayments);
+});
+
+test('payroll payment creation does not grant salary-rate editing and salary edit does not grant staff profile edit', () => {
+  const original = [staffMember()];
+  const payrollPayer = { role: 'accountant', permissions: ['create_payroll_payments'] };
+  const attempted = [staffMember({ baseRate: 7000000, payrollPayments: [salaryPayment()] })];
+  const saved = JSON.parse(mergeStaffUpdates(original, attempted, payrollPayer))[0];
+  assert.equal(saved.baseRate, original[0].baseRate);
+  assert.deepEqual(saved.payrollPayments, [salaryPayment()]);
+
+  const salaryEditor = { role: 'accountant', permissions: ['edit_payroll'] };
+  const profileAttempt = [staffMember({ fullName: 'Tampered Name', baseRate: 8000000 })];
+  assert.throws(() => mergeStaffUpdates(original, profileAttempt, salaryEditor), /ویرایش مشخصات پرسنل/);
+  const salaryChange = [staffMember({ baseRate: 8000000 })];
+  assert.equal(JSON.parse(mergeStaffUpdates(original, salaryChange, salaryEditor))[0].baseRate, 8000000);
 });
 
 
