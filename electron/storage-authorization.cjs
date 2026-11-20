@@ -2022,12 +2022,21 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const canCreateStaff = canManageStaff || session.permissions.includes('create_staff');
   const canEditStaff = canManageStaff || session.permissions.includes('edit_staff');
   const canDeleteStaff = canManageStaff || session.permissions.includes('delete_staff');
-  const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('edit_payroll');
-  const canApprovePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('approve_payroll');
-  const canCreatePayrollPayments = isManager || canManageStaff || session.permissions.includes('create_payroll_payments');
-  const canViewPayroll = isManager || session.permissions.includes('view_payroll') || canManageStaff || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('create_payroll_payments') || session.permissions.includes('edit_payroll') || session.permissions.includes('approve_payroll');
-  const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
+  const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
+  const canApprovePayroll = isManager || session.permissions.includes('approve_payroll');
+  const canCreatePayrollPayments = isManager || session.permissions.includes('create_payroll_payments');
+  const canViewPayroll = isManager || [
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ].some(permission => session.permissions.includes(permission));
+  const canEditPayroll = isManager || session.permissions.includes('edit_payroll');
+  const canViewBankInfo = isManager || session.permissions.includes('view_payroll') || session.permissions.includes('edit_payroll');
+  const canViewStaffContact = isManager || session.permissions.includes('view_staff') ||
+    session.permissions.includes('edit_staff') || session.permissions.includes('manage_staff');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
+  const payrollProfileFields = [
+    'payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'doctorCommissionRates',
+    'doctorCommissionRateHistory', 'insuranceCommissionBasis', 'doctorCommissionSchedules', 'bankInfo',
+  ];
 
   const validNewPayrollPayment = payment => {
     if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
@@ -2062,9 +2071,27 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
           (Array.isArray(incomingRaw.payrollPayments) && incomingRaw.payrollPayments.length > 0)) {
         throw new Error('سابقه حقوق پرسنل باید پس از ایجاد رکورد پرسنل، در عملیات مستقل ثبت شود.');
       }
+      if (!canEditPayroll) {
+        after.set(id, {
+          ...incomingRaw,
+          payModel: 'fixed',
+          baseRate: 0,
+          overtimeRate: undefined,
+          doctorCommissionRate: undefined,
+          doctorCommissionRates: undefined,
+          doctorCommissionRateHistory: undefined,
+          insuranceCommissionBasis: undefined,
+          doctorCommissionSchedules: undefined,
+          bankInfo: undefined,
+          payrollAdjustments: undefined,
+          payrollPayments: undefined,
+        });
+      }
       continue;
     }
     const next = { ...incomingRaw };
+    const canViewPayrollForStaff = canViewPayroll || (session.permissions.includes('settle_doctors') && previous.role === 'doctor');
+    const canViewBankInfoForStaff = canViewBankInfo || (session.permissions.includes('settle_doctors') && previous.role === 'doctor');
     if (usersRaw !== undefined) {
       const linkedUsers = users.filter(user => user.staffId === id);
       if (linkedUsers.some(user => user.role !== next.role)) {
@@ -2121,12 +2148,20 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
         JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(next.payrollAdjustments))) {
       throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
     }
-    if (!canViewPayroll) {
-      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'payrollAdjustments', 'payrollPayments']) {
-        next[key] = previous[key];
+    if (!canViewPayrollForStaff) {
+      for (const key of [...payrollProfileFields.filter(field => field !== 'bankInfo'), 'payrollAdjustments', 'payrollPayments']) {
+        if (Object.prototype.hasOwnProperty.call(previous, key)) next[key] = previous[key];
+        else delete next[key];
       }
     }
-    if (!canViewBankInfo) next.bankInfo = previous.bankInfo;
+    if (!canEditPayroll) {
+      for (const key of payrollProfileFields) {
+        if (Object.prototype.hasOwnProperty.call(previous, key)) next[key] = previous[key];
+        else delete next[key];
+      }
+    }
+    if (!canViewBankInfoForStaff || !canEditPayroll) next.bankInfo = previous.bankInfo;
+    if (!canViewStaffContact) next.phone = previous.phone;
     if (!canEditStaff) next.notes = previous.notes;
     if (!canViewNationalId) next.nationalId = previous.nationalId;
 
@@ -2165,15 +2200,15 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     const nextComparable = { ...next };
     delete previousComparable.payrollAdjustments;
     delete nextComparable.payrollAdjustments;
-    if (!canViewPayroll) {
-      for (const key of ['payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate']) {
-        delete previousComparable[key];
-        delete nextComparable[key];
-      }
+    delete previousComparable.payrollPayments;
+    delete nextComparable.payrollPayments;
+    for (const key of payrollProfileFields) {
+      delete previousComparable[key];
+      delete nextComparable[key];
     }
-    if (!canViewBankInfo) {
-      delete previousComparable.bankInfo;
-      delete nextComparable.bankInfo;
+    if (!canViewStaffContact) {
+      delete previousComparable.phone;
+      delete nextComparable.phone;
     }
     if (!canManageStaff) {
       delete previousComparable.notes;
@@ -2184,6 +2219,12 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       delete nextComparable.nationalId;
     }
     const profileChanged = JSON.stringify(stable(previousComparable)) !== JSON.stringify(stable(nextComparable));
+    const salaryChanged = payrollProfileFields.some(key =>
+      JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))
+    );
+    if (salaryChanged && !canEditPayroll) {
+      throw new Error('برای ویرایش مدل و مبلغ حقوق یا اطلاعات بانکی، مجوز مستقل ویرایش حقوق لازم است.');
+    }
     const changedProfileKeys = [...new Set([...Object.keys(previousComparable), ...Object.keys(nextComparable)])].filter(key =>
       JSON.stringify(stable(previousComparable[key])) !== JSON.stringify(stable(nextComparable[key]))
     );
