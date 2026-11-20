@@ -362,7 +362,7 @@ class ClinicAuthService {
     const user = {
       id: 'usr_' + crypto.randomUUID(),
       username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
-      permissionSchemaVersion: 2, permissions, isActive: true, mustChangePassword: true,
+      permissionSchemaVersion: 3, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);
