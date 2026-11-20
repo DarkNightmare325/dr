@@ -2408,7 +2408,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
-    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت مبالغ تأیید و رد بیمه')) return false;
+    if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تأیید یا رد مبالغ مطالبه بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
@@ -2488,10 +2488,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     notes?: string,
     receipt?: { amount: number; dateJalali: string; method: string; trackingNumber?: string; note?: string }
   ): boolean => {
-    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
-    const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
-    if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
+    if (!claim) return false;
+    const insurerPayableLimit = claim.expectedInsuranceAmount ?? claim.claimedAmount ?? 0;
+    if (!Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(acceptedAmount) || !Number.isSafeInteger(rejectedAmount) ||
         acceptedAmount < 0 || rejectedAmount < 0 ||
         !Number.isSafeInteger(acceptedAmount + rejectedAmount) || acceptedAmount + rejectedAmount > insurerPayableLimit ||
@@ -2499,12 +2499,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت نتیجه رسیدگی بیمه', 'مبالغ پذیرفته و ردشده نامعتبر هستند یا از مبلغ مطالبه بیشترند.', claimId, 'failure');
       return false;
     }
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : decision;
+    const safeNotes = typeof notes === 'string' ? notes.trim().slice(0, 1000) : '';
+    const reviewChanged = claim.acceptedAmount !== acceptedAmount ||
+      claim.rejectedAmount !== rejectedAmount ||
+      claim.managerDecision !== effectiveDecision ||
+      (claim.decisionNotes || '') !== safeNotes ||
+      !claim.decisionDateJalali;
     const receiptAmount = receipt?.amount ?? 0;
-    const effectiveDecision = claim?.isInsuranceOnly ? 'remain_receivable' : decision;
+    if (reviewChanged &&
+        !requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تأیید یا رد نتیجه رسیدگی بیمه')) return false;
+    if (receiptAmount > 0 &&
+        !requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت وصول واقعی از بیمه')) return false;
+    if (!reviewChanged && receiptAmount === 0) return false;
+
+    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
     const insurerDue = acceptedAmount + (effectiveDecision === 'remain_receivable' ? rejectedAmount : 0);
-    if (alreadyReceived === null || !Number.isSafeInteger(receiptAmount) || receiptAmount < 0 || !Number.isSafeInteger(alreadyReceived + receiptAmount) || alreadyReceived + receiptAmount > insurerDue) {
-      logAuditEvent('بیمه و تعرفه', 'رد ثبت وصول بیمه', 'مبلغ وصولی نمی‌تواند از مانده مبلغ تأییدشده بیشتر باشد.', claimId, 'failure');
+    if (!Number.isSafeInteger(receiptAmount) || receiptAmount < 0 ||
+        alreadyReceived === null || !Number.isSafeInteger(alreadyReceived + receiptAmount) ||
+        alreadyReceived + receiptAmount > insurerDue) {
+      logAuditEvent('بیمه و تعرفه', 'رد ثبت وصول بیمه', 'مبلغ وصولی نمی‌تواند از مانده مبلغ قابل وصول بیمه بیشتر باشد.', claimId, 'failure');
       return false;
     }
     if (receiptAmount > 0) {
@@ -2523,7 +2537,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? rejectedAmount : 0;
-    const balanceDelta = nextPatientCharge - previousPatientCharge;
+    const balanceDelta = reviewChanged ? nextPatientCharge - previousPatientCharge : 0;
     if (balanceDelta !== 0 && (!patient || !Number.isSafeInteger(patient.balance + balanceDelta))) {
       logAuditEvent('بیمه و تعرفه', 'رد اعمال کسورات روی بیمار', 'پرونده بیمار یافت نشد یا مانده حساب قابل محاسبه نیست.', claimId, 'failure');
       return false;
@@ -2547,21 +2561,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (newReceipt) setInsuranceReceipts((previous) => [newReceipt!, ...previous]);
     const receivedAfter = alreadyReceived + receiptAmount;
-    const nextStatus: InsuranceClaim['status'] = insurerDue > 0 && receivedAfter >= insurerDue
-      ? 'paid' : rejectedAmount > 0 ? 'rejected' : acceptedAmount > 0 ? 'accepted' : 'submitted';
-    setClaims((prev) => prev.map((item) => item.id === claimId ? {
-      ...item, acceptedAmount, rejectedAmount, status: nextStatus, managerDecision: effectiveDecision,
-      decisionDateJalali: getCurrentJalaliDate(), decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient', decisionNotes: notes,
-    } : item));
-    logAuditEvent('بیمه و تعرفه', 'ثبت نتیجه رسیدگی بیمه',
-      claim.isInsuranceOnly
-        ? `خدمت فقط وصول از بیمه: تأیید ${acceptedAmount}؛ کسورات ${rejectedAmount} نزد بیمه باقی ماند و به بدهی بیمار منتقل نشد؛ وصول جدید: ${receiptAmount}.`
-        : effectiveDecision === 'transfer_to_patient'
-          ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به بدهی بیمار منتقل شد؛ وصول جدید: ${receiptAmount}.`
-          : effectiveDecision === 'discount'
-            ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} بخشوده شد؛ وصول جدید: ${receiptAmount}.`
-            : `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} در مطالبات بیمه باقی ماند؛ وصول جدید: ${receiptAmount}.`,
-      claimId);
+    if (reviewChanged) {
+      const nextStatus: InsuranceClaim['status'] = insurerDue > 0 && receivedAfter >= insurerDue
+        ? 'paid' : rejectedAmount > 0 ? 'rejected' : acceptedAmount > 0 ? 'accepted' : 'submitted';
+      setClaims((prev) => prev.map((item) => item.id === claimId ? {
+        ...item, acceptedAmount, rejectedAmount, status: nextStatus, managerDecision: effectiveDecision,
+        decisionDateJalali: getCurrentJalaliDate(), decisionAppliedToPatient: effectiveDecision === 'transfer_to_patient', decisionNotes: safeNotes,
+      } : item));
+      logAuditEvent('بیمه و تعرفه', 'ثبت تصمیم رسیدگی بیمه',
+        claim.isInsuranceOnly
+          ? `خدمت فقط وصول از بیمه: تأیید ${acceptedAmount}؛ کسورات ${rejectedAmount} نزد بیمه باقی ماند و به بدهی بیمار منتقل نشد.`
+          : effectiveDecision === 'transfer_to_patient'
+            ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} به بدهی بیمار منتقل شد.`
+            : effectiveDecision === 'discount'
+              ? `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} بخشوده شد.`
+              : `تأیید: ${acceptedAmount}؛ کسورات ${rejectedAmount} در مطالبات بیمه باقی ماند.`,
+        claimId);
+    }
+    if (newReceipt) logAuditEvent('بیمه و تعرفه', 'ثبت وصول واقعی بیمه',
+      `وصول جدید: ${receiptAmount}؛ مجموع وصول: ${receivedAfter} از ${insurerDue}.`, claimId);
     return true;
   };
 
