@@ -7,6 +7,7 @@ const permissionPolicy = require('../shared/permission-policy.json');
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
   ...permissionPolicy.unavailable,
+  ...(permissionPolicy.systemOnly || []),
 ]);
 const pbkdf2 = promisify(crypto.pbkdf2);
 
@@ -225,7 +226,7 @@ class ClinicAuthService {
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
         staffId: null, // First-owner bootstrap exception; staff association follows setup.
-        permissionSchemaVersion: 2,
+        permissionSchemaVersion: 3,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
