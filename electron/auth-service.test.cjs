@@ -372,7 +372,7 @@ test('manager-only user creation hashes passwords in the main process and never 
   await assert.rejects(() => service.createUser(10, {
     username: 'manager2', fullName: 'Second Manager', role: 'manager', roleTitle: 'مدیر',
     permissions: [], password: 'ManagerPass!2026',
-  }), /اطلاعات حساب/);
+  }), /ساخت حساب مدیر/);
 });
 
 test('manager password reset revokes target sessions and requires a new login', async () => {
