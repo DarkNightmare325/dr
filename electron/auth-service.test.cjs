@@ -57,6 +57,8 @@ test('linked user cannot log in or retain a session after their staff record bec
   await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 41);
   await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026' });
   assert.ok(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 42));
+  store.setItem('staff', JSON.stringify([{ ...staff[0], fullName: 'مریم جدید' }]));
+  assert.ok(service.getSessionUser(42));
   store.setItem('staff', JSON.stringify([{ ...staff[0], status: 'inactive' }]));
   assert.equal(service.getSessionUser(42), null);
   assert.equal(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 43), null);
