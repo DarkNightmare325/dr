@@ -427,9 +427,10 @@ test('inventory quantity change through the storage IPC is rejected without a ma
     session: { userId: 'u-inventory', role: 'assistant', permissions: ['adjust_inventory'] },
   });
   const changed = { ...store.read('inventory')[0], quantity: 8 };
-  const result = handler({ sender: { id: 62 } }, { inventory: [changed] });
-  assert.equal(result.ok, false);
-  assert.match(result.error, /گردش ورود یا خروج متناظر/);
+  assert.throws(
+    () => handler({ sender: { id: 62 } }, { inventory: [changed] }),
+    /گردش ورود یا خروج متناظر/,
+  );
   assert.equal(store.read('inventory')[0].quantity, 10);
   assert.equal(store.writeCount, 0);
 });
@@ -467,11 +468,9 @@ test('inventory IPC rejects a caller without any inventory write grant and leave
     quantity: 1, alertThreshold: 1, unit: 'جفت', status: 'low',
     lastRestockedJalali: '1405/09/01', isActive: true,
   };
-  const result = handler({ sender: { id: 64 } }, {
+  assert.throws(() => handler({ sender: { id: 64 } }, {
     inventory: [...store.read('inventory'), newItem],
-  });
-  assert.equal(result.ok, false);
-  assert.match(result.error, /مجوز لازم/);
+  }), /مجوز لازم/);
   assert.equal(store.read('inventory').length, 1);
   assert.equal(store.writeCount, 0);
 });
