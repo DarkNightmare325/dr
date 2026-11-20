@@ -2527,8 +2527,10 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
 }
 
 function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw) {
-  const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده');
-  const incomingItems = parseRecordArray(incomingItemsRaw, 'اقلام انبار ارسالی');
+  const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده')
+    .map(item => ({ ...item, isActive: item.isActive !== false }));
+  const incomingItems = parseRecordArray(incomingItemsRaw, 'اقلام انبار ارسالی')
+    .map(item => ({ ...item, isActive: item.isActive !== false }));
   const existingTransactions = parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
   const incomingTransactions = parseRecordArray(incomingTransactionsRaw, 'گردش‌های انبار ارسالی');
   const beforeItems = recordMap(existingItems, 'قلم انبار');
