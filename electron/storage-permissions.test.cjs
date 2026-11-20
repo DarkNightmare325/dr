@@ -105,10 +105,19 @@ test('manager and software-support storage exceptions remain narrowly scoped', (
 });
 
 
+test('insurance approval and receipt-entry permissions do not grant patient collection reads', () => {
+  for (const permission of ['approve_insurance', 'receive_insurance_payments']) {
+    assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: [permission] }, 'patients', 'read'), false);
+    assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: [permission] }, 'claims', 'read'), true);
+    assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: [permission] }, 'insurance_receipts', 'read'), true);
+  }
+});
+
 test('legacy accounting grants retain scoped treatment and payment reads', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), true);
   assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), true);
 });
 
 

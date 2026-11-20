@@ -36,7 +36,7 @@ function sanitizePatientList(raw, session) {
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
-    permissions.has('edit_dental_chart') || permissions.has('create_treatments');
+    permissions.has('edit_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || [
@@ -44,7 +44,7 @@ function sanitizePatientList(raw, session) {
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments',
-    'view_financial_balance', 'view_accounting',
+    'view_financial_balance',
     'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
     'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
     'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
@@ -860,7 +860,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const manager = session?.role === 'manager';
   const canViewAll = manager || permissions.has('view_all_treatments');
   const canViewToday = canViewAll || [
-    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
+    'view_treatments', 'view_accounting', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
     'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments',
   ].some(permission => permissions.has(permission));
   if (!canViewToday) return JSON.stringify([]);
@@ -945,10 +945,28 @@ function sanitizeInsuranceReceiptList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
-  const canViewInsuranceReceipts = hasAny([
-    'view_insurance', 'manage_tariffs', 'receive_insurance_payments', 'approve_insurance',
-  ]);
-  if (canViewInsuranceReceipts) return JSON.stringify(receipts);
+  const canViewFullInsuranceReceipts = hasAny(['view_insurance', 'manage_tariffs']);
+  if (canViewFullInsuranceReceipts) return JSON.stringify(receipts);
+
+  const canViewInsuranceReceipts = hasAny(['receive_insurance_payments', 'approve_insurance']);
+  if (canViewInsuranceReceipts) {
+    // Review and receipt-entry workflows need reconciliation totals, not the
+    // patient's identity or free-text notes. Patient details belong to the
+    // separate referral-patient permission scope.
+    return JSON.stringify(receipts.map(receipt => ({
+      id: receipt.id,
+      claimId: receipt.claimId,
+      doctorId: receipt.doctorId,
+      doctorName: receipt.doctorName,
+      insurerId: receipt.insurerId,
+      insurerName: receipt.insurerName,
+      amount: receipt.amount,
+      dateJalali: receipt.dateJalali,
+      method: receipt.method,
+      trackingNumber: receipt.trackingNumber,
+      createdBy: receipt.createdBy,
+    })));
+  }
 
   const canViewAccountingReceipts = hasAny(['view_accounting']);
   const canViewPayroll = hasAny([

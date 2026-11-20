@@ -71,10 +71,13 @@ test('insurance approval and receipt permissions do not grant patient-directory 
       role: 'insurance_manager', permissions: [permission],
     })), []);
     assert.deepEqual(getPatientInstallmentAccess({
-      role: 'insurance_manager', permissions: [permission, 'view_patient_installments'],
+      role: 'insurance_manager', permissions: [permission],
     }), { canViewAll: false, canViewRestricted: false });
   }
 
+  assert.deepEqual(getPatientInstallmentAccess({
+    role: 'insurance_manager', permissions: ['view_patient_installments'],
+  }), { canViewAll: false, canViewRestricted: true });
   assert.equal(JSON.parse(sanitizePatientList(records, {
     role: 'insurance_manager', permissions: ['submit_insurance_claims'],
   })).length, 1);
@@ -136,7 +139,7 @@ test('treatment creators receive clinical safety fields without patient notes or
   assert.equal(result.notes, undefined);
   assert.equal(result.balance, 0);
   assert.equal(result.insuranceNumber, undefined);
-  assert.equal(result.referralLetters, undefined);
+  assert.deepEqual(result.referralLetters, [{ id: 'ref-1', number: 'R-1' }]);
 
   const [historyViewer] = JSON.parse(sanitizePatientList([source], {
     role: 'doctor', permissions: ['view_treatments'],
@@ -613,11 +616,16 @@ test('insurance claim reviewers can apply approved balance adjustments without e
   }), /ویرایش پرونده/);
 });
 
-test('users without national-id permission cannot inject identifiers when creating patients', () => {
+test('patient creators submit the required national ID but cannot change existing IDs without permission', () => {
   const created = JSON.parse(mergePatientUpdates([], [patient()], {
     role: 'assistant', permissions: ['create_patients'],
   }));
-  assert.equal(created[0].nationalId, '');
+  assert.equal(created[0].nationalId, '1234567890');
+  const existing = [patient()];
+  const attemptedUpdate = JSON.parse(mergePatientUpdates(existing, [patient({ nationalId: 'FORGED' })], {
+    role: 'assistant', permissions: ['create_patients'],
+  }));
+  assert.equal(attemptedUpdate[0].nationalId, existing[0].nationalId);
   const managerCreated = JSON.parse(mergePatientUpdates([], [patient()], {
     role: 'manager', permissions: [],
   }));
@@ -708,7 +716,10 @@ test('payroll adjustment creation and approval require separate permissions', ()
   assert.throws(() => mergeStaffUpdates(appended, approved, payrollEditor), /قلم فیش حقوقی پس از ثبت قابل ویرایش نیست/);
   assert.equal(JSON.parse(mergeStaffUpdates(appended, approved, approvalOnly))[0].payrollAdjustments[0].deductFromSalary, true);
 
-  assert.throws(() => mergeStaffUpdates(original, [staffMember({ baseRate: 9000000 })], payrollEditor), /ویرایش مدل و مبلغ حقوق/);
+  const payrollEditorSalaryAttempt = JSON.parse(mergeStaffUpdates(
+    original, [staffMember({ baseRate: 9000000 })], payrollEditor,
+  ));
+  assert.equal(payrollEditorSalaryAttempt[0].baseRate, original[0].baseRate);
   assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ amount: 999999 })] })], payrollEditor), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
   assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], approvalOnly), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
 });
@@ -838,6 +849,7 @@ test('staff payroll visibility requires staff management or doctor settlement pe
     id: 's-2',
     fullName: 'Doctor',
     role: 'doctor',
+    status: 'active',
     nationalId: '1234567890',
     payModel: 'shift',
     baseRate: 300000,
@@ -2527,9 +2539,10 @@ test('staff creation, profile editing, deactivation, and deletion use separate g
     ...original[0], phone: '09121111111',
   }], { role: 'receptionist', permissions: ['edit_staff'] }));
   assert.equal(edited[0].phone, '09121111111');
-  assert.throws(() => mergeStaffUpdates(original, [{
+  const createOnlyEditAttempt = JSON.parse(mergeStaffUpdates(original, [{
     ...original[0], phone: '09122222222',
-  }], { role: 'receptionist', permissions: ['create_staff'] }), /ویرایش مشخصات پرسنل/);
+  }], { role: 'receptionist', permissions: ['create_staff'] }));
+  assert.equal(createOnlyEditAttempt[0].phone, original[0].phone);
 
   assert.equal(JSON.parse(mergeStaffUpdates(original, [{
     ...original[0], status: 'inactive',
@@ -2546,11 +2559,14 @@ test('staff creation, profile editing, deactivation, and deletion use separate g
 });
 
 
-test('edit_payroll and approve_payroll are independently enforced for payroll adjustments', () => {
+test('payroll adjustment management and approval are separate from salary configuration editing', () => {
   const original = [staffMember()];
   const pending = [staffMember({ payrollAdjustments: [payrollDeduction()] })];
-  const created = JSON.parse(mergeStaffUpdates(original, pending, {
+  assert.throws(() => mergeStaffUpdates(original, pending, {
     role: 'accountant', userId: 'payroll-editor', permissions: ['edit_payroll'],
+  }), /مجوز/);
+  const created = JSON.parse(mergeStaffUpdates(original, pending, {
+    role: 'accountant', userId: 'payroll-editor', permissions: ['manage_payroll_adjustments'],
   }));
   assert.equal(created[0].payrollAdjustments.length, 1);
   const approved = [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })];
@@ -3116,8 +3132,17 @@ test('accounting insurance receipt projection hides patient identity and private
   const insuranceApprover = JSON.parse(sanitizeInsuranceReceiptList(receipts, {
     role: 'insurance_manager', permissions: ['approve_insurance'],
   }));
-  assert.equal(insuranceApprover[0].patientName, 'Private Patient');
-  assert.equal(insuranceApprover[0].fileNumber, 123);
+  assert.equal(insuranceApprover[0].amount, 450000);
+  assert.equal(insuranceApprover[0].patientName, undefined);
+  assert.equal(insuranceApprover[0].fileNumber, undefined);
+  assert.equal(insuranceApprover[0].treatmentId, undefined);
+  assert.equal(insuranceApprover[0].note, undefined);
+
+  const insuranceReceiver = JSON.parse(sanitizeInsuranceReceiptList(receipts, {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments'],
+  }));
+  assert.equal(insuranceReceiver[0].amount, 450000);
+  assert.equal(insuranceReceiver[0].patientName, undefined);
 });
 
 
@@ -3227,7 +3252,7 @@ test('Main validates patient creation national ID uniqueness, sequential file nu
     existing, [existing[0], makeCandidate({})], creator, new Map(), new Map(), activeDoctors,
   ));
   assert.equal(created.length, 2);
-  assert.equal(created[0].primaryDoctorName, 'Existing');
+  assert.equal(created[0].primaryDoctorName, 'Existing Doctor');
   assert.equal(created[1].primaryDoctorName, 'Canonical Doctor');
   assert.equal(created[1].nationalId, '1000000011');
 
