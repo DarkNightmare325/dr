@@ -435,6 +435,32 @@ export function filterPayrollDiscountPayments(user: PermissionSubject, payments:
     }));
 }
 
+/** Apply the same daily-payment and payroll-deduction projection used by Main IPC. */
+export function projectPaymentRecordsForPermission(
+  user: PermissionSubject,
+  payments: PaymentRecord[],
+  todayJalali: string,
+): PaymentRecord[] {
+  const canViewAll = user?.role === 'manager' ||
+    hasPermission(user, 'view_all_payments') ||
+    hasPermission(user, 'view_accounting');
+  if (canViewAll) return payments;
+
+  const canViewToday = hasPermission(user, 'view_payments');
+  const payrollDeductions = filterPayrollDiscountPayments(user, payments);
+  if (!canViewToday) return payrollDeductions;
+
+  const normalize = (value: string) => String(value || '')
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/-/g, '/')
+    .trim();
+  const today = normalize(todayJalali);
+  return [
+    ...payments.filter(payment => normalize(payment.dateJalali) === today),
+    ...payrollDeductions.filter(payment => normalize(payment.dateJalali) !== today),
+  ];
+}
+
 /** Hide treatment amounts from users who can see clinical care but not financial balances. */
 export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
   const safe: TreatmentRecord = { ...treatment };
