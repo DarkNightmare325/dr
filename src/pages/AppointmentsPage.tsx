@@ -50,7 +50,7 @@ export const AppointmentsPage: React.FC = () => {
   const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
   const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
   const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
-  const canPrintAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('print_appointments')) || Boolean(currentUser?.permissions?.includes('print_documents'));
+  const canPrintAppointments = currentUser?.role === 'manager' || (Boolean(currentUser?.permissions?.includes('print_documents')) && Boolean(currentUser?.permissions?.includes('print_appointments')));
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);

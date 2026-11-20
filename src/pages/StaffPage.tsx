@@ -264,6 +264,16 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   },
 ];
 
+const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
+  doctor: 'دندان‌پزشک',
+  assistant: 'دستیار دندان‌پزشک',
+  receptionist: 'منشی و پذیرش',
+  insurance_manager: 'مسئول بیمه',
+  accountant: 'حسابدار (نقش قدیمی)',
+  manager: 'مدیر',
+  tech_admin: 'مسئول فنی (نقش قدیمی)',
+};
+
 export const StaffPage: React.FC = () => {
   const {
     staffList,
@@ -342,6 +352,8 @@ export const StaffPage: React.FC = () => {
   const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
   const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
   const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
+  const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
+  const canViewBankInfo = isManager || canManageStaff || Boolean(currentUser?.permissions?.includes('settle_doctors'));
   const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
   const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
   const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
@@ -836,7 +848,7 @@ export const StaffPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               راهنمای پرسنل مطب، وضعیت فعالیت و مدل‌های پرداخت
             </h3>
-            {canManageStaff && (
+            {canCreateStaff && (
               <button
                 onClick={handleOpenAddStaff}
                 className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
@@ -863,7 +875,7 @@ export const StaffPage: React.FC = () => {
                         ? 'bg-blue-500/20 text-blue-300'
                         : 'bg-emerald-500/20 text-emerald-300'
                     }`}>
-                      {st.role === 'doctor' ? 'دندان‌پزشک' : st.role === 'assistant' ? 'دستیار دندان‌پزشک' : 'کادر اداری / مالی'}
+                      {STAFF_ROLE_LABELS[st.role] || 'پرسنل'}
                     </span>
                     <div className="flex items-center gap-1">
                       {canEditStaff && <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>}
@@ -887,7 +899,7 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 <div className="text-[#85869A] space-y-1.5 pt-2 border-t border-[#3D4050]/50">
-                  {canManageStaff && (
+                  {canViewNationalId && (
                     <div className="flex justify-between">
                       <span>کد ملی:</span>
                       <span className="text-[#B9B8C8] tabular-nums">{toPersianDigits(st.nationalId)}</span>
@@ -919,7 +931,7 @@ export const StaffPage: React.FC = () => {
                       )}
                     </>
                   )}
-                  {canManageStaff && st.bankInfo && (
+                  {canViewBankInfo && st.bankInfo && (
                     <div className="flex justify-between text-[11px]">
                       <span>اطلاعات حساب:</span>
                       <span className="text-[#B9B8C8] truncate max-w-[150px]">{st.bankInfo}</span>
