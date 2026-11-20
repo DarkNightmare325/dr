@@ -466,8 +466,8 @@ test('clinic-wide activity lists show only today unless all-history permission i
     { id: 'old', dateJalali: '۱۴۰۵/۰۸/۱۹' },
     { id: 'today', dateJalali: '1405/08/20' },
   ];
-  const receptionist = { role: 'receptionist', permissions: ['view_treatments'] } as const;
-  const manager = { role: 'manager', permissions: [] } as const;
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_treatments'] };
+  const manager: Pick<User, 'role' | 'permissions'> = { role: 'manager', permissions: [] };
   assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_treatments', '۱۴۰۵/۰۸/۲۰').map((item) => item.id), ['today']);
   assert.deepEqual(filterClinicActivityForUser(manager, records, 'view_all_treatments', '1405/08/20').map((item) => item.id), ['old', 'today']);
   assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_payments', '1405/08/20').map((item) => item.id), ['today']);
