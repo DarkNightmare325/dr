@@ -226,7 +226,7 @@ class ClinicAuthService {
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
         staffId: null, // First-owner bootstrap exception; staff association follows setup.
-        permissionSchemaVersion: 4,
+        permissionSchemaVersion: 5,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
@@ -362,7 +362,7 @@ class ClinicAuthService {
     const user = {
       id: 'usr_' + crypto.randomUUID(),
       username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
-      permissionSchemaVersion: 4, permissions, isActive: true, mustChangePassword: true,
+      permissionSchemaVersion: 5, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);
