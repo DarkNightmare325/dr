@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -671,6 +671,16 @@
       "module": "payments",
       "label": "مشاهده مانده پرونده برای ثبت و دریافت وجه",
       "legacy": false
+    },
+    "select_doctors": {
+      "module": "staff_selection",
+      "label": "select active doctors in operational forms",
+      "legacy": false
+    },
+    "select_assistants": {
+      "module": "staff_selection",
+      "label": "select active assistants in clinical forms",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -728,7 +738,8 @@
       "print_appointments",
       "view_treatments",
       "pay_installments",
-      "view_patient_payment_balance"
+      "view_patient_payment_balance",
+      "select_doctors"
     ],
     "doctor": [
       "view_dashboard",
