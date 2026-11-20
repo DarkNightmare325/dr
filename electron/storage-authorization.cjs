@@ -27,7 +27,8 @@ function sanitizePatientList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients');
-  const canViewAppointments = manager || permissions.has('view_appointments');
+  const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+    .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
@@ -35,8 +36,9 @@ function sanitizePatientList(raw, session) {
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
-    permissions.has('edit_dental_chart');
+    permissions.has('edit_dental_chart') || permissions.has('create_treatments');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
+  const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
@@ -77,7 +79,7 @@ function sanitizePatientList(raw, session) {
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
-    balance: canViewFinancialBalance ? patient.balance : 0,
+    balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
   })));
 }
 
@@ -724,15 +726,44 @@ function getCurrentJalaliDateTehran(now = new Date()) {
   const part = type => parts.find(item => item.type === type)?.value || '';
   return [part('year').padStart(4, '0'), part('month').padStart(2, '0'), part('day').padStart(2, '0')].join('/');
 }
+function sanitizeAppointmentList(raw, session) {
+  const appointments = parseRecordArray(raw, 'فهرست نوبت‌های ذخیره‌شده')
+    .filter(appointment => appointment.isDeleted !== true);
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canReadPatientDetails = manager || [
+    'view_appointments', 'edit_appointments', 'cancel_appointments',
+    'delete_appointments', 'approve_appointments',
+  ].some(permission => permissions.has(permission));
+  if (canReadPatientDetails) return JSON.stringify(appointments);
+
+  if (!permissions.has('create_appointments')) return JSON.stringify([]);
+  return JSON.stringify(appointments.map(appointment => ({
+    ...appointment,
+    fileNumber: undefined,
+    patientName: '',
+    patientPhone: '',
+    reason: '',
+    amount: undefined,
+    followUp: undefined,
+    followUpBy: undefined,
+    createdBy: '',
+    cancelReason: undefined,
+  })));
+}
+
 function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewToday = canViewAll || permissions.has('view_treatments');
+  const canViewToday = canViewAll || [
+    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
+    'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments',
+  ].some(permission => permissions.has(permission));
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
-  const canViewFinancials = manager || permissions.has('view_financial_balance');
+  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('edit_treatment_financials');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
   const visibleTreatments = visibleByDate.filter(treatment =>
@@ -765,7 +796,8 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_all_payments') || permissions.has('view_accounting');
-  const canViewToday = permissions.has('view_payments');
+  const canViewToday = ['view_payments', 'edit_payments', 'void_payments', 'approve_payments']
+    .some(permission => permissions.has(permission));
   if (canViewAll) return JSON.stringify(payments);
 
   // Payroll users may need employee/doctor discount deductions to calculate
@@ -3106,4 +3138,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
