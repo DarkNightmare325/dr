@@ -2931,6 +2931,9 @@ test('staff IPC projection returns only names required by the authorized workflo
   const createOnly = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_staff'] }));
   assert.deepEqual(createOnly, []);
 
+  const createOnly = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_staff'] }));
+  assert.deepEqual(createOnly, []);
+
   const directory = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['view_staff'] }));
   assert.equal(directory.length, 3);
   assert.equal(directory[0].phone, '09120000001');
