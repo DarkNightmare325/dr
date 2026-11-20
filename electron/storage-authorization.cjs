@@ -589,11 +589,11 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     const isDeactivation = previous.isActive !== false && candidate.isActive === false;
     const isReactivation = previous.isActive === false && candidate.isActive === true;
+    if (isDeactivation) {
+      throw new Error('غیرفعال‌سازی یا حذف پرونده بیمار از این مسیر مطلقاً مجاز نیست.');
+    }
     if (isReactivation && session.role !== 'manager') {
       throw new Error('فعال‌سازی مجدد پرونده از این مسیر مجاز نیست.');
-    }
-    if (isDeactivation && !session.permissions.includes('delete_patients') && session.role !== 'manager') {
-      throw new Error('برای غیرفعال‌سازی پرونده بیمار مجوز لازم را ندارید.');
     }
     return candidate;
   });
@@ -616,7 +616,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
   }
   for (const patient of existing) {
-    if (!incomingIds.has(patient.id) && !session.permissions.includes('delete_patients') && session.role !== 'manager') throw new Error('برای حذف پرونده بیمار مجوز لازم را ندارید.');
+    if (!incomingIds.has(patient.id)) {
+      throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
+    }
   }
   return JSON.stringify(normalized);
 }

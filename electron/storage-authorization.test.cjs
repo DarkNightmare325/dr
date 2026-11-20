@@ -218,36 +218,37 @@ test('create-only permission cannot edit or delete existing patient records', ()
   assert.throws(() => mergePatientUpdates([patient()], [patient({ lastName: 'Tampered' })], { role: 'assistant', permissions: ['create_patients'] }), /ویرایش پرونده/);
   assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['create_patients'] }), /حذف پرونده/);
 });
-test('create, edit, and delete permissions are checked independently', () => {
-  const created = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
-  assert.equal(JSON.parse(mergePatientUpdates([patient()], created, { role: 'assistant', permissions: ['create_patients'] })).length, 2);
-  assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['edit_patients'] }))[0].lastName, 'Edited');
-  assert.equal(JSON.parse(mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] })).length, 0);
+test('patient records cannot be deleted even by managers or users with legacy delete grants', () => {
+  const original = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
+  for (const session of [
+    { role: 'manager', permissions: [] },
+    { role: 'assistant', permissions: ['delete_patients'] },
+  ]) {
+    assert.throws(() => mergePatientUpdates(original, [original[0]], session), /حذف کامل پرونده/);
+    assert.throws(() => mergePatientUpdates(original, [], session), /حذف کامل پرونده/);
+  }
 });
-test('patient deactivation requires delete permission independently from demographic edit', () => {
+
+test('patient records cannot be soft-deleted even by managers or legacy delete grants', () => {
   const original = [patient({ isActive: true })];
-  const [deactivated] = JSON.parse(mergePatientUpdates(original, [patient({ isActive: false })], {
-    role: 'assistant', permissions: ['delete_patients'],
-  }));
-  assert.equal(deactivated.isActive, false);
-
-  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], {
-    role: 'assistant', permissions: ['edit_patients'],
-  }), /غیرفعال‌سازی پرونده/);
-
-  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], {
-    role: 'assistant', permissions: ['delete_patients'],
-  }), /ویرایش پرونده/);
-
-  const editedAndDeactivated = JSON.parse(mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], {
-    role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
-  }))[0];
-  assert.equal(editedAndDeactivated.isActive, false);
-  assert.equal(editedAndDeactivated.firstName, 'Changed');
-
+  for (const session of [
+    { role: 'manager', permissions: [] },
+    { role: 'assistant', permissions: ['delete_patients'] },
+    { role: 'assistant', permissions: ['delete_patients', 'edit_patients'] },
+  ]) {
+    assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], session), /غیرفعال‌سازی یا حذف پرونده/);
+    assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], session), /غیرفعال‌سازی یا حذف پرونده/);
+  }
   assert.throws(() => mergePatientUpdates([patient({ isActive: false })], [patient({ isActive: true })], {
     role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
   }), /فعال‌سازی مجدد/);
+});
+
+test('patient create and edit permissions remain independent while delete is prohibited', () => {
+  const created = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], created, { role: 'assistant', permissions: ['create_patients'] })).length, 2);
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['edit_patients'] }))[0].lastName, 'Edited');
+  assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] }), /حذف کامل پرونده/);
 });
 
 test('duplicate and malformed patient identifiers are rejected', () => {

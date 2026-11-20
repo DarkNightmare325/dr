@@ -47,7 +47,6 @@ export const PatientsPage: React.FC = () => {
     patients,
     addPatient,
     updatePatient,
-    softDeletePatient,
     getOptionsFor,
     insurers,
     staffList,
@@ -1425,26 +1424,6 @@ export const PatientsPage: React.FC = () => {
             </button>
 
             <div className="flex items-center gap-2">
-              {activePatient && currentUser?.role === 'manager' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!confirm('پرونده حذف نرم می‌شود و سوابق درمانی و مالی آن حفظ خواهد شد. ادامه می‌دهید؟')) return;
-                    const reason = prompt('دلیل حذف پرونده را وارد کنید:');
-                    if (reason && !softDeletePatient(activePatient.id, reason)) {
-                      alert('حذف پرونده انجام نشد؛ مجوز دسترسی و دلیل واردشده را بررسی کنید.');
-                    } else if (reason) {
-                      setActivePatient(null);
-                      setActiveTab('summary');
-                    }
-                  }}
-                  className="h-11 px-4 rounded-xl bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] text-xs font-semibold border border-[#EF5B6B]/40 flex items-center gap-1.5"
-                >
-                  <Trash2 size={14} />
-                  <span>حذف پرونده (حذف نرم)</span>
-                </button>
-              )}
-
               <button
                 type="submit"
                 className="h-11 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"

@@ -116,7 +116,6 @@ interface ClinicContextType {
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
-  softDeletePatient: (patientId: string, reason: string) => boolean;
 
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
@@ -1170,20 +1169,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActivePatient((prev) => (prev ? { ...prev, ...normalizedUpdates } : null));
     }
     logAuditEvent('پرونده بیماران', 'ویرایش پرونده', `به‌روزرسانی اطلاعات بیمار`, `شناسه ${patientId}`);
-    return true;
-  };
-
-  const softDeletePatient = (patientId: string, reason: string): boolean => {
-    if (!requirePermission('delete_patients', 'پرونده بیماران', 'غیرفعال‌سازی پرونده')) return false;
-    const patient = patients.find((item) => item.id === patientId);
-    const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!patient || !patient.isActive || !safeReason) {
-      logAuditEvent('پرونده بیماران', 'رد غیرفعال‌سازی پرونده', 'مجوز، پرونده یا دلیل غیرفعال‌سازی معتبر نیست.', `شناسه ${patientId}`, 'failure');
-      return false;
-    }
-    setPatients((prev) => prev.map((item) => item.id === patientId ? { ...item, isActive: false } : item));
-    if (activePatient?.id === patientId) setActivePatient(null);
-    logAuditEvent('پرونده بیماران', 'غیرفعال‌سازی پرونده', 'پرونده با دلیل ثبت‌شده غیرفعال شد.', `شناسه ${patientId}`, 'success', safeReason);
     return true;
   };
 
@@ -3275,7 +3260,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatients,
         addPatient,
         updatePatient,
-        softDeletePatient,
         appointments: exposeRecordsToClient(canExposeClinicData && canViewAppointments, appointments.filter((appointment) => !appointment.isDeleted)),
         addAppointment,
         updateAppointment,
