@@ -59,6 +59,21 @@ test('audit write remains authenticated for ordinary and failure events but audi
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_audit'] }, 'audit', 'read'), true);
 });
 
+test('inventory catalogue and stock history reads require separate grants', () => {
+  const catalogueOnly = { role: 'assistant', permissions: ['view_inventory'] };
+  const historyOnly = { role: 'assistant', permissions: ['view_inventory_transactions'] };
+  assert.equal(hasKeyPermission(catalogueOnly, 'inventory', 'read'), true);
+  assert.equal(hasKeyPermission(catalogueOnly, 'inventory_tx', 'read'), false);
+  assert.equal(hasKeyPermission(historyOnly, 'inventory', 'read'), false);
+  assert.equal(hasKeyPermission(historyOnly, 'inventory_tx', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'inventory_tx', 'read'), true);
+});
+
+test('payroll print grants do not independently reveal payroll or staff collections', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['print_payroll'] }, 'staff', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['print_payroll'] }, 'shifts', 'read'), false);
+});
+
 test('manager and software-support storage exceptions remain narrowly scoped', () => {
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'payments', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'software_support', permissions: [] }, 'users', 'read'), true);
