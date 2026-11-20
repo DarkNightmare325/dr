@@ -15,6 +15,8 @@ import {
   FileText,
   Save,
   RotateCcw,
+  Pencil,
+  Trash2,
   Check,
   ChevronDown,
   Lock,
@@ -22,8 +24,8 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { hasPermission } from '../utils/authorization';
-import { Patient } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
+import { Patient, TreatmentRecord } from '../types';
+import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
 import { createRecordId } from '../utils/ids';
@@ -46,6 +48,8 @@ export const PatientsPage: React.FC = () => {
     patients,
     addPatient,
     updatePatient,
+    updateTreatment,
+    deleteTreatment,
     getOptionsFor,
     insurers,
     staffList,
@@ -71,6 +75,8 @@ export const PatientsPage: React.FC = () => {
   const [referralFranchiseDrafts, setReferralFranchiseDrafts] = useState<Record<string, string>>({});
   const [referralCapDrafts, setReferralCapDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
+  const [editingTreatment, setEditingTreatment] = useState<TreatmentRecord | null>(null);
+  const [treatmentEditForm, setTreatmentEditForm] = useState({ serviceName: '', serviceCode: '', toothNumber: '', dateJalali: '', time: '', doctorId: '', assistantId: '', grossAmount: '', discount: '', discountReason: '', notes: '' });
 
   useEffect(() => {
     setNewReferralInsurerId('');
@@ -86,6 +92,9 @@ export const PatientsPage: React.FC = () => {
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
+  const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
+  const canDeleteTreatments = hasPermission(currentUser, 'delete_treatments');
+  const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials') && canViewFinance;
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
@@ -392,6 +401,36 @@ export const PatientsPage: React.FC = () => {
     }
   };
 
+  const beginEditTreatment = (treatment: TreatmentRecord) => {
+    if (!canEditTreatments || treatment.serviceRole === 'insurance_claim') return;
+    setEditingTreatment(treatment);
+    setTreatmentEditForm({ serviceName: treatment.serviceName, serviceCode: treatment.serviceCode, toothNumber: String(treatment.toothNumber), dateJalali: treatment.dateJalali, time: treatment.time, doctorId: treatment.doctorId, assistantId: treatment.assistantId || '', grossAmount: formatCurrencyWithCommas(String(treatment.grossAmount)), discount: formatCurrencyWithCommas(String(treatment.discount)), discountReason: treatment.discountReason || '', notes: treatment.notes || '' });
+  };
+
+  const saveTreatmentEdit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingTreatment) return;
+    const updates: Parameters<typeof updateTreatment>[1] = {
+      serviceName: treatmentEditForm.serviceName.trim(), serviceCode: treatmentEditForm.serviceCode.trim(),
+      toothNumber: Number(toEnglishDigits(treatmentEditForm.toothNumber)),
+      dateJalali: toEnglishDigits(treatmentEditForm.dateJalali.trim()), time: toEnglishDigits(treatmentEditForm.time.trim()),
+      doctorId: treatmentEditForm.doctorId, assistantId: treatmentEditForm.assistantId || undefined, notes: treatmentEditForm.notes.trim(),
+    };
+    if (canEditTreatmentFinancials && !editingTreatment.insurerId && !editingTreatment.isFreeByZeroFranchise && !editingTreatment.isInsuranceOnly && !editingTreatment.insuranceClaimBaseAmount) {
+      updates.grossAmount = parseCurrencyNumber(treatmentEditForm.grossAmount);
+      updates.discount = parseCurrencyNumber(treatmentEditForm.discount);
+      updates.discountReason = treatmentEditForm.discountReason.trim();
+    }
+    if (!updateTreatment(editingTreatment.id, updates)) { alert('ویرایش درمان انجام نشد؛ مجوزها، تاریخ، مبلغ و اطلاعات پزشک را بررسی کنید.'); return; }
+    setEditingTreatment(null);
+    alert('اطلاعات درمان با موفقیت اصلاح شد.');
+  };
+
+  const handleDeleteTreatment = (treatment: TreatmentRecord) => {
+    if (!canDeleteTreatments || !confirm('این درمان حذف شود؟ مانده پرونده نیز اصلاح خواهد شد. درمان‌های بیمه‌ای و متصل به اسناد مطالبه از این مسیر حذف نمی‌شوند.')) return;
+    if (!deleteTreatment(treatment.id)) { alert('حذف درمان انجام نشد؛ ممکن است درمان بیمه‌ای باشد یا به سند مطالبه متصل باشد.'); return; }
+    alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
+  };
   // Filtered relations
   const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
   const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
@@ -1045,6 +1084,7 @@ export const PatientsPage: React.FC = () => {
                     {canViewFinance && <th className="py-2">سهم خالص بیمه</th>}
                     {canViewFinance && <th className="py-2">پرداختی بیمار</th>}
                     {canViewFinance && <th className="py-2">مبنای سند بیمه</th>}
+                    {(canEditTreatments || canDeleteTreatments) && <th className="py-2">عملیات</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -1067,12 +1107,13 @@ export const PatientsPage: React.FC = () => {
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.insuranceShare)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.netPayable)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatToman(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
+                      {(canEditTreatments || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatments && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
                     </tr>
                     );
                   })}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0) + ((canEditTreatments || canDeleteTreatments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -1119,6 +1160,25 @@ export const PatientsPage: React.FC = () => {
         </div>
       )}
 
+      {editingTreatment && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4">
+          <form onSubmit={saveTreatmentEdit} dir="rtl" className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#30323E] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش درمان ثبت‌شده</h3><p className="mt-1 text-[11px] text-[#85869A]">پرونده {toPersianDigits(editingTreatment.fileNumber)} · ثبت‌کننده: {editingTreatment.createdBy}</p></div><button type="button" onClick={() => setEditingTreatment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن">×</button></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-xs text-[#B9B8C8]">شرح خدمت<input required maxLength={200} value={treatmentEditForm.serviceName} onChange={e => setTreatmentEditForm(v => ({ ...v, serviceName: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">کد خدمت<input required maxLength={80} value={treatmentEditForm.serviceCode} onChange={e => setTreatmentEditForm(v => ({ ...v, serviceCode: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">شماره دندان<input required inputMode="numeric" value={treatmentEditForm.toothNumber} onChange={e => setTreatmentEditForm(v => ({ ...v, toothNumber: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">تاریخ شمسی<input required value={treatmentEditForm.dateJalali} onChange={e => setTreatmentEditForm(v => ({ ...v, dateJalali: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">ساعت<input required value={treatmentEditForm.time} onChange={e => setTreatmentEditForm(v => ({ ...v, time: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">پزشک<select required value={treatmentEditForm.doctorId} onChange={e => setTreatmentEditForm(v => ({ ...v, doctorId: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]">{staffList.filter(member => member.role === 'doctor' && member.status === 'active').map(member => <option key={member.id} value={member.id}>{member.fullName}</option>)}</select></label>
+              <label className="text-xs text-[#B9B8C8]">دستیار<select value={treatmentEditForm.assistantId} onChange={e => setTreatmentEditForm(v => ({ ...v, assistantId: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]"><option value="">بدون دستیار</option>{staffList.filter(member => member.role === 'assistant' && member.status === 'active').map(member => <option key={member.id} value={member.id}>{member.fullName}</option>)}</select></label>
+              {canEditTreatmentFinancials && !editingTreatment.insurerId && !editingTreatment.isFreeByZeroFranchise && !editingTreatment.isInsuranceOnly && !editingTreatment.insuranceClaimBaseAmount && <><label className="text-xs text-[#B9B8C8]">مبلغ خدمت (ریال)<input required inputMode="numeric" value={treatmentEditForm.grossAmount} onChange={e => setTreatmentEditForm(v => ({ ...v, grossAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label><label className="text-xs text-[#B9B8C8]">تخفیف (ریال)<input required inputMode="numeric" value={treatmentEditForm.discount} onChange={e => setTreatmentEditForm(v => ({ ...v, discount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label><label className="text-xs text-[#B9B8C8] sm:col-span-2">دلیل تخفیف<input maxLength={500} value={treatmentEditForm.discountReason} onChange={e => setTreatmentEditForm(v => ({ ...v, discountReason: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label></>}
+            </div>
+            <label className="block text-xs text-[#B9B8C8]">یادداشت<textarea rows={3} maxLength={1000} value={treatmentEditForm.notes} onChange={e => setTreatmentEditForm(v => ({ ...v, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 border-t border-[#30323E] pt-3"><button type="button" onClick={() => setEditingTreatment(null)} className="h-10 rounded-lg border border-[#3D4050] px-4 text-xs text-[#B9B8C8]">انصراف</button><button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-5 text-xs font-bold text-white">ذخیره تغییرات درمان</button></div>
+          </form>
+        </div>
+      )}
       {/* ===================== PATIENT CREATE / EDIT FORM (Sections 4.3 & 12.1) ===================== */}
       {(isCreatingNew || activeTab === 'edit') && (
         <form onSubmit={handleSavePatient} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 shadow-sm space-y-6">
