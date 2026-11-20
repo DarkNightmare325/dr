@@ -1522,7 +1522,7 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
     if (!nextPayment) {
       if (canSeeExistingPayment(previous)) {
         if (!manager && !permissions.has('void_payments')) {
-          throw new Error('برای ابطال رسید پرداخت، مجوز مستقل ابطال پرداخت لازم است.');
+          throw new Error('حذف رسید پرداخت مجاز نیست؛ برای ابطال رسید، مجوز مستقل ابطال پرداخت لازم است.');
         }
         if (previous.installmentPaymentKind || previous.installmentPlanId || previous.installmentId ||
             /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previous.notes || '')) {
