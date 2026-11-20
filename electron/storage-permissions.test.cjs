@@ -320,6 +320,7 @@ test('staff reads support operational selectors without granting the full roster
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_discounts'] }, 'staff', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'staff', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'staff', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_staff'] }, 'staff', 'read'), false);
 
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_staff'] }, 'shifts', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_shifts'] }, 'shifts', 'read'), true);
