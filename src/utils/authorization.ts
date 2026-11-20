@@ -68,7 +68,8 @@ export function canAccessClinicModule(user: PermissionSubject, module: string): 
     return hasPermission(user, 'manage_settings') ||
       hasPermission(user, 'view_settings') ||
       hasPermission(user, 'view_audit') ||
-      hasPermission(user, 'export_audit');
+      hasPermission(user, 'export_audit') ||
+      hasPermission(user, 'manage_features');
   }
   if (module === 'change-password') return Boolean(user);
   const permissions = MODULE_ACCESS_PERMISSIONS[module];
