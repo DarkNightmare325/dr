@@ -2936,6 +2936,15 @@ test('staff IPC projection returns only names required by the authorized workflo
     { id: 'reception-1', fullName: 'Reception One', nationalId: '1234567892', phone: '09120000003', role: 'receptionist', status: 'active', payModel: 'fixed', baseRate: 500000, startDateJalali: '1405/01/01', bankInfo: 'reception-bank' },
   ];
 
+  const patientCreator = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_patients'] }));
+  assert.deepEqual(patientCreator.map(item => item.id), ['doc-1']);
+  assert.equal(patientCreator[0].phone, '');
+  assert.equal(patientCreator[0].baseRate, 0);
+
+  const patientEditor = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['edit_patients'] }));
+  assert.deepEqual(patientEditor.map(item => item.id), ['doc-1']);
+  assert.equal(patientEditor[0].bankInfo, undefined);
+
   const appointment = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_appointments'] }));
   assert.deepEqual(appointment.map(item => item.id), ['doc-1']);
   assert.equal(appointment[0].fullName, 'Doctor One');
@@ -2957,9 +2966,6 @@ test('staff IPC projection returns only names required by the authorized workflo
 
   const accounting = JSON.parse(sanitizeStaffList(roster, { role: 'accountant', permissions: ['view_accounting'] }));
   assert.deepEqual(accounting, []);
-
-  const createOnly = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_staff'] }));
-  assert.deepEqual(createOnly, []);
 
   const createOnly = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_staff'] }));
   assert.deepEqual(createOnly, []);
