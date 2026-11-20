@@ -43,6 +43,9 @@ export const TreatmentsPage: React.FC = () => {
   } = useClinic();
 
   const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+  // Treatment creators can inspect this service's calculation without seeing the patient's overall balance.
+  const canViewTreatmentFinancialDetails = canViewFinancialBalance ||
+    hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   const [lookupQuery, setLookupQuery] = useState('');
@@ -535,7 +538,7 @@ export const TreatmentsPage: React.FC = () => {
                 const type = tariffTypeOf(tar);
                 const price = type === 'insurance' ? tar.contractPrice : tar.freePrice;
                 return <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — {type === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} — نسخه {tar.version}{canViewFinancialBalance ? ` — مبلغ: ${formatToman(price)} ریال` : ''}
+                  {tar.serviceName} ({tar.serviceCode}) — {type === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} — نسخه {tar.version}{canViewTreatmentFinancialDetails ? ` — مبلغ: ${formatToman(price)} ریال` : ''}
                 </option>;
               })}
             </select>
@@ -550,7 +553,7 @@ export const TreatmentsPage: React.FC = () => {
                     <option value="">بدون خدمت معادل — محاسبه بر اساس خدمت واقعی</option>
                     {availableInsuranceTariffs.map((tar) => (
                       <option key={tar.id} value={tar.id}>
-                        {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewFinancialBalance ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
+                        {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewTreatmentFinancialDetails ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
                       </option>
                     ))}
                   </select>
@@ -605,7 +608,7 @@ export const TreatmentsPage: React.FC = () => {
                   type="text"
                   value={serviceCustomName}
                   maxLength={160}
-                  disabled={!canViewFinancialBalance}
+                  disabled={!canViewTreatmentFinancialDetails}
                   onChange={(e) => setServiceCustomName(e.target.value)}
                   placeholder="مثال: ترمیم کامپوزیت"
                   className="mt-1 w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40"
@@ -617,13 +620,13 @@ export const TreatmentsPage: React.FC = () => {
                   type="text"
                   inputMode="numeric"
                   value={serviceCustomPrice}
-                  disabled={!canViewFinancialBalance}
+                  disabled={!canViewTreatmentFinancialDetails}
                   onChange={(e) => setServiceCustomPrice(formatCurrencyWithCommas(e.target.value))}
                   placeholder="مبلغ را وارد کنید"
                   className="mt-1 w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40"
                 />
               </label>
-              {!canViewFinancialBalance && <p className="md:col-span-2 text-[11px] text-[#F5B544]">برای ثبت خدمت آزاد و تعیین مبلغ، مجوز مشاهده و ثبت مبالغ مالی لازم است؛ یا یک تعرفه مصوب انتخاب کنید.</p>}
+              {!canViewTreatmentFinancialDetails && <p className="md:col-span-2 text-[11px] text-[#F5B544]">برای ثبت خدمت آزاد و تعیین مبلغ، مجوز مشاهده محاسبات درمان جاری لازم است؛ یا یک تعرفه مصوب انتخاب کنید.</p>}
             </div>
           )}
 
@@ -693,7 +696,7 @@ export const TreatmentsPage: React.FC = () => {
           </label>
         )}
 
-        {canViewFinancialBalance && (
+        {canViewTreatmentFinancialDetails && (
           <div className="p-4 rounded-xl bg-[#171821] border border-[#30323E] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
             <div><span className="text-[#85869A]">قیمت خدمت واقعی:</span><div className="text-sm font-bold text-[#F4F3F8] mt-0.5 tabular-nums">{formatToman(gross)} ریال</div></div>
             <div><span className="text-[#85869A]">مبنای سند بیمه:</span><div className="text-sm font-bold text-[#B9B8C8] mt-0.5 tabular-nums">{formatToman(insuranceBaseAmount)} ریال</div></div>
