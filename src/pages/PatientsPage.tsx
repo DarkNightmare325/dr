@@ -24,7 +24,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { hasPermission } from '../utils/authorization';
-import { Patient, TreatmentRecord } from '../types';
+import { Patient, TreatmentRecord, PaymentRecord } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
@@ -50,6 +50,7 @@ export const PatientsPage: React.FC = () => {
     updatePatient,
     updateTreatment,
     deleteTreatment,
+    updatePayment,
     getOptionsFor,
     insurers,
     staffList,
@@ -76,6 +77,8 @@ export const PatientsPage: React.FC = () => {
   const [referralCapDrafts, setReferralCapDrafts] = useState<Record<string, string>>({});
   const [referralError, setReferralError] = useState('');
   const [editingTreatment, setEditingTreatment] = useState<TreatmentRecord | null>(null);
+  const [editingPatientPayment, setEditingPatientPayment] = useState<PaymentRecord | null>(null);
+  const [patientPaymentEditForm, setPatientPaymentEditForm] = useState({ netAmount: '', cashAmount: '', cardAmount: '', paymentMethod: '', trackingNumber: '', dateJalali: '', time: '', notes: '' });
   const [treatmentEditForm, setTreatmentEditForm] = useState({ serviceName: '', serviceCode: '', toothNumber: '', dateJalali: '', time: '', doctorId: '', assistantId: '', grossAmount: '', discount: '', discountReason: '', notes: '', isHiddenFromReception: false });
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export const PatientsPage: React.FC = () => {
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
   const canDeleteTreatments = hasPermission(currentUser, 'delete_treatments');
+  const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials') && canViewFinance;
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
@@ -431,6 +435,28 @@ export const PatientsPage: React.FC = () => {
     if (!canDeleteTreatments || !confirm('این درمان حذف شود؟ مانده پرونده نیز اصلاح خواهد شد. درمان‌های بیمه‌ای و متصل به اسناد مطالبه از این مسیر حذف نمی‌شوند.')) return;
     if (!deleteTreatment(treatment.id)) { alert('حذف درمان انجام نشد؛ ممکن است درمان بیمه‌ای باشد یا به سند مطالبه متصل باشد.'); return; }
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
+  };
+  const beginEditPatientPayment = (payment: PaymentRecord) => {
+    if (!canEditPayments || payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId || /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) return;
+    setEditingPatientPayment(payment);
+    setPatientPaymentEditForm({ netAmount: formatCurrencyWithCommas(String(payment.netAmount)), cashAmount: formatCurrencyWithCommas(String(payment.cashAmount)), cardAmount: formatCurrencyWithCommas(String(payment.cardAmount)), paymentMethod: payment.paymentMethod, trackingNumber: payment.trackingNumber || '', dateJalali: payment.dateJalali, time: payment.time, notes: payment.notes || '' });
+  };
+
+  const savePatientPaymentEdit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingPatientPayment) return;
+    const netAmount = parseCurrencyNumber(patientPaymentEditForm.netAmount);
+    const saved = updatePayment(editingPatientPayment.id, {
+      netAmount, grossAmount: netAmount + editingPatientPayment.discount,
+      cashAmount: parseCurrencyNumber(patientPaymentEditForm.cashAmount),
+      cardAmount: parseCurrencyNumber(patientPaymentEditForm.cardAmount),
+      paymentMethod: patientPaymentEditForm.paymentMethod.trim(), trackingNumber: patientPaymentEditForm.trackingNumber.trim(),
+      dateJalali: toEnglishDigits(patientPaymentEditForm.dateJalali.trim()), time: toEnglishDigits(patientPaymentEditForm.time.trim()),
+      notes: patientPaymentEditForm.notes.trim(),
+    });
+    if (!saved) { alert('ویرایش رسید انجام نشد؛ مجوز، تاریخ و مبالغ را بررسی کنید.'); return; }
+    setEditingPatientPayment(null);
+    alert('رسید پرداخت اصلاح شد و مانده پرونده به‌روزرسانی گردید.');
   };
   // Filtered relations
   const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
@@ -1134,6 +1160,7 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">روش پرداخت</th>
                     <th className="py-2">شماره پیگیری</th>
                     <th className="py-2">ثبت کننده</th>
+                    {canEditPayments && <th className="py-2">عملیات</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -1145,11 +1172,12 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#B9B8C8]">{p.paymentMethod}</td>
                       <td className="py-2.5 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                       <td className="py-2.5 text-[#F4F3F8]">{p.createdBy}</td>
+                      {canEditPayments && <td className="py-2.5 text-center">{(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId && !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button> : <span className="text-[10px] text-[#85869A]">غیرقابل‌ویرایش</span>}</td>}
                     </tr>
                   ))}
                   {patientPayments.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={6 + (canEditPayments ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -1161,6 +1189,24 @@ export const PatientsPage: React.FC = () => {
         </div>
       )}
 
+      {editingPatientPayment && (
+        <div className="fixed inset-0 z-[96] flex items-center justify-center bg-black/70 p-4">
+          <form onSubmit={savePatientPaymentEdit} dir="rtl" className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#30323E] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش رسید شماره {toPersianDigits(editingPatientPayment.receiptNumber)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{editingPatientPayment.patientName} · تخفیف ثابت: {formatToman(editingPatientPayment.discount)} ریال</p></div><button type="button" onClick={() => setEditingPatientPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن">×</button></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-xs text-[#B9B8C8]">مبلغ خالص (ریال)<input required inputMode="numeric" value={patientPaymentEditForm.netAmount} onChange={e => setPatientPaymentEditForm(v => ({ ...v, netAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">مبلغ نقدی (ریال)<input required inputMode="numeric" value={patientPaymentEditForm.cashAmount} onChange={e => setPatientPaymentEditForm(v => ({ ...v, cashAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">مبلغ کارتخوان (ریال)<input required inputMode="numeric" value={patientPaymentEditForm.cardAmount} onChange={e => setPatientPaymentEditForm(v => ({ ...v, cardAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">روش پرداخت<input required value={patientPaymentEditForm.paymentMethod} onChange={e => setPatientPaymentEditForm(v => ({ ...v, paymentMethod: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">شماره پیگیری<input value={patientPaymentEditForm.trackingNumber} onChange={e => setPatientPaymentEditForm(v => ({ ...v, trackingNumber: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">تاریخ شمسی<input required value={patientPaymentEditForm.dateJalali} onChange={e => setPatientPaymentEditForm(v => ({ ...v, dateJalali: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+              <label className="text-xs text-[#B9B8C8]">ساعت<input required value={patientPaymentEditForm.time} onChange={e => setPatientPaymentEditForm(v => ({ ...v, time: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
+            </div>
+            <label className="block text-xs text-[#B9B8C8]">توضیحات<textarea rows={2} maxLength={500} value={patientPaymentEditForm.notes} onChange={e => setPatientPaymentEditForm(v => ({ ...v, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" /></label>
+            <div className="flex justify-end gap-2 border-t border-[#30323E] pt-3"><button type="button" onClick={() => setEditingPatientPayment(null)} className="h-10 rounded-lg border border-[#3D4050] px-4 text-xs text-[#B9B8C8]">انصراف</button><button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-5 text-xs font-bold text-white">ذخیره اصلاحات رسید</button></div>
+          </form>
+        </div>
+      )}
       {editingTreatment && (
         <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 p-4">
           <form onSubmit={saveTreatmentEdit} dir="rtl" className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl space-y-4">
