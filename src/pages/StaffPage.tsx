@@ -374,7 +374,7 @@ export const StaffPage: React.FC = () => {
   const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission)));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
-  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll');
+  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll') && canViewPayroll;
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll'].includes(permission)));
   const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'approve_payroll'].includes(permission)));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
