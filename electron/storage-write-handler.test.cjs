@@ -380,3 +380,98 @@ test('registered Main IPC handler rolls back the financial mutation when atomic 
   assert.equal(store.read('claims')[0].submissionStatus, 'unsubmitted');
   assert.deepEqual(store.read('audit'), []);
 });
+
+
+function makeInventoryFixtureStore() {
+  return createFakeStore({
+    inventory: [{
+      id: 'inv-1', name: 'ماسک', category: 'consumables', categoryLabel: 'مواد مصرفی',
+      quantity: 10, alertThreshold: 3, unit: 'عدد', status: 'normal',
+      lastRestockedJalali: '1405/08/01', isActive: true,
+    }],
+    inventory_tx: [],
+    users: [{ id: 'u-inventory', fullName: 'مسئول انبار', isActive: true }],
+    audit: [],
+    patients: [],
+    treatments: [],
+    payments: [],
+    claims: [],
+    installment_plans: [],
+  });
+}
+
+test('inventory item creation through the storage IPC requires its dedicated permission', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['create_inventory_items'] },
+  });
+  const newItem = {
+    id: 'inv-2', name: 'دستکش', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 25, alertThreshold: 5, unit: 'جفت', status: 'normal',
+    lastRestockedJalali: '1405/09/01', isActive: true,
+  };
+  const result = handler({ sender: { id: 61 } }, {
+    inventory: [...store.read('inventory'), newItem],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.read('inventory').find(item => item.id === 'inv-2').quantity, 25);
+  assert.deepEqual(store.read('inventory_tx'), []);
+  assert.equal(store.writeCount, 1);
+});
+
+test('inventory quantity change through the storage IPC is rejected without a matching stock movement', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['adjust_inventory'] },
+  });
+  const changed = { ...store.read('inventory')[0], quantity: 8 };
+  const result = handler({ sender: { id: 62 } }, { inventory: [changed] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /گردش ورود یا خروج متناظر/);
+  assert.equal(store.read('inventory')[0].quantity, 10);
+  assert.equal(store.writeCount, 0);
+});
+
+test('inventory movement through the storage IPC atomically records the actor and exact stock balance', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['adjust_inventory'] },
+  });
+  const item = { ...store.read('inventory')[0], quantity: 8 };
+  const movement = {
+    id: 'tx-1', itemId: 'inv-1', itemName: 'ماسک', type: 'out', quantity: 2,
+    dateJalali: '1405/09/01', description: 'مصرف درمان', createdBy: 'مسئول انبار',
+  };
+  const result = handler({ sender: { id: 63 } }, {
+    inventory: [item],
+    inventory_tx: [movement],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.read('inventory')[0].quantity, 8);
+  assert.equal(store.read('inventory_tx').length, 1);
+  assert.equal(store.read('inventory_tx')[0].createdBy, 'مسئول انبار');
+  assert.equal(store.writeCount, 1);
+});
+
+test('inventory IPC rejects a caller without any inventory write grant and leaves data untouched', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['view_inventory'] },
+  });
+  const newItem = {
+    id: 'inv-2', name: 'دستکش', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 1, alertThreshold: 1, unit: 'جفت', status: 'low',
+    lastRestockedJalali: '1405/09/01', isActive: true,
+  };
+  const result = handler({ sender: { id: 64 } }, {
+    inventory: [...store.read('inventory'), newItem],
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /مجوز لازم/);
+  assert.equal(store.read('inventory').length, 1);
+  assert.equal(store.writeCount, 0);
+});
