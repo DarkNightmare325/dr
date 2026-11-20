@@ -39,6 +39,18 @@ async function setupManager(service, store, input, webContentsId) {
   return service.setupFirstManager(input, webContentsId);
 }
 
+test('linked user cannot log in or retain a session after their staff record becomes inactive', async () => {
+  const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
+  const store = fakeStore([], staff);
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 41);
+  await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026' });
+  assert.ok(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 42));
+  store.setItem('staff', JSON.stringify([{ ...staff[0], status: 'inactive' }]));
+  assert.equal(service.getSessionUser(42), null);
+  assert.equal(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 43), null);
+});
+
 test('user creation requires one active staff record with matching role and name', async () => {
   const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
   const store = fakeStore([], staff);

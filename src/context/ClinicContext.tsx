@@ -2487,6 +2487,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
     const linkedAccount = users.find((user) => user.staffId === id);
+    if (linkedAccount?.isActive && updates.status !== undefined && updates.status !== 'active') {
+      logAuditEvent('مدیریت پرسنل', 'رد غیرفعال‌سازی پرسنل دارای حساب فعال', 'ابتدا حساب ورود این پرسنل را غیرفعال کنید.', id, 'failure');
+      return false;
+    }
     if (linkedAccount && updates.role !== undefined && updates.role !== linkedAccount.role) {
       logAuditEvent('مدیریت پرسنل', 'رد تغییر نقش پرسنل متصل', 'برای جلوگیری از ناسازگاری نقش حساب ورود، ابتدا اتصال حساب باید توسط مدیر اصلاح شود.', id, 'failure');
       return false;

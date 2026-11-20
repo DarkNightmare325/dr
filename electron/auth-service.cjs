@@ -104,6 +104,19 @@ class ClinicAuthService {
     return parseUsers(this.store.getItem('users'));
   }
 
+  isUserStaffValid(user) {
+    if (!user || user.role === 'manager' || user.role === 'software_support') return Boolean(user);
+    if (typeof user.staffId !== 'string' || !user.staffId) return false;
+    try {
+      const raw = this.store.getItem('staff');
+      const staff = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+      return Array.isArray(staff) && staff.some(record => record && record.id === user.staffId &&
+        record.status === 'active' && record.role === user.role &&
+        typeof record.fullName === 'string' &&
+        record.fullName.trim().toLocaleLowerCase('fa-IR') === String(user.fullName || '').trim().toLocaleLowerCase('fa-IR'));
+    } catch { return false; }
+  }
+
   ensureBootstrapAccount() {
     if (this.store.getItem('users') !== null) return false;
     if (BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) return false;
@@ -223,6 +236,12 @@ class ClinicAuthService {
       this.loginAttempts.set(webContentsId, attempt);
       return null;
     }
+    if (!this.isUserStaffValid(user)) {
+      attempt.failures += 1;
+      if (attempt.failures >= 5) { attempt.failures = 0; attempt.blockedUntil = now + 30_000; }
+      this.loginAttempts.set(webContentsId, attempt);
+      return null;
+    }
     this.loginAttempts.delete(webContentsId);
     if (user.role === 'software_support') this.security?.recordSupportSuccess();
     this.sessions.set(webContentsId, {
@@ -238,7 +257,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) return null;
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user) {
+    if (!user || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       return null;
     }
@@ -252,7 +271,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user) {
+    if (!user || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       throw new Error('حساب کاربری غیرفعال شده یا دیگر معتبر نیست؛ دوباره وارد شوید.');
     }
