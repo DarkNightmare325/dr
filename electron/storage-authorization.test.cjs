@@ -3173,3 +3173,64 @@ test('treatment creators receive insurer names and active status without contrac
   }));
   assert.deepEqual(scoped, { id: 'ins-1', name: 'Insurer One', isActive: true });
 });
+
+
+test('create-patient-only IPC reads expose file-number metadata and nothing else', () => {
+  const source = patient({
+    id: 'p-private', fileNumber: 42, nationalId: '1000000001', firstName: 'Private',
+    lastName: 'Patient', phone: '02111111111', mobile: '09121111111',
+    address: 'Private address', balance: 900000,
+    insuranceNumber: 'SECRET-POLICY', notes: 'Clinical note',
+  });
+  const [limited] = JSON.parse(sanitizePatientList([source], {
+    role: 'receptionist', permissions: ['create_patients'],
+  }));
+  assert.deepEqual(limited, { id: 'p-private', fileNumber: 42, isActive: true });
+});
+
+test('Main validates patient creation national ID uniqueness, sequential file numbers, and active doctor', () => {
+  const activeDoctors = [{
+    id: 'doctor-1', fullName: 'Canonical Doctor', role: 'doctor', status: 'active',
+  }];
+  const existing = [patient({
+    id: 'existing-1', fileNumber: 10, nationalId: '1000000001',
+    firstName: 'Existing', lastName: 'Patient',
+  })];
+  const makeCandidate = overrides => ({
+    id: 'new-patient', fileNumber: 11, nationalId: '1000000011',
+    firstName: 'New', lastName: 'Patient', birthDateJalali: '1405/01/01',
+    gender: 'زن', phone: '02122222222', mobile: '09122222222',
+    address: 'New patient address', primaryDoctorId: 'doctor-1',
+    primaryDoctorName: 'Renderer Spoof', balance: 0, isActive: true,
+    ...overrides,
+  });
+  const creator = { role: 'receptionist', permissions: ['create_patients'] };
+
+  const created = JSON.parse(mergePatientUpdates(
+    existing, [existing[0], makeCandidate({})], creator, new Map(), new Map(), activeDoctors,
+  ));
+  assert.equal(created.length, 2);
+  assert.equal(created[0].primaryDoctorName, 'Existing');
+  assert.equal(created[1].primaryDoctorName, 'Canonical Doctor');
+  assert.equal(created[1].nationalId, '1000000011');
+
+  assert.throws(() => mergePatientUpdates(
+    existing, [existing[0], makeCandidate({ nationalId: '1000000001' })],
+    creator, new Map(), new Map(), activeDoctors,
+  ), /کد ملی.*قبلاً/);
+
+  assert.throws(() => mergePatientUpdates(
+    existing, [existing[0], makeCandidate({ fileNumber: 12 })],
+    creator, new Map(), new Map(), activeDoctors,
+  ), /شماره پرونده جدید/);
+
+  assert.throws(() => mergePatientUpdates(
+    existing, [existing[0], makeCandidate({ nationalId: '1234567890' })],
+    creator, new Map(), new Map(), activeDoctors,
+  ), /کد ملی پرونده جدید معتبر/);
+
+  assert.throws(() => mergePatientUpdates(
+    existing, [existing[0], makeCandidate({ primaryDoctorId: 'inactive-doctor' })],
+    creator, new Map(), new Map(), activeDoctors,
+  ), /پزشک معالج باید یک پزشک فعال/);
+});
