@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ClinicAuthService, hashPassword, verifyPassword, publicUser } = require('./auth-service.cjs');
+const { ClinicAuthService, hashPassword, verifyPassword, publicUser, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 
 const TEST_BOOTSTRAP_PASSWORD = 'TestBootstrap!2026';
 const TEST_CHANGED_PASSWORD = 'ChangedBootstrap!2026';
@@ -165,6 +165,20 @@ test('licensed fresh installation can create its first manager without a bootstr
   assert.equal(store.users().length, 1);
   assert.equal(store.users()[0].username, 'owner');
   assert.equal(service.requireManager(17).userId, manager.id);
+});
+
+test('manager receives every registered permission in storage, renderer profile and IPC session', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  const manager = await service.setupFirstManager({
+    username: 'owner',
+    fullName: 'Clinic Owner',
+    password: 'FreshOwnerPassword!2026',
+  }, 171);
+  assert.deepEqual(manager.permissions, ALL_PERMISSION_IDS);
+  assert.deepEqual(store.users()[0].permissions, ALL_PERMISSION_IDS);
+  assert.deepEqual(service.requireSession(171).permissions, ALL_PERMISSION_IDS);
+  assert.equal(ALL_PERMISSION_IDS.length, 124);
 });
 
 test('licensed first-run migration removes only the unchanged built-in support identity', () => {
