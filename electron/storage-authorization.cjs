@@ -1355,10 +1355,11 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
     if (changed.has('isInsuranceOnly') && !manager &&
-        !permissions.has('edit_insurance_only_treatments')) {
+        (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
       throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
     }
-    if (changed.has('isHiddenFromReception') && !manager && !session.permissions.includes('manage_hidden_treatments')) {
+    if (changed.has('isHiddenFromReception') && !manager &&
+        (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
     const financialChanges = [...changed].filter(field => isTreatmentFinancialField(field) && field !== 'isInsuranceOnly');

@@ -1518,7 +1518,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (financialChanged && (!hasPermission(currentUser, 'edit_treatment_financials') ||
         !hasPermission(currentUser, 'view_financial_balance'))) return false;
-    if (changed.includes('isHiddenFromReception') && !canManageHiddenTreatments(currentUser)) return false;
+    if (changed.includes('isHiddenFromReception') && (!hasPermission(currentUser, 'view_hidden_treatments') || !canManageHiddenTreatments(currentUser))) return false;
     if ((changed.includes('discount') || changed.includes('discountReason')) && existing.discount > 0 &&
         !hasPermission(currentUser, 'manage_discounts')) return false;
 
