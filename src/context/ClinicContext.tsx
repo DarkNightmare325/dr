@@ -1548,7 +1548,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       grossAmount,
       patientShare,
       discount,
-      netPayable: existing.isInsuranceOnly ? 0 : patientShare - discount,
+      netPayable: existing.isInsuranceOnly || existing.isFreeByZeroFranchise ? 0 : patientShare - discount,
       isFullDiscount: patientShare > 0 && discount === patientShare,
       discountReason: discount > 0 ? (updates.discountReason ?? existing.discountReason ?? '').trim() : undefined,
     };

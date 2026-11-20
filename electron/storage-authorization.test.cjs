@@ -290,6 +290,16 @@ test('insurance-only and hidden treatment flags require both view and create/man
   assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
 });
 
+test('insurance-only and zero-franchise treatments cannot gain a patient payable balance', () => {
+  const today = getCurrentJalaliDateTehran();
+  const original = { id: 't-free', fileNumber: 101, dateJalali: today, serviceRole: 'performed',
+    isFreeByZeroFranchise: true, grossAmount: 1000, insuranceShare: 0, patientShare: 0,
+    discount: 0, netPayable: 0, serviceCode: 'F1', serviceName: 'خدمت رایگان' };
+  assert.throws(() => mergeTreatments([original], [{ ...original, netPayable: 1000 }], {
+    role: 'manager', permissions: [],
+  }, undefined, today), /نباید مانده قابل‌پرداخت/);
+});
+
 test('removing an authorized ordinary treatment reverses its patient-balance contribution', () => {
   const treatment = { id: 't-delete-balance', fileNumber: 101, serviceRole: 'performed', netPayable: 750, patientShare: 750 };
   const deltas = calculatePatientBalanceDeltas([treatment], [], [], [], [], [], [], []);

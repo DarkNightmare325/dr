@@ -1393,6 +1393,11 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       }
     }
   }
+  for (const treatment of normalized) {
+    if ((treatment.isInsuranceOnly === true || treatment.isFreeByZeroFranchise === true) && treatment.netPayable !== 0) {
+      throw new Error('خدمت صرفاً بیمه‌ای یا با فرانشیز صفر نباید مانده قابل‌پرداخت برای بیمار ایجاد کند.');
+    }
+  }
   const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
   for (const treatment of normalized) {
     if (treatment.serviceRole !== 'insurance_claim') continue;
