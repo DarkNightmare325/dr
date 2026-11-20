@@ -501,10 +501,12 @@ export const SettingsPage: React.FC = () => {
     return (
       <div className="space-y-4" dir="rtl">
         <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-6 space-y-2">
-          <h2 className="text-base font-bold text-[#F4F3F8]">تنظیمات سیستم · حالت مشاهده</h2>
-          <p className="text-sm leading-7 text-[#B9B8C8]">حساب شما مجوز مشاهده تنظیمات را دارد، اما تغییر هویت مطب، فهرست‌های سیستمی، قفل قابلیت‌ها و تنظیمات عمومی فقط برای مدیر یا کاربر دارای مجوز مدیریت تنظیمات فعال است.</p>
+          <h2 className="text-base font-bold text-[#F4F3F8]">{hasPermission(currentUser, 'view_settings') ? 'تنظیمات سیستم · حالت مشاهده' : 'گزارش ممیزی · حالت مشاهده'}</h2>
+          <p className="text-sm leading-7 text-[#B9B8C8]">{hasPermission(currentUser, 'view_settings')
+            ? 'حساب شما فقط مجوز مشاهده تنظیمات را دارد؛ تغییر هویت مطب، فهرست‌های سیستمی و قفل قابلیت‌ها فقط با مجوز مدیریت تنظیمات انجام می‌شود.'
+            : 'حساب شما فقط مجوز مشاهده گزارش ممیزی را دارد؛ تنظیمات و اطلاعات مدیریتی دیگر در این سطح قابل مشاهده نیست.'}</p>
         </div>
-        <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">هویت ثبت‌شده مطب</h3>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div><dt className="text-[#85869A]">نام مطب</dt><dd className="mt-1 font-semibold text-[#F4F3F8]">{clinicIdentity.name || 'ثبت نشده'}</dd></div>
@@ -512,8 +514,8 @@ export const SettingsPage: React.FC = () => {
             <div><dt className="text-[#85869A]">تلفن</dt><dd className="mt-1 text-[#B9B8C8]">{clinicIdentity.phone || '—'}</dd></div>
             <div><dt className="text-[#85869A]">آدرس</dt><dd className="mt-1 text-[#B9B8C8]">{clinicIdentity.address || '—'}</dd></div>
           </dl>
-        </div>
-        <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+        </div>}
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[#F4F3F8]">گزینه‌های فعال فهرست‌های قابل تنظیم</h3>
             <span className="text-[11px] text-[#85869A]">{toPersianDigits(activeOptions.length)} گزینه</span>
@@ -527,7 +529,7 @@ export const SettingsPage: React.FC = () => {
             ))}
             {activeOptions.length === 0 && <p className="text-xs text-[#85869A]">گزینه فعالی ثبت نشده است.</p>}
           </div>
-        </div>
+        </div>}
         {hasPermission(currentUser, 'view_audit') && (
           <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -558,7 +560,7 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
         )}
-        <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">وضعیت قفل قابلیت‌ها</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {featureFlags.map(flag => (
@@ -568,7 +570,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     );
   }
