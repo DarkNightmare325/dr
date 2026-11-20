@@ -468,7 +468,9 @@ ipcMain.handle('clinic-auth:status', (event) => {
     hasUsers: true, hasClinicData: true, requiresFirstRun: false,
     securityStatus: deviceSecurity.getStatus(),
   };
-  if (storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
+  if (storageStartupError || !clinicStore || !clinicAuth) {
+    throw new Error(storageStartupError || 'سرویس احراز هویت یا پایگاه داده آماده نیست.');
+  }
   return { ...clinicAuth.getStatus(), securityStatus: deviceSecurity?.getStatus() || null };
 });
 ipcMain.on('clinic-security:status', (event) => {
