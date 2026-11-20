@@ -3595,8 +3595,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewAllPayments = currentUser?.role === 'manager' ||
+    hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayrollPaymentDeductions = ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors']
     .some(permission => hasPermission(currentUser, permission));
+  const todayPaymentDate = toEnglishDigits(getCurrentJalaliDate()).replace(/-/g, '/').trim();
+  const normalizePaymentDate = (value: string) => toEnglishDigits(value || '').replace(/-/g, '/').trim();
+  const payrollPaymentDeductions = canViewPayrollPaymentDeductions
+    ? filterPayrollDiscountPayments(currentUser, payments)
+    : [];
+  const clientPaymentRows = canViewAllPayments
+    ? payments
+    : canViewPayments
+      ? [
+          ...payments.filter(payment => normalizePaymentDate(payment.dateJalali) === todayPaymentDate),
+          ...payrollPaymentDeductions.filter(payment => normalizePaymentDate(payment.dateJalali) !== todayPaymentDate),
+        ]
+      : payrollPaymentDeductions;
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs');
   const canViewInsuranceDirectory = canViewInsuranceWorklist(currentUser) || hasPermission(currentUser, 'view_tariffs');
@@ -3712,7 +3727,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addTreatment,
         updateTreatment,
         deleteTreatment,
-        payments: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewPayrollPaymentDeductions), canViewPayments ? payments : filterPayrollDiscountPayments(currentUser, payments)),
+        payments: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewPayrollPaymentDeductions), clientPaymentRows),
         addPayment,
         updatePayment,
         deletePayment,
