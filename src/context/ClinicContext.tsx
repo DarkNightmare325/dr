@@ -138,6 +138,7 @@ interface ClinicContextType {
   payments: PaymentRecord[];
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
+  deletePayment: (paymentId: string) => boolean;
   setEmployeeDiscountDeduction: (paymentId: string, deductFromSalary: boolean) => boolean;
   installmentPlans: InstallmentPlan[];
   organizationInstallmentDues: { organizationName: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
@@ -1823,6 +1824,31 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? { ...previous, balance: previous.balance + balanceDelta } : previous);
     }
     logAuditEvent('پرداخت', 'ویرایش رسید پرداخت', 'اطلاعات مجاز رسید اصلاح شد؛ جزئیات مبلغ در گزارش ممیزی امن ثبت می‌شود.', paymentId);
+    return true;
+  };
+
+  const deletePayment = (paymentId: string): boolean => {
+    if (!requirePermission('void_payments', 'پرداخت', 'ابطال رسید پرداخت')) return false;
+    const existing = payments.find((payment) => payment.id === paymentId);
+    if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
+      logAuditEvent('پرداخت', 'رد ابطال رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ابطال نیست.', paymentId, 'failure');
+      return false;
+    }
+    const patient = patients.find((item) => item.fileNumber === existing.fileNumber);
+    const restoredAmount = existing.isFullDiscountZeroReceipt
+      ? existing.discount : existing.netAmount + existing.discount;
+    if (!patient || !Number.isSafeInteger(restoredAmount) || restoredAmount <= 0 ||
+        !Number.isSafeInteger(patient.balance + restoredAmount)) {
+      logAuditEvent('پرداخت', 'رد ابطال رسید نامعتبر', 'بازیابی مانده پرونده پس از ابطال رسید از محدوده عددی مجاز خارج می‌شود.', paymentId, 'failure');
+      return false;
+    }
+    setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+    setPatients((previous) => previous.map((item) => item.id === patient.id
+      ? { ...item, balance: item.balance + restoredAmount } : item));
+    setActivePatient((previous) => previous?.id === patient.id
+      ? { ...previous, balance: previous.balance + restoredAmount } : previous);
+    logAuditEvent('پرداخت', 'ابطال رسید پرداخت', 'رسید عادی ابطال شد؛ مانده پرونده به میزان اثر مالی رسید اصلاح گردید.', `رسید ${existing.receiptNumber}`);
     return true;
   };
 
@@ -3528,6 +3554,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         updatePayment,
+        deletePayment,
         setEmployeeDiscountDeduction,
         installmentPlans: exposeRecordsToClient(canExposeClinicData && canViewPatientInstallments,
           (canViewAllInstallments(currentUser)

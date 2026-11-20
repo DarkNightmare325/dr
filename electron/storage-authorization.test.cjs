@@ -1488,6 +1488,26 @@ test('Main-generated financial audit covers payments, submission, review, insura
   ), /حساب ثبت‌کننده گزارش مالی/);
 });
 
+test('voided payments create an append-only financial audit event with the original receipt values', () => {
+  const { createFinancialAuditEvents } = require('./storage-authorization.cjs');
+  const receipt = {
+    id: 'pay-audit-void', receiptNumber: 6123, fileNumber: 9, grossAmount: 1250,
+    discount: 250, netAmount: 1000, cashAmount: 1000, cardAmount: 0,
+    paymentMethod: 'cash', dateJalali: '1405/08/28', time: '10:30',
+    createdBy: 'Cashier',
+  };
+  const events = createFinancialAuditEvents({ payments: [receipt] }, { payments: [] },
+    { userId: 'manager-void', role: 'manager', permissions: [] },
+    [{ id: 'manager-void', fullName: 'Clinic Manager', isActive: true }],
+    new Date('2026-11-20T10:00:00.000Z'));
+  const event = events.find(item => item.action === 'ابطال رسید پرداخت');
+  assert.ok(event);
+  assert.equal(event.actorName, 'Clinic Manager');
+  assert.equal(event.previousValues.receiptNumber, 6123);
+  assert.equal(event.previousValues.grossAmount, 1250);
+  assert.equal(event.outcome, 'success');
+});
+
 test('audit history is append-only and Renderer cannot forge actor or timestamp', () => {
   const original = [{ id: 'old-log', actorId: 'u-old', actorName: 'Old Actor', module: 'patients', action: 'old event', timestampJalali: '1405/01/01', outcome: 'success' }];
   const changedAndNew = [
@@ -1808,6 +1828,30 @@ test('daily payment readers cannot edit historical receipts or omit visible same
   assert.throws(() => mergePayments(existing, [existing[0]], session, today), /حذف رسید/);
 });
 
+test('ordinary receipts can be voided only with the dedicated permission and installment receipts stay protected', () => {
+  const today = '1405/08/28';
+  const ordinary = {
+    id: 'pay-voidable', fileNumber: 1, dateJalali: today, grossAmount: 100,
+    discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash',
+  };
+  assert.deepEqual(JSON.parse(mergePayments([ordinary], [], {
+    role: 'manager', userId: 'manager-1', permissions: [],
+  }, today)), []);
+  assert.deepEqual(JSON.parse(mergePayments([ordinary], [], {
+    role: 'accountant', userId: 'accountant-1', permissions: ['view_payments', 'void_payments'],
+  }, today)), []);
+  assert.throws(() => mergePayments([ordinary], [], {
+    role: 'receptionist', userId: 'reception-1', permissions: ['view_payments'],
+  }, today), /مجوز مستقل ابطال/);
+  const installment = {
+    ...ordinary, id: 'pay-installment', notes: 'پرداخت قسط',
+    installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1',
+  };
+  assert.throws(() => mergePayments([installment], [], {
+    role: 'manager', userId: 'manager-1', permissions: [],
+  }, today), /اقساط یا پیش‌پرداخت/);
+});
+
 test('payment creation without history access preserves all existing receipts', () => {
   const existing = [{ id: 'pay-old', dateJalali: '1405/08/27', grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash' }];
   const incoming = [{ id: 'pay-new', dateJalali: '1405/08/28', grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0, paymentMethod: 'cash' }];
@@ -1987,6 +2031,20 @@ test('installment receipts are bound to the exact plan and installment, not only
     [], [], [], [{ ...receipt, fileNumber: 2 }],
     [], [], previousPlans, nextPlans,
   ), /همان طرح/);
+});
+
+test('voiding a normal receipt restores the patient balance without allowing installment receipt deletion', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const receipt = {
+    id: 'pay-voided', fileNumber: 7, grossAmount: 130, discount: 30,
+    netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'cash',
+  };
+  const deltas = calculatePatientBalanceDeltas([], [], [receipt], [], [], [], [], []);
+  assert.equal(deltas.get(7), 130);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [{
+    ...receipt, installmentPaymentKind: 'installment', installmentPlanId: 'plan-1',
+    installmentId: 'inst-1', notes: 'پرداخت قسط',
+  }], [], [], [], [], []), /اقساط|پیش‌پرداخت/);
 });
 
 test('installment receipt text alone cannot bypass patient balance validation', () => {

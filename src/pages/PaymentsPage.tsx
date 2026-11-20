@@ -18,6 +18,7 @@ import {
   Calendar,
   X,
   Pencil,
+  Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
@@ -34,6 +35,7 @@ export const PaymentsPage: React.FC = () => {
     payments,
     addPayment,
     updatePayment,
+    deletePayment,
     installmentPlans,
     organizationInstallmentDues,
     addInstallmentPlan,
@@ -362,6 +364,21 @@ export const PaymentsPage: React.FC = () => {
     }
     setEditingPayment(null);
     alert('رسید پرداخت با موفقیت اصلاح شد و تغییر مانده بیمار ثبت گردید.');
+  };
+
+  const handleVoidPayment = (payment: PaymentRecord) => {
+    if (!hasPermission(currentUser, 'void_payments')) return;
+    if (payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) {
+      alert('رسیدهای اقساط و پیش‌پرداخت طرح از این مسیر قابل ابطال نیستند.');
+      return;
+    }
+    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} باطل شود؟ مبلغ آن به مانده پرونده بیمار بازگردانده می‌شود. سابقه ابطال در گزارش ممیزی باقی می‌ماند.`)) return;
+    if (!deletePayment(payment.id)) {
+      alert('ابطال رسید انجام نشد؛ مجوز و مانده پرونده را بررسی کنید.');
+      return;
+    }
+    alert('رسید با موفقیت ابطال شد و مانده پرونده اصلاح گردید.');
   };
 
   const patientPayments = activePatient
@@ -1009,7 +1026,7 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
                 <th className="py-2.5 text-center">چاپ مجدد</th>
-                {hasPermission(currentUser, 'edit_payments') && <th className="py-2.5 text-center">ویرایش</th>}
+                {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && <th className="py-2.5 text-center">عملیات</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
@@ -1032,14 +1049,19 @@ export const PaymentsPage: React.FC = () => {
                       <Printer size={14} />
                     </button>
                   </td>
-                  {hasPermission(currentUser, 'edit_payments') && (
+                  {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && (
                     <td className="py-3 text-center">
                       {(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId &&
                         !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? (
-                        <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید">
-                          <Pencil size={14} />
-                        </button>
-                      ) : <span className="text-[10px] text-[#85869A]">غیرقابل‌ویرایش</span>}
+                        <div className="inline-flex items-center gap-1">
+                          {hasPermission(currentUser, 'edit_payments') && (
+                            <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>
+                          )}
+                          {hasPermission(currentUser, 'void_payments') && (
+                            <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="ابطال رسید پرداخت"><Trash2 size={14} /></button>
+                          )}
+                        </div>
+                      ) : <span className="text-[10px] text-[#85869A]">رسید اقساط — عملیات محدود</span>}
                     </td>
                   )}
                 </tr>

@@ -51,6 +51,7 @@ export const PatientsPage: React.FC = () => {
     updateTreatment,
     deleteTreatment,
     updatePayment,
+    deletePayment,
     getOptionsFor,
     insurers,
     staffList,
@@ -98,6 +99,7 @@ export const PatientsPage: React.FC = () => {
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
   const canDeleteTreatments = hasPermission(currentUser, 'delete_treatments');
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
+  const canVoidPayments = hasPermission(currentUser, 'void_payments');
   const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials') && canViewFinance;
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
@@ -459,6 +461,17 @@ export const PatientsPage: React.FC = () => {
     setEditingPatientPayment(null);
     alert('رسید پرداخت اصلاح شد و مانده پرونده به‌روزرسانی گردید.');
   };
+  const handleVoidPatientPayment = (payment: PaymentRecord) => {
+    if (!canVoidPayments || payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) return;
+    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} باطل شود؟ مبلغ آن به مانده پرونده بازگردانده می‌شود و سابقه ابطال در گزارش ممیزی حفظ خواهد شد.`)) return;
+    if (!deletePayment(payment.id)) {
+      alert('ابطال رسید انجام نشد؛ مجوز و مانده پرونده را بررسی کنید.');
+      return;
+    }
+    alert('رسید با موفقیت ابطال شد و مانده پرونده اصلاح گردید.');
+  };
+
   // Filtered relations
   const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
   const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
@@ -962,7 +975,7 @@ export const PatientsPage: React.FC = () => {
                       </label>
                       <label className="block text-[11px] font-medium text-[#B9B8C8]">
                         سقف تعهد این معرفی‌نامه (ریال)
-                        <input type="text" inputMode="numeric" required value={newReferralCapAmount} onChange={(e) => setNewReferralCapAmount(e.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" placeholder="مبلغ سقف" />
+                        <input type="text" inputMode="numeric" required value={newReferralCapAmount} onChange={(e) => setNewReferralCapAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1.5 h-10 w-full rounded-xl border border-[#41404E] bg-[#2B2C38] px-3 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] focus:ring-2 focus:ring-[#8B5CF6]/15" placeholder="مبلغ سقف" />
                       </label>
                       <div className="flex items-end md:col-span-6 md:justify-end">
                         <button type="button" onClick={handleAddReferralLetter} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#8B5CF6] px-5 text-xs font-bold text-white shadow-md shadow-[#8B5CF6]/15 transition hover:bg-[#9B70FA] md:w-auto">
@@ -1031,7 +1044,7 @@ export const PatientsPage: React.FC = () => {
                               type="text"
                               inputMode="numeric"
                               value={capDraft}
-                              onChange={(e) => setReferralCapDrafts((previous) => ({ ...previous, [letter.id]: e.target.value }))}
+                              onChange={(e) => setReferralCapDrafts((previous) => ({ ...previous, [letter.id]: formatCurrencyWithCommas(e.target.value) }))}
                               className="mt-1 h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-2.5 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA]"
                               placeholder="سقف معرفی‌نامه"
                             />
@@ -1162,7 +1175,7 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">روش پرداخت</th>
                     <th className="py-2">شماره پیگیری</th>
                     <th className="py-2">ثبت کننده</th>
-                    {canEditPayments && <th className="py-2">عملیات</th>}
+                    {(canEditPayments || canVoidPayments) && <th className="py-2">عملیات</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -1174,12 +1187,12 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#B9B8C8]">{p.paymentMethod}</td>
                       <td className="py-2.5 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                       <td className="py-2.5 text-[#F4F3F8]">{p.createdBy}</td>
-                      {canEditPayments && <td className="py-2.5 text-center">{(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId && !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button> : <span className="text-[10px] text-[#85869A]">غیرقابل‌ویرایش</span>}</td>}
+                      {(canEditPayments || canVoidPayments) && <td className="py-2.5 text-center">{(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId && !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? <div className="inline-flex items-center gap-1">{canEditPayments && <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}{canVoidPayments && <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="ابطال رسید پرداخت"><Trash2 size={14} /></button>}</div> : <span className="text-[10px] text-[#85869A]">رسید اقساط — عملیات محدود</span>}</td>}
                     </tr>
                   ))}
                   {patientPayments.length === 0 && (
                     <tr>
-                      <td colSpan={6 + (canEditPayments ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={6 + ((canEditPayments || canVoidPayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>

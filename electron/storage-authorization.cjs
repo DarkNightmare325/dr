@@ -385,6 +385,7 @@ function calculatePatientBalanceDeltas(
   const oldPayments = parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده');
   const newPayments = parseRecordArray(nextPaymentsRaw, 'پرداخت‌های ارسالی');
   const oldPaymentMap = recordMap(oldPayments, 'رسید پرداخت');
+  const newPaymentMap = recordMap(newPayments, 'رسید پرداخت');
   const installmentReceiptTotals = new Map();
   const downpaymentReceiptTotals = new Map();
   for (const payment of newPayments) {
@@ -457,6 +458,19 @@ function calculatePatientBalanceDeltas(
     const amount = payment.isFullDiscountZeroReceipt === true ? payment.discount : payment.netAmount + payment.discount;
     if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('مبلغ رسید برای محاسبه مانده بیمار معتبر نیست.');
     add(payment.fileNumber, -amount);
+  }
+  for (const [id, previousPayment] of oldPaymentMap) {
+    if (newPaymentMap.has(id)) continue;
+    if (previousPayment.installmentPaymentKind || previousPayment.installmentPlanId || previousPayment.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previousPayment.notes || '')) {
+      throw new Error('ابطال رسید مرتبط با اقساط یا پیش‌پرداخت طرح مجاز نیست.');
+    }
+    const restoredAmount = previousPayment.isFullDiscountZeroReceipt === true
+      ? previousPayment.discount : previousPayment.netAmount + previousPayment.discount;
+    if (!Number.isSafeInteger(restoredAmount) || restoredAmount <= 0) {
+      throw new Error('مبلغ رسید ابطال‌شده برای اصلاح مانده بیمار معتبر نیست.');
+    }
+    add(previousPayment.fileNumber, restoredAmount);
   }
   const installmentKeys = new Set([...installmentPaidDeltas.keys(), ...installmentReceiptTotals.keys()]);
   for (const installmentKey of installmentKeys) {
@@ -869,6 +883,15 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
       const action = config.updatedAction ? config.updatedAction(old, record, changed) : config.createdAction;
       addEvent(config.module, action, id, old, record, changed, config.updatedDetails || config.createdDetails);
     }
+    if (config.deletedAction) {
+      for (const [id, record] of before) {
+        if (after.has(id)) continue;
+        const deletedFields = (config.deletedFields || config.fields)
+          .filter(field => Object.prototype.hasOwnProperty.call(record, field));
+        addEvent(config.module, config.deletedAction, id, record, null,
+          deletedFields, config.deletedDetails || config.deletedAction);
+      }
+    }
   };
 
   diffCollection('payments', 'رسید پرداخت', {
@@ -884,6 +907,8 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
       'installmentPlanId', 'installmentId', 'installmentPaymentKind'],
     createdDetails: 'رسید دریافت وجه در Main Process ثبت شد.',
     updatedDetails: 'اصلاح مجاز رسید پرداخت در Main Process ثبت شد.',
+    deletedAction: 'ابطال رسید پرداخت',
+    deletedDetails: 'رسید پرداخت با مجوز مستقل ابطال شد؛ اثر مالی آن در مانده پرونده منعکس شد.',
   });
 
   diffCollection('claims', 'سند بیمه', {
@@ -1495,7 +1520,15 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   for (const [id, previous] of before) {
     const nextPayment = after.get(id);
     if (!nextPayment) {
-      if (canSeeExistingPayment(previous)) throw new Error('حذف رسید پرداخت مجاز نیست؛ اصلاحات مالی باید با سند معکوس ثبت شوند.');
+      if (canSeeExistingPayment(previous)) {
+        if (!manager && !permissions.has('void_payments')) {
+          throw new Error('برای ابطال رسید پرداخت، مجوز مستقل ابطال پرداخت لازم است.');
+        }
+        if (previous.installmentPaymentKind || previous.installmentPlanId || previous.installmentId ||
+            /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previous.notes || '')) {
+          throw new Error('رسیدهای مرتبط با اقساط یا پیش‌پرداخت طرح از این مسیر قابل ابطال نیستند.');
+        }
+      }
       continue;
     }
     if (JSON.stringify(stable(previous)) === JSON.stringify(stable(nextPayment))) continue;

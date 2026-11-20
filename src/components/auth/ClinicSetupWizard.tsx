@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Building2, Users, ShieldCheck, Plus, CheckCircle2, ChevronLeft, Stethoscope } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { Permission, Staff, UserRole } from '../../types';
-import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId } from '../../utils/jalali';
+import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId, formatCurrencyWithCommas } from '../../utils/jalali';
 import { isValidJalaliDate } from '../../utils/financialValidation';
 
 const roleLabels: Record<Exclude<UserRole, 'software_support'>, string> = {
@@ -24,6 +24,7 @@ const permissionGroups: { title: string; items: { key: Permission; label: string
   ]},
   { title: 'مالی و بیمه', items: [
     { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
+    { key: 'void_payments', label: 'ابطال رسید پرداخت' },
     { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' }, { key: 'manage_installments', label: 'مدیریت اقساط' },
     { key: 'manage_installments_restricted', label: 'ثبت محدود پرداخت اقساط' }, { key: 'view_accounting', label: 'مشاهده حسابداری' },
     { key: 'manage_expenses', label: 'ثبت هزینه' }, { key: 'settle_doctors', label: 'تسویه پزشکان' },
@@ -285,10 +286,10 @@ export const ClinicSetupWizard: React.FC = () => {
                   </select>
                 </label>
                 <label className="text-xs text-[#B9B8C8]">مبلغ پایه (ریال)
-                  <input inputMode="numeric" value={baseRate} onChange={e => setBaseRate(e.target.value)} className={fieldClass} />
+                  <input inputMode="numeric" value={baseRate} onChange={e => setBaseRate(formatCurrencyWithCommas(e.target.value))} className={fieldClass} />
                 </label>
                 {payModel === 'fixed_overtime' && <label className="text-xs text-[#B9B8C8]">نرخ اضافه‌کاری (ریال) *
-                  <input inputMode="numeric" value={overtimeRate} onChange={e => setOvertimeRate(e.target.value)} className={fieldClass} />
+                  <input inputMode="numeric" value={overtimeRate} onChange={e => setOvertimeRate(formatCurrencyWithCommas(e.target.value))} className={fieldClass} />
                 </label>}
               </div>
               <div className="rounded-lg border border-[#3D4050] bg-[#1E202A] p-3 space-y-3">
@@ -342,7 +343,7 @@ export const ClinicSetupWizard: React.FC = () => {
                   <input maxLength={10} placeholder="۱۴۰۵/۱۲/۲۹" value={insurerValidity} onChange={e => setInsurerValidity(e.target.value)} className={fieldClass} />
                 </label>
                 <label className="text-xs text-[#B9B8C8]">سقف تعهد (ریال، اختیاری)
-                  <input inputMode="numeric" value={insurerCap} onChange={e => setInsurerCap(e.target.value)} className={fieldClass} />
+                  <input inputMode="numeric" value={insurerCap} onChange={e => setInsurerCap(formatCurrencyWithCommas(e.target.value))} className={fieldClass} />
                 </label>
               </div>
               <div className="flex justify-end"><button type="button" onClick={addInsurer} className="rounded-lg border border-[#8B5CF6]/50 bg-[#8B5CF6]/15 px-4 py-2 text-xs font-bold text-[#C4B5FD]">افزودن بیمه</button></div>
