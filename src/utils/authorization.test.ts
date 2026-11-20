@@ -496,6 +496,15 @@ test('insurance payment receivers get claim and receipt worklists without referr
   assert.equal(canViewInsuranceReferralPatients(receiver), false);
   assert.equal(canViewInsuranceReceipts(receiver), true);
 });
+ 
+test('accounting readers can reconcile claims and receipts without seeing the full referral-patient directory', () => {
+  const accountant: Pick<User, 'role' | 'permissions'> = {
+    role: 'accountant', permissions: ['view_accounting'],
+  };
+  assert.equal(canViewInsuranceWorklist(accountant), true);
+  assert.equal(canViewInsuranceReceipts(accountant), true);
+  assert.equal(canViewInsuranceReferralPatients(accountant), false);
+});
 
 test('claim submitters may update referral fields through the dedicated workflow grant', () => {
   const submitter: Pick<User, 'role' | 'permissions'> = {
