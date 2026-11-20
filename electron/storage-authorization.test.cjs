@@ -69,6 +69,25 @@ test('accounting lookup can read national ID only after the manager grants that 
   assert.equal(withGrant.address, undefined);
 });
 
+test('all-history patient and treatment permissions expose the corresponding profile and clinical fields', () => {
+  const source = patient({
+    fatherName: 'Father',
+    drugAllergies: 'Allergy',
+    notes: 'Clinical note',
+  });
+  const [patientViewer] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_all_patients'],
+  }));
+  const [treatmentViewer] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_all_treatments'],
+  }));
+  assert.equal(patientViewer.fatherName, 'Father');
+  assert.equal(treatmentViewer.drugAllergies, 'Allergy');
+  assert.equal(treatmentViewer.notes, 'Clinical note');
+  assert.equal(patientViewer.balance, 0);
+  assert.equal(treatmentViewer.nationalId, '');
+});
+
 test('patient list IPC redacts financial, insurance, and clinical fields without their permissions', () => {
   const record = patient({
     balance: 725000,
