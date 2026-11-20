@@ -15,7 +15,7 @@ import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
-import { canAccessDocumentsModule } from './utils/authorization';
+import { canAccessClinicModule } from './utils/authorization';
 
 // Load module pages on demand so the initial application bundle stays smaller.
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
@@ -46,7 +46,27 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const storageSectionLabels: Record<string, string> = {
+    users: 'حساب‌های کاربری',
+    identity: 'اطلاعات مطب',
+    patients: 'پرونده بیماران',
+    appointments: 'نوبت‌ها',
+    treatments: 'درمان‌ها',
+    payments: 'دریافت‌ها و پرداخت‌ها',
+    installment_plans: 'اقساط',
+    insurers: 'شرکت‌های بیمه',
+    tariffs: 'تعرفه‌ها',
+    claims: 'اسناد بیمه',
+    insurance_receipts: 'دریافت‌های بیمه',
+    expenses: 'هزینه‌ها',
+    staff: 'پرسنل',
+    shifts: 'شیفت‌ها',
+    inventory: 'انبار',
+    inventory_tx: 'گردش انبار',
+    audit: 'سوابق فعالیت',
+    workday: 'روز کاری',
+  };
 
   // Keep the explicitly selected patient when opening Documents from an insurance referral.
   // The patient context is still cleared on every other module transition.
@@ -60,6 +80,65 @@ const AppContent: React.FC = () => {
       <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
     </div>
   ) : null;
+
+  // A rejected/temporary write must stop further edits until the renderer reloads
+  // from the last committed database snapshot, but it must not trigger backup recovery.
+  if (storageOperationError && !storageWarning) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
+          <section role="alert" aria-live="assertive" className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+            <div className="border-b border-rose-100 bg-rose-50 px-6 py-5 sm:px-8">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-rose-700">خطای ذخیره‌سازی</p>
+                  <h1 className="mt-1 text-xl font-black leading-8 text-slate-900">
+                    {storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}
+                  </h1>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-5 px-6 py-6 sm:px-8 sm:py-8">
+              <p className="text-base leading-8 text-slate-700">
+                تغییر اخیر در پایگاه داده ثبت نشده است. این پیام به‌تنهایی به معنی خراب شدن اطلاعات قبلی نیست. برای جلوگیری از ثبت ناقص اطلاعات، ادامهٔ کار موقتاً متوقف شده است.
+              </p>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h2 className="text-sm font-extrabold text-slate-900">علت گزارش‌شده</h2>
+                <p dir="auto" className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose-200 bg-white px-4 py-4 text-base font-semibold leading-8 text-slate-900 select-text">
+                  {storageOperationError.message || 'جزئیات خطا از سرویس ذخیره‌سازی دریافت نشد.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-bold text-slate-700">بخش‌های درگیر:</span>
+                  <span className="rounded-lg bg-slate-200 px-3 py-1.5 font-semibold text-slate-800">
+                    {storageOperationError.keys.map((key) => storageSectionLabels[key] || key).join('، ') || 'ثبت اطلاعات'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
+                <p className="text-sm font-bold text-amber-950">چه کاری انجام بدهی؟</p>
+                <p className="mt-2 text-sm leading-7 text-amber-900">
+                  از متن «علت گزارش‌شده» عکس بگیر یا آن را برای من بفرست. سپس برنامه را بازخوانی می‌کنیم تا آخرین اطلاعاتی که با موفقیت ذخیره شده‌اند دوباره بارگذاری شوند. فعلاً فایل پشتیبان را بازیابی نکن.
+                </p>
+              </div>
+
+              <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-extrabold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-300">
+                بازخوانی برنامه و دریافت آخرین اطلاعات ذخیره‌شده
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   // A storage integrity warning must block every authenticated workflow.
   // Never allow financial or clinical edits while persisted data may be inconsistent.
@@ -81,9 +160,13 @@ const AppContent: React.FC = () => {
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
-          {storageWarning
-            ? <StorageRecovery />
-            : !hasExistingUsers ? <FirstRunSetup /> : <LoginScreen />}
+          {authBootstrapStatus === 'checking'
+            ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
+            : authBootstrapStatus === 'recovery'
+              ? <StorageRecovery />
+              : authBootstrapStatus === 'first-run' && !hasExistingUsers
+                ? <FirstRunSetup />
+                : <LoginScreen />}
         </div>
       </div>
     );
@@ -121,22 +204,8 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // Guard routes as well as sidebar visibility; dashboard shortcuts must not bypass permissions.
-  const manager = currentUser.role === 'manager';
-  // Technical administration is not blanket access to patient or financial records.
-  const elevated = manager;
-  const modulePermissions: Record<string, import('./types').Permission> = {
-    patients: 'view_patients',
-    appointments: 'view_appointments',
-    treatments: 'view_treatments',
-    payments: 'view_payments',
-    insurance: 'view_insurance',
-    accounting: 'view_accounting',
-    staff: 'view_staff',
-    inventory: 'view_inventory',
-    reports: 'view_reports',
-    documents: 'print_documents',
-  };
+  // Module entry and data access are separate: this gate lets an action-capable
+  // user open the workflow, while Context and Electron IPC enforce view/write grants.
   const moduleFeatures: Record<string, string> = {
     patients: 'module_patients',
     appointments: 'module_appointments',
@@ -149,14 +218,7 @@ const AppContent: React.FC = () => {
     reports: 'module_reports',
     documents: 'module_documents',
   };
-  const hasModulePermission =
-    activeModule === 'dashboard'
-      ? elevated || currentUser.permissions?.includes('view_dashboard')
-      : activeModule === 'settings'
-        ? elevated || currentUser.permissions?.includes('manage_settings')
-        : activeModule === 'documents'
-          ? elevated || canAccessDocumentsModule(currentUser)
-          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+  const hasModulePermission = canAccessClinicModule(currentUser, activeModule);
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
@@ -169,6 +231,8 @@ const AppContent: React.FC = () => {
       );
     }
     switch (activeModule) {
+      case 'change-password':
+        return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
       case 'dashboard':
         return <DashboardPage />;
       case 'patients':

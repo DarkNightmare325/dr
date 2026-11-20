@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -63,11 +63,6 @@
     "edit_patients": {
       "module": "patients",
       "label": "edit patients",
-      "legacy": true
-    },
-    "delete_patients": {
-      "module": "patients",
-      "label": "delete patients",
       "legacy": true
     },
     "print_patients": {
@@ -654,6 +649,38 @@
       "module": "payments",
       "label": "view all payments",
       "legacy": false
+    },
+    "edit_insurance_only_treatments": {
+      "module": "treatments",
+      "label": "edit insurance-only treatment flag",
+      "legacy": false
+    },
+    "export_inventory": {
+      "label": "خروجی اطلاعات انبار",
+      "module": "inventory"
+    },
+    "view_inventory_transactions": {
+      "label": "مشاهده تاریخچه گردش انبار",
+      "module": "inventory"
+    },
+    "print_payroll": {
+      "label": "چاپ فیش و گزارش حقوق",
+      "module": "payroll"
+    },
+    "view_patient_payment_balance": {
+      "module": "payments",
+      "label": "مشاهده مانده پرونده برای ثبت و دریافت وجه",
+      "legacy": false
+    },
+    "select_doctors": {
+      "module": "staff_selection",
+      "label": "select active doctors in operational forms",
+      "legacy": false
+    },
+    "select_assistants": {
+      "module": "staff_selection",
+      "label": "select active assistants in clinical forms",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -706,7 +733,13 @@
       "create_appointments",
       "edit_appointments",
       "view_payments",
-      "create_payments"
+      "create_payments",
+      "print_documents",
+      "print_appointments",
+      "view_treatments",
+      "pay_installments",
+      "view_patient_payment_balance",
+      "select_doctors"
     ],
     "doctor": [
       "view_dashboard",
@@ -720,11 +753,16 @@
     "insurance_manager": [
       "view_dashboard",
       "view_insurance",
-      "view_insurance_services",
-      "create_insurance_services",
-      "edit_insurance_services",
       "view_insurance_only_treatments",
-      "view_treatments"
+      "view_treatments",
+      "submit_insurance_claims",
+      "receive_insurance_payments",
+      "view_patients",
+      "print_documents",
+      "print_reports",
+      "print_insurance_services",
+      "approve_insurance",
+      "view_national_id"
     ],
     "assistant": [
       "view_dashboard",

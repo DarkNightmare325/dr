@@ -1,0 +1,29 @@
+{
+  "version": 6,
+  "managerOnly": [
+    "create_users",
+    "edit_users",
+    "deactivate_users",
+    "reset_user_passwords",
+    "view_permissions",
+    "manage_permissions",
+    "create_backup",
+    "restore_backup",
+    "manage_settings"
+  ],
+  "unavailable": [
+    "manage_accounting",
+    "manage_document_templates",
+    "view_insurance_services",
+    "create_insurance_services",
+    "edit_insurance_services",
+    "delete_insurance_services",
+    "approve_insurance_services",
+    "edit_expenses",
+    "delete_expenses",
+    "approve_expenses"
+  ],
+  "systemOnly": [
+    "record_audit_events"
+  ]
+}

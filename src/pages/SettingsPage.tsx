@@ -25,7 +25,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
-import { hasPermission } from '../utils/authorization';
+import { hasPermission, canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
@@ -241,7 +241,7 @@ export const SettingsPage: React.FC = () => {
     { title: 'پرونده بیماران', items: [
       { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
       { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
-      { key: 'delete_patients', label: 'غیرفعال‌سازی پرونده' }, { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
+      { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
     ]},
     { title: 'نوبت‌دهی و درمان', items: [
       { key: 'view_appointments', label: 'مشاهده نوبت‌ها' }, { key: 'create_appointments', label: 'ثبت نوبت' },
@@ -318,7 +318,8 @@ export const SettingsPage: React.FC = () => {
   const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
   for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
     if (existingPermissionKeys.has(key as Permission)) continue;
-    const groupTitle = permissionModuleGroups[definition.module] || 'مدیریت و امنیت';
+    const moduleKey = 'module' in definition ? definition.module : 'permissions';
+    const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
     let group = permissionGroups.find(item => item.title === groupTitle);
     if (!group) {
       group = { title: groupTitle, items: [] };
@@ -330,7 +331,7 @@ export const SettingsPage: React.FC = () => {
       : key.startsWith('create_insurance_only_') ? 'create_insurance_only'
       : key.split('_')[0];
     const label = specialPermissionLabels[key as Permission] ||
-      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[definition.module] || definition.module));
+      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[moduleKey] || moduleKey));
     group.items.push({ key: key as Permission, label });
     existingPermissionKeys.add(key as Permission);
   }
@@ -472,6 +473,131 @@ export const SettingsPage: React.FC = () => {
   };
 
   const canManageFeatures = hasPermission(currentUser, 'manage_features');
+  const canManageSettings = hasPermission(currentUser, 'manage_settings');
+  const canExportAudit = hasPermission(currentUser, 'export_audit');
+  const handleExportAudit = () => {
+    const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
+    const rows: unknown[][] = [
+      ['زمان', 'شناسه عامل', 'نام عامل', 'ماژول', 'عملیات', 'هدف', 'جزئیات', 'نتیجه', 'دلیل'],
+      ...auditLogs.map(log => [
+        log.timestampJalali, log.actorId, log.actorName, log.module,
+        log.action, log.target || '', log.details || '', log.outcome, log.reason || '',
+      ]),
+    ];
+    if (auditLogs.length === 0) {
+      alert('رویدادی برای خروجی وجود ندارد.');
+      return;
+    }
+    const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'clinic-audit-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  if (!canManageSettings) {
+    const activeOptions = configurableOptions.filter(option => option.isActive);
+    return (
+      <div className="space-y-4" dir="rtl">
+        <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-6 space-y-2">
+          <h2 className="text-base font-bold text-[#F4F3F8]">{hasPermission(currentUser, 'view_settings') ? 'تنظیمات سیستم · حالت مشاهده' : 'گزارش ممیزی · حالت مشاهده'}</h2>
+          <p className="text-sm leading-7 text-[#B9B8C8]">{hasPermission(currentUser, 'view_settings')
+            ? 'حساب شما فقط مجوز مشاهده تنظیمات را دارد؛ تغییر هویت مطب، فهرست‌های سیستمی و قفل قابلیت‌ها فقط با مجوز مدیریت تنظیمات انجام می‌شود.'
+            : 'حساب شما فقط مجوز مشاهده گزارش ممیزی را دارد؛ تنظیمات و اطلاعات مدیریتی دیگر در این سطح قابل مشاهده نیست.'}</p>
+        </div>
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+          <h3 className="text-sm font-bold text-[#F4F3F8]">هویت ثبت‌شده مطب</h3>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div><dt className="text-[#85869A]">نام مطب</dt><dd className="mt-1 font-semibold text-[#F4F3F8]">{clinicIdentity.name || 'ثبت نشده'}</dd></div>
+            <div><dt className="text-[#85869A]">عنوان زیرنام</dt><dd className="mt-1 text-[#B9B8C8]">{clinicIdentity.subtitle || '—'}</dd></div>
+            <div><dt className="text-[#85869A]">تلفن</dt><dd className="mt-1 text-[#B9B8C8]">{clinicIdentity.phone || '—'}</dd></div>
+            <div><dt className="text-[#85869A]">آدرس</dt><dd className="mt-1 text-[#B9B8C8]">{clinicIdentity.address || '—'}</dd></div>
+          </dl>
+        </div>}
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">گزینه‌های فعال فهرست‌های قابل تنظیم</h3>
+            <span className="text-[11px] text-[#85869A]">{toPersianDigits(activeOptions.length)} گزینه</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {activeOptions.map(option => (
+              <div key={option.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3">
+                <p className="text-[10px] text-[#85869A]">{option.categoryKey}</p>
+                <p className="mt-1 text-xs font-semibold text-[#D8D7E1]">{option.label}</p>
+              </div>
+            ))}
+            {activeOptions.length === 0 && <p className="text-xs text-[#85869A]">گزینه فعالی ثبت نشده است.</p>}
+          </div>
+        </div>}
+        {(hasPermission(currentUser, 'view_audit') || canExportAudit) && (
+          <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">{hasPermission(currentUser, 'view_audit') ? 'گزارش ممیزی · فقط مشاهده' : 'خروجی ممیزی'}</h3>
+                {hasPermission(currentUser, 'view_audit') && <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditLogs.length)} رویداد قابل مشاهده</p>}
+              </div>
+              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] flex items-center gap-1.5">
+                <Download size={14} /> خروجی ممیزی
+              </button>}
+            </div>
+            {hasPermission(currentUser, 'view_audit') ? <div className="max-h-[420px] overflow-auto rounded-xl border border-[#3D4050]">
+              <table className="w-full text-right text-[11px]">
+                <thead className="sticky top-0 bg-[#2B2D39] text-[#85869A]">
+                  <tr><th className="p-2">زمان</th><th className="p-2">کاربر</th><th className="p-2">بخش</th><th className="p-2">عملیات</th><th className="p-2">نتیجه</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]">
+                  {auditLogs.map(log => <tr key={log.id}>
+                    <td className="p-2 whitespace-nowrap text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
+                    <td className="p-2 text-[#D8D7E1]">{log.actorName}</td>
+                    <td className="p-2 text-[#B9B8C8]">{log.module}</td>
+                    <td className="p-2 text-[#F4F3F8]">{log.action}</td>
+                    <td className={`p-2 ${log.outcome === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>{log.outcome === 'success' ? 'موفق' : 'ناموفق'}</td>
+                  </tr>)}
+                  {auditLogs.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-[#85869A]">رویدادی برای نمایش وجود ندارد.</td></tr>}
+                </tbody>
+              </table>
+            </div> : <p className="rounded-xl bg-[#2B2D39] p-3 text-xs leading-6 text-[#B9B8C8]">این حساب فقط مجوز خروجی گرفتن از گزارش ممیزی را دارد و امکان مشاهدهٔ ردیف‌ها در برنامه برای آن فعال نیست.</p>}
+          </div>
+        )}
+        {canManageFeatures && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#F4F3F8]">کنترل قابلیت‌ها توسط مسئول فنی</h3>
+            <p className="mt-1 text-xs leading-6 text-[#B9B8C8]">این حساب فقط کنترل قفل قابلیت‌ها را دارد؛ سایر تنظیمات مدیریتی و اطلاعات کاربران در دسترس آن نیست.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {featureFlags.map(flag => (
+              <div key={flag.key} className="flex items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#F4F3F8]">{flag.name}</p>
+                  <p className="mt-1 text-[10px] text-[#85869A]">{flag.isPermanent ? 'قفل‌ناپذیر · هسته امنیتی' : flag.isLocked ? 'قفل شده' : 'آزاد'}</p>
+                </div>
+                {!flag.isPermanent && <button type="button" onClick={() => {
+                  const reason = window.prompt(flag.isLocked ? 'دلیل آزادسازی این قابلیت را وارد کنید:' : 'دلیل قفل کردن این قابلیت را وارد کنید:');
+                  if (!reason?.trim()) return;
+                  toggleFeatureLock(flag.key, reason.trim());
+                }} className={`shrink-0 rounded-lg px-3 py-2 font-bold ${flag.isLocked ? 'bg-[#2EC4A6]/15 text-[#5BD8BD]' : 'bg-[#EF5B6B]/15 text-[#F28C96]'}`}>
+                  {flag.isLocked ? 'آزادسازی' : 'قفل کردن'}
+                </button>}
+              </div>
+            ))}
+          </div>
+        </div>}
+        {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+          <h3 className="text-sm font-bold text-[#F4F3F8]">وضعیت قفل قابلیت‌ها</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {featureFlags.map(flag => (
+              <div key={flag.key} className="flex items-center justify-between gap-2 rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 text-xs">
+                <span className="text-[#D8D7E1]">{flag.name}</span>
+                <span className={flag.isLocked ? 'text-rose-300' : 'text-emerald-300'}>{flag.isLocked ? 'قفل' : 'آزاد'}</span>
+              </div>
+            ))}
+          </div>
+        </div>}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -1013,7 +1139,8 @@ export const SettingsPage: React.FC = () => {
         <div className="space-y-4">
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
             <h3 className="text-sm font-bold text-[#F4F3F8]">مدیریت کاربران و سطح دسترسی</h3>
-            <p className="text-xs text-[#85869A] mt-1">حساب ورود فقط هنگام ثبت پرسنل ساخته می‌شود. در این بخش می‌توانید حساب‌های موجود را مدیریت، غیرفعال و مجوزهای آن‌ها را ویرایش کنید.</p>
+            <p className="text-xs text-[#85869A] mt-1">حساب ورود فقط هنگام ثبت پرسنل ساخته می‌شود. در این بخش می‌توانید حساب‌های موجود را مدیریت، غیرفعال و مجوزهای قابل واگذاری آن‌ها را ویرایش کنید.</p>
+            <p className="mt-3 rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-2 text-[11px] leading-6 text-violet-100">حساب مدیر به‌صورت سیستمی تمام {Object.keys(permissionRegistry.permissions).length} مجوز ثبت‌شده را دارد و قابل محدودسازی نیست. عملیات مدیریت کاربران، مجوزها و پشتیبان‌گیری فقط برای مدیر باقی می‌ماند.</p>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -1050,21 +1177,28 @@ export const SettingsPage: React.FC = () => {
                         <div key={group.title}>
                           <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {group.items.map((item) => (
-                              <label key={item.key} className="flex items-center gap-2 text-[11px] text-[#D2D0DD]">
-                                <input type="checkbox" checked={(user.permissions || []).includes(item.key)} onChange={(event) => {
-                                  const next = event.target.checked
-                                    ? [...(user.permissions || []), item.key]
-                                    : (user.permissions || []).filter((permission) => permission !== item.key);
-                                  updateUserPermissions(user.id, next);
-                                }} className="accent-[#8B5CF6]" />
-                                {item.label}
-                              </label>
-                            ))}
+                            {group.items.map((item) => {
+                              const restriction = getPermissionAssignmentRestriction(item.key);
+                              return (
+                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
+                                  className={`flex items-center gap-2 text-[11px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D0DD] cursor-pointer'}`}>
+                                  <input type="checkbox" checked={(user.permissions || []).includes(item.key)} disabled={Boolean(restriction)} onChange={(event) => {
+                                    if (!canAssignPermission(item.key)) return;
+                                    const next = event.target.checked
+                                      ? [...(user.permissions || []), item.key]
+                                      : (user.permissions || []).filter((permission) => permission !== item.key);
+                                    updateUserPermissions(user.id, next.filter(canAssignPermission));
+                                  }} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
+                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}</span>
+                                </label>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
                     </div>
+                  ) : user.role === 'manager' ? (
+                    <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-3 text-xs font-bold text-violet-100">دسترسی کامل مدیریتی · {Object.keys(permissionRegistry.permissions).length} از {Object.keys(permissionRegistry.permissions).length} مجوز</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(user.permissions || []).map((permission) => {
@@ -1180,7 +1314,12 @@ export const SettingsPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               سیاهه ممیزی امنیتی و لاگ رویدادها (Immutable Audit Trail)
             </h3>
-            <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
+            <div className="flex items-center gap-2">
+              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] hover:bg-[#343644] flex items-center gap-1.5">
+                <Download size={14} /> خروجی ممیزی
+              </button>}
+              <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
+            </div>
           </div>
 
           <div className="overflow-x-auto text-xs">

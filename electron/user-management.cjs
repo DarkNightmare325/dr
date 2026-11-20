@@ -1,5 +1,12 @@
 'use strict';
 
+const permissionPolicy = require('../shared/permission-policy.json');
+const NON_DELEGABLE_PERMISSION_IDS = new Set([
+  ...permissionPolicy.managerOnly,
+  ...permissionPolicy.unavailable,
+  ...(permissionPolicy.systemOnly || []),
+]);
+
 function parseUsers(raw) {
   let users;
   try { users = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw; }
@@ -38,11 +45,16 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
     if (typeof candidate.isActive !== 'boolean') throw new Error('وضعیت حساب کاربری معتبر نیست.');
     if (!Array.isArray(candidate.permissions) ||
         new Set(candidate.permissions).size !== candidate.permissions.length ||
-        candidate.permissions.some(permission => !allowedPermissions.includes(permission))) {
+        candidate.permissions.some(permission =>
+          !allowedPermissions.includes(permission) ||
+          (current.role !== 'manager' && NON_DELEGABLE_PERMISSION_IDS.has(permission)))) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
     }
     if (current.role === 'software_support') throw new Error('حساب پشتیبان از مسیر مدیریت کاربران قابل تغییر نیست.');
     const currentPermissions = Array.isArray(current.permissions) ? current.permissions : [];
+    // The manager owns every registered system capability, including grants
+    // that are intentionally non-delegable. Accept that exact immutable list,
+    // but never allow those grants to appear on ordinary staff accounts.
     if (current.role === 'manager' && JSON.stringify(candidate.permissions) !== JSON.stringify(currentPermissions)) {
       throw new Error('مجوزهای حساب مدیر از این مسیر قابل تغییر نیست.');
     }

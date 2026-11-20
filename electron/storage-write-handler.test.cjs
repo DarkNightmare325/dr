@@ -1,0 +1,476 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+
+function createFakeStore(initial = {}, options = {}) {
+  const values = new Map(Object.entries(initial).map(([key, value]) => [
+    key, typeof value === 'string' ? value : JSON.stringify(value),
+  ]));
+  let writeCount = 0;
+  return {
+    getItem(key) { return values.has(key) ? values.get(key) : '[]'; },
+    setMany(nextValues) {
+      const snapshot = new Map(values);
+      try {
+        for (const [key, value] of Object.entries(nextValues)) values.set(key, value);
+        if (options.failOnAudit && Object.prototype.hasOwnProperty.call(nextValues, 'audit')) {
+          throw new Error('injected audit write failure');
+        }
+        writeCount += 1;
+      } catch (error) {
+        values.clear();
+        for (const [key, value] of snapshot) values.set(key, value);
+        throw error;
+      }
+    },
+    hasStoredData() { return true; },
+    read(key) {
+      const raw = values.has(key) ? values.get(key) : '[]';
+      return typeof raw === 'string' ? JSON.parse(raw) : raw;
+    },
+    get writeCount() { return writeCount; },
+  };
+}
+
+function makeClaim(overrides = {}) {
+  return {
+    id: 'claim-ipc-1',
+    fileNumber: 12,
+    patientName: 'Test Patient',
+    insurerId: 'insurer-1',
+    insurerName: 'Test Insurer',
+    treatmentId: 'billing-treatment-1',
+    serviceName: 'Insurance service',
+    claimedAmount: 1000,
+    expectedInsuranceAmount: 1000,
+    acceptedAmount: 0,
+    rejectedAmount: 0,
+    submissionStatus: 'unsubmitted',
+    status: 'submitted',
+    postOpPhotoReceived: false,
+    ...overrides,
+  };
+}
+
+function createHandler({ store, session, afterSuccessfulWrite = () => {} }) {
+  return createClinicStorageSetManyHandler({
+    requireStorage: () => ({ store, session }),
+    restrictedInstallmentSelectionBySender: new Map(),
+    preserveWorkDaySnapshot: (_store, incoming) => incoming,
+    afterSuccessfulWrite,
+  });
+}
+
+const users = [{
+  id: 'u-insurance',
+  fullName: 'Authenticated Insurance Operator',
+  role: 'insurance_manager',
+  isActive: true,
+}];
+
+
+function makeInstallmentPlan(overrides = {}) {
+  return {
+    id: 'plan-main',
+    planNumber: 201,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    totalAmount: 1000,
+    downpayment: 200,
+    installmentCount: 2,
+    firstDueDateJalali: '1405/09/01',
+    status: 'active',
+    balanceTransferred: true,
+    createdBy: 'Renderer Spoof',
+    createdAtJalali: '1300/01/01',
+    installments: [
+      { id: 'inst-main-1', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+      { id: 'inst-main-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' },
+    ],
+    ...overrides,
+  };
+}
+
+function makeInstallmentStore(options = {}, existingPlans = []) {
+  return createFakeStore({
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 1000, installmentBalance: 0, isActive: true,
+    }],
+    installment_plans: existingPlans,
+    payments: [],
+    treatments: [],
+    claims: [],
+    insurance_receipts: [],
+    users: [{ id: 'u-plan', fullName: 'Authenticated Plan Manager', isActive: true }],
+    audit: [],
+  }, options);
+}
+
+function makeDownpaymentReceipt(overrides = {}) {
+  return {
+    id: 'pay-main-down',
+    receiptNumber: 5001,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    grossAmount: 200,
+    discount: 0,
+    netAmount: 200,
+    cashAmount: 200,
+    cardAmount: 0,
+    paymentMethod: 'نقدی',
+    dateJalali: '1405/08/29',
+    time: '10:00',
+    notes: 'پیش‌پرداخت طرح اقساط 201',
+    installmentPlanId: 'plan-main',
+    installmentPaymentKind: 'downpayment',
+    createdBy: 'Renderer Spoof',
+    ...overrides,
+  };
+}
+
+test('Main commits a new installment plan, its downpayment receipt, both patient balances and audit in one atomic write', () => {
+  const store = makeInstallmentStore();
+  let completed = 0;
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans', 'create_payments'],
+    },
+    afterSuccessfulWrite: () => { completed += 1; },
+  });
+  const result = handler({ sender: { id: 81 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(completed, 1);
+  const [savedPatient] = store.read('patients');
+  const [savedPlan] = store.read('installment_plans');
+  const [savedReceipt] = store.read('payments');
+  assert.equal(savedPatient.balance, 0);
+  assert.equal(savedPatient.installmentBalance, 800);
+  assert.equal(savedPlan.patientName, 'A B');
+  assert.equal(savedPlan.createdBy, 'Authenticated Plan Manager');
+  assert.notEqual(savedPlan.createdAtJalali, '1300/01/01');
+  assert.equal(savedReceipt.installmentPaymentKind, 'downpayment');
+  assert.equal(savedReceipt.installmentPlanId, savedPlan.id);
+  assert.equal(savedReceipt.createdBy, 'Authenticated Plan Manager');
+  const audit = store.read('audit');
+  assert.ok(audit.some(event => event.action === 'ایجاد طرح اقساط' && event.actorId === 'u-plan'));
+  assert.ok(audit.some(event => event.action === 'ثبت رسید دریافت وجه' && event.actorId === 'u-plan'));
+});
+
+
+test('create-only installment users keep hidden plans and receive only the Main-assigned new plan number', () => {
+  const hiddenExistingPlan = {
+    id: 'another-patient-plan', planNumber: 900, fileNumber: 99,
+    totalAmount: 500, downpayment: 0, installmentCount: 0,
+    firstDueDateJalali: '1405/09/01', status: 'completed',
+    balanceTransferred: false, installments: [],
+  };
+  const store = makeInstallmentStore({}, [hiddenExistingPlan]);
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans', 'create_payments'],
+    },
+  });
+  const result = handler({ sender: { id: 84 } }, {
+    installment_plans: [makeInstallmentPlan({ planNumber: 201 })],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.installmentPlanNumbers, [{ id: 'plan-main', planNumber: 901 }]);
+  const storedPlans = store.read('installment_plans');
+  assert.equal(storedPlans.length, 2);
+  assert.equal(storedPlans.find(plan => plan.id === 'another-patient-plan').planNumber, 900);
+  assert.equal(storedPlans.find(plan => plan.id === 'plan-main').planNumber, 901);
+  const [receipt] = store.read('payments');
+  assert.equal(receipt.notes, 'پیش‌پرداخت طرح اقساط 901');
+});
+
+
+test('Main rejects multiple new installment plans whose combined principal exceeds one patient debt', () => {
+  const store = makeInstallmentStore();
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans'],
+    },
+  });
+  const makePlan = (id, planNumber, installmentId) => makeInstallmentPlan({
+    id,
+    planNumber,
+    totalAmount: 600,
+    downpayment: 0,
+    installmentCount: 2,
+    installments: [
+      { id: installmentId, installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 300, paidAmount: 0, status: 'unpaid' },
+      { id: installmentId + '-2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 300, paidAmount: 0, status: 'unpaid' },
+    ],
+  });
+  assert.throws(() => handler({ sender: { id: 85 } }, {
+    installment_plans: [
+      makePlan('plan-over-1', 201, 'inst-over-1'),
+      makePlan('plan-over-2', 202, 'inst-over-2'),
+    ],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 1000, installmentBalance: 0, isActive: true,
+    }],
+  }), /مجموع طرح‌های جدید/);
+  assert.equal(store.writeCount, 0);
+  assert.deepEqual(store.read('installment_plans'), []);
+});
+
+test('Main rejects a transferred installment plan with no downpayment receipt or a receipt linked to another plan', () => {
+  const session = {
+    userId: 'u-plan',
+    role: 'accountant',
+    permissions: ['create_installment_plans', 'create_payments'],
+  };
+  const candidatePatient = {
+    id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+    balance: 0, installmentBalance: 800, isActive: true,
+  };
+  const storeMissing = makeInstallmentStore();
+  const missingHandler = createHandler({ store: storeMissing, session });
+  assert.throws(() => missingHandler({ sender: { id: 82 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    patients: [candidatePatient],
+  }), /پیش‌پرداخت/);
+  assert.equal(storeMissing.writeCount, 0);
+
+  const storeMismatched = makeInstallmentStore();
+  const mismatchedHandler = createHandler({ store: storeMismatched, session });
+  assert.throws(() => mismatchedHandler({ sender: { id: 83 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt({ installmentPlanId: 'another-plan' })],
+    patients: [candidatePatient],
+  }), /طرح جدید/);
+  assert.equal(storeMismatched.writeCount, 0);
+});
+
+
+test('registered Main IPC handler denies direct writes without the domain permission before touching SQLite', () => {
+  const store = createFakeStore({
+    claims: [makeClaim()],
+    users,
+    treatments: [],
+    payments: [],
+    insurance_receipts: [],
+    audit: [],
+  });
+  const payload = [makeClaim({ submissionStatus: 'submitted', submissionBatchNo: 'BATCH-1' })];
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-assistant', role: 'assistant', permissions: ['edit_treatments'] },
+  });
+  assert.throws(() => handler({ sender: { id: 41 } }, { claims: payload }), /مجوز لازم برای تغییر بخش/);
+  assert.equal(store.writeCount, 0);
+  assert.equal(store.read('claims')[0].submissionStatus, 'unsubmitted');
+});
+
+test('registered Main IPC handler rejects treatment-only grants for insurance submission', () => {
+  const store = createFakeStore({
+    claims: [makeClaim()],
+    users,
+    treatments: [],
+    payments: [],
+    insurance_receipts: [],
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-assistant', role: 'assistant', permissions: ['create_treatments'] },
+  });
+  assert.throws(() => handler({ sender: { id: 42 } }, {
+    claims: [makeClaim({ submissionStatus: 'submitted', submissionBatchNo: 'BATCH-2' })],
+  }), /مجوز مستقل لازم است/);
+  assert.equal(store.writeCount, 0);
+  assert.equal(store.read('claims')[0].submissionStatus, 'unsubmitted');
+});
+
+test('registered Main IPC handler stamps insurance submission and audit from the authenticated Main session', () => {
+  const store = createFakeStore({
+    claims: [makeClaim()],
+    users,
+    treatments: [],
+    payments: [],
+    insurance_receipts: [],
+    audit: [],
+    patients: [],
+    installment_plans: [],
+  });
+  let successfulWrites = 0;
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-insurance', role: 'insurance_manager', permissions: ['submit_insurance_claims'] },
+    afterSuccessfulWrite: () => { successfulWrites += 1; },
+  });
+  const result = handler({ sender: { id: 43 } }, {
+    claims: [makeClaim({ submissionStatus: 'submitted', submissionBatchNo: 'BATCH-3', submittedBy: 'Renderer Spoof' })],
+    audit: [{
+      id: 'renderer-event',
+      module: 'test',
+      action: 'renderer event',
+      outcome: 'success',
+      actorId: 'spoofed-actor',
+      actorName: 'Spoofed',
+      timestampJalali: '1300/01/01',
+    }],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(successfulWrites, 1);
+  const [savedClaim] = store.read('claims');
+  assert.equal(savedClaim.submittedBy, 'Authenticated Insurance Operator');
+  assert.equal(savedClaim.submissionStatus, 'submitted');
+  const audit = store.read('audit');
+  assert.ok(audit.some(event => event.action === 'ارسال مطالبه بیمه' &&
+    event.actorId === 'u-insurance' &&
+    event.actorName === 'Authenticated Insurance Operator' &&
+    typeof event.occurredAtUtc === 'string'));
+  assert.ok(audit.some(event => event.id === 'renderer-event' &&
+    event.actorId === 'u-insurance' &&
+    event.actorName === 'Authenticated Insurance Operator'));
+  assert.ok(audit.every(event => event.actorId === 'u-insurance'));
+});
+
+test('registered Main IPC handler rolls back the financial mutation when atomic audit persistence fails', () => {
+  const store = createFakeStore({
+    claims: [makeClaim()],
+    users,
+    treatments: [],
+    payments: [],
+    insurance_receipts: [],
+    audit: [],
+    patients: [],
+    installment_plans: [],
+  }, { failOnAudit: true });
+  let successfulWrites = 0;
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-insurance', role: 'insurance_manager', permissions: ['submit_insurance_claims'] },
+    afterSuccessfulWrite: () => { successfulWrites += 1; },
+  });
+  assert.throws(() => handler({ sender: { id: 44 } }, {
+    claims: [makeClaim({ submissionStatus: 'submitted', submissionBatchNo: 'BATCH-4' })],
+  }), /injected audit write failure/);
+  assert.equal(store.writeCount, 0);
+  assert.equal(successfulWrites, 0);
+  assert.equal(store.read('claims')[0].submissionStatus, 'unsubmitted');
+  assert.deepEqual(store.read('audit'), []);
+});
+
+
+function makeInventoryFixtureStore() {
+  return createFakeStore({
+    inventory: [{
+      id: 'inv-1', name: 'ماسک', category: 'consumables', categoryLabel: 'مواد مصرفی',
+      quantity: 10, alertThreshold: 3, unit: 'عدد', status: 'normal',
+      lastRestockedJalali: '1405/08/01', isActive: true,
+    }],
+    inventory_tx: [],
+    users: [{ id: 'u-inventory', fullName: 'مسئول انبار', isActive: true }],
+    audit: [],
+    patients: [],
+    treatments: [],
+    payments: [],
+    claims: [],
+    installment_plans: [],
+  });
+}
+
+test('inventory item creation through the storage IPC requires its dedicated permission', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['create_inventory_items'] },
+  });
+  const newItem = {
+    id: 'inv-2', name: 'دستکش', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 25, alertThreshold: 5, unit: 'جفت', status: 'normal',
+    lastRestockedJalali: '1405/09/01', isActive: true,
+  };
+  const result = handler({ sender: { id: 61 } }, {
+    inventory: [...store.read('inventory'), newItem],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.read('inventory').find(item => item.id === 'inv-2').quantity, 25);
+  assert.deepEqual(store.read('inventory_tx'), []);
+  assert.equal(store.writeCount, 1);
+});
+
+test('inventory quantity change through the storage IPC is rejected without a matching stock movement', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['adjust_inventory'] },
+  });
+  const changed = { ...store.read('inventory')[0], quantity: 8 };
+  assert.throws(
+    () => handler({ sender: { id: 62 } }, { inventory: [changed] }),
+    /گردش ورود یا خروج متناظر/,
+  );
+  assert.equal(store.read('inventory')[0].quantity, 10);
+  assert.equal(store.writeCount, 0);
+});
+
+test('inventory movement through the storage IPC atomically records the actor and exact stock balance', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['adjust_inventory'] },
+  });
+  const item = { ...store.read('inventory')[0], quantity: 8 };
+  const movement = {
+    id: 'tx-1', itemId: 'inv-1', itemName: 'ماسک', type: 'out', quantity: 2,
+    dateJalali: '1405/09/01', description: 'مصرف درمان', createdBy: 'مسئول انبار',
+  };
+  const result = handler({ sender: { id: 63 } }, {
+    inventory: [item],
+    inventory_tx: [movement],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.read('inventory')[0].quantity, 8);
+  assert.equal(store.read('inventory_tx').length, 1);
+  assert.equal(store.read('inventory_tx')[0].createdBy, 'مسئول انبار');
+  assert.equal(store.writeCount, 1);
+});
+
+test('inventory IPC rejects a caller without any inventory write grant and leaves data untouched', () => {
+  const store = makeInventoryFixtureStore();
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-inventory', role: 'assistant', permissions: ['view_inventory'] },
+  });
+  const newItem = {
+    id: 'inv-2', name: 'دستکش', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 1, alertThreshold: 1, unit: 'جفت', status: 'low',
+    lastRestockedJalali: '1405/09/01', isActive: true,
+  };
+  assert.throws(() => handler({ sender: { id: 64 } }, {
+    inventory: [...store.read('inventory'), newItem],
+  }), /مجوز لازم/);
+  assert.equal(store.read('inventory').length, 1);
+  assert.equal(store.writeCount, 0);
+});

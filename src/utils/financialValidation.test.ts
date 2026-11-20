@@ -13,6 +13,7 @@ import {
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
+  calculateInstallmentAmounts,
   validatePaymentAmounts,
   validateTariffAmounts,
   validateTreatmentAmounts,
@@ -39,6 +40,12 @@ const plan = {
     { id: 'i2', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 400, paidAmount: 0, status: 'unpaid' as const },
   ],
 };
+
+test('installment rounding keeps the first installment adjustment small for modest amounts', () => {
+  assert.deepEqual(calculateInstallmentAmounts(5000, 20), Array.from({ length: 20 }, () => 250));
+  assert.deepEqual(calculateInstallmentAmounts(10000, 3), [3400, 3300, 3300]);
+  assert.deepEqual(calculateInstallmentAmounts(12345, 20), [755, ...Array.from({ length: 19 }, () => 610)]);
+});
 
 test('normalizes full Jalali date keys without dropping the day', () => {
   assert.equal(normalizeJalaliDateKey('۱۴۰۵/۸/۲'), '1405/08/02');
@@ -300,4 +307,17 @@ test('free and insurance tariffs validate independently of static insurance spli
   assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'insurance' }), null);
   assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free' }));
   assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free', contractPrice: 1000, insuranceShare: 1 }));
+});
+
+test('installment allocation rounds equal later installments and puts the difference in the first', () => {
+  assert.deepEqual(calculateInstallmentAmounts(1000000, 3), [334000, 333000, 333000]);
+  assert.deepEqual(calculateInstallmentAmounts(1000000, 4), [250000, 250000, 250000, 250000]);
+  const amounts = calculateInstallmentAmounts(1000123, 7);
+  assert.ok(amounts);
+  assert.equal(amounts.reduce((sum, amount) => sum + amount, 0), 1000123);
+  assert.ok(amounts[0] >= amounts[1]);
+  assert.ok(amounts[0] - amounts[1] < 7000);
+  assert.ok(amounts.slice(1).every((amount) => amount === amounts[1]));
+  assert.equal(calculateInstallmentAmounts(1000, 1), null);
+  assert.equal(calculateInstallmentAmounts(1000, 21), null);
 });

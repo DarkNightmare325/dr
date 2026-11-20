@@ -24,6 +24,7 @@ import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNu
 import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
+import { hasPermission } from '../utils/authorization';
 
 export const InsurancePage: React.FC = () => {
   const {
@@ -39,7 +40,6 @@ export const InsurancePage: React.FC = () => {
     updateInsuranceCompany,
     addTariff,
     updateTariff,
-    deactivateTariff,
     updateClaimReview,
     closeInsuranceClaim,
     updateReferralLetterMaterials,
@@ -47,8 +47,35 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>('patient_claims');
-  const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
+  const canManageInsurance = hasPermission(currentUser, 'manage_tariffs');
+  const canCreateInsurers = canManageInsurance || hasPermission(currentUser, 'create_insurance');
+  const canEditInsurers = canManageInsurance || hasPermission(currentUser, 'edit_insurance');
+  const canDeleteInsurers = canManageInsurance || hasPermission(currentUser, 'delete_insurance');
+  const canApproveInsurers = canManageInsurance || hasPermission(currentUser, 'approve_insurance');
+  const canCreateTariffs = canManageInsurance || hasPermission(currentUser, 'create_tariffs');
+  const canEditTariffs = canManageInsurance || hasPermission(currentUser, 'edit_tariffs');
+  const canDeleteTariffs = canManageInsurance || hasPermission(currentUser, 'delete_tariffs');
+  const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs');
+  const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
+  const canApproveInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('approve_insurance'));
+  const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
+  const canViewInsurerDirectory = hasPermission(currentUser, 'view_insurance') ||
+    canManageInsurance || canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
+    canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs ||
+    canSubmitInsuranceClaims || canApproveInsuranceClaims || canReceiveInsurancePayments;
+  const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
+    hasPermission(currentUser, 'view_tariffs') || canManageInsurance ||
+    canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
+  const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
+  const canPrintInsuranceServices = hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
+  const initialInsuranceTab = canSubmitInsuranceClaims
+    ? 'patient_claims'
+    : (canApproveInsuranceClaims || canReceiveInsurancePayments)
+      ? 'deductions'
+      : canViewInsurerDirectory
+        ? 'insurers'
+        : 'tariffs';
+  const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -203,7 +230,7 @@ export const InsurancePage: React.FC = () => {
 
   // Batch Submit Action
   const handleExecuteBatchSubmission = () => {
-    if (!canManageInsurance) { alert('مجوز ارسال پرونده‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canSubmitInsuranceClaims) { alert('مجوز ارسال پرونده‌های بیمه برای این حساب فعال نیست.'); return; }
     if (selectedClaimIds.length === 0) {
       alert('لطفاً حداقل یک پرونده را برای ارسال به بیمه انتخاب کنید.');
       return;
@@ -219,18 +246,18 @@ export const InsurancePage: React.FC = () => {
 
   // Insurer Modal Open/Save
   const handleOpenAddInsurer = () => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canCreateInsurers) { alert('مجوز ایجاد شرکت بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(null);
     setInsurerName('');
     setInsurerContractNo('');
     setInsurerValidity(getCurrentJalaliDate());
     setInsurerCapAmount('');
-    setInsurerIsActive(true);
+    setInsurerIsActive(canApproveInsurers);
     setIsInsurerModalOpen(true);
   };
 
   const handleOpenEditInsurer = (ins: InsuranceCompany) => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canEditInsurers) { alert('مجوز ویرایش شرکت بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(ins.id);
     setInsurerName(ins.name);
     setInsurerContractNo(ins.contractNumber);
@@ -240,9 +267,32 @@ export const InsurancePage: React.FC = () => {
     setIsInsurerModalOpen(true);
   };
 
+  const handleSetInsurerActive = (insurer: InsuranceCompany, nextActive: boolean) => {
+    if (nextActive ? !canApproveInsurers : !canDeleteInsurers) {
+      alert(nextActive ? 'مجوز تأیید و فعال‌سازی بیمه‌گر برای این حساب فعال نیست.' : 'مجوز غیرفعال‌سازی بیمه‌گر برای این حساب فعال نیست.');
+      return;
+    }
+    if (!updateInsuranceCompany(insurer.id, { isActive: nextActive })) {
+      alert('تغییر وضعیت بیمه‌گر انجام نشد؛ مجوز مستقل و وضعیت قرارداد را بررسی کنید.');
+      return;
+    }
+    alert(nextActive ? 'شرکت بیمه فعال شد.' : 'شرکت بیمه غیرفعال شد و سوابق آن حفظ گردید.');
+  };
+
   const handleSaveInsurer = (e: React.FormEvent) => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
     e.preventDefault();
+    if (editingInsurerId ? !canEditInsurers : !canCreateInsurers) {
+      alert('مجوز ایجاد یا ویرایش شرکت بیمه برای این حساب فعال نیست.');
+      return;
+    }
+    const previousInsurer = editingInsurerId ? insurers.find(item => item.id === editingInsurerId) : undefined;
+    const activeStatusChanged = Boolean(previousInsurer) && previousInsurer!.isActive !== insurerIsActive;
+    if ((insurerIsActive && !previousInsurer && !canApproveInsurers) ||
+        (activeStatusChanged && insurerIsActive && !canApproveInsurers) ||
+        (activeStatusChanged && !insurerIsActive && !canDeleteInsurers)) {
+      alert('تغییر وضعیت فعال‌بودن شرکت بیمه به مجوز تأیید یا غیرفعال‌سازی مستقل نیاز دارد.');
+      return;
+    }
     if (!insurerName.trim()) {
       alert('نام شرکت بیمه الزامی است.');
       return;
@@ -283,7 +333,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleOpenEditTariff = (tariff: TariffItem) => {
-    if (!canManageInsurance) return;
+    if (!canEditTariffs) return;
     setEditingTariffId(tariff.id);
     const resolvedTariffType = tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
     setTariffType(resolvedTariffType);
@@ -296,8 +346,24 @@ export const InsurancePage: React.FC = () => {
     setIsTariffModalOpen(true);
   };
 
-  const handleAddTariffSubmit = (e: React.FormEvent) => {    e.preventDefault();
-    if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
+  const handleSetTariffActive = (tariff: TariffItem, nextActive: boolean) => {
+    if (nextActive ? !canApproveTariffs : !canDeleteTariffs) {
+      alert(nextActive ? 'مجوز تأیید و فعال‌سازی نسخه تعرفه برای این حساب فعال نیست.' : 'مجوز غیرفعال‌سازی نسخه تعرفه برای این حساب فعال نیست.');
+      return;
+    }
+    if (!updateTariff(tariff.id, { isActive: nextActive })) {
+      alert('تغییر وضعیت نسخه تعرفه انجام نشد؛ مجوز یا سوابق نسخه را بررسی کنید.');
+      return;
+    }
+    alert(nextActive ? 'نسخه تعرفه تأیید و فعال شد.' : 'نسخه تعرفه غیرفعال شد؛ سوابق درمان قبلی حفظ شدند.');
+  };
+
+  const handleAddTariffSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingTariffId ? !canEditTariffs : !canCreateTariffs) {
+      alert('مجوز ایجاد یا ویرایش تعرفه برای این حساب فعال نیست.');
+      return;
+    }
     if ((tariffType === 'insurance' && !selectedInsurerIdForTariff) || !serviceName.trim() || !tariffVersion.trim()) {
       alert(tariffType === 'insurance'
         ? 'لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'
@@ -324,7 +390,7 @@ export const InsurancePage: React.FC = () => {
       patientShare: keepLegacySplit ? existingTariff!.patientShare : 0,
       version: tariffVersion.trim(),
       validFromJalali: existingTariff?.validFromJalali || getCurrentJalaliDate(),
-      isActive: existingTariff?.isActive !== false,
+      isActive: existingTariff ? existingTariff.isActive !== false : canApproveTariffs,
     };
     if (tariffType === 'free' && (!Number.isSafeInteger(free) || free <= 0)) {
       alert('مبلغ تعرفه آزاد باید عدد صحیح و بزرگ‌تر از صفر باشد.');
@@ -354,18 +420,51 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleApplyClaimDecision = () => {
-    if (!canManageInsurance) { alert('ثبت تصمیم بیمه فقط با مجوز مدیر/مسئول تعرفه مجاز است.'); return; }
     if (!activeClaimId) return;
     const claim = claims.find((item) => item.id === activeClaimId);
     if (!claim) return;
-    const accepted = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
-    const rejected = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
+    const acceptedInput = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
+    const rejectedInput = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
     const receivedNow = claimReceiptAmount.trim() ? parseCurrencyNumber(claimReceiptAmount) : 0;
-    const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : claimDecision;
-    const receipt = receivedNow > 0 ? { amount: receivedNow, dateJalali: claimReceiptDate, method: claimReceiptMethod, trackingNumber: claimReceiptTracking } : undefined;
-    if (claimReceiptAmount.trim() && (!Number.isSafeInteger(receivedNow) || receivedNow < 0)) { alert('مبلغ وصولی معتبر نیست.'); return; }
-    if (!updateClaimReview(activeClaimId, accepted, rejected, effectiveDecision, decisionNotes, receipt)) { alert('ثبت نتیجه یا وصول انجام نشد؛ مبلغ وصولی نباید از مانده مبلغ تأییدشده بیمه بیشتر باشد.'); return; }
-    alert(receivedNow > 0 ? 'نتیجه رسیدگی و رسید وصول بیمه ثبت شد.' : 'تصمیم مدیر ثبت شد و اثر مالی آن اعمال گردید.');
+    const requestedDecision = claim.isInsuranceOnly ? 'remain_receivable' : claimDecision;
+    const reviewChanged = claim.acceptedAmount !== acceptedInput ||
+      claim.rejectedAmount !== rejectedInput ||
+      claim.managerDecision !== requestedDecision ||
+      (claim.decisionNotes || '') !== decisionNotes.trim();
+    if (reviewChanged && !canApproveInsuranceClaims) {
+      alert('برای تأیید/رد مبلغ و تعیین تکلیف کسورات، مجوز مستقل «تأیید بیمه» لازم است.');
+      return;
+    }
+    if (claimReceiptAmount.trim() && (!Number.isSafeInteger(receivedNow) || receivedNow < 0)) {
+      alert('مبلغ وصولی معتبر نیست.');
+      return;
+    }
+    if (receivedNow > 0 && !canReceiveInsurancePayments) {
+      alert('برای ثبت وصول واقعی وجه از بیمه، مجوز مستقل «دریافت مطالبات بیمه» لازم است.');
+      return;
+    }
+    if (!reviewChanged && receivedNow === 0) {
+      alert('هیچ تغییر یا وصول جدیدی برای ثبت وارد نشده است.');
+      return;
+    }
+    const accepted = canApproveInsuranceClaims ? acceptedInput : claim.acceptedAmount;
+    const rejected = canApproveInsuranceClaims ? rejectedInput : claim.rejectedAmount;
+    const effectiveDecision = canApproveInsuranceClaims
+      ? requestedDecision
+      : (claim.managerDecision || 'remain_receivable');
+    const receipt = receivedNow > 0 && canReceiveInsurancePayments
+      ? { amount: receivedNow, dateJalali: claimReceiptDate, method: claimReceiptMethod, trackingNumber: claimReceiptTracking }
+      : undefined;
+    const notes = canApproveInsuranceClaims ? decisionNotes : (claim.decisionNotes || '');
+    if (!updateClaimReview(activeClaimId, accepted, rejected, effectiveDecision, notes, receipt)) {
+      alert('ثبت انجام نشد؛ مجوز عملیات، مبلغ قابل وصول، تاریخ و روش وصول را بررسی کنید.');
+      return;
+    }
+    alert(reviewChanged && receivedNow > 0
+      ? 'تصمیم رسیدگی و رسید وصول بیمه ثبت شد.'
+      : reviewChanged
+        ? 'تصمیم رسیدگی بیمه ثبت شد و اثر آن بر مانده بیمار اعمال گردید.'
+        : 'رسید وصول واقعی بیمه ثبت شد.');
     setActiveClaimId(null);
   };
 
@@ -381,6 +480,7 @@ export const InsurancePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          {canCreateInsurers && (
           <button
             onClick={handleOpenAddInsurer}
             className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050] cursor-pointer"
@@ -388,6 +488,8 @@ export const InsurancePage: React.FC = () => {
             <Plus size={15} />
             <span>افزودن شرکت بیمه جدید</span>
           </button>
+          )}
+          {canCreateTariffs && (
           <button
             onClick={() => { setEditingTariffId(null); setTariffType('insurance'); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
@@ -395,11 +497,13 @@ export const InsurancePage: React.FC = () => {
             <Plus size={15} />
             <span>نسخه جدید تعرفه</span>
           </button>
+          )}
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">
+        {canSubmitInsuranceClaims && (
         <button
           onClick={() => setActiveTab('patient_claims')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -409,6 +513,8 @@ export const InsurancePage: React.FC = () => {
           <Send size={14} />
           <span>بیماران بیمه‌ای و ارسال به بیمه</span>
         </button>
+        )}
+        {canSubmitInsuranceClaims && (
         <button
           onClick={() => setActiveTab('submission_history')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -418,6 +524,8 @@ export const InsurancePage: React.FC = () => {
           <Clock size={14} />
           <span>تاریخچه ارسال‌ها ({toPersianDigits(submissionHistory.length)})</span>
         </button>
+        )}
+        {canViewInsurerDirectory && (
         <button
           onClick={() => setActiveTab('insurers')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -427,6 +535,8 @@ export const InsurancePage: React.FC = () => {
           <ShieldCheck size={14} />
           <span>شرکت‌های بیمه و سقف‌ها ({toPersianDigits(insurers.length)})</span>
         </button>
+        )}
+        {canViewTariffDirectory && (
         <button
           onClick={() => setActiveTab('tariffs')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -436,6 +546,8 @@ export const InsurancePage: React.FC = () => {
           <FileText size={14} />
           <span>جدول تعرفه‌ها و نسخه‌ها ({toPersianDigits(tariffs.length)})</span>
         </button>
+        )}
+        {(canApproveInsuranceClaims || canReceiveInsurancePayments) && (
         <button
           onClick={() => setActiveTab('deductions')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -445,6 +557,7 @@ export const InsurancePage: React.FC = () => {
           <AlertTriangle size={14} />
           <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0))).length)})</span>
         </button>
+        )}
       </div>
       {/* ===================== TAB 1: PATIENT CLAIMS & SUBMISSION (Section 14.9) ===================== */}
       {activeTab === 'patient_claims' && (
@@ -463,7 +576,7 @@ export const InsurancePage: React.FC = () => {
               >
                 {insurers.filter((i) => i.id !== 'ins_free').map((ins) => (
                   <option key={ins.id} value={ins.id}>
-                    {ins.name} (قرارداد: {ins.contractNumber})
+                    {ins.name}{ins.contractNumber ? ` (قرارداد: ${ins.contractNumber})` : ''}
                   </option>
                 ))}
               </select>
@@ -527,14 +640,15 @@ export const InsurancePage: React.FC = () => {
                 <Send size={14} />
                 <span>ارسال دسته به بیمه</span>
               </button>
-              <button
+              {canPrintInsuranceServices && <button
+                type="button"
                 onClick={() => printElement('.insurance-claims-list-print-surface')}
                 className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
-                title="چاپ فهرست بیمه"
+                title="چاپ فهرست خدمات بیمه"
               >
                 <Printer size={14} />
                 <span>چاپ لیست</span>
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -566,6 +680,7 @@ export const InsurancePage: React.FC = () => {
                       ? [...new Set([...previous, ...row.pendingClaims.map((claim) => claim.id)])]
                       : previous.filter((id) => !row.pendingClaims.some((claim) => claim.id === id)));
                     const saveMaterial = (field: 'preOpPhotoReceived' | 'postOpPhotoReceived' | 'cbctPhotoReceived', checked: boolean) => {
+                      if (!canSubmitInsuranceClaims) { alert('مجوز ارسال مدارک بیمه برای این حساب فعال نیست.'); return; }
                       if (!updateReferralLetterMaterials(row.patient.id, row.letter.id, { [field]: checked })) {
                         alert('ذخیره وضعیت مدارک انجام نشد؛ مجوز بیمه را بررسی کنید.');
                       }
@@ -573,7 +688,7 @@ export const InsurancePage: React.FC = () => {
                     return (
                       <tr key={row.key} className="hover:bg-[#2B2D39]/50 transition-colors">
                         <td className="no-print py-3 text-center">
-                          <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
+                          <input type="checkbox" disabled={!canSubmitInsuranceClaims || row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
                         </td>
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[10px] text-[#85869A]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
@@ -613,9 +728,9 @@ export const InsurancePage: React.FC = () => {
                           {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
-                          <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                          {canPrintInsuranceServices && <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
                             <Printer size={12} /> پیش‌نمایش فرم بیمه
-                          </button>
+                          </button>}
                         </td>
                       </tr>
                     );
@@ -750,13 +865,20 @@ export const InsurancePage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 text-center">
-                      <button
-                        onClick={() => handleOpenEditInsurer(ins)}
-                        className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors cursor-pointer"
-                        title="ویرایش بیمه"
-                      >
-                        <Edit2 size={14} />
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        {canEditInsurers && <button
+                          type="button"
+                          onClick={() => handleOpenEditInsurer(ins)}
+                          className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors cursor-pointer"
+                          title="ویرایش اطلاعات قرارداد"
+                        >
+                          <Edit2 size={14} />
+                        </button>}
+                        {ins.isActive && canDeleteInsurers && <button type="button" onClick={() => {
+                          if (window.confirm('شرکت بیمه غیرفعال شود؟ سوابق و اسناد قبلی حفظ می‌شوند.')) handleSetInsurerActive(ins, false);
+                        }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#EF8B96]" title="غیرفعال‌سازی">غیرفعال‌سازی</button>}
+                        {!ins.isActive && canApproveInsurers && <button type="button" onClick={() => handleSetInsurerActive(ins, true)} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#2EC4A6]" title="فعال‌سازی">فعال‌سازی</button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -801,8 +923,9 @@ export const InsurancePage: React.FC = () => {
                       <td className="py-3">
                         <div className="flex items-center gap-2">
                           <span className={t.isActive === false ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}>{t.isActive === false ? 'غیرفعال' : 'فعال'}</span>
-                          {canManageInsurance && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
-                          {canManageInsurance && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) deactivateTariff(t.id); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">حذف</button>}
+                          {canEditTariffs && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
+                          {canDeleteTariffs && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) handleSetTariffActive(t, false); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">غیرفعال‌سازی</button>}
+                          {canApproveTariffs && t.isActive === false && <button type="button" onClick={() => handleSetTariffActive(t, true)} className="px-2 py-1 rounded bg-[#343644] text-[#2EC4A6]">تأیید و فعال‌سازی</button>}
                         </div>
                       </td>
                     </tr>
@@ -858,8 +981,8 @@ export const InsurancePage: React.FC = () => {
                     </td>
                     <td className="py-3 text-center">
                       <div className="flex flex-col items-center gap-1.5">
-                        <button type="button" onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.isInsuranceOnly ? 'remain_receivable' : c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }} className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-[11px] cursor-pointer">رسیدگی / ثبت وصول</button>
-                        {canManageInsurance && <button type="button" onClick={() => { if (!window.confirm('این پرونده از کارتابل بیمه خارج و فقط در سوابق حسابداری نگهداری شود؟')) return; if (!closeInsuranceClaim(c.id)) alert('بستن پرونده انجام نشد؛ مجوز را بررسی کنید.'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/15 text-[#2EC4A6] text-[11px] cursor-pointer">بستن پرونده</button>}
+                        {(canApproveInsuranceClaims || canReceiveInsurancePayments) && <button type="button" onClick={() => { setActiveClaimId(c.id); setClaimAcceptedAmount(formatCurrencyWithCommas(c.acceptedAmount * 10)); setClaimRejectedAmount(formatCurrencyWithCommas(c.rejectedAmount * 10)); setDecisionNotes(c.decisionNotes || ''); setClaimDecision(c.isInsuranceOnly ? 'remain_receivable' : c.managerDecision || 'remain_receivable'); setClaimReceiptAmount(''); setClaimReceiptDate(getCurrentJalaliDate()); setClaimReceiptMethod('انتقال بانکی'); setClaimReceiptTracking(''); }} className="px-2.5 py-1 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-[11px] cursor-pointer">{canApproveInsuranceClaims ? 'رسیدگی به کسورات' : 'ثبت وصول بیمه'}</button>}
+                        {canApproveInsuranceClaims && <button type="button" onClick={() => { if (!window.confirm('این پرونده از کارتابل بیمه خارج و فقط در سوابق حسابداری نگهداری شود؟')) return; if (!closeInsuranceClaim(c.id)) alert('بستن پرونده انجام نشد؛ مجوز تأیید بیمه را بررسی کنید.'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/15 text-[#2EC4A6] text-[11px] cursor-pointer">بستن پرونده</button>}
                       </div>
                     </td>
                   </tr>
@@ -938,8 +1061,13 @@ export const InsurancePage: React.FC = () => {
                   type="checkbox"
                   id="insurer_active_toggle"
                   checked={insurerIsActive}
-                  onChange={(e) => setInsurerIsActive(e.target.checked)}
-                  className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer"
+                  disabled={insurerIsActive ? !canDeleteInsurers : !canApproveInsurers}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    if ((next && !canApproveInsurers) || (!next && !canDeleteInsurers)) return;
+                    setInsurerIsActive(next);
+                  }}
+                  className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 />
                 <label htmlFor="insurer_active_toggle" className="text-xs text-[#F4F3F8] font-medium cursor-pointer">
                   قرارداد این بیمه فعال و در دسترس باشد
@@ -1083,7 +1211,7 @@ export const InsurancePage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">تصمیم‌گیری مدیر درباره کسورات بیمه</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">{canApproveInsuranceClaims ? 'تصمیم‌گیری درباره کسورات بیمه' : 'ثبت وصول واقعی از بیمه'}</h3>
               <button onClick={() => setActiveClaimId(null)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
@@ -1094,11 +1222,11 @@ export const InsurancePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
-                  <input type="text" inputMode="numeric" value={claimAcceptedAmount} onChange={(e) => setClaimAcceptedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                  <input type="text" inputMode="numeric" value={claimAcceptedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimAcceptedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                 </div>
                 <div>
                   <label className="block text-[#B9B8C8] mb-1">مبلغ ردشده / کسورات (ریال)</label>
-                  <input type="text" inputMode="numeric" value={claimRejectedAmount} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                  <input type="text" inputMode="numeric" value={claimRejectedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                 </div>
               </div>
               <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
@@ -1109,18 +1237,18 @@ export const InsurancePage: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[10px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
-                    <input type="text" inputMode="numeric" value={claimReceiptAmount} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" placeholder="در صورت عدم وصول خالی بماند" />
+                    <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
                   </label>
                   <label className="text-[10px] text-[#B9B8C8]">تاریخ وصول (شمسی)
-                    <input type="text" value={claimReceiptDate} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                    <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
                   <label className="text-[10px] text-[#B9B8C8]">روش وصول
-                    <select value={claimReceiptMethod} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">
+                    <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
                       <option value="انتقال بانکی">انتقال بانکی</option><option value="چک">چک</option><option value="نقدی">نقدی</option><option value="سایر">سایر</option>
                     </select>
                   </label>
                   <label className="text-[10px] text-[#B9B8C8]">شناسه/شماره پیگیری
-                    <input type="text" value={claimReceiptTracking} onChange={(e) => setClaimReceiptTracking(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />
+                    <input type="text" value={claimReceiptTracking} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptTracking(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
                 </div>
                 <p className="text-[10px] text-[#85869A]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
@@ -1135,7 +1263,7 @@ export const InsurancePage: React.FC = () => {
                     name="claimDecision"
                     checked={claimDecision === 'transfer_to_patient'}
                     onChange={() => setClaimDecision('transfer_to_patient')}
-                    disabled={Boolean(activeClaim?.isInsuranceOnly)}
+                    disabled={!canApproveInsuranceClaims || Boolean(activeClaim?.isInsuranceOnly)}
                     className="accent-[#8B5CF6]"
                   />
                   <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>
@@ -1147,6 +1275,7 @@ export const InsurancePage: React.FC = () => {
                     name="claimDecision"
                     checked={claimDecision === 'discount'}
                     onChange={() => setClaimDecision('discount')}
+                    disabled={!canApproveInsuranceClaims}
                     className="accent-[#8B5CF6]"
                   />
                   <span>اعمال تخفیف مطب و بستن پرونده (بخشودگی)</span>
@@ -1158,6 +1287,7 @@ export const InsurancePage: React.FC = () => {
                     name="claimDecision"
                     checked={claimDecision === 'remain_receivable'}
                     onChange={() => setClaimDecision('remain_receivable')}
+                    disabled={!canApproveInsuranceClaims}
                     className="accent-[#8B5CF6]"
                   />
                   <span>باقی ماندن در مطالبات بیمه جهت اعتراض و پیگیری</span>
@@ -1168,10 +1298,11 @@ export const InsurancePage: React.FC = () => {
                 <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و دلیل تصمیم مدیر</label>
                 <textarea
                   value={decisionNotes}
+                  disabled={!canApproveInsuranceClaims}
                   onChange={(e) => setDecisionNotes(e.target.value)}
                   placeholder="دلیل تصمیم مدیریتی..."
                   rows={2}
-                  className="w-full bg-[#343644] border border-[#3D4050] rounded-xl p-3 text-xs text-[#F4F3F8]"
+                  className="w-full bg-[#343644] border border-[#3D4050] rounded-xl p-3 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -1183,10 +1314,16 @@ export const InsurancePage: React.FC = () => {
                   انصراف
                 </button>
                 <button
+                  type="button"
                   onClick={handleApplyClaimDecision}
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+                  disabled={!canApproveInsuranceClaims && !canReceiveInsurancePayments}
+                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  ثبت قطعی در Audit
+                  {canApproveInsuranceClaims && canReceiveInsurancePayments
+                    ? 'ثبت تصمیم و وصول'
+                    : canApproveInsuranceClaims
+                      ? 'ثبت تصمیم رسیدگی'
+                      : 'ثبت وصول واقعی'}
                 </button>
               </div>
             </div>

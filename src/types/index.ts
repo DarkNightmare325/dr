@@ -152,6 +152,13 @@ export interface TreatmentRecord {
   insuranceClaimTariffVersion?: string;
   franchisePercent?: number;
   franchiseAmount?: number;
+  /** Immutable calculation snapshot for referral-letter cap overflow handling. */
+  referralInsuranceCapAmount?: number;
+  referralInsuranceUsedBefore?: number;
+  referralInsuranceRemainingBefore?: number;
+  insuranceShareBeforeCap?: number;
+  referralCapExcessToPatient?: number;
+  referralCapOverrunConfirmed?: boolean;
   letterOfIntroNumber?: string;
   letterOfIntroDateJalali?: string;
   insurancePolicyNumber?: string;
@@ -184,6 +191,9 @@ export interface PaymentRecord {
   dateJalali: string;
   time: string;
   notes?: string;
+  installmentPlanId?: string;
+  installmentId?: string;
+  installmentPaymentKind?: 'installment' | 'downpayment';
   createdBy: string;
 }
 

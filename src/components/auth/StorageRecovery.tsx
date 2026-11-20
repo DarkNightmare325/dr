@@ -3,7 +3,7 @@ import { AlertTriangle, DatabaseBackup, ShieldCheck } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
 export const StorageRecovery: React.FC = () => {
-  const { restoreBackup, storageWarning } = useClinic();
+  const { restoreBackup, storageWarning, storageRecoveryMessage, authBootstrapMessage } = useClinic();
   const fileRef = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState('');
   const [managerUsername, setManagerUsername] = useState('');
@@ -49,7 +49,8 @@ export const StorageRecovery: React.FC = () => {
             <h1 className="text-xl font-black text-[#F4F3F8]">ذخیره‌سازی مطب نیازمند بازیابی است</h1>
           </div>
         </div>
-        <p className="text-sm leading-7 text-[#D0CFDA]">برای جلوگیری از بازنویسی یا از دست رفتن اطلاعات، ورود به نرم‌افزار موقتاً متوقف شده است. ابتدا فایل پشتیبان معتبر را انتخاب کنید.</p>
+        <p className="text-sm leading-7 text-[#D0CFDA]">{authBootstrapMessage || 'برنامه هنگام بررسی سلامت یا خواندن اطلاعات، خطایی جدی تشخیص داده و برای جلوگیری از تغییر ناامن داده‌ها متوقف شده است.'}</p>
+        {storageRecoveryMessage && <p className="rounded-xl border border-[#EF5B6B]/25 bg-black/10 p-3 text-xs leading-6 text-[#F1BEC3]">جزئیات خطا: {storageRecoveryMessage}</p>}
         {storageWarning && <p className="rounded-xl border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">بخش دارای خطا: {storageWarning}</p>}
         <label className="block text-xs text-[#B9B8C8]">رمز فایل پشتیبان رمزنگاری‌شده
           <input type="password" autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="در بازیابی خرابی، فقط فایل رمزنگاری‌شده پذیرفته می‌شود" className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-sm text-white" dir="ltr" />

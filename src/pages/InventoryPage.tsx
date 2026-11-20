@@ -28,7 +28,22 @@ import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, 
 export const InventoryPage: React.FC = () => {
   const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
   const canManageInventory = hasPermission(currentUser, 'manage_inventory');
-  const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
+  const canCreateInventory = canManageInventory || hasPermission(currentUser, 'create_inventory_items');
+  const canEditInventory = canManageInventory || hasPermission(currentUser, 'edit_inventory_items');
+  const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
+  const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
+  const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') || canManageInventory ||
+    canCreateInventory || hasPermission(currentUser, 'edit_inventory_items') ||
+    hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory') ||
+    hasPermission(currentUser, 'view_accounting');
+  const canExportInventory = hasPermission(currentUser, 'export_inventory') && canReadInventoryCatalogue;
+  const canViewInventoryTransactions = canManageInventory ||
+    hasPermission(currentUser, 'view_inventory_transactions') ||
+    hasPermission(currentUser, 'adjust_inventory') ||
+    hasPermission(currentUser, 'view_accounting');
+  const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>(() =>
+    !canReadInventoryCatalogue && canViewInventoryTransactions ? 'transactions' : 'all'
+  );
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
   const [transactionSearch, setTransactionSearch] = useState('');
@@ -154,8 +169,8 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>
-        {canManageInventory && <button
+        {canExportInventory && <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>}
+        {canCreateInventory && <button
           onClick={() => { resetItemForm(); setIsNewItemModalOpen(true); }}
           className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
         >
@@ -239,18 +254,19 @@ export const InventoryPage: React.FC = () => {
         >
           ناموجودها ({toPersianDigits(depletedItems.length)})
         </button>
-        <button
+        {canViewInventoryTransactions && <button
+          type="button"
           onClick={() => setActiveTab('transactions')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'transactions' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           تاریخچه گردش کالا (کاردکس)
-        </button>
+        </button>}
       </div>
 
       {/* Items Table */}
-      {activeTab !== 'transactions' ? (
+      {activeTab !== 'transactions' || !canViewInventoryTransactions ? (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
           <div className="mb-4 flex flex-col sm:flex-row gap-2">
             <div className="relative flex-1"><input type="search" value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="جستجوی نام کالا، دسته‌بندی یا واحد..." className="w-full h-9 bg-[#343644] border border-[#3D4050] rounded-lg px-3 pr-9 text-xs text-[#F4F3F8]" /><Search size={14} className="absolute right-3 top-3 text-[#85869A]" /></div>
@@ -265,8 +281,8 @@ export const InventoryPage: React.FC = () => {
                   <th className="py-2.5">موجودی فعلی</th>
                   <th className="py-2.5">حداقل آستانه هشدار</th>
                   <th className="py-2.5">وضعیت انبار</th>
-                  {canManageInventory && <th className="py-2.5 text-center">ثبت ورود / خروج</th>}
-                  {canManageInventory && <th className="py-2.5 text-center">مدیریت</th>}
+                  {canAdjustInventory && <th className="py-2.5 text-center">ثبت ورود / خروج</th>}
+                  {(canEditInventory || canDeleteInventory) && <th className="py-2.5 text-center">مدیریت</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -293,19 +309,19 @@ export const InventoryPage: React.FC = () => {
                         <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] text-[11px] font-semibold">ناموجود</span>
                       )}
                     </td>
-                    {canManageInventory && <td className="py-3 text-center">
+                    {canAdjustInventory && <td className="py-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
                         <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('in'); }} className="px-2.5 py-1 rounded-lg bg-[#2EC4A6]/20 hover:bg-[#2EC4A6]/30 text-[#2EC4A6] font-semibold flex items-center gap-1"><ArrowDownRight size={13} /><span>ورود</span></button>
                         <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('out'); }} className="px-2.5 py-1 rounded-lg bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] font-semibold flex items-center gap-1"><ArrowUpLeft size={13} /><span>خروج</span></button>
                       </div>
                     </td>}
-                    {canManageInventory && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
-                      <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
-                      <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>
+                    {(canEditInventory || canDeleteInventory) && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
+                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>}
+                      {canDeleteInventory && <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>}
                     </div></td>}
                   </tr>
                 ))}
-                {displayedItems.length === 0 && <tr><td colSpan={canManageInventory ? 7 : 5} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
+                {displayedItems.length === 0 && <tr><td colSpan={5 + (canAdjustInventory ? 1 : 0) + (canEditInventory || canDeleteInventory ? 1 : 0)} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>

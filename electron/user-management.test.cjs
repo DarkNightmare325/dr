@@ -2,12 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
+const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
+const permissionPolicy = require('../shared/permission-policy.json');
 
-const permissions = ['view_patients', 'view_national_id', 'view_accounting', 'manage_settings'];
+const permissions = ALL_PERMISSION_IDS;
 function fixture() {
   return [
     { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
-      isActive: true, permissions: ['view_patients', 'manage_settings'], mustChangePassword: false, passwordHash: 'manager-hash' },
+      isActive: true, permissions: [...ALL_PERMISSION_IDS], mustChangePassword: false, passwordHash: 'manager-hash' },
     { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
       isActive: true, permissions: ['view_accounting'], mustChangePassword: false, passwordHash: 'accountant-hash' },
   ];
@@ -44,6 +46,40 @@ test('permission updates reject unknown and duplicate permission identifiers', (
 test('manager permissions are immutable through the generic renderer persistence path', () => {
   const users = fixture();
   assert.throws(() => updateUsers(users, incoming => { incoming[0].permissions = []; }), /مجوزهای حساب مدیر/);
+});
+
+test('manager full permission set is accepted unchanged while ordinary accounts remain delegated', () => {
+  const users = fixture();
+  users[0].permissions = [...ALL_PERMISSION_IDS];
+  users[1].permissions = ['view_accounting'];
+  const incoming = structuredClone(users);
+  const merged = JSON.parse(mergeSafeUserUpdates(
+    JSON.stringify(users),
+    incoming,
+    { userId: 'manager-1', role: 'manager' },
+    ALL_PERMISSION_IDS,
+  ));
+  assert.deepEqual(merged[0].permissions, ALL_PERMISSION_IDS);
+  assert.deepEqual(merged[1].permissions, ['view_accounting']);
+});
+
+test('user persistence rejects manager-only, unavailable and system-only grants even when the allowlist contains them', () => {
+  const users = fixture();
+  const forbidden = [
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ].filter(permission => ALL_PERMISSION_IDS.includes(permission));
+  for (const permission of forbidden) {
+    const incoming = structuredClone(users);
+    incoming[1].permissions = ['view_accounting', permission];
+    assert.throws(() => mergeSafeUserUpdates(
+      JSON.stringify(users),
+      incoming,
+      { userId: 'manager-1', role: 'manager' },
+      ALL_PERMISSION_IDS,
+    ), /فهرست مجوزها/);
+  }
 });
 
 test('manager cannot deactivate their own account or the last active manager', () => {

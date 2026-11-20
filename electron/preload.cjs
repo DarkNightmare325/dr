@@ -53,8 +53,20 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره شیوه نمایش شماره دندان ناموفق بود.');
   },
   setMany: async (values) => {
-    const result = await ipcRenderer.invoke('clinic-storage:set-many', values);
-    if (!result || !result.ok) throw new Error(result?.error || 'ذخیره یکپارچه اطلاعات ناموفق بود.');
+    let result;
+    try {
+      result = await ipcRenderer.invoke('clinic-storage:set-many', values);
+    } catch (cause) {
+      const error = new Error(cause?.message || 'ارتباط با سرویس ذخیره‌سازی برقرار نشد.');
+      error.code = 'STORAGE_UNAVAILABLE';
+      throw error;
+    }
+    if (!result || !result.ok) {
+      const error = new Error(result?.error || 'ذخیره یکپارچه اطلاعات ناموفق بود.');
+      error.code = result?.code || 'WRITE_REJECTED';
+      throw error;
+    }
+    return { installmentPlanNumbers: Array.isArray(result.installmentPlanNumbers) ? result.installmentPlanNumbers : [] };
   },
   replaceAll: async (values) => {
     const result = await ipcRenderer.invoke('clinic-storage:replace-all', values);

@@ -81,6 +81,47 @@ test('stores collection records in encrypted SQLite and preserves order', (t) =>
 });
 
 
+test('appends repeated treatment for the same tooth without deleting insurance-linked history', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const first = {
+    id: 'treatment-first', fileNumber: 1, patientName: 'آزمایشی بیمار',
+    serviceCode: 'RCT-01', serviceName: 'درمان ریشه', toothNumber: 16,
+    dateJalali: '1405/08/28', grossAmount: 1000, netPayable: 1000,
+  };
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'insurer-1', name: 'بیمه آزمایشی' }],
+    treatments: [first],
+    claims: [{
+      id: 'claim-first', fileNumber: 1, treatmentId: first.id,
+      insurerId: 'insurer-1', status: 'submitted',
+    }],
+    insurance_receipts: [{
+      id: 'receipt-first', fileNumber: 1, claimId: 'claim-first',
+      treatmentId: first.id, insurerId: 'insurer-1', amount: 800,
+    }],
+  });
+
+  const second = {
+    ...first,
+    id: 'treatment-second',
+    dateJalali: '1405/08/28',
+  };
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [first, second],
+  });
+
+  const saved = JSON.parse(f.store.getItem('treatments'));
+  assert.equal(saved.length, 2);
+  assert.deepEqual(saved.map((record) => record.toothNumber), [16, 16]);
+  assert.deepEqual(saved.map((record) => record.serviceCode), ['RCT-01', 'RCT-01']);
+  assert.deepEqual(JSON.parse(f.store.getItem('claims')).map((record) => record.id), ['claim-first']);
+  assert.deepEqual(JSON.parse(f.store.getItem('insurance_receipts')).map((record) => record.id), ['receipt-first']);
+  assert.equal(f.store.integrityCheck(), true);
+});
+
 test('stores free tariffs without an insurer and preserves insurer foreign keys', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });

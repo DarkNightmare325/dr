@@ -1,15 +1,96 @@
 'use strict';
-const PERMISSION_SCHEMA_VERSION=1;
-function parseUsers(raw){let users;try{users=typeof raw==='string'?JSON.parse(raw||'[]'):raw;}catch{throw Error('فهرست حساب‌های کاربری برای مهاجرت مجوزها معتبر نیست.');}
- if(!Array.isArray(users)||!users.every(u=>u&&typeof u==='object'&&!Array.isArray(u)&&typeof u.id==='string'&&typeof u.username==='string'&&typeof u.passwordHash==='string'&&typeof u.isActive==='boolean'))throw Error('ساختار حساب‌ها برای مهاجرت مجوزها معتبر نیست؛ اطلاعات بدون تغییر حفظ شدند.');
- if(new Set(users.map(u=>u.id)).size!==users.length)throw Error('شناسه کاربران تکراری است؛ مهاجرت مجوزها متوقف شد.');return users;}
-function migratePermissionSchema(store){if(!store||typeof store.getItem!=='function'||typeof store.setItem!=='function')throw TypeError('A transactional clinic store is required.');
- const raw=store.getItem('users');if(raw===null||raw===undefined)return{changed:false,version:PERMISSION_SCHEMA_VERSION,users:0};
- const users=parseUsers(raw);if(users.every(u=>u.permissionSchemaVersion===PERMISSION_SCHEMA_VERSION))return{changed:false,version:PERMISSION_SCHEMA_VERSION,users:users.length};
- const migrated=users.map(u=>{if(u.permissionSchemaVersion===PERMISSION_SCHEMA_VERSION)return u;
-  if(u.permissions!==undefined&&(!Array.isArray(u.permissions)||u.permissions.some(p=>typeof p!=='string')||new Set(u.permissions).size!==u.permissions.length))throw Error('فهرست مجوزهای قدیمی نامعتبر یا تکراری است؛ مهاجرت بدون تغییر متوقف شد.');
-  const permissions=Array.isArray(u.permissions)?[...u.permissions]:[];
-  if(u.role!=='manager'&&u.role!=='receptionist'&&permissions.includes('view_insurance')&&!permissions.includes('manage_hidden_treatments'))permissions.push('manage_hidden_treatments');
-  return{...u,permissions,staffId:typeof u.staffId==='string'&&u.staffId.trim()?u.staffId:null,permissionSchemaVersion:PERMISSION_SCHEMA_VERSION};});
- store.setItem('users',JSON.stringify(migrated));return{changed:true,version:PERMISSION_SCHEMA_VERSION,users:migrated.length};}
-module.exports={PERMISSION_SCHEMA_VERSION,migratePermissionSchema};
+
+const permissionRegistry = require('../shared/permission-registry.json');
+const PERMISSION_SCHEMA_VERSION = 7;
+const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
+const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
+const permissionPolicy = require('../shared/permission-policy.json');
+const MANAGER_ONLY_PERMISSION_IDS = new Set(permissionPolicy.managerOnly);
+const UNAVAILABLE_PERMISSION_IDS = new Set(permissionPolicy.unavailable);
+const SYSTEM_ONLY_PERMISSION_IDS = new Set(permissionPolicy.systemOnly || []);
+
+function parseUsers(raw) {
+  let users;
+  try {
+    users = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
+  } catch {
+    throw new Error('فهرست حساب‌های کاربری برای مهاجرت مجوزها معتبر نیست.');
+  }
+  if (!Array.isArray(users) || !users.every(user =>
+    user && typeof user === 'object' && !Array.isArray(user) &&
+    typeof user.id === 'string' && typeof user.username === 'string' &&
+    typeof user.passwordHash === 'string' && typeof user.isActive === 'boolean'
+  )) {
+    throw new Error('ساختار حساب‌ها برای مهاجرت مجوزها معتبر نیست؛ اطلاعات بدون تغییر حفظ شدند.');
+  }
+  if (new Set(users.map(user => user.id)).size !== users.length) {
+    throw new Error('شناسه کاربران تکراری است؛ مهاجرت مجوزها متوقف شد.');
+  }
+  return users;
+}
+
+function normalizePermissions(user) {
+  if (user.permissions !== undefined &&
+      (!Array.isArray(user.permissions) || user.permissions.some(permission => typeof permission !== 'string'))) {
+    throw new Error('فهرست مجوزهای قدیمی ساختار معتبری ندارد؛ مهاجرت بدون تغییر متوقف شد.');
+  }
+
+  // Manager is a system-wide owner, not a role whose authority depends on
+  // whichever permission IDs happened to exist when the account was created.
+  if (user.role === 'manager') return [...ALL_PERMISSION_IDS];
+  if (user.role === 'software_support') return [];
+
+  const source = Array.isArray(user.permissions) ? user.permissions : [];
+  const permissions = [...new Set(source)].filter(permission =>
+    KNOWN_PERMISSION_IDS.has(permission) &&
+    !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&
+    !UNAVAILABLE_PERMISSION_IDS.has(permission) &&
+    !SYSTEM_ONLY_PERMISSION_IDS.has(permission)
+  );
+
+  // Keep the one-time compatibility rule for accounts predating schema v1.
+  // Schema-v1 accounts have already been migrated and must not gain new grants.
+  if ((user.permissionSchemaVersion ?? 0) < 1 &&
+      user.role !== 'receptionist' &&
+      permissions.includes('view_insurance') &&
+      !permissions.includes('manage_hidden_treatments')) {
+    permissions.push('manage_hidden_treatments');
+  }
+  return permissions;
+}
+
+function migratePermissionSchema(store) {
+  if (!store || typeof store.getItem !== 'function' || typeof store.setItem !== 'function') {
+    throw new TypeError('A transactional clinic store is required.');
+  }
+  const raw = store.getItem('users');
+  if (raw === null || raw === undefined) {
+    return { changed: false, version: PERMISSION_SCHEMA_VERSION, users: 0 };
+  }
+
+  const users = parseUsers(raw);
+  const migrated = users.map(user => {
+    const currentVersion = user.permissionSchemaVersion ?? 0;
+    if (!Number.isSafeInteger(currentVersion) || currentVersion < 0 || currentVersion > PERMISSION_SCHEMA_VERSION) {
+      throw new Error('نسخه ساختار مجوز حساب کاربری معتبر نیست؛ مهاجرت متوقف شد.');
+    }
+    const permissions = normalizePermissions(user);
+    return {
+      ...user,
+      permissions,
+      staffId: typeof user.staffId === 'string' && user.staffId.trim() ? user.staffId : null,
+      permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
+    };
+  });
+
+  const changed = JSON.stringify(users) !== JSON.stringify(migrated);
+  if (changed) store.setItem('users', JSON.stringify(migrated));
+  return { changed, version: PERMISSION_SCHEMA_VERSION, users: users.length };
+}
+
+module.exports = {
+  PERMISSION_SCHEMA_VERSION,
+  ALL_PERMISSION_IDS,
+  normalizePermissions,
+  migratePermissionSchema,
+};

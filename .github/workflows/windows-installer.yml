@@ -9,7 +9,7 @@ concurrency:
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/clinic-role-security-hardening-20261119']
     paths:
       - 'src/**'
       - 'electron/**'

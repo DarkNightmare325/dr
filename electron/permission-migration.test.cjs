@@ -1,26 +1,253 @@
-'use strict';const test=require('node:test');const assert=require('node:assert/strict');const{migratePermissionSchema}=require('./permission-migration.cjs');const{ClinicAuthService,hashPassword}=require('./auth-service.cjs');
-function mk(users){let raw=JSON.stringify(users);return{getItem(){return raw;},setItem(_k,v){raw=v;},users(){return JSON.parse(raw);}};}
-test('migration preserves IDs, password hashes, legacy roles and permissions',()=>{const a=[{id:'m',username:'owner',role:'manager',isActive:true,passwordHash:'mh',permissions:['view_patients']},{id:'a',username:'acct',role:'accountant',isActive:true,passwordHash:'ah',permissions:['view_accounting','manage_expenses']},{id:'t',username:'tech',role:'tech_admin',isActive:true,passwordHash:'th',permissions:['manage_features','manage_settings']}];const s=mk(a);assert.deepEqual(migratePermissionSchema(s),{changed:true,version:1,users:3});s.users().forEach((u,i)=>{assert.equal(u.id,a[i].id);assert.equal(u.passwordHash,a[i].passwordHash);assert.equal(u.role,a[i].role);assert.deepEqual(u.permissions,a[i].permissions);assert.equal(u.permissionSchemaVersion,1);});});
-test('migration explicitly maps legacy hidden-treatment access',()=>{const s=mk([{id:'u',username:'u',role:'doctor',isActive:true,passwordHash:'h',permissions:['view_insurance']}]);migratePermissionSchema(s);assert.deepEqual(s.users()[0].permissions,['view_insurance','manage_hidden_treatments']);});
-test('legacy accounts without staffId remain unlinked',()=>{const s=mk([{id:'old',username:'old',role:'accountant',isActive:true,passwordHash:'h',permissions:['view_accounting']}]);migratePermissionSchema(s);assert.equal(s.users()[0].staffId,null);});
-test('migration is idempotent and does not write on rerun',()=>{const s=mk([{id:'u',username:'u',role:'doctor',isActive:true,passwordHash:'h',permissions:[]}]);migratePermissionSchema(s);const first=JSON.stringify(s.users());let writes=0;const w={getItem:s.getItem,setItem(_k,v){writes++;s.setItem(_k,v);}};assert.equal(migratePermissionSchema(w).changed,false);assert.equal(writes,0);assert.equal(JSON.stringify(s.users()),first);});
-test('invalid legacy permissions abort before writing',()=>{const s=mk([{id:'u',username:'u',role:'doctor',isActive:true,passwordHash:'h',permissions:['view_patients','view_patients']}]);const before=JSON.stringify(s.users());assert.throws(()=>migratePermissionSchema(s),/نامعتبر یا تکراری/);assert.equal(JSON.stringify(s.users()),before);});
-test('failed transactional persistence leaves original data intact',()=>{const raw=JSON.stringify([{id:'u',username:'u',role:'doctor',isActive:true,passwordHash:'h',permissions:[]}]);const s={getItem(){return raw;},setItem(){throw Error('simulated sqlite transaction failure');}};assert.throws(()=>migratePermissionSchema(s),/simulated sqlite/);});
+'use strict';
 
-test('existing users can log in after migration with the original password hash',async()=>{
- const password='LegacyAccountPass!2026';const hash=await hashPassword(password);
- const s=mk([{id:'legacy-user-1',username:'legacyuser',role:'accountant',isActive:true,passwordHash:hash,permissions:['view_accounting']}]);
- migratePermissionSchema(s);const service=new ClinicAuthService({store:s});
- const session=await service.login({username:'legacyuser',password},77);
- assert.equal(session.id,'legacy-user-1');assert.deepEqual(service.requireSession(77).permissions,['view_accounting']);
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  ALL_PERMISSION_IDS,
+  PERMISSION_SCHEMA_VERSION,
+  migratePermissionSchema,
+} = require('./permission-migration.cjs');
+const permissionPolicy = require('../shared/permission-policy.json');
+const {
+  ClinicAuthService,
+  hashPassword,
+} = require('./auth-service.cjs');
+
+function makeStore(users, staff = []) {
+  const values = new Map([
+    ['users', JSON.stringify(users)],
+    ['staff', JSON.stringify(staff)],
+  ]);
+  return {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) { values.set(key, value); },
+    users() { return JSON.parse(values.get('users') || '[]'); },
+  };
+}
+
+test('predefined role templates contain only known delegable permission IDs', () => {
+  const registry = require('../shared/permission-registry.json');
+  const protectedIds = new Set([
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ]);
+  for (const [role, template] of Object.entries(registry.roleTemplates || {})) {
+    assert.equal(Array.isArray(template), true, role + ' template must be an array');
+    assert.equal(new Set(template).size, template.length, role + ' template must not duplicate grants');
+    for (const permission of template) {
+      assert.ok(registry.permissions[permission], role + ' references an unknown permission ' + permission);
+      assert.equal(protectedIds.has(permission), false, role + ' includes a non-delegable permission ' + permission);
+    }
+  }
 });
 
-test('legacy grants remain unchanged and do not silently acquire new financial or all-history access',()=>{
- const s=mk([{id:'legacy',username:'legacy',role:'doctor',isActive:true,passwordHash:'h',permissions:['view_treatments','edit_treatments','view_payments','create_payments','manage_tariffs']}]);
- migratePermissionSchema(s);
- const grants=s.users()[0].permissions;
- assert.deepEqual(grants,['view_treatments','edit_treatments','view_payments','create_payments','manage_tariffs']);
- assert.equal(grants.includes('edit_treatment_financials'),false);
- assert.equal(grants.includes('view_all_treatments'),false);
- assert.equal(grants.includes('view_all_payments'),false);
+test('manager migration grants every registered permission without changing identity or credentials', () => {
+  const original = [{
+    id: 'manager-1',
+    username: 'owner',
+    fullName: 'Clinic Owner',
+    role: 'manager',
+    roleTitle: 'مدیر',
+    isActive: true,
+    passwordHash: 'unchanged-manager-hash',
+    permissions: ['view_patients'],
+    permissionSchemaVersion: 1,
+  }];
+  const store = makeStore(original);
+  assert.deepEqual(migratePermissionSchema(store), {
+    changed: true,
+    version: PERMISSION_SCHEMA_VERSION,
+    users: 1,
+  });
+  const [manager] = store.users();
+  assert.equal(manager.id, original[0].id);
+  assert.equal(manager.username, original[0].username);
+  assert.equal(manager.passwordHash, original[0].passwordHash);
+  assert.deepEqual(manager.permissions, ALL_PERMISSION_IDS);
+  assert.equal(manager.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+});
+
+test('manager without a permission list is upgraded to the complete registered grant set', () => {
+  const store = makeStore([{
+    id: 'manager-legacy',
+    username: 'owner',
+    role: 'manager',
+    isActive: true,
+    passwordHash: 'hash',
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, ALL_PERMISSION_IDS);
+});
+
+test('non-manager permissions are normalized to unique known IDs without gaining new grants', () => {
+  const legacyPermissions = ['view_treatments', 'edit_treatments', 'view_payments'];
+  const store = makeStore([{
+    id: 'doctor-1',
+    username: 'doctor',
+    role: 'doctor',
+    isActive: true,
+    passwordHash: 'doctor-hash',
+    permissions: [...legacyPermissions, 'view_treatments', 'manage_settings', 'stale_removed_permission'],
+    permissionSchemaVersion: 1,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, legacyPermissions);
+  assert.equal(store.users()[0].permissions.includes('edit_treatment_financials'), false);
+  assert.equal(store.users()[0].permissions.includes('view_all_treatments'), false);
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
+});
+
+test('non-manager migration strips manager-only, unavailable and system-only permissions', () => {
+  const rejected = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable, ...(permissionPolicy.systemOnly || [])];
+  const store = makeStore([{
+    id: 'assistant-1',
+    username: 'assistant',
+    role: 'assistant',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_treatments', 'view_dental_chart', ...rejected,
+      'edit_expenses', 'delete_expenses', 'approve_expenses'],
+    permissionSchemaVersion: 1,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, ['view_treatments', 'view_dental_chart']);
+  assert.equal(store.users()[0].permissions.some(permission => rejected.includes(permission)), false);
+  assert.equal(store.users()[0].permissions.includes('record_audit_events'), false);
+});
+
+test('the legacy hidden-treatment compatibility grant is applied only before schema version one', () => {
+  const legacy = makeStore([{
+    id: 'legacy-doctor',
+    username: 'legacy',
+    role: 'doctor',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_insurance'],
+  }]);
+  migratePermissionSchema(legacy);
+  assert.deepEqual(legacy.users()[0].permissions, ['view_insurance', 'manage_hidden_treatments']);
+
+  const current = makeStore([{
+    id: 'current-doctor',
+    username: 'current',
+    role: 'doctor',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_insurance'],
+    permissionSchemaVersion: 1,
+  }]);
+  migratePermissionSchema(current);
+  assert.deepEqual(current.users()[0].permissions, ['view_insurance']);
+});
+
+test('legacy accounts without a staff link remain unlinked', () => {
+  const store = makeStore([{
+    id: 'old-accountant',
+    username: 'accountant',
+    role: 'accountant',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_accounting'],
+  }]);
+  migratePermissionSchema(store);
+  assert.equal(store.users()[0].staffId, null);
+});
+
+test('migration is idempotent and does not rewrite users after current schema version', () => {
+  const store = makeStore([{
+    id: 'doctor-1',
+    username: 'doctor',
+    role: 'doctor',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_treatments'],
+  }]);
+  migratePermissionSchema(store);
+  const first = JSON.stringify(store.users());
+  let writes = 0;
+  const readOnlyAfterFirstMigration = {
+    getItem: store.getItem,
+    setItem(key, value) {
+      writes += 1;
+      store.setItem(key, value);
+    },
+  };
+  assert.equal(migratePermissionSchema(readOnlyAfterFirstMigration).changed, false);
+  assert.equal(writes, 0);
+  assert.equal(JSON.stringify(store.users()), first);
+});
+
+test('malformed permission values abort before writing', () => {
+  const store = makeStore([{
+    id: 'doctor-1',
+    username: 'doctor',
+    role: 'doctor',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_treatments', 42],
+  }]);
+  const before = JSON.stringify(store.users());
+  assert.throws(() => migratePermissionSchema(store), /ساختار معتبری ندارد/);
+  assert.equal(JSON.stringify(store.users()), before);
+});
+
+test('failed transactional persistence leaves the original users unchanged', () => {
+  const raw = JSON.stringify([{
+    id: 'manager-1',
+    username: 'owner',
+    role: 'manager',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_patients'],
+  }]);
+  const store = {
+    getItem() { return raw; },
+    setItem() { throw new Error('simulated sqlite transaction failure'); },
+  };
+  assert.throws(() => migratePermissionSchema(store), /simulated sqlite/);
+});
+
+test('existing users can log in after migration with the original password hash', async () => {
+  const password = 'LegacyAccountPass!2026';
+  const passwordHash = await hashPassword(password);
+  const store = makeStore([{
+    id: 'legacy-user-1',
+    username: 'legacyuser',
+    fullName: 'Legacy Accountant',
+    role: 'accountant',
+    roleTitle: 'حسابدار',
+    staffId: null,
+    isActive: true,
+    passwordHash,
+    permissions: ['view_accounting'],
+  }], [{
+    id: 'staff-accountant-1',
+    fullName: 'Legacy Accountant',
+    role: 'accountant',
+    status: 'active',
+  }]);
+  migratePermissionSchema(store);
+  const service = new ClinicAuthService({ store });
+  const sessionUser = await service.login({ username: 'legacyuser', password }, 77);
+  assert.equal(sessionUser.id, 'legacy-user-1');
+  assert.deepEqual(service.requireSession(77).permissions, ['view_accounting']);
+});
+
+
+test('new staff selector permissions survive migration without granting staff directory access', () => {
+  const store = makeStore([{
+    id: 'selector-user',
+    username: 'picker',
+    fullName: 'Picker User',
+    role: 'receptionist',
+    passwordHash: 'unchanged-hash',
+    isActive: true,
+    permissions: ['select_doctors', 'select_assistants'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION - 1,
+  }]);
+  const result = migratePermissionSchema(store);
+  assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
+  assert.deepEqual(store.users()[0].permissions, ['select_doctors', 'select_assistants']);
+  assert.equal(store.users()[0].permissions.includes('view_staff'), false);
 });

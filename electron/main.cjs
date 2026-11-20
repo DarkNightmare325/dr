@@ -5,7 +5,8 @@ const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, assertSingleKeyFinancialWriteAllowed, canAccessPatientForRestrictedInstallments, validateNewPaymentPatientAccess, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { createClinicStorageSetManyIpcHandler } = require('./storage-write-handler.cjs');
+const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -429,11 +430,20 @@ function preserveWorkDaySnapshot(store, incoming, session) {
   return JSON.stringify({ ...incoming, ...(existing && Object.prototype.hasOwnProperty.call(existing, 'snapshot') ? { snapshot: existing.snapshot } : {}) });
 }
 
-function safeUserList(store) {
+function safeUserList(store, session) {
   let users = [];
   try { users = JSON.parse(store.getItem('users') || '[]'); } catch { throw new Error('فهرست حساب‌های کاربری معتبر نیست.'); }
   if (!Array.isArray(users)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
-  return users.map(user => { const safe = { ...user }; delete safe.passwordHash; return safe; });
+  const canViewPermissions = session?.role === 'manager' ||
+    (Array.isArray(session?.permissions) && session.permissions.includes('view_permissions'));
+  return users.map(user => {
+    const safe = { ...user };
+    delete safe.passwordHash;
+    // view_users reveals the directory only; permission inspection is a separate,
+    // manager-only capability and must not cross the Main-process IPC boundary.
+    if (!canViewPermissions) safe.permissions = [];
+    return safe;
+  });
 }
 
 ipcMain.handle('clinic-license:status', (event) => {
@@ -463,8 +473,13 @@ ipcMain.handle('clinic-license:activate', async (event, token) => {
 
 ipcMain.handle('clinic-auth:status', (event) => {
   if (!isTrustedStorageSender(event)) throw new Error('وضعیت احراز هویت از مبدأ نامعتبر رد شد.');
-  if (deviceSecurity?.isLocked()) return { hasUsers: true, securityStatus: deviceSecurity.getStatus() };
-  if (storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
+  if (deviceSecurity?.isLocked()) return {
+    hasUsers: true, hasClinicData: true, requiresFirstRun: false,
+    securityStatus: deviceSecurity.getStatus(),
+  };
+  if (storageStartupError || !clinicStore || !clinicAuth) {
+    throw new Error(storageStartupError || 'سرویس احراز هویت یا پایگاه داده آماده نیست.');
+  }
   return { ...clinicAuth.getStatus(), securityStatus: deviceSecurity?.getStatus() || null };
 });
 ipcMain.on('clinic-security:status', (event) => {
@@ -560,24 +575,9 @@ ipcMain.handle('clinic-installments:clear-selection', (event) => {
 
 ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   const { store, session } = requireStorage(event);
-  if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) {
-    restrictedInstallmentSelectionBySender.delete(event.sender.id);
-    throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
-  }
-  const permissions = new Set(session.permissions || []);
-  const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
-  const canViewPatient = canAccessPatientForRestrictedInstallments(session, fileNumber, {
-    appointmentsRaw: store.getItem('appointments'),
-    treatmentsRaw: store.getItem('treatments'),
-    paymentsRaw: store.getItem('payments'),
-    claimsRaw: store.getItem('claims'),
-    today: getCurrentJalaliDateTehran(),
-  });
-  const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('pay_installments') || permissions.has('view_patient_installments')) && canViewPatient;
-  if (!canViewAll && !canViewRestricted) {
-    restrictedInstallmentSelectionBySender.delete(event.sender.id);
-    return { ok: true, value: '[]' };
-  }
+  if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
+  const { canViewAll, canViewRestricted } = getPatientInstallmentAccess(session);
+  if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
   const patients = JSON.parse(store.getItem('patients') || '[]');
   const selectedPatient = patients.find(patient => patient.fileNumber === fileNumber && patient.isActive !== false);
   if (!selectedPatient) {
@@ -585,10 +585,8 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
     return { ok: true, value: '[]' };
   }
   const rawPlans = store.getItem('installment_plans') || '[]';
-  if (session.role !== 'manager' && !permissions.has('manage_installments')) {
-    restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
-  }
   if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
+  restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
   const patientName = [selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ');
   return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName) };
 });
@@ -599,17 +597,17 @@ ipcMain.on('clinic-storage:get', (event, key) => {
   if (storageStartupError || !clinicStore || !clinicAuth) { event.returnValue = { ok: false, error: storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.' }; return; }
   try {
     if (!clinicAuth.sessions.has(event.sender.id)) {
-      event.returnValue = key === 'users' ? { ok: true, value: JSON.stringify(safeUserList(clinicStore)) } : { ok: true, value: null };
+      event.returnValue = { ok: true, value: null };
       return;
     }
     const sessionUser = clinicAuth.getSessionUser(event.sender.id);
     if (sessionUser?.mustChangePassword) {
-      event.returnValue = key === 'users' ? { ok: true, value: JSON.stringify(safeUserList(clinicStore)) } : { ok: true, value: null };
+      event.returnValue = { ok: true, value: null };
       return;
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
     if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
@@ -630,86 +628,15 @@ ipcMain.on('clinic-user:set-tooth-number-display', (event, display) => {
   }
 });
 
-ipcMain.handle('clinic-storage:set-many', (event, values) => {
-  const { store, session } = requireStorage(event);
-  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
-  for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
-  let installmentBalanceDeltas = new Map();
-  if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') &&
-      session.role !== 'manager' && !session.permissions.includes('manage_installments')) {
-    const selectedFileNumber = restrictedInstallmentSelectionBySender.get(event.sender.id);
-    const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
-    const existingPlans = store.getItem('installment_plans');
-    values = { ...values, installment_plans: mergeRestrictedInstallmentPlanUpdates(
-      existingPlans, incoming, session, selectedFileNumber,
-    ) };
-    installmentBalanceDeltas = getRestrictedInstallmentBalanceDeltas(
-      existingPlans, incoming, session, selectedFileNumber,
-    );
-    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
-      throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
-    }
-  }
-  const restrictedInstallmentSession = session.role !== 'manager' && !session.permissions.includes('manage_installments');
-  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments'))) {
-    validateRestrictedInstallmentReceipts(
-      store.getItem('payments'), values.payments,
-      installmentBalanceDeltas,
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
-    const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
-    values = { ...values, patients: mergePatientUpdates(
-      store.getItem('patients'), incoming, session, installmentBalanceDeltas,
-    ) };
-  }
-  for (const [key, merger] of [['appointments', mergeAppointments], ['treatments', mergeTreatments], ['payments', mergePayments], ['staff', mergeStaffUpdates], ['claims', mergeClaims], ['insurance_receipts', mergeInsuranceReceipts], ['doctor_commission_payments', mergeDoctorCommissionPayments]]) {
-    if (Object.prototype.hasOwnProperty.call(values, key)) {
-      const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
-      values = { ...values, [key]: key === 'treatments' || key === 'staff' ? merger(store.getItem(key), incoming, session, store.getItem('users')) : merger(store.getItem(key), incoming, session) };
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(values, 'payments')) {
-    validateNewPaymentPatientAccess(
-      store.getItem('payments'), values.payments,
-      values.patients || store.getItem('patients'), session,
-      {
-        appointmentsRaw: values.appointments || store.getItem('appointments'),
-        treatmentsRaw: values.treatments || store.getItem('treatments'),
-        paymentsRaw: store.getItem('payments'),
-        claimsRaw: values.claims || store.getItem('claims'),
-        today: getCurrentJalaliDateTehran(),
-      },
-    );
-  }
-  if (Object.prototype.hasOwnProperty.call(values, 'users')) {
-    const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
-    values = { ...values, users: mergeSafeUserUpdates(store.getItem('users'), incoming, session, MANAGER_PERMISSIONS) };
-  }
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
-    const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
-    values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
-  }
-  let auditRecords = null;
-  if (Object.prototype.hasOwnProperty.call(values || {}, 'audit')) {
-    const incoming = typeof values.audit === 'string' ? JSON.parse(values.audit) : values.audit;
-    auditRecords = JSON.parse(mergeSafeAuditUpdates(store.getItem('audit'), incoming, session, store.getItem('users')));
-    values = { ...values, audit: JSON.stringify(auditRecords) };
-  }
-  if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
-    const financialEvents = createTreatmentFinancialAuditEvents(
-      store.getItem('treatments'), values.treatments, session, store.getItem('users'),
-    );
-    if (financialEvents.length) {
-      const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
-      values = { ...values, audit: JSON.stringify([...financialEvents, ...currentAudit]) };
-    }
-  }
-  store.setMany(values);
-  if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
-  writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
-  return { ok: true };
-});
+ipcMain.handle('clinic-storage:set-many', createClinicStorageSetManyIpcHandler({
+  requireStorage,
+  restrictedInstallmentSelectionBySender,
+  preserveWorkDaySnapshot,
+  afterSuccessfulWrite(store) {
+    if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
+  },
+}));
 
 async function recoverClinicStorageFromSnapshot(values) {
   if (!values || typeof values !== 'object' || Array.isArray(values) ||
@@ -833,30 +760,85 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
-    assertSingleKeyFinancialWriteAllowed(key, session);
-    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session);
+    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'));
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') {
       const prepared = prepareTreatmentUpdateWithAudit(
         store.getItem('treatments'), value, session, store.getItem('users'),
         store.getItem('audit'),
       );
+      validateReferralInsuranceCapTreatmentUpdates(
+        store.getItem('treatments'),
+        prepared.treatments,
+        store.getItem('patients'),
+        store.getItem('claims'),
+      );
+      const ledgerDeltas = calculatePatientBalanceDeltas(
+        store.getItem('treatments'), prepared.treatments,
+        store.getItem('payments'), store.getItem('payments'),
+        store.getItem('claims'), store.getItem('claims'),
+        store.getItem('installment_plans'), store.getItem('installment_plans'),
+      );
+      if (ledgerDeltas.size) throw new Error('تغییر مانده درمان باید همراه با پرونده بیمار در یک ذخیره‌سازی اتمیک انجام شود.');
       store.setMany(prepared);
       if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
       writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
       event.returnValue = { ok: true };
       return;
     }
-    if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session);
+    if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session, getCurrentJalaliDateTehran(), store.getItem('users'));
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
-    if (key === 'claims') value = mergeClaims(store.getItem('claims'), value, session);
-    if (key === 'insurance_receipts') value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session);
-    if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(store.getItem('doctor_commission_payments'), value, session);
+    if (key === 'insurers') value = mergeInsurers(store.getItem('insurers'), value, session);
+    if (key === 'tariffs') value = mergeTariffs(store.getItem('tariffs'), value, session,
+      store.getItem('insurers'), store.getItem('treatments'));
+    if (key === 'expenses') value = mergeExpenses(store.getItem('expenses'), value, session,
+      store.getItem('users'), store.getItem('options'), store.getItem('workday'));
+    if (key === 'claims') {
+      value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
+      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));
+    }
+    if (key === 'insurance_receipts') {
+      value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session,
+        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'));
+    }
+    if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(
+      store.getItem('doctor_commission_payments'), value, session, store.getItem('users'));
     if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
     if (key === 'installment_plans') assertSingleInstallmentWriteAllowed(session);
-    store.setItem(key, value);
+    if (['payments', 'claims', 'installment_plans'].includes(key)) {
+      const nextPayments = key === 'payments' ? value : store.getItem('payments');
+      const nextClaims = key === 'claims' ? value : store.getItem('claims');
+      const nextPlans = key === 'installment_plans' ? value : store.getItem('installment_plans');
+      const ledgerDeltas = calculatePatientBalanceDeltas(
+        store.getItem('treatments'), store.getItem('treatments'),
+        store.getItem('payments'), nextPayments,
+        store.getItem('claims'), nextClaims,
+        store.getItem('installment_plans'), nextPlans,
+      );
+      if (ledgerDeltas.size) throw new Error('تغییر مانده مالی باید همراه با پرونده بیمار در یک ذخیره‌سازی اتمیک انجام شود.');
+      if (key === 'payments') {
+        const oldIds = new Set(JSON.parse(store.getItem('payments') || '[]').map(item => item.id));
+        const next = JSON.parse(value || '[]');
+        if (next.some(item => !oldIds.has(item.id) && typeof item.notes === 'string' && item.notes.includes('پرداخت قسط'))) {
+          throw new Error('رسید پرداخت قسط باید همراه با به‌روزرسانی طرح و مانده اقساط در یک تراکنش ثبت شود.');
+        }
+      }
+    }
+    const financialAuditKeys = new Set(['payments', 'claims', 'insurance_receipts', 'installment_plans',
+      'expenses', 'doctor_commission_payments', 'doctor_payroll_payments', 'staff']);
+    const writeValues = { [key]: value };
+    if (financialAuditKeys.has(key)) {
+      const events = createFinancialAuditEvents(
+        { [key]: store.getItem(key) }, { [key]: value }, session, store.getItem('users'),
+      );
+      if (events.length) {
+        const existingAudit = JSON.parse(store.getItem('audit') || '[]');
+        writeValues.audit = JSON.stringify([...events, ...existingAudit]);
+      }
+    }
+    store.setMany(writeValues);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());
     writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER());
     event.returnValue = { ok: true };

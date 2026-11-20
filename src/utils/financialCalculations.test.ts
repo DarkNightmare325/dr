@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateCommissionAccrual, calculateFixedOvertimePayroll, calculateInsuranceSettlement, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
+import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateFixedOvertimePayroll, calculateInsuranceSettlement, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumAppliedDiscounts, sumSafeIntegerAmounts } from './financialCalculations';
 import { InsuranceClaim, InsuranceReceiptRecord, PaymentRecord, TreatmentRecord } from '../types';
 
 const treatment = (patch: Partial<TreatmentRecord> = {}): TreatmentRecord => ({
@@ -45,6 +45,32 @@ test('insurance outstanding subtracts receipts and excludes patient-transferred 
   assert.equal(getClaimInsuranceOutstanding(claim({managerDecision:'remain_receivable'}),[receipt({amount:1000})]),0);
   assert.equal(getClaimInsuranceOutstanding(claim({submissionStatus:'unsubmitted'}),[]),0);
 });
+test('referral cap limits insurer share and transfers the overrun to the patient', () => {
+  const result = applyReferralInsuranceCap(1200, 900, 1000, 800);
+  assert.deepEqual(result, {
+    insuranceShareBeforeCap: 900,
+    insuranceShare: 200,
+    patientShareBeforeCap: 300,
+    patientShare: 1000,
+    usedBefore: 800,
+    remainingBefore: 200,
+    excessToPatient: 700,
+  });
+});
+
+test('referral cap calculation supports a fully exhausted cap and an unexceeded cap', () => {
+  assert.equal(applyReferralInsuranceCap(1000, 800, 500, 500)?.insuranceShare, 0);
+  assert.equal(applyReferralInsuranceCap(1000, 800, 2000, 500)?.insuranceShare, 800);
+  assert.equal(applyReferralInsuranceCap(1000, 800, 2000, 500)?.excessToPatient, 0);
+});
+
+test('referral cap calculation fails closed for invalid or unsafe amounts', () => {
+  assert.equal(applyReferralInsuranceCap(1000, 900, 1000, -1), null);
+  assert.equal(applyReferralInsuranceCap(1000, 1001, 1000, 0), null);
+  assert.equal(applyReferralInsuranceCap(1000, 900, Number.MAX_SAFE_INTEGER, 1), null);
+  assert.equal(applyReferralInsuranceCap(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 10, 0)?.insuranceShare, 10);
+});
+
 test('fixed overtime payroll uses a separate hourly overtime rate', () => {
   assert.equal(calculateFixedOvertimePayroll(30000000,6,150000),30900000);
   assert.equal(calculateFixedOvertimePayroll(30000000,0,150000),30000000);

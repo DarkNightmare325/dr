@@ -673,6 +673,16 @@
     background: #e5e7eb !important;
   }
 
+  .insurance-report-batch .insurance-report-paper {
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .insurance-report-batch .insurance-report-paper:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
   .appointment-card-print-surface {
     left: calc(50% - 52.5mm) !important;
     right: auto !important;
@@ -680,6 +690,41 @@
     max-width: 105mm !important;
     padding: 7mm !important;
     border: 1px solid #111827 !important;
+  }
+
+  /* Appointment list: allow the complete patient/appointment table to flow across printed pages. */
+  .appointment-list-print-surface,
+  .appointment-list-print-surface * {
+    overflow: visible !important;
+  }
+
+  .appointment-list-print-surface table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+    font-size: 7pt !important;
+  }
+
+  .appointment-list-print-surface thead {
+    display: table-header-group !important;
+  }
+
+  .appointment-list-print-surface tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .appointment-list-print-surface th,
+  .appointment-list-print-surface td {
+    padding: 2mm 1mm !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    border-bottom: 0.2mm solid #9ca3af !important;
+  }
+
+  .appointment-list-print-surface .no-print {
+    display: none !important;
   }
 
   .payment-receipt-print-surface {
@@ -738,4 +783,149 @@
   .no-print {
     display: none !important;
   }
+}
+
+
+/* Isolated clinic document printing: only the explicitly selected surface is rendered. */
+@media print {
+  @page { size: A4 portrait; margin: 9mm; }
+  @page appointment-list { size: A4 landscape; margin: 7mm; }
+  html, body, #root {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  [data-print-active="true"],
+  [data-print-active="true"] * {
+    visibility: visible !important;
+  }
+  [data-print-active="true"] {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    transform: none !important;
+  }
+  [data-print-active="true"] * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  [data-print-active="true"] .no-print,
+  [data-print-active="true"] button,
+  [data-print-active="true"] input,
+  [data-print-active="true"] select,
+  [data-print-active="true"] textarea {
+    display: none !important;
+  }
+  [data-print-active="true"] .print-only {
+    display: block !important;
+  }
+  [data-print-active="true"] .overflow-x-auto,
+  [data-print-active="true"] .overflow-y-auto {
+    overflow: visible !important;
+  }
+  [data-print-active="true"] table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+  }
+  [data-print-active="true"] thead {
+    display: table-header-group !important;
+  }
+  [data-print-active="true"] tfoot {
+    display: table-footer-group !important;
+  }
+  [data-print-active="true"] tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  [data-print-active="true"] th,
+  [data-print-active="true"] td {
+    color: #000 !important;
+    border-color: #777 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  [data-print-active="true"] .appointment-list-print-surface table,
+  .appointment-list-print-surface[data-print-active="true"] table {
+    font-size: 8pt !important;
+  }
+  .appointment-list-print-surface[data-print-active="true"] {
+    page: appointment-list;
+    width: 100% !important;
+  }
+}
+
+
+/* Global form-control contrast: these rules intentionally cover authentication,
+   setup and recovery views as well as the main workspace. */
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+) {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+  border-color: var(--border);
+  caret-color: var(--primary);
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea
+)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1;
+}
+
+:root[data-theme] option {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+):disabled {
+  color: var(--text-muted) !important;
+  opacity: .72;
+  cursor: not-allowed;
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+):focus-visible {
+  border-color: var(--primary) !important;
+  outline: 2px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  outline-offset: 1px;
+}
+
+:root[data-theme] input:-webkit-autofill,
+:root[data-theme] input:-webkit-autofill:hover,
+:root[data-theme] input:-webkit-autofill:focus,
+:root[data-theme] textarea:-webkit-autofill,
+:root[data-theme] select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-primary) !important;
+  caret-color: var(--text-primary) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
+  box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
 }

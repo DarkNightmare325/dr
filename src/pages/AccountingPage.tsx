@@ -17,6 +17,7 @@ import {
   Search,
   RotateCcw,
   Printer,
+  Download,
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
@@ -24,7 +25,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
 import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
-import { canViewAllInstallments } from '../utils/authorization';
+import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -52,7 +53,30 @@ export const AccountingPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>('summary');
+  const canViewAccountingSummary = hasPermission(currentUser, 'view_accounting');
+  const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
+  const canViewPatientAccount = canViewFinancialBalance;
+  const canViewExpenses = (['view_expenses', 'manage_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
+    .some(permission => hasPermission(currentUser, permission)) || canViewAccountingSummary;
+  const canCreateExpenses = hasPermission(currentUser, 'create_expenses') ||
+    hasPermission(currentUser, 'manage_expenses');
+  const canOpenExpenses = canViewExpenses || canCreateExpenses;
+  const canViewPayroll = ([
+    'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
+    'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ] as const).some(permission => hasPermission(currentUser, permission));
+  const canViewInsuranceClaims = hasPermission(currentUser, 'view_insurance') ||
+    hasPermission(currentUser, 'receive_insurance_payments') ||
+    hasPermission(currentUser, 'manage_tariffs') || canViewAccountingSummary;
+  const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
+  const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>(() => {
+    if (canViewAccountingSummary) return 'summary';
+    if (canOpenExpenses) return 'expenses';
+    if (canViewPayroll) return 'settlements';
+    if (canViewInsuranceClaims) return 'claims';
+    if (canSeeInstallmentDashboard) return 'installments';
+    return 'summary';
+  });
   const [patientLookupQuery, setPatientLookupQuery] = useState('');
   const [commissionMonth, setCommissionMonth] = useState(() => getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).slice(0, 7));
   const [selectedPayrollStaffId, setSelectedPayrollStaffId] = useState<string | null>(null);
@@ -79,10 +103,14 @@ export const AccountingPage: React.FC = () => {
   const expenseCategoryOptions = getOptionsFor('expenseCategory');
   const paymentMethodOptions = getOptionsFor('paymentMethod');
   const commissionPaymentMethods = paymentMethodOptions.map((option) => option.label);
-  const canSettleDoctorCommissions = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('settle_doctors'));
-  const canManageStaffPayroll = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_staff'));
-  const canManageDoctorPayrollSettings = currentUser?.role === 'manager';
-  const canManagePayrollAdjustments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const canExportAccounting = hasPermission(currentUser, 'export_accounting') && canViewAccountingSummary;
+  const canPrintPayments = hasPermission(currentUser, 'print_payments') &&
+    (hasPermission(currentUser, 'view_payments') || canViewAccountingSummary);
+  const canPrintExpenses = hasPermission(currentUser, 'print_expenses') && canViewExpenses;
+  const canSettleDoctorCommissions = hasPermission(currentUser, 'settle_doctors');
+  const canManageStaffPayroll = hasPermission(currentUser, 'create_payroll_payments');
+  const canManageDoctorPayrollSettings = hasPermission(currentUser, 'edit_payroll');
+  const canManagePayrollAdjustments = hasPermission(currentUser, 'manage_payroll_adjustments');
 
   // KPI Calculations
   const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
@@ -98,6 +126,10 @@ export const AccountingPage: React.FC = () => {
 
   // Patient lookup handler (Section 12.1)
   const handlePatientLookup = () => {
+    if (!canViewPatientAccount) {
+      setPatientLookupError('برای مشاهده گردش حساب بیمار، مجوز «مشاهده مانده مالی» لازم است.');
+      return;
+    }
     setPatientLookupError('');
     if (!patientLookupQuery.trim()) {
       setActivePatient(null);
@@ -153,10 +185,35 @@ export const AccountingPage: React.FC = () => {
     setExpenseDesc('');
   };
 
-  // Debtor patients
-  const debtorPatients = patients.filter((p) => p.balance > 0);
+  const handleExportAccounting = () => {
+    const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
+    const rows: unknown[][] = [
+      ['نوع سند', 'شماره/شناسه', 'تاریخ', 'شماره پرونده', 'نام بیمار/طرف حساب', 'شرح', 'مبلغ (ریال)', 'روش پرداخت', 'ثبت‌کننده'],
+      ...payments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
+      ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
+      ...insuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
+      ...(canViewFinancialBalance ? patients.filter(patient => patient.isActive && patient.balance !== 0).map(patient => [
+        'مانده بیمار', patient.fileNumber, '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
+        patient.balance > 0 ? 'بدهکار' : 'بستانکار', patient.balance, '', '',
+      ]) : []),
+      ...claims.map(claim => ['مطالبه بیمه', claim.id, claim.submissionDateJalali || '', claim.fileNumber, claim.patientName,
+        claim.serviceName + ' · ' + claim.status, claim.expectedInsuranceAmount ?? claim.claimedAmount, '', '']),
+    ];
+    if (rows.length === 1) {
+      alert('اطلاعات قابل خروجی در بخش‌های مجاز این حساب وجود ندارد.');
+      return;
+    }
+    const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'clinic-accounting-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
-  const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
+  // Debtor patients are exposed only to users with explicit balance visibility.
+  const debtorPatients = canViewFinancialBalance ? patients.filter((p) => p.balance > 0) : [];
   const todayInstallmentDate = normalizeJalaliDateKey(getCurrentJalaliDate());
   const activeInstallmentPlans = installmentPlans.filter((plan) => plan.status === 'active');
   const getPlanOutstanding = (plan: typeof installmentPlans[number]) => plan.installments.reduce(
@@ -212,21 +269,27 @@ export const AccountingPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={patientLookupQuery}
-            onChange={(e) => { setPatientLookupQuery(e.target.value); setActivePatient(null); setActiveTab('summary'); setPatientLookupError(''); }}
-            onKeyDown={(e) => e.key === 'Enter' && handlePatientLookup()}
-            placeholder="شماره پرونده یا کد ملی بیمار..."
-            className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-          />
-          <button
-            onClick={handlePatientLookup}
-            className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
-          >
-            جستجوی حساب بیمار
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canExportAccounting && <button type="button" onClick={handleExportAccounting} className="h-10 px-3 rounded-xl border border-[#3D4050] bg-[#2B2D39] text-[#D8D7E1] hover:bg-[#343644] text-xs font-bold flex items-center gap-1.5">
+            <Download size={14} /> خروجی حسابداری
+          </button>}
+          {canViewPatientAccount && <>
+            <input
+              type="text"
+              value={patientLookupQuery}
+              onChange={(e) => { setPatientLookupQuery(e.target.value); setActivePatient(null); setActiveTab('summary'); setPatientLookupError(''); }}
+              onKeyDown={(e) => e.key === 'Enter' && handlePatientLookup()}
+              placeholder="شماره پرونده یا کد ملی بیمار..."
+              className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+            />
+            <button
+              type="button"
+              onClick={handlePatientLookup}
+              className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
+            >
+              جستجوی حساب بیمار
+            </button>
+          </>}
         </div>
       </div>
 
@@ -237,7 +300,7 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* Patient Summary if loaded (Rule 12.3) */}
-      {activePatient && (
+      {activePatient && canViewPatientAccount && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-3 text-xs">
             <span className="font-bold text-[#F4F3F8] text-sm">{activePatient.firstName} {activePatient.lastName}</span>
@@ -258,16 +321,16 @@ export const AccountingPage: React.FC = () => {
 
       {/* Navigation Tabs */}
       <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium">
-        <button
+        {canViewAccountingSummary && <button
           onClick={() => setActiveTab('summary')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'summary' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           خلاصه شاخص‌های مالی
-        </button>
+        </button>}
 
-        {activePatient && (
+        {activePatient && canViewPatientAccount && (
           <button
             onClick={() => setActiveTab('patient_account')}
             className={`px-4 py-2 rounded-xl transition-colors ${
@@ -278,41 +341,41 @@ export const AccountingPage: React.FC = () => {
           </button>
         )}
 
-        <button
+        {canOpenExpenses && <button
           onClick={() => setActiveTab('expenses')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'expenses' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          هزینه‌های مطب ({toPersianDigits(expenses.length)})
-        </button>
+          {canViewExpenses ? `هزینه‌های مطب (${toPersianDigits(expenses.length)})` : 'ثبت هزینه'}
+        </button>}
 
-        <button
+        {canViewFinancialBalance && <button
           onClick={() => setActiveTab('debtors')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'debtors' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           فهرست بدهکاران ({toPersianDigits(debtorPatients.length)})
-        </button>
+        </button>}
 
-        <button
+        {canViewPayroll && <button
           onClick={() => setActiveTab('settlements')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'settlements' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           حقوق و دستمزد
-        </button>
+        </button>}
 
-        <button
+        {canViewInsuranceClaims && <button
           onClick={() => setActiveTab('claims')}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'claims' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           مطالبات شرکت‌های بیمه
-        </button>
+        </button>}
 
         {canSeeInstallmentDashboard && (
           <button
@@ -327,7 +390,7 @@ export const AccountingPage: React.FC = () => {
       </div>
 
       {/* TAB 1: SUMMARY */}
-      {activeTab === 'summary' && (
+      {activeTab === 'summary' && canViewAccountingSummary && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
@@ -351,21 +414,21 @@ export const AccountingPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+            {canViewFinancialBalance && <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">طلب از بیماران (بدهکاران)</span>
               <div className="text-xl font-bold text-[#F5B544] mt-1 tabular-nums">
                 {formatToman(totalPatientDebt)} ریال
               </div>
-            </div>
+            </div>}
           </div>
 
           <div className="print-surface accounting-journal-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
               <h3 className="text-sm font-bold text-[#F4F3F8]">آخرین فیش‌های دریافتی صندوق و پوز</h3>
-              <button onClick={() => printElement('.accounting-journal-print-surface')} className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
+              {canPrintPayments && <button type="button" onClick={() => printElement('.accounting-journal-print-surface')} className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
                 <Printer size={13} />
                 <span>چاپ دفتر روزنامه</span>
-              </button>
+              </button>}
             </div>
 
             <div className="overflow-x-auto">
@@ -399,7 +462,7 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* TAB 2: PATIENT ACCOUNT TRANSACTIONS (Rule 12.1) */}
-      {activeTab === 'patient_account' && activePatient && (
+      {activeTab === 'patient_account' && activePatient && canViewPatientAccount && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
@@ -451,25 +514,32 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* TAB 3: EXPENSES */}
-      {activeTab === 'expenses' && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+      {activeTab === 'expenses' && canOpenExpenses && (
+        <div className="print-surface accounting-expenses-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">ثبت و فهرست هزینه‌های مطب</h3>
-            <button
+            <div className="no-print flex items-center gap-2">
+            {canPrintExpenses && <button type="button" onClick={() => printElement('.accounting-expenses-print-surface')} className="h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-semibold text-[#D8D7E1] flex items-center gap-1.5">
+              <Printer size={13} /> چاپ هزینه‌ها
+            </button>}
+            {canCreateExpenses && <button
+              type="button"
               onClick={() => setIsExpenseModalOpen(true)}
               className="h-9 px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-1.5"
             >
               <Plus size={15} />
               <span>ثبت هزینه جدید</span>
-            </button>
+            </button>}
+            </div>
           </div>
 
-          <div className="overflow-x-auto text-xs">
-            <table className="w-full text-right">
-              <thead>
-                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                  <th className="py-2.5">تاریخ</th>
-                  <th className="py-2.5">سرفصل و دسته هزینه</th>
+          {canViewExpenses ? (
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2.5">تاریخ</th>
+                    <th className="py-2.5">سرفصل و دسته هزینه</th>
                   <th className="py-2.5">شرح و جزئیات</th>
                   <th className="py-2.5">روش پرداخت</th>
                   <th className="py-2.5">مبلغ (ریال)</th>
@@ -489,12 +559,13 @@ export const AccountingPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          ) : <p className="rounded-xl border border-dashed border-[#3D4050] p-4 text-xs leading-6 text-[#85869A]">این حساب فقط مجوز ثبت هزینه دارد؛ فهرست و سوابق هزینه‌های قبلی برای آن قابل مشاهده نیست.</p>}
         </div>
       )}
 
       {/* TAB 4: DEBTORS */}
-      {activeTab === 'debtors' && (
+      {activeTab === 'debtors' && canViewFinancialBalance && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">فهرست بیماران دارای بدهی معوق</h3>
@@ -545,7 +616,7 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* TAB 5: UNIFIED PAYROLL */}
-      {activeTab === 'settlements' && (
+      {activeTab === 'settlements' && canViewPayroll && (
         <div className="space-y-4">
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <h3 className="text-sm font-bold text-[#F4F3F8]">حقوق و دستمزد</h3>
@@ -797,7 +868,7 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* TAB 6: INSURANCE CLAIMS */}
-      {activeTab === 'claims' && (
+      {activeTab === 'claims' && canViewInsuranceClaims && (
         <div className="space-y-4">
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -841,7 +912,7 @@ export const AccountingPage: React.FC = () => {
       )}
 
       {/* NEW EXPENSE MODAL */}
-      {isExpenseModalOpen && (
+      {isExpenseModalOpen && canCreateExpenses && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">

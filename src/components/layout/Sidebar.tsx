@@ -21,7 +21,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { canAccessDocumentsModule } from '../../utils/authorization';
+import { canAccessClinicModule } from '../../utils/authorization';
 
 interface SidebarItem {
   id: string;
@@ -124,39 +124,11 @@ export const Sidebar: React.FC = () => {
     },
   ];
 
-  // Section 14.8: Strict Role-Based Visibility (completely remove unauthorized items from navigation)
+  // One shared rule controls module entry. Data exposure and mutations remain
+  // separately authorized by the Context and Electron's IPC storage layer.
   const visibleNavItems = allNavItems.filter((item) => {
-    // Hide modules disabled by the technical supervisor.
     if (item.featureKey && isFeatureLocked(item.featureKey)) return false;
-
-    // Clinic settings are available to users explicitly granted the settings permission.
-    if (item.id === 'settings') {
-      return currentUser?.role === 'manager' || currentUser?.permissions?.includes('manage_settings');
-    }
-
-    // A print permission alone must not expose patient, treatment, appointment or insurance data.
-    if (item.id === 'documents') {
-      return canAccessDocumentsModule(currentUser);
-    }
-
-    // Dashboard visibility follows the explicit permission; the manager remains unrestricted.
-    if (item.id === 'dashboard') {
-      if (currentUser?.role === 'manager') return true;
-      return currentUser?.permissions?.includes('view_dashboard');
-    }
-
-    // Accounting requires view_accounting or manager
-    if (item.id === 'accounting') {
-      if (currentUser?.role === 'manager') return true;
-      return currentUser?.permissions?.includes('view_accounting');
-    }
-
-    if (currentUser?.role === 'manager') {
-      return true;
-    }
-
-    if (!item.requiredPermission) return true;
-    return currentUser?.permissions && currentUser.permissions.includes(item.requiredPermission as any);
+    return canAccessClinicModule(currentUser, item.id);
   });
 
   // If current activeModule is not in visibleNavItems, fallback to first visible item

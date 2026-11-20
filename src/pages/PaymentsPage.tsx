@@ -17,11 +17,14 @@ import {
   CheckCircle,
   Calendar,
   X,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
+import { calculateInstallmentAmounts } from '../utils/financialValidation';
 
 export const PaymentsPage: React.FC = () => {
   const {
@@ -31,6 +34,8 @@ export const PaymentsPage: React.FC = () => {
     searchPatients,
     payments,
     addPayment,
+    updatePayment,
+    deletePayment,
     installmentPlans,
     organizationInstallmentDues,
     addInstallmentPlan,
@@ -55,6 +60,11 @@ export const PaymentsPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
+  const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(null);
+  const [editPaymentForm, setEditPaymentForm] = useState({
+    netAmount: '', cashAmount: '', cardAmount: '', paymentMethod: '',
+    trackingNumber: '', dateJalali: '', time: '', notes: '',
+  });
 
   // Installment Plan Modal State
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
@@ -83,6 +93,8 @@ export const PaymentsPage: React.FC = () => {
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
+  const canPrintInstallments = hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
+  const canPrintPayments = hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -256,14 +268,16 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
 
-    if (!Number.isInteger(count) || count < 1 || count > 60 || count > total) {
-      alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
+    if (!Number.isInteger(count) || count < 2 || count > 20 || count > total) {
+      alert('تعداد اقساط باید عددی بین ۲ تا ۲۰ باشد.');
       return;
     }
 
-    const remaining = total;
-    const basePerInstallment = Math.floor(remaining / count);
-    const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
+    const installmentAmounts = calculateInstallmentAmounts(total, count);
+    if (!installmentAmounts) {
+      alert('تقسیم مبلغ به تعداد اقساط انتخاب‌شده امکان‌پذیر نیست.');
+      return;
+    }
     const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
     if (!startYear || startYear < 1 || !startMonth || startMonth < 1 || startMonth > 12 || !startDay || startDay < 1 || startDay > getDaysInJalaliMonth(startYear, startMonth)) {
       alert('تاریخ اولین قسط معتبر نیست.');
@@ -278,8 +292,8 @@ export const PaymentsPage: React.FC = () => {
       const dueDay = Math.min(startDay, getDaysInJalaliMonth(yearNum, monthNum));
       const dueJalali = toPersianDigits(`${yearNum}/${String(monthNum).padStart(2, '0')}/${String(dueDay).padStart(2, '0')}`);
 
-      // Last installment reconciles rounding
-      const amount = i === count ? basePerInstallment + remainder : basePerInstallment;
+      // The first installment absorbs the rounding difference; the remaining installments stay equal and rounded.
+      const amount = installmentAmounts[i - 1];
 
       installments.push({
         id: `inst_${Date.now()}_${i}`,
@@ -312,9 +326,66 @@ export const PaymentsPage: React.FC = () => {
     setIsPlanModalOpen(false);
   };
 
+  const beginEditPayment = (payment: PaymentRecord) => {
+    if (!hasPermission(currentUser, 'edit_payments') || payment.installmentPaymentKind ||
+        payment.installmentPlanId || payment.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) return;
+    setEditingPayment(payment);
+    setEditPaymentForm({
+      netAmount: formatCurrencyWithCommas(String(payment.netAmount)),
+      cashAmount: formatCurrencyWithCommas(String(payment.cashAmount)),
+      cardAmount: formatCurrencyWithCommas(String(payment.cardAmount)),
+      paymentMethod: payment.paymentMethod,
+      trackingNumber: payment.trackingNumber || '',
+      dateJalali: payment.dateJalali,
+      time: payment.time,
+      notes: payment.notes || '',
+    });
+  };
+
+  const handleUpdatePayment = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingPayment) return;
+    const netAmount = parseCurrencyNumber(editPaymentForm.netAmount);
+    const cashAmount = parseCurrencyNumber(editPaymentForm.cashAmount);
+    const cardAmount = parseCurrencyNumber(editPaymentForm.cardAmount);
+    const saved = updatePayment(editingPayment.id, {
+      netAmount,
+      grossAmount: netAmount + editingPayment.discount,
+      cashAmount,
+      cardAmount,
+      paymentMethod: editPaymentForm.paymentMethod.trim(),
+      trackingNumber: editPaymentForm.trackingNumber.trim(),
+      dateJalali: editPaymentForm.dateJalali.trim(),
+      time: editPaymentForm.time.trim(),
+      notes: editPaymentForm.notes.trim(),
+    });
+    if (!saved) {
+      alert('ویرایش رسید انجام نشد؛ مجوز، مبالغ و اطلاعات پرداخت را بررسی کنید.');
+      return;
+    }
+    setEditingPayment(null);
+    alert('رسید پرداخت با موفقیت اصلاح شد و تغییر مانده بیمار ثبت گردید.');
+  };
+
+  const handleVoidPayment = (payment: PaymentRecord) => {
+    if (!hasPermission(currentUser, 'void_payments')) return;
+    if (payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId ||
+        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) {
+      alert('رسیدهای اقساط و پیش‌پرداخت طرح از این مسیر قابل ابطال نیستند.');
+      return;
+    }
+    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} باطل شود؟ مبلغ آن به مانده پرونده بیمار بازگردانده می‌شود. سابقه ابطال در گزارش ممیزی باقی می‌ماند.`)) return;
+    if (!deletePayment(payment.id)) {
+      alert('ابطال رسید انجام نشد؛ مجوز و مانده پرونده را بررسی کنید.');
+      return;
+    }
+    alert('رسید با موفقیت ابطال شد و مانده پرونده اصلاح گردید.');
+  };
+
   const patientPayments = activePatient
     ? payments.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : payments;
+    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
@@ -764,8 +835,8 @@ export const PaymentsPage: React.FC = () => {
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
       {(canViewAllInstallmentPlans || (Boolean(activePatient) && canManageInstallments)) && patientPlans.length > 0 && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+        <div className="print-surface installment-plans-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="no-print flex items-center justify-between gap-3 pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
@@ -776,6 +847,9 @@ export const PaymentsPage: React.FC = () => {
               <select value={installmentSortOrder} onChange={(event) => setInstallmentSortOrder(event.target.value as typeof installmentSortOrder)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
                 <option value="due_asc">سررسید: قدیمی به جدید</option><option value="due_desc">سررسید: جدید به قدیم</option><option value="status">مرتب‌سازی بر اساس وضعیت</option>
               </select>
+              {canPrintInstallments && <button type="button" onClick={() => printElement('.installment-plans-print-surface')} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[11px] font-bold text-[#D8C8FF] flex items-center gap-1.5">
+                <Printer size={13} /> چاپ طرح‌های اقساط
+              </button>}
             </div>
           </div>
 
@@ -956,7 +1030,8 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">نوع و دلیل تخفیف</th>
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
-                <th className="py-2.5 text-center">چاپ مجدد</th>
+                {canPrintPayments && <th className="py-2.5 text-center">چاپ مجدد</th>}
+                {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && <th className="py-2.5 text-center">عملیات</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
@@ -970,15 +1045,31 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 text-[#B9B8C8]">{p.discount > 0 ? <><span className="font-semibold">{p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? `تخفیف کارکنان · ${p.discountEmployeeName || 'کارمند'}` : 'تخفیف پزشک'}</span><small className="block text-[10px] text-[#85869A]">{p.discountReason || '—'}</small></> : '—'}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                   <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
-                  <td className="py-3 text-center">
+                  {canPrintPayments && <td className="py-3 text-center">
                     <button
+                      type="button"
                       onClick={() => setPrintedReceipt(p)}
                       className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors"
                       title="چاپ رسید رسمی"
                     >
                       <Printer size={14} />
                     </button>
-                  </td>
+                  </td>}
+                  {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && (
+                    <td className="py-3 text-center">
+                      {(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId &&
+                        !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? (
+                        <div className="inline-flex items-center gap-1">
+                          {hasPermission(currentUser, 'edit_payments') && (
+                            <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>
+                          )}
+                          {hasPermission(currentUser, 'void_payments') && (
+                            <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="ابطال رسید پرداخت"><Trash2 size={14} /></button>
+                          )}
+                        </div>
+                      ) : <span className="text-[10px] text-[#85869A]">رسید اقساط — عملیات محدود</span>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -1022,8 +1113,22 @@ export const PaymentsPage: React.FC = () => {
                   <option value="2">۲ قسط (۲ ماهه)</option>
                   <option value="3">۳ قسط (۳ ماهه)</option>
                   <option value="4">۴ قسط (۴ ماهه)</option>
+                  <option value="5">۵ قسط (۵ ماهه)</option>
                   <option value="6">۶ قسط (۶ ماهه)</option>
+                  <option value="7">۷ قسط (۷ ماهه)</option>
+                  <option value="8">۸ قسط (۸ ماهه)</option>
+                  <option value="9">۹ قسط (۹ ماهه)</option>
                   <option value="10">۱۰ قسط (۱۰ ماهه)</option>
+                  <option value="11">۱۱ قسط (۱۱ ماهه)</option>
+                  <option value="12">۱۲ قسط (۱۲ ماهه)</option>
+                  <option value="13">۱۳ قسط (۱۳ ماهه)</option>
+                  <option value="14">۱۴ قسط (۱۴ ماهه)</option>
+                  <option value="15">۱۵ قسط (۱۵ ماهه)</option>
+                  <option value="16">۱۶ قسط (۱۶ ماهه)</option>
+                  <option value="17">۱۷ قسط (۱۷ ماهه)</option>
+                  <option value="18">۱۸ قسط (۱۸ ماهه)</option>
+                  <option value="19">۱۹ قسط (۱۹ ماهه)</option>
+                  <option value="20">۲۰ قسط (۲۰ ماهه)</option>
                 </select>
               </div>
 
@@ -1069,6 +1174,53 @@ export const PaymentsPage: React.FC = () => {
       )}
 
       {/* ===================== PRINT RECEIPT MODAL (Section 4.7 & 4.13) ===================== */}
+      {editingPayment && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-4">
+          <form onSubmit={handleUpdatePayment} className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl space-y-4" dir="rtl">
+            <div className="flex items-center justify-between gap-3 border-b border-[#30323E] pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش رسید شماره {toPersianDigits(editingPayment.receiptNumber)}</h3>
+                <p className="mt-1 text-[11px] text-[#85869A]">{editingPayment.patientName} · پرونده {toPersianDigits(editingPayment.fileNumber)}</p>
+              </div>
+              <button type="button" onClick={() => setEditingPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن"><X size={18} /></button>
+            </div>
+            <div className="rounded-xl border border-[#8B5CF6]/25 bg-[#352746]/25 px-3 py-2 text-xs text-[#CFC3F4]">
+              تخفیف ثبت‌شده ({formatToman(editingPayment.discount)} ریال) و هویت رسید ثابت هستند. برای اصلاح مبلغ، مبلغ خالص و سهم نقد/کارتخوان را هماهنگ وارد کنید.
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="text-xs text-[#B9B8C8]">مبلغ خالص دریافتی (ریال)
+                <input required inputMode="numeric" value={editPaymentForm.netAmount} onChange={(e) => setEditPaymentForm((p) => ({ ...p, netAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">مبلغ نقدی (ریال)
+                <input required inputMode="numeric" value={editPaymentForm.cashAmount} onChange={(e) => setEditPaymentForm((p) => ({ ...p, cashAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">مبلغ کارتخوان (ریال)
+                <input required inputMode="numeric" value={editPaymentForm.cardAmount} onChange={(e) => setEditPaymentForm((p) => ({ ...p, cardAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">روش پرداخت
+                <input required value={editPaymentForm.paymentMethod} onChange={(e) => setEditPaymentForm((p) => ({ ...p, paymentMethod: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">شماره پیگیری
+                <input value={editPaymentForm.trackingNumber} onChange={(e) => setEditPaymentForm((p) => ({ ...p, trackingNumber: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">تاریخ شمسی
+                <input required value={editPaymentForm.dateJalali} onChange={(e) => setEditPaymentForm((p) => ({ ...p, dateJalali: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+              <label className="text-xs text-[#B9B8C8]">ساعت
+                <input required value={editPaymentForm.time} onChange={(e) => setEditPaymentForm((p) => ({ ...p, time: e.target.value }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" />
+              </label>
+            </div>
+            <label className="block text-xs text-[#B9B8C8]">توضیحات
+              <textarea rows={2} maxLength={500} value={editPaymentForm.notes} onChange={(e) => setEditPaymentForm((p) => ({ ...p, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-[#3D4050] bg-[#343644] p-3 text-sm text-[#F4F3F8]" />
+            </label>
+            <div className="flex flex-col-reverse sm:flex-row gap-2 justify-end border-t border-[#30323E] pt-3">
+              <button type="button" onClick={() => setEditingPayment(null)} className="h-10 rounded-lg border border-[#3D4050] px-4 text-xs text-[#B9B8C8]">انصراف</button>
+              <button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-5 text-xs font-bold text-white">ذخیره اصلاحات رسید</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {printedReceipt && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
@@ -1157,13 +1309,14 @@ export const PaymentsPage: React.FC = () => {
               >
                 بستن
               </button>
-              <button
+              {canPrintPayments && <button
+                type="button"
                 onClick={() => printElement('.payment-receipt-print-surface')}
                 className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2"
               >
                 <Printer size={15} />
                 <span>چاپ فیش پرینتر</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>

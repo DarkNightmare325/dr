@@ -157,6 +157,28 @@ export function validateInstallmentDownpayment(
   return null;
 }
 
+/**
+ * Split a plan into one slightly larger first installment and equal, rounded
+ * remaining installments. Larger balances round recurring installments down
+ * to the nearest 10,000 Rial.
+ */
+export function calculateInstallmentAmounts(totalAmount: number, installmentCount: number): number[] | null {
+  if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0 ||
+      !Number.isSafeInteger(installmentCount) || installmentCount < 2 ||
+      installmentCount > 20 || installmentCount > totalAmount) return null;
+
+  const average = Math.floor(totalAmount / installmentCount);
+  // Keep every regular installment rounded to a practical thousand (or hundred for small plans);
+  // the exact remainder is carried by the first installment, minimizing its premium.
+  const roundingUnit = average >= 10000 ? 1000 : average >= 1000 ? 100 : average >= 10 ? 10 : 1;
+  const regularAmount = Math.floor(average / roundingUnit) * roundingUnit;
+  if (!Number.isSafeInteger(regularAmount) || regularAmount <= 0) return null;
+
+  const firstAmount = totalAmount - regularAmount * (installmentCount - 1);
+  if (!Number.isSafeInteger(firstAmount) || firstAmount < regularAmount) return null;
+  return [firstAmount, ...Array.from({ length: installmentCount - 1 }, () => regularAmount)];
+}
+
 export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string | null {
   if (
     !isSafeNonNegativeInteger(data.totalAmount) ||
@@ -164,8 +186,8 @@ export function validateInstallmentPlanAmounts(data: NewInstallmentPlan): string
     !Number.isSafeInteger(data.installmentCount) ||
     data.totalAmount <= 0 ||
     data.downpayment >= data.totalAmount ||
-    data.installmentCount < 1 ||
-    data.installmentCount > 60 ||
+    data.installmentCount < 2 ||
+    data.installmentCount > 20 ||
     !isValidJalaliDate(data.firstDueDateJalali) ||
     !Array.isArray(data.installments) ||
     data.installments.length !== data.installmentCount
