@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -702,4 +702,49 @@ test('payroll users receive only the payment fields needed for salary deductions
   assert.deepEqual(settlement.map(item => item.id), ['doctor-discount']);
   assert.equal(settlement[0].discountEmployeeId, undefined);
   assert.equal(settlement[0].discountDeductFromSalary, undefined);
+});
+
+
+test('payment projection combines today receipts with historical payroll-only deductions', () => {
+  const rows = [
+    {
+      id: 'today-receipt', receiptNumber: 60, fileNumber: 1, patientName: 'Patient Today',
+      grossAmount: 500000, discount: 0, netAmount: 500000, cashAmount: 500000, cardAmount: 0,
+      paymentMethod: 'کارت', dateJalali: '1405/08/29', time: '10:00',
+    },
+    {
+      id: 'history-employee-discount', receiptNumber: 61, fileNumber: 2, patientName: 'Private Patient',
+      grossAmount: 700000, discount: 40000, discountCategory: 'employee' as const,
+      discountEmployeeId: 'staff-2', discountDeductFromSalary: true,
+      netAmount: 660000, cashAmount: 660000, cardAmount: 0, paymentMethod: 'نقدی',
+      dateJalali: '1405/08/28', time: '11:00',
+    },
+    {
+      id: 'history-ordinary-payment', receiptNumber: 62, fileNumber: 3, patientName: 'Older Patient',
+      grossAmount: 300000, discount: 0, netAmount: 300000, cashAmount: 300000, cardAmount: 0,
+      paymentMethod: 'نقدی', dateJalali: '1405/08/28', time: '12:00',
+    },
+  ] as unknown as import('../types').PaymentRecord[];
+
+  const dailyAndPayroll = projectPaymentRecordsForPermission(
+    { role: 'receptionist', permissions: ['view_payments', 'view_payroll'] },
+    rows,
+    '۱۴۰۵/۰۸/۲۹',
+  );
+  assert.deepEqual(dailyAndPayroll.map(item => item.id), ['today-receipt', 'history-employee-discount']);
+  assert.equal(dailyAndPayroll[0].patientName, 'Patient Today');
+  assert.equal(dailyAndPayroll[1].patientName, '');
+  assert.equal(dailyAndPayroll[1].fileNumber, 0);
+  assert.equal(dailyAndPayroll[1].discountDeductFromSalary, true);
+
+  const payrollOnly = projectPaymentRecordsForPermission(
+    { role: 'accountant', permissions: ['view_payroll'] }, rows, '1405/08/29',
+  );
+  assert.deepEqual(payrollOnly.map(item => item.id), ['history-employee-discount']);
+  assert.equal(payrollOnly[0].patientName, '');
+
+  const allHistory = projectPaymentRecordsForPermission(
+    { role: 'accountant', permissions: ['view_all_payments'] }, rows, '1405/08/29',
+  );
+  assert.deepEqual(allHistory, rows);
 });
