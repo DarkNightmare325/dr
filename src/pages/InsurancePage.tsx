@@ -353,11 +353,6 @@ export const InsurancePage: React.FC = () => {
       alert('مجوز ایجاد یا ویرایش تعرفه برای این حساب فعال نیست.');
       return;
     }
-    const existingForEdit = editingTariffId ? tariffs.find(item => item.id === editingTariffId) : undefined;
-    if (!editingTariffId && canApproveTariffs === false && tariffType && !canCreateTariffs) return;
-    if (existingForEdit?.isActive === false && canApproveTariffs === false) {
-      // Editing an inactive version must never reactivate it without approval.
-    }
     if ((tariffType === 'insurance' && !selectedInsurerIdForTariff) || !serviceName.trim() || !tariffVersion.trim()) {
       alert(tariffType === 'insurance'
         ? 'لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'
