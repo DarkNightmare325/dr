@@ -1376,7 +1376,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   for (const [id, previous] of before) {
     if (!after.has(id) && canSeeExistingTreatment(previous)) {
       if (!manager && !permissions.has('delete_treatments')) throw new Error('برای حذف درمان ثبت‌شده مجوز مستقل لازم است.');
-      if (previous.serviceRole === 'insurance_claim' || previous.insurerId || previous.isFreeByZeroFranchise ||
+      if (previous.serviceRole === 'insurance_claim' || previous.insurerId || (previous.insuranceName && previous.insuranceName !== 'آزاد') || previous.isFreeByZeroFranchise ||
           previous.isInsuranceOnly || (previous.insuranceShare || 0) > 0 || previous.insuranceClaimBaseAmount) {
         throw new Error('درمان بیمه‌ای یا مرتبط با اسناد مطالبه از مسیر حذف عادی قابل حذف نیست.');
       }

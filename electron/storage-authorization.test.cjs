@@ -281,6 +281,7 @@ test('treatments cannot be created or edited with unrelated permissions or delet
   assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /مجوز مستقل/);
   assert.equal(JSON.parse(mergeTreatments(original, [], { role: 'manager', permissions: [] }, undefined, today)).length, 0);
   assert.throws(() => mergeTreatments([{ ...original[0], insurerId: 'ins-1', insuranceShare: 10 }], [], { role: 'manager', permissions: [] }, undefined, today), /درمان بیمه‌ای/);
+  assert.throws(() => mergeTreatments([{ ...original[0], insuranceName: 'بیمه رازی' }], [], { role: 'manager', permissions: [] }, undefined, today), /درمان بیمه‌ای/);
 });
 test('payment edits require explicit permission, preserve receipt identity and remain auditable', () => {
   const today = getCurrentJalaliDateTehran();

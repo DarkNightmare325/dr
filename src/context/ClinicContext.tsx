@@ -782,7 +782,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (users.length !== 0) return false;
       const permissions: Permission[] = [
         'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
-        'delete_patients', 'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
+        'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
         'cancel_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'view_payments', 'create_payments',
         'manage_installments', 'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
         'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff', 'view_inventory', 'manage_inventory',
@@ -1582,7 +1582,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteTreatment = (treatmentId: string): boolean => {
     if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
-    if (!existing || existing.serviceRole === 'insurance_claim' || existing.insurerId ||
+    if (!existing || existing.serviceRole === 'insurance_claim' || existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
         existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
         existing.insuranceClaimBaseAmount || claims.some((claim) => claim.treatmentId === treatmentId)) {
       logAuditEvent('ثبت درمان', 'رد حذف درمان', 'درمان بیمه‌ای یا مرتبط با اسناد مطالبه از این مسیر قابل حذف نیست.', treatmentId, 'failure');
