@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -2397,4 +2397,144 @@ test('expense creation accepts create_expenses without the legacy manage_expense
     role: 'receptionist', userId: 'u-create-expense', permissions: ['create_expenses'],
   }, users, options, { dateJalali: today, isOpen: true }, today));
   assert.equal(result[0].createdBy, 'Expense Clerk');
+});
+
+
+function makeReferralCapFixture(overrides = {}) {
+  const referral = {
+    id: 'ref-cap-1',
+    insurerId: 'ins-cap-1',
+    insurerName: 'Insurer',
+    number: 'REF-100',
+    dateJalali: '1405/08/01',
+    franchisePercent: 10,
+    insuranceCapAmount: 1000,
+    createdAtJalali: '1405/08/01',
+  };
+  const patients = [{
+    id: 'patient-cap-1',
+    fileNumber: 10,
+    firstName: 'A',
+    lastName: 'B',
+    isActive: true,
+    balance: 0,
+    referralLetters: [referral],
+  }];
+  const existingTreatments = [{
+    id: 'prior-cap-treatment',
+    fileNumber: 10,
+    patientName: 'A B',
+    serviceRole: 'performed',
+    insurerId: 'ins-cap-1',
+    referralLetterId: 'ref-cap-1',
+    insuranceShare: 800,
+    grossAmount: 1000,
+    patientShare: 200,
+  }];
+  const existingClaims = [{
+    id: 'prior-cap-claim',
+    fileNumber: 10,
+    insurerId: 'ins-cap-1',
+    referralLetterId: 'ref-cap-1',
+    treatmentId: 'prior-cap-treatment',
+    claimedAmount: 1000,
+    expectedInsuranceAmount: 800,
+  }];
+  const newTreatment = {
+    id: 'new-cap-treatment',
+    fileNumber: 10,
+    patientName: 'A B',
+    serviceRole: 'performed',
+    insurerId: 'ins-cap-1',
+    referralLetterId: 'ref-cap-1',
+    grossAmount: 1200,
+    insuranceClaimBaseAmount: 1000,
+    franchisePercent: 10,
+    franchiseAmount: 100,
+    insuranceShare: 200,
+    patientShare: 1000,
+    netPayable: 1000,
+    discount: 0,
+    insuranceClaimServiceName: 'Insurance Service',
+    insuranceClaimServiceCode: 'INS-1',
+    referralInsuranceCapAmount: 1000,
+    referralInsuranceUsedBefore: 800,
+    referralInsuranceRemainingBefore: 200,
+    insuranceShareBeforeCap: 900,
+    referralCapExcessToPatient: 700,
+    referralCapOverrunConfirmed: true,
+    ...overrides,
+  };
+  return { patients, existingTreatments, existingClaims, newTreatment };
+}
+
+test('Main validates referral-cap split and confirmed transfer of insurer overrun to patient', () => {
+  const fixture = makeReferralCapFixture();
+  assert.equal(validateReferralInsuranceCapTreatmentUpdates(
+    fixture.existingTreatments,
+    [...fixture.existingTreatments, fixture.newTreatment],
+    fixture.patients,
+    fixture.existingClaims,
+  ), true);
+});
+
+test('Main rejects referral-cap overrun without explicit user confirmation', () => {
+  const fixture = makeReferralCapFixture({ referralCapOverrunConfirmed: undefined });
+  assert.throws(() => validateReferralInsuranceCapTreatmentUpdates(
+    fixture.existingTreatments,
+    [...fixture.existingTreatments, fixture.newTreatment],
+    fixture.patients,
+    fixture.existingClaims,
+  ), /تأیید صریح/);
+});
+
+test('Main rejects forged patient share, insurer share, or stale cap usage', () => {
+  for (const patch of [
+    { patientShare: 300 },
+    { insuranceShare: 900 },
+    { referralInsuranceUsedBefore: 700 },
+    { referralInsuranceRemainingBefore: 300 },
+    { referralCapExcessToPatient: 600 },
+  ]) {
+    const fixture = makeReferralCapFixture(patch);
+    assert.throws(() => validateReferralInsuranceCapTreatmentUpdates(
+      fixture.existingTreatments,
+      [...fixture.existingTreatments, fixture.newTreatment],
+      fixture.patients,
+      fixture.existingClaims,
+    ));
+  }
+});
+
+test('Main rejects changing a persisted referral-cap calculation snapshot', () => {
+  const fixture = makeReferralCapFixture();
+  const persisted = { ...fixture.newTreatment };
+  const edited = { ...persisted, referralInsuranceUsedBefore: 0 };
+  assert.throws(() => validateReferralInsuranceCapTreatmentUpdates(
+    [...fixture.existingTreatments, persisted],
+    [...fixture.existingTreatments, edited],
+    fixture.patients,
+    fixture.existingClaims,
+  ), /قابل تغییر نیست/);
+});
+
+test('Main leaves an uncapped referral on the original insurance settlement path', () => {
+  const fixture = makeReferralCapFixture();
+  delete fixture.patients[0].referralLetters[0].insuranceCapAmount;
+  const uncapped = { ...fixture.newTreatment };
+  for (const key of [
+    'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
+    'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',
+    'referralCapExcessToPatient', 'referralCapOverrunConfirmed',
+  ]) delete uncapped[key];
+  uncapped.insuranceShare = 900;
+  uncapped.patientShare = 300;
+  uncapped.franchiseAmount = 100;
+  uncapped.netPayable = 300;
+  assert.equal(validateReferralInsuranceCapTreatmentUpdates(
+    fixture.existingTreatments,
+    [...fixture.existingTreatments, uncapped],
+    fixture.patients,
+    fixture.existingClaims,
+  ), true);
 });
