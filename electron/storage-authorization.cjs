@@ -22,7 +22,8 @@ function sanitizePatientList(raw, session) {
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatments = manager || permissions.has('view_treatments');
-  const canViewDentalChart = manager || permissions.has('view_dental_chart') || permissions.has('edit_dental_chart');
+  const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
+    permissions.has('edit_dental_chart') || permissions.has('create_treatments');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
