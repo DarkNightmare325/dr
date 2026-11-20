@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 5;
+const PERMISSION_SCHEMA_VERSION = 6;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
