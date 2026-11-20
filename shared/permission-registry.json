@@ -666,6 +666,11 @@
     "print_payroll": {
       "label": "چاپ فیش و گزارش حقوق",
       "module": "payroll"
+    },
+    "view_patient_payment_balance": {
+      "module": "payments",
+      "label": "مشاهده مانده پرونده برای ثبت و دریافت وجه",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -722,7 +727,8 @@
       "print_documents",
       "print_appointments",
       "view_treatments",
-      "pay_installments"
+      "pay_installments",
+      "view_patient_payment_balance"
     ],
     "doctor": [
       "view_dashboard",
