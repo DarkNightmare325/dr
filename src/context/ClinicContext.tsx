@@ -1527,7 +1527,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !hasPermission(currentUser, 'view_financial_balance'))) return false;
     if (changed.includes('isHiddenFromReception') && (!hasPermission(currentUser, 'view_hidden_treatments') || !canManageHiddenTreatments(currentUser))) return false;
     if (changed.includes('isInsuranceOnly') && (!hasPermission(currentUser, 'view_insurance_only_treatments') || !hasPermission(currentUser, 'edit_insurance_only_treatments'))) return false;
-    if (changed.includes('isInsuranceOnly') && (!existing.insurerId || existing.isFreeByZeroFranchise || existing.discount !== 0)) return false;
+    if (changed.includes('isInsuranceOnly') && (!existing.insurerId || !existing.referralLetterId || !existing.insuranceClaimServiceName?.trim() || !existing.insuranceClaimServiceCode?.trim() || existing.isFreeByZeroFranchise || existing.discount !== 0)) return false;
     if ((changed.includes('discount') || changed.includes('discountReason')) && existing.discount > 0 &&
         !hasPermission(currentUser, 'manage_discounts')) return false;
 
