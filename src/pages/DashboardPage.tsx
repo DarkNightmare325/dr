@@ -89,9 +89,9 @@ export const DashboardPage: React.FC = () => {
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
-  const monthWeeklyFinancials = Array.from({ length: 4 }, (_, weekIndex) => {
+  const monthWeeklyFinancials = Array.from({ length: 5 }, (_, weekIndex) => {
     const startDay = weekIndex * 7 + 1;
-    const endDay = weekIndex === 3 ? 31 : startDay + 6;
+    const endDay = Math.min(31, startDay + 6);
     const inWeek = (date: string) => {
       const normalized = normalizeDate(date);
       if (!normalized.startsWith(monthPrefix)) return false;
@@ -99,8 +99,9 @@ export const DashboardPage: React.FC = () => {
       return day >= startDay && day <= endDay;
     };
     return {
-      label: ['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم'][weekIndex],
-      income: monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0),
+      label: ['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم', 'هفته پنجم'][weekIndex],
+      income: monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
+        monthInsuranceReceipts.filter((receipt) => inWeek(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
       expense: monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
     };
   });
@@ -513,12 +514,12 @@ export const DashboardPage: React.FC = () => {
 
           {/* Actual weekly cash flow; values are calculated from the clinic's saved transactions. */}
           <div className="relative h-40 w-full pt-2">
-            <div className="h-full grid grid-cols-4 gap-3 items-end px-2">
+            <div className="h-full grid grid-cols-5 gap-2 items-end px-1">
               {monthWeeklyFinancials.map((week, weekIndex) => (
                 <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
                   <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
-                    <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.income / weeklyMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(week.income) + ' ریال'} />
-                    <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.expense / weeklyMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(week.expense) + ' ریال'} />
+                    <div className="w-4 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.income / weeklyMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(week.income) + ' ریال'} />
+                    <div className="w-4 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.expense / weeklyMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(week.expense) + ' ریال'} />
                   </div>
                   <span className="text-[10px] text-[#85869A]">{week.label}</span>
                 </div>
