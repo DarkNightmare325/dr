@@ -2341,6 +2341,18 @@ test('patient dental charts are redacted unless the user has a chart-specific vi
   assert.deepEqual(editGranted.dentalChart, source.dentalChart);
 });
 
+test('treatment creators can read the dental chart needed to choose a treatment tooth', () => {
+  const source = patient({ dentalChart: { teeth: { '11': ['caries'] } } });
+  const [withoutGrant] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_patients'],
+  }));
+  const [creator] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_patients', 'create_treatments'],
+  }));
+  assert.equal(withoutGrant.dentalChart, undefined);
+  assert.deepEqual(creator.dentalChart, source.dentalChart);
+});
+
 test('dental chart edits require their own permission and do not require general patient editing', () => {
   const original = [patient({ dentalChart: { teeth: { '11': ['caries'] } } })];
   const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
