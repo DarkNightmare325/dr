@@ -3597,12 +3597,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') ||
     hasPermission(currentUser, 'manage_expenses') ||
     hasPermission(currentUser, 'view_expenses');
-  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'create_shifts') || hasPermission(currentUser, 'edit_shifts') || hasPermission(currentUser, 'manage_shifts') || hasPermission(currentUser, 'delete_shifts') || hasPermission(currentUser, 'approve_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
+  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'create_shifts') || hasPermission(currentUser, 'edit_shifts') || hasPermission(currentUser, 'manage_shifts') || hasPermission(currentUser, 'delete_shifts') || hasPermission(currentUser, 'approve_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments') || hasPermission(currentUser, 'create_payroll_payments') || hasPermission(currentUser, 'edit_payroll') || hasPermission(currentUser, 'approve_payroll');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
-  const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
+  const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
   const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'create_inventory_items') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
   const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
-  const canViewPayroll = hasPermission(currentUser, 'view_payroll') || hasPermission(currentUser, 'view_accounting');
+  const canViewPayroll = hasPermission(currentUser, 'view_accounting') ||
+    ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll']
+      .some(permission => hasPermission(currentUser, permission));
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
