@@ -24,6 +24,7 @@ import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNu
 import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
+import { hasPermission } from '../utils/authorization';
 
 export const InsurancePage: React.FC = () => {
   const {
@@ -55,6 +56,7 @@ export const InsurancePage: React.FC = () => {
       ['view_insurance', 'manage_tariffs', 'view_accounting'].includes(permission),
     ),
   );
+  const canPrintInsuranceServices = hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
   const initialInsuranceTab = canSubmitInsuranceClaims
     ? 'patient_claims'
     : canReceiveInsurancePayments
@@ -553,14 +555,15 @@ export const InsurancePage: React.FC = () => {
                 <Send size={14} />
                 <span>ارسال دسته به بیمه</span>
               </button>
-              <button
+              {canPrintInsuranceServices && <button
+                type="button"
                 onClick={() => printElement('.insurance-claims-list-print-surface')}
                 className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
-                title="چاپ فهرست بیمه"
+                title="چاپ فهرست خدمات بیمه"
               >
                 <Printer size={14} />
                 <span>چاپ لیست</span>
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -640,9 +643,9 @@ export const InsurancePage: React.FC = () => {
                           {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
-                          <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                          {canPrintInsuranceServices && <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
                             <Printer size={12} /> پیش‌نمایش فرم بیمه
-                          </button>
+                          </button>}
                         </td>
                       </tr>
                     );
