@@ -41,6 +41,7 @@ function createClinicStorageSetManyHandler({
   for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
   let installmentBalanceDeltas = new Map();
   let restrictedInstallmentPaymentDeltas = new Map();
+  let installmentPlanNumbers = [];
   const restrictedInstallmentSession = session.role !== 'manager' &&
     !session.permissions.includes('manage_installments') &&
     (session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments'));
@@ -63,9 +64,26 @@ function createClinicStorageSetManyHandler({
   } else if (Object.prototype.hasOwnProperty.call(values, 'installment_plans')) {
     const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
     const existingPlans = store.getItem('installment_plans');
+    const existingPlanIds = new Set(JSON.parse(existingPlans || '[]').map(plan => plan.id));
     const merged = mergeInstallmentPlanUpdates(
       existingPlans, incoming, session, store.getItem('users'), store.getItem('patients'),
     );
+    const mergedPlanRows = JSON.parse(merged);
+    installmentPlanNumbers = mergedPlanRows
+      .filter(plan => !existingPlanIds.has(plan.id))
+      .map(plan => ({ id: plan.id, planNumber: plan.planNumber }));
+    const planNumberById = new Map(installmentPlanNumbers.map(item => [item.id, item.planNumber]));
+    if (planNumberById.size && Object.prototype.hasOwnProperty.call(values, 'payments')) {
+      const payments = typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
+      values = { ...values, payments: payments.map(payment => {
+        const assignedNumber = payment.installmentPaymentKind === 'downpayment'
+          ? planNumberById.get(payment.installmentPlanId) : undefined;
+        return assignedNumber === undefined ? payment : {
+          ...payment,
+          notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber,
+        };
+      }) };
+    }
     values = { ...values, installment_plans: merged };
     installmentBalanceDeltas = getInstallmentBalanceDeltas(existingPlans, merged);
     if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
@@ -196,7 +214,7 @@ function createClinicStorageSetManyHandler({
   }
   store.setMany(values);
   afterSuccessfulWrite(store);
-  return { ok: true };
+  return { ok: true, installmentPlanNumbers };
   };
 }
 

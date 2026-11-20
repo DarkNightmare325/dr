@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('clinicStorage', {
   setMany: async (values) => {
     const result = await ipcRenderer.invoke('clinic-storage:set-many', values);
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره یکپارچه اطلاعات ناموفق بود.');
+    return { installmentPlanNumbers: Array.isArray(result.installmentPlanNumbers) ? result.installmentPlanNumbers : [] };
   },
   replaceAll: async (values) => {
     const result = await ipcRenderer.invoke('clinic-storage:replace-all', values);

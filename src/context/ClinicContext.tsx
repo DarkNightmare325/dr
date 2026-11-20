@@ -244,7 +244,7 @@ declare global {
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
       setOwnToothNumberDisplay: (display: ToothNumberDisplay) => void;
-      setMany: (values: Record<string, unknown>) => Promise<void>;
+      setMany: (values: Record<string, unknown>) => Promise<{ installmentPlanNumbers?: Array<{ id: string; planNumber: number }> }>;
       replaceAll: (values: Record<string, unknown>) => Promise<void>;
       createBackup: (request: { backupJson: string; password: string }) => Promise<string>;
       restoreBackup: (request: { backupJson: string; password?: string; manager?: { username: string; password: string } | null }) => Promise<void>;
@@ -377,7 +377,12 @@ function saveManyToStorage(data: Record<string, unknown>): void {
   }
   if (window.clinicStorage) {
     // Structured data crosses IPC directly; SQLite transactions and encrypted disk I/O happen in Electron's main process.
-    void window.clinicStorage.setMany(data).catch(reportFailure);
+    void window.clinicStorage.setMany(data).then((result) => {
+      if (!result?.installmentPlanNumbers?.length) return;
+      window.dispatchEvent(new CustomEvent('clinic-installment-plan-numbers', {
+        detail: result.installmentPlanNumbers,
+      }));
+    }).catch(reportFailure);
     return;
   }
   try {
@@ -462,6 +467,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Payments & Installments
   const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
+  useEffect(() => {
+    const applyAuthoritativePlanNumbers = (event: Event) => {
+      const rows = (event as CustomEvent<Array<{ id: string; planNumber: number }>>).detail;
+      if (!Array.isArray(rows)) return;
+      const numbers = new Map(rows.filter(row => row && typeof row.id === 'string' && Number.isSafeInteger(row.planNumber))
+        .map(row => [row.id, row.planNumber] as const));
+      if (!numbers.size) return;
+      for (const number of numbers.values()) lastInstallmentPlanNumber = Math.max(lastInstallmentPlanNumber, number);
+      setInstallmentPlans(previous => previous.map(plan => numbers.has(plan.id)
+        ? { ...plan, planNumber: numbers.get(plan.id)! }
+        : plan));
+    };
+    window.addEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
+    return () => window.removeEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
+  }, []);
 
   // Insurance & Tariffs
   const [insurers, setInsurers] = useState<InsuranceCompany[]>(() => {
@@ -1661,7 +1681,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         receiptNumber: receiptNo,
         installmentPlanId: planId,
         installmentPaymentKind: 'downpayment',
-        notes: `پیش‌پرداخت طرح اقساط ${planNo}`,
+        notes: 'پیش‌پرداخت طرح اقساط',
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
       setPayments((previous) => [receipt!, ...previous]);
@@ -3153,7 +3173,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments') || hasPermission(currentUser, 'view_hidden_treatments') || hasPermission(currentUser, 'manage_hidden_treatments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
-  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || canViewAllInstallments(currentUser);
+  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_accounting');
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
   const clientInsuranceReferralPatients = exposeRecordsToClient(
@@ -3195,6 +3215,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments')));
     if (!storedPatient || !needsPatientScopedPlans) {
       installmentSelectionFileNumber.current = null;
+      if (!canViewAllInstallments(user)) setInstallmentPlans([]);
       return;
     }
     const fileNumber = storedPatient.fileNumber;
@@ -3261,7 +3282,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           (canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
-            .map((plan) => canViewAllInstallments(currentUser) ? plan : redactInstallmentPlanForRestrictedPayment(plan))),
+            .map((plan) => canViewAllInstallments(currentUser) ||
+              (hasPermission(currentUser, 'create_installment_plans') && plan.createdBy === currentUser?.fullName)
+              ? plan : redactInstallmentPlanForRestrictedPayment(plan))),
         organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,

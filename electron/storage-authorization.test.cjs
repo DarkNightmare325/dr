@@ -1041,6 +1041,10 @@ test('Main validates new installment plans and reconciles the downpayment withou
   };
   const created = JSON.parse(mergeInstallmentPlanUpdates([], [plan], session, users, [storedPatient], now));
   assert.equal(created[0].planNumber, 201);
+  const afterOlderClinicPlan = JSON.parse(mergeInstallmentPlanUpdates([
+    { id: 'old-global-plan', planNumber: 900, fileNumber: 99, installments: [], status: 'completed' },
+  ], [{ ...plan, planNumber: 201 }], session, users, [storedPatient], now));
+  assert.equal(afterOlderClinicPlan.find(item => item.id === 'plan-new').planNumber, 901);
   assert.equal(created[0].patientName, 'A B');
   assert.equal(created[0].createdBy, 'Authenticated Plan Manager');
   assert.equal(created[0].createdAtJalali, getCurrentJalaliDateTehran(now));

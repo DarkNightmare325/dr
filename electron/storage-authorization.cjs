@@ -72,7 +72,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
   const validInitialPlan = (plan, patient) => {
     if (!plan || typeof plan !== 'object' || Array.isArray(plan) ||
         typeof plan.id !== 'string' || !plan.id.trim() || plan.id.length > 128 ||
-        !Number.isSafeInteger(plan.planNumber) || plan.planNumber <= 200 ||
+        !Number.isSafeInteger(plan.planNumber) || plan.planNumber <= 0 ||
         !Number.isSafeInteger(plan.fileNumber) || plan.fileNumber <= 0 ||
         !patient || patient.isActive === false ||
         !Number.isSafeInteger(plan.totalAmount) || plan.totalAmount <= 0 ||
@@ -111,8 +111,8 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
   const accepted = new Map();
   for (const plan of newRows) {
     expectedPlanNumber += 1;
-    if (!Number.isSafeInteger(expectedPlanNumber) || plan.planNumber !== expectedPlanNumber) {
-      throw new Error('شماره طرح اقساط باید به‌صورت پیوسته و از سمت Main ثبت شود.');
+    if (!Number.isSafeInteger(expectedPlanNumber)) {
+      throw new Error('شماره طرح اقساط از محدوده عددی مجاز خارج شده است.');
     }
     const patient = patientsByFile.get(plan.fileNumber);
     if (!manager && !permissions.has('create_installment_plans') && !permissions.has('manage_installments')) {
@@ -124,6 +124,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
     if (!actor) throw new Error('حساب ثبت‌کننده ایجاد طرح اقساط معتبر نیست.');
     accepted.set(plan.id, {
       ...plan,
+      planNumber: expectedPlanNumber,
       patientName: [patient.firstName, patient.lastName].filter(Boolean).join(' '),
       createdBy: actor.fullName,
       createdAtJalali: getCurrentJalaliDateTehran(now),
