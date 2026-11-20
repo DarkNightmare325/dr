@@ -59,17 +59,23 @@ export const InsurancePage: React.FC = () => {
   const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs');
   const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
   const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
-  const canViewInsuranceDetails = currentUser?.role === 'manager' || Boolean(
-    currentUser?.permissions?.some((permission) =>
-      ['view_insurance', 'view_tariffs', 'manage_tariffs', 'view_accounting'].includes(permission),
-    ),
-  );
+  const canViewInsurerDirectory = hasPermission(currentUser, 'view_insurance') ||
+    canManageInsurance || canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
+    canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs ||
+    hasPermission(currentUser, 'view_accounting');
+  const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
+    hasPermission(currentUser, 'view_tariffs') || canManageInsurance ||
+    canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs ||
+    hasPermission(currentUser, 'view_accounting');
+  const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
   const initialInsuranceTab = canSubmitInsuranceClaims
     ? 'patient_claims'
     : canReceiveInsurancePayments
       ? 'deductions'
-      : 'tariffs';
+      : canViewInsurerDirectory
+        ? 'insurers'
+        : 'tariffs';
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
@@ -480,7 +486,7 @@ export const InsurancePage: React.FC = () => {
           <span>تاریخچه ارسال‌ها ({toPersianDigits(submissionHistory.length)})</span>
         </button>
         )}
-        {canViewInsuranceDetails && (
+        {canViewInsurerDirectory && (
         <button
           onClick={() => setActiveTab('insurers')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
@@ -491,7 +497,7 @@ export const InsurancePage: React.FC = () => {
           <span>شرکت‌های بیمه و سقف‌ها ({toPersianDigits(insurers.length)})</span>
         </button>
         )}
-        {canViewInsuranceDetails && (
+        {canViewTariffDirectory && (
         <button
           onClick={() => setActiveTab('tariffs')}
           className={`px-4 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer ${
