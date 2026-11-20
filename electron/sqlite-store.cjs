@@ -58,6 +58,11 @@ function parseValue(key, value) {
     if (!Array.isArray(data) || !data.every(r => r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id.trim())) {
       throw new Error('مجموعه «' + key + '» باید آرایه‌ای از رکوردهای دارای شناسه معتبر باشد.');
     }
+    const ids = new Set();
+    for (const record of data) {
+      if (ids.has(record.id)) throw new Error('شناسه تکراری در مجموعه «' + key + '» مجاز نیست.');
+      ids.add(record.id);
+    }
     return data;
   }
   if (SETTINGS.has(key) && data && typeof data === 'object' && !Array.isArray(data)) return data;
