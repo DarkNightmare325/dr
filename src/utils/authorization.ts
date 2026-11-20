@@ -161,13 +161,11 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_all_installments',
   'pay_installments',
   'approve_installments',
-  'view_accounting',
   'view_insurance',
   'manage_tariffs',
   'submit_insurance_claims',
   'approve_insurance',
   'receive_insurance_payments',
-  'view_reports',
   'manage_discounts',
 ];
 
@@ -507,7 +505,7 @@ export function canReadStaffCollection(user: PermissionSubject): boolean {
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
-    'view_reports', 'view_accounting', 'manage_discounts',
+    'view_reports', 'manage_discounts',
   ];
   return permissions.some(permission => hasPermission(user, permission));
 }
@@ -535,7 +533,7 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
-    'view_reports', 'view_accounting',
+    'view_reports',
   ]) || canSettleDoctors;
   const canSelectAssistants = hasAny([
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
