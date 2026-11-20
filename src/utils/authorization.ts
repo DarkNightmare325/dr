@@ -573,6 +573,7 @@ export function canReadStaffCollection(user: PermissionSubject): boolean {
     'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
     'settle_doctors',
+    'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
@@ -601,6 +602,7 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
     'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
   ]);
   const canSelectDoctors = hasAny([
+    'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
