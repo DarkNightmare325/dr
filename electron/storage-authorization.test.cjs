@@ -631,7 +631,7 @@ test('treatment list hides financial amounts unless the user has financial visib
     JSON.parse(sanitizeTreatmentList(historicalTreatments, {
       role: 'accountant', permissions: ['view_accounting'],
     }, '1405/08/29')).map(record => record.id),
-    ['t-today', 't-old'],
+    [],
   );
 });
 
@@ -1333,7 +1333,7 @@ test('Main-process treatment reader enforces today-only, all-record and no-acces
   ];
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, '1405/08/29')).map(row => row.id), ['today']);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
-  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')), []);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
 });
 
