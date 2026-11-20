@@ -1,5 +1,11 @@
 'use strict';
 
+const permissionPolicy = require('../shared/permission-policy.json');
+const NON_DELEGABLE_PERMISSION_IDS = new Set([
+  ...permissionPolicy.managerOnly,
+  ...permissionPolicy.unavailable,
+]);
+
 function parseUsers(raw) {
   let users;
   try { users = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw; }
@@ -38,7 +44,9 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
     if (typeof candidate.isActive !== 'boolean') throw new Error('وضعیت حساب کاربری معتبر نیست.');
     if (!Array.isArray(candidate.permissions) ||
         new Set(candidate.permissions).size !== candidate.permissions.length ||
-        candidate.permissions.some(permission => !allowedPermissions.includes(permission))) {
+        candidate.permissions.some(permission =>
+          !allowedPermissions.includes(permission) ||
+          NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
     }
     if (current.role === 'software_support') throw new Error('حساب پشتیبان از مسیر مدیریت کاربران قابل تغییر نیست.');
