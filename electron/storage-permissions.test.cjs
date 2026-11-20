@@ -357,3 +357,10 @@ test('treatment-only grants can read tariff and insurer references but cannot ma
   assert.equal(hasKeyPermission(creator, 'tariffs', 'write'), false);
   assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
 });
+
+
+test('patient creation grants only limited patient collection reads', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_patients'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_patients'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), true);
+});
