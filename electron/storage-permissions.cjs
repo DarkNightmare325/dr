@@ -18,7 +18,7 @@ const KEY_PERMISSIONS = Object.freeze({
   shifts: { read: ['view_staff', 'view_shifts', 'manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts', 'settle_doctors'], write: ['manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'] },
   doctor_commission_payments: { read: ['settle_doctors', 'view_accounting', 'view_payroll'], write: ['settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
   inventory: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'] },
-  inventory_tx: { read: ['view_inventory', 'manage_inventory', 'view_accounting'], write: ['manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'] },
+  inventory_tx: { read: ['view_inventory_transactions', 'manage_inventory', 'view_accounting'], write: ['manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'] },
   features: { read: ['manage_features'], write: ['manage_features'] },
   audit: { read: ['view_audit', 'export_audit'], write: ['record_audit_events'], allowAuthenticatedWrite: true },
   options: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
