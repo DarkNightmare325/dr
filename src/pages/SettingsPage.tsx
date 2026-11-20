@@ -560,6 +560,29 @@ export const SettingsPage: React.FC = () => {
             </div> : <p className="rounded-xl bg-[#2B2D39] p-3 text-xs leading-6 text-[#B9B8C8]">این حساب فقط مجوز خروجی گرفتن از گزارش ممیزی را دارد و امکان مشاهدهٔ ردیف‌ها در برنامه برای آن فعال نیست.</p>}
           </div>
         )}
+        {canManageFeatures && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#F4F3F8]">کنترل قابلیت‌ها توسط مسئول فنی</h3>
+            <p className="mt-1 text-xs leading-6 text-[#B9B8C8]">این حساب فقط کنترل قفل قابلیت‌ها را دارد؛ سایر تنظیمات مدیریتی و اطلاعات کاربران در دسترس آن نیست.</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {featureFlags.map(flag => (
+              <div key={flag.key} className="flex items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#F4F3F8]">{flag.name}</p>
+                  <p className="mt-1 text-[10px] text-[#85869A]">{flag.isPermanent ? 'قفل‌ناپذیر · هسته امنیتی' : flag.isLocked ? 'قفل شده' : 'آزاد'}</p>
+                </div>
+                {!flag.isPermanent && <button type="button" onClick={() => {
+                  const reason = window.prompt(flag.isLocked ? 'دلیل آزادسازی این قابلیت را وارد کنید:' : 'دلیل قفل کردن این قابلیت را وارد کنید:');
+                  if (!reason?.trim()) return;
+                  toggleFeatureLock(flag.key, reason.trim());
+                }} className={`shrink-0 rounded-lg px-3 py-2 font-bold ${flag.isLocked ? 'bg-[#2EC4A6]/15 text-[#5BD8BD]' : 'bg-[#EF5B6B]/15 text-[#F28C96]'}`}>
+                  {flag.isLocked ? 'آزادسازی' : 'قفل کردن'}
+                </button>}
+              </div>
+            ))}
+          </div>
+        </div>}
         {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">وضعیت قفل قابلیت‌ها</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
