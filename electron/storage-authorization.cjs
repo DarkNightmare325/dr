@@ -1833,6 +1833,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const manager = session.role === 'manager';
   const canSubmit = manager || session.permissions.includes('submit_insurance_claims') || session.permissions.includes('manage_tariffs');
+  const canReview = manager || session.permissions.includes('approve_insurance') || session.permissions.includes('manage_tariffs');
   const canReceive = manager || session.permissions.includes('receive_insurance_payments') || session.permissions.includes('manage_tariffs');
 
   for (const [id, rawNext] of after) {
@@ -1885,7 +1886,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
     }
     if (submissionChanges.length && !canSubmit) throw new Error('برای ارسال اسناد بیمه مجوز مستقل لازم است.');
     if (documentChanges.length && !canSubmit) throw new Error('برای به‌روزرسانی مدارک بیمه مجوز مستقل لازم است.');
-    if (reviewChanges.length && !canReceive) throw new Error('برای ثبت نتیجه رسیدگی و وصول بیمه مجوز مستقل لازم است.');
+    if (reviewChanges.length && !canReview) throw new Error('برای تأیید یا رد نتیجه رسیدگی بیمه مجوز مستقل لازم است.');
     if (closeChanges.length && !canReceive) throw new Error('برای بستن مطالبه بیمه مجوز مستقل لازم است.');
 
     if (submissionChanges.length &&

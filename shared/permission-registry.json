@@ -734,7 +734,8 @@
       "view_patients",
       "print_documents",
       "print_reports",
-      "print_insurance_services"
+      "print_insurance_services",
+      "approve_insurance"
     ],
     "assistant": [
       "view_dashboard",

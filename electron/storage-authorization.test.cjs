@@ -858,9 +858,15 @@ test('insurance submission and review use separate Main-process permissions', ()
     ...original[0], acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
     managerDecision: 'remain_receivable', decisionAppliedToPatient: false,
   }], {
-    role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
+    role: 'insurance_manager', userId: 'u-1', permissions: ['approve_insurance'],
   }, [], users))[0];
   assert.equal(reviewed.acceptedAmount, 700);
+  assert.throws(() => mergeClaims(original, [{
+    ...original[0], acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
+    managerDecision: 'remain_receivable', decisionAppliedToPatient: false,
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
+  }, [], users), /مجوز مستقل/);
   assert.throws(() => mergeClaims(original, [], {
     role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
   }, [], users), /حذف فیزیکی/);
