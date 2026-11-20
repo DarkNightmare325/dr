@@ -32,6 +32,7 @@ function sanitizePatientList(raw, session) {
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
+  const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
     permissions.has('edit_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
@@ -57,10 +58,10 @@ function sanitizePatientList(raw, session) {
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
     referralLetters: canViewInsurance || canSubmitInsuranceClaims ? patient.referralLetters : undefined,
-    drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
-    chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
-    currentMedications: canViewTreatments ? patient.currentMedications : undefined,
-    imagingHandedToReception: canViewTreatments ? patient.imagingHandedToReception : false,
+    drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
+    chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
+    currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
+    imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance ? patient.balance : 0,
   })));
