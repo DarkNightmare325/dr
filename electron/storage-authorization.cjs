@@ -1667,7 +1667,11 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
       throw new Error('کسر از حقوق بدون تخفیف مثبت و کارمند مشخص مجاز نیست.');
     }
   }
-  const merged = existing.map(previous => after.get(previous.id) || previous);
+  // Preserve receipts outside the caller's visibility scope, but physically omit
+  // visible receipts only after the permission and installment checks above pass.
+  const merged = existing
+    .filter(previous => after.has(previous.id) || !canSeeExistingPayment(previous))
+    .map(previous => after.get(previous.id) || previous);
   const users = usersRaw === undefined ? null : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users?.find(user => user.id === session.userId && user.isActive);
   for (const payment of incoming) {
