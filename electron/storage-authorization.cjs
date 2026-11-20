@@ -2522,9 +2522,32 @@ function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, 
   }
   const existing = parseRecordArray(existingRaw, 'هزینه‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'هزینه‌های ارسالی');
-  const merged = JSON.parse(mergeAppendOnlyRecords(existing, incoming, 'هزینه', 'هزینه'));
   const before = recordMap(existing, 'هزینه');
-  const additions = merged.filter(expense => !before.has(expense.id));
+  const incomingById = recordMap(incoming, 'هزینه');
+  const canViewExpenseHistory = manager || permissions.has('view_accounting') ||
+    permissions.has('view_expenses') || permissions.has('manage_expenses');
+  let merged;
+  let additions;
+  if (canViewExpenseHistory) {
+    merged = JSON.parse(mergeAppendOnlyRecords(existing, incoming, 'هزینه', 'هزینه'));
+    additions = merged.filter(expense => !before.has(expense.id));
+  } else {
+    // Create-only and payroll-only users receive no historical expense rows.
+    // Treat their submitted list as an append-only projection and preserve all
+    // hidden records from the authoritative Main-process collection.
+    additions = [];
+    for (const expense of incomingById.values()) {
+      const previous = before.get(expense.id);
+      if (previous) {
+        if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(expense))) {
+          throw new Error('ویرایش هزینه ثبت‌شده مجاز نیست؛ اصلاح باید با سند معکوس ثبت شود.');
+        }
+        continue;
+      }
+      additions.push(expense);
+    }
+    merged = [...existing, ...additions];
+  }
   if (!additions.length) return JSON.stringify(merged);
   if (!workDayAllowsNewExpense(workdayRaw, today)) {
     throw new Error('روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.');
