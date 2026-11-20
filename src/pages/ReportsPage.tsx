@@ -149,7 +149,7 @@ export const ReportsPage: React.FC = () => {
     return '"' + text.replace(/"/g, '""') + '"';
   };
   const downloadReportCsv = (headers: string[], rows: unknown[][]) => {
-    const csv = '\\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -203,7 +203,7 @@ export const ReportsPage: React.FC = () => {
         break;
       case 'claims':
         claims.forEach(claim => rows.push([
-          'مطالبه بیمه', claim.dateJalali || '', claim.fileNumber, claim.patientName,
+          'مطالبه بیمه', claim.submissionDateJalali || claim.decisionDateJalali || claim.closedAtJalali || '', claim.fileNumber, claim.patientName,
           claim.serviceName + ' · ' + claim.status, claim.claimedAmount, claim.expectedInsuranceAmount ?? claim.claimedAmount, '',
         ]));
         break;
