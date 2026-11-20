@@ -579,14 +579,74 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   return changed ? merged : null;
 }
 
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map()) {
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw) {
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
+  const staffRows = staffRaw === undefined || staffRaw === null
+    ? null
+    : parseRecordArray(staffRaw, 'فهرست پرسنل برای اعتبارسنجی پزشک معالج');
+
+  const normalizeNationalId = value => normalizeJalaliDate(String(value ?? '')).trim();
+  const isValidNationalId = value => {
+    const normalized = normalizeNationalId(value);
+    if (!/^\d{10}$/.test(normalized) || /^(\d)\1{9}$/.test(normalized)) return false;
+    let checksum = 0;
+    for (let index = 0; index < 9; index += 1) {
+      checksum += Number(normalized[index]) * (10 - index);
+    }
+    const remainder = checksum % 11;
+    const checkDigit = Number(normalized[9]);
+    return remainder < 2 ? checkDigit === remainder : checkDigit === 11 - remainder;
+  };
+  const findActiveDoctor = doctorId => staffRows?.find(member =>
+    member.id === doctorId && member.role === 'doctor' && member.status === 'active'
+  ) || null;
+
   const existingById = new Map();
   for (const patient of existing) {
     if (!patient || typeof patient.id !== 'string' || !patient.id || existingById.has(patient.id)) throw new Error('شناسه یکی از پرونده‌های ذخیره‌شده معتبر نیست.');
     existingById.set(patient.id, patient);
   }
+
+  // New patient records must be assigned the next sequential file numbers,
+  // use a unique valid national ID, and reference an active doctor in Main.
+  if (staffRows) {
+    const issuedNumbers = existing.map(patient => patient.fileNumber);
+    if (issuedNumbers.some(number => !Number.isSafeInteger(number) || number <= 0)) {
+      throw new Error('شماره یکی از پرونده‌های موجود معتبر نیست؛ ایجاد پرونده جدید متوقف شد.');
+    }
+    let expectedFileNumber = issuedNumbers.length ? Math.max(...issuedNumbers) + 1 : 1;
+    const usedNationalIds = new Set(existing
+      .map(patient => normalizeNationalId(patient.nationalId))
+      .filter(value => /^\d{10}$/.test(value)));
+    const newRecords = incoming
+      .filter(patient => patient && typeof patient.id === 'string' && !existingById.has(patient.id))
+      .sort((left, right) => (left.fileNumber || 0) - (right.fileNumber || 0));
+
+    for (const candidate of newRecords) {
+      if (!Number.isSafeInteger(candidate.fileNumber) || candidate.fileNumber !== expectedFileNumber) {
+        throw new Error('شماره پرونده جدید باید دقیقاً به ترتیب بعد از آخرین شماره صادرشده باشد.');
+      }
+      expectedFileNumber += 1;
+
+      const nationalId = normalizeNationalId(candidate.nationalId);
+      if (!isValidNationalId(nationalId)) throw new Error('کد ملی پرونده جدید معتبر نیست.');
+      if (usedNationalIds.has(nationalId)) throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+      usedNationalIds.add(nationalId);
+
+      if (!candidate.firstName?.trim() || !candidate.lastName?.trim() ||
+          !isValidMainJalaliDate(candidate.birthDateJalali) ||
+          !['مرد', 'زن'].includes(candidate.gender) ||
+          !candidate.phone?.trim() || !candidate.mobile?.trim() || !candidate.address?.trim()) {
+        throw new Error('نام، نام خانوادگی، تاریخ تولد، جنسیت، تلفن ثابت، تلفن همراه و آدرس برای ایجاد پرونده الزامی است.');
+      }
+      const doctor = findActiveDoctor(candidate.primaryDoctorId);
+      if (!doctor) throw new Error('پزشک معالج باید یک پزشک فعال و معتبر از فهرست مطب باشد.');
+      candidate.primaryDoctorName = doctor.fullName;
+      candidate.nationalId = nationalId;
+    }
+  }
+
   const incomingIds = new Set();
   const normalized = incoming.map(patient => {
     if (!patient || typeof patient !== 'object' || Array.isArray(patient) || typeof patient.id !== 'string' || !patient.id || incomingIds.has(patient.id)) {
@@ -606,7 +666,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
       // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) delete candidate.dentalChart;
-      if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
+      // A creator must submit a valid national ID, but does not gain permission
+      // to read other patients' national IDs after the record is stored.
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
         for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) delete candidate[field];
       }
@@ -620,7 +681,27 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!canUpdateVisit) candidate.lastVisitJalali = '';
       return candidate;
     }
-    const candidate = { ...patient };
+    const candidate = { ...previous, ...patient };
+    if (staffRows) {
+      if (candidate.fileNumber !== previous.fileNumber) {
+        throw new Error('شماره پرونده پس از ایجاد قابل تغییر نیست.');
+      }
+      const nextNationalId = normalizeNationalId(candidate.nationalId);
+      const previousNationalId = normalizeNationalId(previous.nationalId);
+      if (nextNationalId !== previousNationalId) {
+        if (!isValidNationalId(nextNationalId)) throw new Error('کد ملی جدید پرونده معتبر نیست.');
+        if (existing.some(record => record.id !== previous.id &&
+            normalizeNationalId(record.nationalId) === nextNationalId)) {
+          throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+        }
+      }
+      if (candidate.primaryDoctorId !== previous.primaryDoctorId ||
+          candidate.primaryDoctorName !== previous.primaryDoctorName) {
+        const doctor = findActiveDoctor(candidate.primaryDoctorId);
+        if (!doctor) throw new Error('پزشک معالج باید یک پزشک فعال و معتبر از فهرست مطب باشد.');
+        candidate.primaryDoctorName = doctor.fullName;
+      }
+    }
     if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) {
       if (Object.prototype.hasOwnProperty.call(patient, 'dentalChart') &&
           JSON.stringify(stable(patient.dentalChart)) !== JSON.stringify(stable(previous.dentalChart))) {
