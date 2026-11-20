@@ -2879,6 +2879,10 @@ test('staff IPC projection returns only names required by the authorized workflo
   assert.deepEqual(treatment.map(item => item.id), ['doc-1', 'assist-1']);
   assert.equal(treatment.every(item => item.nationalId === '' && item.phone === '' && item.baseRate === 0), true);
 
+  const shifts = JSON.parse(sanitizeStaffList(roster, { role: 'assistant', permissions: ['view_shifts'] }));
+  assert.deepEqual(shifts.map(item => item.id), ['doc-1', 'assist-1']);
+  assert.equal(shifts.every(item => item.phone === '' && item.baseRate === 0), true);
+
   const discount = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['manage_discounts'] }));
   assert.deepEqual(discount.map(item => item.id), ['assist-1', 'reception-1']);
   assert.equal(discount.some(item => item.role === 'doctor'), false);
@@ -2890,6 +2894,11 @@ test('staff IPC projection returns only names required by the authorized workflo
   assert.equal(directory.length, 3);
   assert.equal(directory[0].phone, '09120000001');
   assert.equal(directory[0].baseRate, 0);
+  assert.equal(directory[0].bankInfo, undefined);
+
+  const staffManager = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['manage_staff'] }));
+  assert.equal(staffManager[0].bankInfo, undefined);
+  assert.equal(staffManager[0].baseRate, 0);
 });
 
 
