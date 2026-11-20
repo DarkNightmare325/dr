@@ -416,7 +416,7 @@ test('patient context selection requires access through a patient-related module
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_payments'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_installment_plans'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_staff'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
 });
 
@@ -624,6 +624,7 @@ test('operational personnel selectors are least-privilege and separate from the 
   ), []);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['create_appointments'] }), true);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['view_payments'] }), false);
+  assert.equal(canReadStaffCollection({ role: 'accountant', permissions: ['view_accounting'] }), false);
 });
 
 
