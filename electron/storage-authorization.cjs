@@ -1478,6 +1478,32 @@ function sanitizeStaffList(raw, session) {
   }));
 }
 
+function sanitizeShiftList(raw, session) {
+  const shifts = parseRecordArray(raw, 'فهرست شیفت‌های ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const hasAny = items => manager || items.some(permission => permissions.has(permission));
+  const canViewFullShiftDetails = hasAny([
+    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  ]);
+  if (manager || canViewFullShiftDetails) return JSON.stringify(shifts);
+
+  const canViewPayrollInputs = hasAny([
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ]);
+  if (!canViewPayrollInputs) return JSON.stringify([]);
+
+  // Payroll needs attendance hours, shift units and presence only. Doctor
+  // assignments, creator identity and private notes remain shift-module data.
+  return JSON.stringify(shifts.map(shift => ({
+    ...shift,
+    doctorIds: [],
+    doctorNames: [],
+    createdBy: '',
+    notes: undefined,
+  })));
+}
+
 function sanitizeInsurerList(raw, session) {
   const insurers = parseRecordArray(raw, 'فهرست شرکت‌های بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -2955,4 +2981,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { getPatientInstallmentAccess, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
