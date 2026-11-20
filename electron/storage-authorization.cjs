@@ -378,7 +378,22 @@ function calculatePatientBalanceDeltas(
   const installmentReceiptTotals = new Map();
   const downpaymentReceiptTotals = new Map();
   for (const payment of newPayments) {
-    if (oldPaymentMap.has(payment.id)) continue;
+    const previousPayment = oldPaymentMap.get(payment.id);
+    if (previousPayment) {
+      if (previousPayment.fileNumber !== payment.fileNumber) {
+        throw new Error('انتقال رسید پرداخت به پرونده دیگر مجاز نیست.');
+      }
+      const previousAmount = previousPayment.isFullDiscountZeroReceipt === true
+        ? previousPayment.discount : previousPayment.netAmount + previousPayment.discount;
+      const nextAmount = payment.isFullDiscountZeroReceipt === true
+        ? payment.discount : payment.netAmount + payment.discount;
+      if (!Number.isSafeInteger(previousAmount) || previousAmount < 0 ||
+          !Number.isSafeInteger(nextAmount) || nextAmount < 0) {
+        throw new Error('مبلغ رسید ویرایش‌شده برای محاسبه مانده بیمار معتبر نیست.');
+      }
+      add(payment.fileNumber, previousAmount - nextAmount);
+      continue;
+    }
     const kind = payment.installmentPaymentKind;
     const isInstallmentReceipt = typeof payment.notes === 'string' && payment.notes.includes('پرداخت قسط');
     const isDownpaymentReceipt = typeof payment.notes === 'string' && payment.notes.includes('پیش‌پرداخت طرح اقساط');
@@ -1397,8 +1412,48 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
     const salaryDecisionOnly = previous.discountCategory === 'employee' &&
       changedFields.size === 1 && changedFields.has('discountDeductFromSalary') &&
       typeof nextPayment.discountDeductFromSalary === 'boolean';
-    if (!salaryDecisionOnly || !canManagePayroll || !previous.discountEmployeeId) {
-      throw new Error('ویرایش رسید ثبت‌شده مجاز نیست؛ فقط تصمیم مجاز درباره تخفیف کارکنان قابل تغییر است.');
+    if (salaryDecisionOnly) {
+      if (!canManagePayroll || !previous.discountEmployeeId) {
+        throw new Error('تصمیم درباره کسر تخفیف کارکنان از حقوق مجاز نیست.');
+      }
+      continue;
+    }
+
+    const editableFields = new Set([
+      'grossAmount', 'netAmount', 'cashAmount', 'cardAmount',
+      'paymentMethod', 'trackingNumber', 'dateJalali', 'time', 'notes',
+    ]);
+    if ((!manager && !permissions.has('edit_payments')) ||
+        [...changedFields].some(field => !editableFields.has(field))) {
+      throw new Error('برای ویرایش این اطلاعات رسید، مجوز مستقل ویرایش پرداخت لازم است.');
+    }
+    if (previous.installmentPaymentKind || previous.installmentPlanId || previous.installmentId ||
+        nextPayment.installmentPaymentKind || nextPayment.installmentPlanId || nextPayment.installmentId) {
+      throw new Error('رسیدهای مرتبط با اقساط یا پیش‌پرداخت طرح، پس از ثبت قابل ویرایش نیستند.');
+    }
+    if (previous.fileNumber !== nextPayment.fileNumber ||
+        previous.receiptNumber !== nextPayment.receiptNumber ||
+        previous.createdBy !== nextPayment.createdBy ||
+        previous.patientName !== nextPayment.patientName ||
+        previous.discount !== nextPayment.discount ||
+        previous.discountReason !== nextPayment.discountReason ||
+        previous.discountCategory !== nextPayment.discountCategory) {
+      throw new Error('شناسه، پرونده، صادرکننده و اطلاعات تخفیف رسید قابل تغییر نیستند.');
+    }
+    const amounts = [nextPayment.grossAmount, nextPayment.discount, nextPayment.netAmount,
+      nextPayment.cashAmount, nextPayment.cardAmount];
+    if (!amounts.every(value => Number.isSafeInteger(value) && value >= 0) ||
+        nextPayment.grossAmount <= 0 ||
+        nextPayment.cashAmount + nextPayment.cardAmount !== nextPayment.netAmount ||
+        nextPayment.grossAmount !== nextPayment.netAmount + nextPayment.discount ||
+        typeof nextPayment.paymentMethod !== 'string' || !nextPayment.paymentMethod.trim() ||
+        (nextPayment.cardAmount > 0 &&
+          (typeof nextPayment.trackingNumber !== 'string' || !nextPayment.trackingNumber.trim())) ||
+        (nextPayment.isFullDiscountZeroReceipt === true
+          ? nextPayment.discount <= 0 || nextPayment.netAmount !== 0 || nextPayment.cashAmount !== 0 || nextPayment.cardAmount !== 0
+          : nextPayment.netAmount <= 0) ||
+        (nextPayment.notes !== undefined && (typeof nextPayment.notes !== 'string' || nextPayment.notes.length > 500))) {
+      throw new Error('مبالغ یا اطلاعات جدید رسید پرداخت معتبر نیست.');
     }
   }
 

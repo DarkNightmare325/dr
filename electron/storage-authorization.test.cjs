@@ -280,17 +280,44 @@ test('treatments cannot be created or edited with unrelated permissions or delet
   assert.throws(() => mergeTreatments(original, [{ ...original[0], amount: 200 }], { role: 'assistant', permissions: ['view_treatments', 'create_treatments'] }, undefined, today), /اطلاعات مالی/);
   assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /حذف مستقیم/);
 });
-test('payment receipts are immutable except authorized employee salary decisions', () => {
+test('payment edits require explicit permission, preserve receipt identity and remain auditable', () => {
   const today = getCurrentJalaliDateTehran();
-  const original = [{ id: 'pay-1', dateJalali: today, grossAmount: 1000, netAmount: 900, discount: 100, cashAmount: 900, cardAmount: 0, paymentMethod: 'cash', discountCategory: 'employee', discountEmployeeId: 's-1', discountDeductFromSalary: false }];
+  const original = [{
+    id: 'pay-1', receiptNumber: 5001, fileNumber: 1, patientName: 'A B', createdBy: 'Cashier',
+    dateJalali: today, time: '10:00', grossAmount: 1000, netAmount: 900, discount: 100,
+    cashAmount: 900, cardAmount: 0, paymentMethod: 'cash', discountCategory: 'employee',
+    discountEmployeeId: 's-1', discountEmployeeName: 'Staff', discountReason: 'staff discount',
+    discountDeductFromSalary: false,
+  }];
   const noDiscount = { id: 'pay-2', dateJalali: today, grossAmount: 50, netAmount: 50, discount: 0, cashAmount: 50, cardAmount: 0, paymentMethod: 'نقدی' };
   const visible = { role: 'accountant', permissions: ['view_payments', 'create_payments'] };
+  const editor = { role: 'accountant', permissions: ['view_payments', 'edit_payments'] };
   assert.equal(JSON.parse(mergePayments(original, [...original, noDiscount], visible, today)).length, 2);
-  assert.throws(() => mergePayments(original, [{ ...original[0], grossAmount: 2000 }], visible, today), /ویرایش رسید/);
-  assert.throws(() => mergePayments(original, [], visible, today), /حذف رسید/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], grossAmount: 1200, netAmount: 1100, cashAmount: 1100 }], visible, today), /مجوز مستقل ویرایش/);
+  const edited = { ...original[0], grossAmount: 1200, netAmount: 1100, cashAmount: 1100, time: '11:00' };
+  assert.equal(JSON.parse(mergePayments(original, [edited], editor, today))[0].grossAmount, 1200);
+  assert.throws(() => mergePayments(original, [{ ...edited, receiptNumber: 7000 }], editor, today), /شناسه، پرونده/);
+  assert.throws(() => mergePayments(original, [], editor, today), /حذف رسید/);
+  const managerEdited = JSON.parse(mergePayments(original, [edited], { role: 'manager', permissions: [] }, today));
+  assert.equal(managerEdited[0].grossAmount, 1200);
+  const deltas = calculatePatientBalanceDeltas([], [], original, [edited], [], [], [], []);
+  assert.equal(deltas.get(1), -200);
   assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today))[0].discountDeductFromSalary, true);
-  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], visible, today), /ویرایش رسید/);
-  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today), /ویرایش رسید/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], visible, today), /تصمیم درباره کسر/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today), /مجوز مستقل ویرایش/);
+});
+
+test('installment-linked payment receipts remain immutable even with edit_payments permission', () => {
+  const today = getCurrentJalaliDateTehran();
+  const receipt = [{
+    id: 'pay-installment', dateJalali: today, grossAmount: 100, netAmount: 100, discount: 0,
+    cashAmount: 100, cardAmount: 0, paymentMethod: 'نقدی',
+    installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1',
+    notes: 'پرداخت قسط',
+  }];
+  assert.throws(() => mergePayments(receipt, [{ ...receipt[0], notes: 'اصلاح' }], {
+    role: 'manager', permissions: [],
+  }, today), /رسیدهای مرتبط با اقساط/);
 });
 
 test('new discounts require manage_discounts and employee deductions must start pending', () => {
