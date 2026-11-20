@@ -1,4 +1,4 @@
-import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
+import type { InstallmentPlan, Permission, Patient, Staff, StaffShift, TreatmentRecord, User } from '../types';
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
@@ -501,4 +501,26 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
       startDateJalali: '',
     };
   });
+}
+ 
+/** Payroll calculations need shift hours and attendance, not the clinical roster details. */
+export function canReadPayrollShiftData(user: PermissionSubject): boolean {
+  return [
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
+    'edit_payroll', 'approve_payroll',
+  ].some(permission => hasPermission(user, permission));
+}
+
+/** Redact doctor assignment and HR notes when shifts are read only for payroll calculations. */
+export function redactShiftForPayroll(user: PermissionSubject, shift: StaffShift): StaffShift {
+  if (user?.role === 'manager' || [
+    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  ].some(permission => hasPermission(user, permission))) return shift;
+  return {
+    ...shift,
+    doctorIds: [],
+    doctorNames: [],
+    createdBy: '',
+    notes: undefined,
+  };
 }
