@@ -2192,3 +2192,60 @@ test('soft deletion of an appointment requires delete_appointments, not cancella
     role: 'receptionist', permissions: ['delete_appointments'],
   }))[0].isDeleted, true);
 });
+
+
+test('insurer records support independent create, edit, deactivate and approve permissions', () => {
+  const base = { id: 'ins-granular', name: 'Granular Insurer', contractNumber: '', validityJalali: '', capAmount: null, isActive: false };
+  assert.equal(JSON.parse(mergeInsurers([], [base], { role: 'insurance_manager', permissions: ['create_insurance'] })).length, 1);
+  assert.throws(() => mergeInsurers([], [{ ...base, isActive: true }], {
+    role: 'insurance_manager', permissions: ['create_insurance'],
+  }), /مجوز تأیید بیمه/);
+  const active = { ...base, isActive: true };
+  assert.equal(JSON.parse(mergeInsurers([], [active], {
+    role: 'insurance_manager', permissions: ['create_insurance', 'approve_insurance'],
+  }))[0].isActive, true);
+  assert.equal(JSON.parse(mergeInsurers([active], [{ ...active, name: 'Edited Insurer' }], {
+    role: 'insurance_manager', permissions: ['edit_insurance'],
+  }))[0].name, 'Edited Insurer');
+  assert.equal(JSON.parse(mergeInsurers([active], [{ ...active, isActive: false }], {
+    role: 'insurance_manager', permissions: ['delete_insurance'],
+  }))[0].isActive, false);
+});
+
+test('tariffs support independent create, edit, deactivate and approval grants', () => {
+  const free = {
+    id: 'tar-granular', tariffType: 'free', serviceCode: 'S-G', serviceName: 'Granular service',
+    freePrice: 100000, contractPrice: 100000, insuranceShare: 0, patientShare: 0,
+    version: 'V1', validFromJalali: '1405/08/29', isActive: false,
+  };
+  assert.equal(JSON.parse(mergeTariffs([], [free], {
+    role: 'insurance_manager', permissions: ['create_tariffs'],
+  }, [], []))[0].isActive, false);
+  assert.throws(() => mergeTariffs([], [{ ...free, isActive: true }], {
+    role: 'insurance_manager', permissions: ['create_tariffs'],
+  }, [], []), /مجوز تأیید لازم/);
+  const active = { ...free, isActive: true };
+  assert.equal(JSON.parse(mergeTariffs([], [active], {
+    role: 'insurance_manager', permissions: ['create_tariffs', 'approve_tariffs'],
+  }, [], []))[0].isActive, true);
+  assert.equal(JSON.parse(mergeTariffs([active], [{ ...active, serviceName: 'Edited service' }], {
+    role: 'insurance_manager', permissions: ['edit_tariffs'],
+  }, [], []))[0].serviceName, 'Edited service');
+  assert.equal(JSON.parse(mergeTariffs([active], [{ ...active, isActive: false }], {
+    role: 'insurance_manager', permissions: ['delete_tariffs'],
+  }, [], []))[0].isActive, false);
+});
+
+test('expense creation accepts create_expenses without the legacy manage_expenses grant', () => {
+  const today = getCurrentJalaliDateTehran();
+  const options = [
+    { id: 'cat', categoryKey: 'expenseCategory', label: 'اجاره', isActive: true },
+    { id: 'method', categoryKey: 'paymentMethod', label: 'نقدی', isActive: true },
+  ];
+  const users = [{ id: 'u-create-expense', fullName: 'Expense Clerk', isActive: true }];
+  const expense = { id: 'exp-granular', dateJalali: today, category: 'اجاره', amount: 1000, method: 'نقدی', description: 'test' };
+  const result = JSON.parse(mergeExpenses([], [expense], {
+    role: 'receptionist', userId: 'u-create-expense', permissions: ['create_expenses'],
+  }, users, options, { dateJalali: today, isOpen: true }, today));
+  assert.equal(result[0].createdBy, 'Expense Clerk');
+});

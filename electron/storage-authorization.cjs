@@ -2061,9 +2061,9 @@ function validateNewInsurerRecord(insurer) {
 }
 
 function mergeInsurers(existingRaw, incomingRaw, session) {
-  if (session.role !== 'manager' && !session.permissions.includes('manage_tariffs')) {
-    throw new Error('برای مدیریت شرکت‌های بیمه مجوز لازم را ندارید.');
-  }
+  const manager = session.role === 'manager';
+  const permissions = new Set(session.permissions || []);
+  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
   const existing = parseRecordArray(existingRaw, 'شرکت‌های بیمه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'شرکت‌های بیمه ارسالی');
   const before = recordMap(existing, 'شرکت بیمه');
@@ -2071,9 +2071,26 @@ function mergeInsurers(existingRaw, incomingRaw, session) {
   const allowedFields = new Set(['id', 'name', 'contractNumber', 'validityJalali', 'capAmount', 'isActive', 'notes']);
   for (const [id, next] of after) {
     const previous = before.get(id);
-    if (previous && JSON.stringify(stable(previous)) === JSON.stringify(stable(next))) continue;
-    if (Object.keys(next).some(field => !allowedFields.has(field))) {
+    const changed = previous
+      ? new Set([...Object.keys(previous), ...Object.keys(next)].filter(field =>
+          JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))))
+      : new Set(Object.keys(next));
+    if (!changed.size) continue;
+    if ([...changed].some(field => !allowedFields.has(field))) {
       throw new Error('فیلد ناشناخته در اطلاعات شرکت بیمه مجاز نیست.');
+    }
+    if (!previous && !can('create_insurance')) throw new Error('برای افزودن شرکت بیمه مجوز مستقل لازم است.');
+    if (previous && [...changed].some(field => field !== 'isActive') && !can('edit_insurance')) {
+      throw new Error('برای ویرایش شرکت بیمه مجوز مستقل لازم است.');
+    }
+    if (changed.has('isActive')) {
+      if (next.isActive === false && !can('delete_insurance')) throw new Error('برای غیرفعال‌سازی شرکت بیمه مجوز مستقل لازم است.');
+      if (next.isActive === true && previous?.isActive === false && !can('approve_insurance')) {
+        throw new Error('برای فعال‌سازی شرکت بیمه مجوز تأیید لازم است.');
+      }
+      if (!previous && next.isActive === true && !can('approve_insurance')) {
+        throw new Error('برای ایجاد شرکت بیمه فعال، مجوز تأیید بیمه لازم است.');
+      }
     }
     validateNewInsurerRecord(next);
     const duplicateName = [...after.values()].some(other =>
@@ -2087,7 +2104,6 @@ function mergeInsurers(existingRaw, incomingRaw, session) {
   }
   return JSON.stringify(incoming);
 }
-
 function normalizeTariffType(tariff) {
   return tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
 }
@@ -2142,9 +2158,9 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
 }
 
 function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
-  if (session.role !== 'manager' && !session.permissions.includes('manage_tariffs')) {
-    throw new Error('برای مدیریت نسخه‌های تعرفه مجوز لازم را ندارید.');
-  }
+  const manager = session.role === 'manager';
+  const permissions = new Set(session.permissions || []);
+  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
@@ -2165,6 +2181,19 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
     if (!changed.size) continue;
     if ([...changed].some(field => !allowedFields.has(field))) {
       throw new Error('فیلد ناشناخته در نسخه تعرفه مجاز نیست.');
+    }
+    if (!previous && !can('create_tariffs')) throw new Error('برای ایجاد نسخه تعرفه مجوز مستقل لازم است.');
+    if (previous && [...changed].some(field => field !== 'isActive') && !can('edit_tariffs')) {
+      throw new Error('برای ویرایش نسخه تعرفه مجوز مستقل لازم است.');
+    }
+    if (changed.has('isActive')) {
+      if (next.isActive === false && !can('delete_tariffs')) throw new Error('برای غیرفعال‌سازی نسخه تعرفه مجوز مستقل لازم است.');
+      if (next.isActive === true && previous?.isActive === false && !can('approve_tariffs')) {
+        throw new Error('برای فعال‌سازی نسخه تعرفه مجوز تأیید لازم است.');
+      }
+      if (!previous && next.isActive === true && !can('approve_tariffs')) {
+        throw new Error('برای ایجاد نسخه تعرفه فعال، مجوز تأیید لازم است.');
+      }
     }
     validateMainTariff(next, insurers, !previous);
     const duplicate = [...after.values()].some(other =>
@@ -2187,7 +2216,6 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
   }
   return JSON.stringify(incoming);
 }
-
 function workDayAllowsNewExpense(workdayRaw, today) {
   if (workdayRaw === undefined || workdayRaw === null || workdayRaw === '') return true;
   let workday;
@@ -2201,8 +2229,8 @@ function workDayAllowsNewExpense(workdayRaw, today) {
 }
 
 function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
-  if (session.role !== 'manager' && !session.permissions.includes('manage_expenses')) {
-    throw new Error('برای ثبت هزینه مجوز لازم را ندارید.');
+  if (session.role !== 'manager' && !session.permissions.includes('manage_expenses') && !session.permissions.includes('create_expenses')) {
+    throw new Error('برای ثبت هزینه مجوز مستقل لازم را ندارید.');
   }
   const existing = parseRecordArray(existingRaw, 'هزینه‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'هزینه‌های ارسالی');
