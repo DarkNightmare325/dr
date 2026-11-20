@@ -160,7 +160,7 @@ export function canPrintDocumentTemplate(user: PermissionSubject, template: Docu
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  return (['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const)
+  return (['insurance_report_form', 'insurance_list', 'appointment_card'] as const)
     .some((template) => canPrintDocumentTemplate(user, template));
 }
 
