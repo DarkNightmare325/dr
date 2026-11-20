@@ -865,3 +865,23 @@ test('doctor and assistant selector grants never reveal the staff directory or o
 
   assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['view_staff'] }, 'staff'), true);
 });
+
+
+test('payment-only patient balance permission does not grant accounting or full patient access', () => {
+  const user = { role: 'receptionist', permissions: ['create_payments', 'view_patient_payment_balance'] } as const;
+  const patient = {
+    id: 'balance-only-patient', fileNumber: 72, nationalId: '0012345678',
+    firstName: 'نام', lastName: 'بیمار', gender: 'زن', address: 'نشانی محرمانه',
+    mobile: '09120000000', balance: 425000, isActive: true,
+  } as unknown as import('../types').Patient;
+
+  const projected = redactPatientForPermission(user, patient);
+  assert.equal(projected.balance, 425000);
+  assert.equal(projected.address, undefined);
+  assert.equal(projected.mobile, '');
+  assert.equal(projected.nationalId, '**********');
+  assert.equal(hasPermission(user, 'view_financial_balance'), false);
+  assert.equal(canAccessClinicModule(user, 'payments'), true);
+  assert.equal(canAccessClinicModule(user, 'accounting'), false);
+  assert.equal(canAccessClinicModule(user, 'patients'), false);
+});

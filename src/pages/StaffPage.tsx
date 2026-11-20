@@ -87,6 +87,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     groupName: 'صندوق، مالی و اقساط',
     permissions: [
       { key: 'view_payments', label: 'مشاهده پرداخت‌های روز جاری' },
+      { key: 'view_patient_payment_balance', label: 'مشاهده مانده بدهی بیمار در عملیات پرداخت (بدون دسترسی به سایر اطلاعات مالی)' },
       { key: 'view_all_payments', label: 'مشاهده تمام سوابق پرداخت' },
       { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
       { key: 'edit_payments', label: 'ویرایش رسیدهای پرداخت با ثبت ممیزی' },

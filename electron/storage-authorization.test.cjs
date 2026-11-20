@@ -3302,3 +3302,22 @@ test('staff IPC selector grants return only the active selected role without dir
   assert.equal(assistants[0].baseRate, 0);
   assert.equal(assistants[0].bankInfo, undefined);
 });
+
+
+test('Main exposes patient balance to the payment workflow only with its narrow permission', () => {
+  const record = patient({ balance: 425000, address: 'Private address', mobile: '09120000000' });
+  const [allowed] = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist',
+    permissions: ['create_payments', 'view_patient_payment_balance'],
+  }));
+  assert.equal(allowed.balance, 425000);
+  assert.equal(allowed.address, undefined);
+  assert.equal(allowed.mobile, '');
+  assert.equal(allowed.nationalId, '');
+
+  const [hidden] = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist',
+    permissions: ['create_payments'],
+  }));
+  assert.equal(hidden.balance, 0);
+});
