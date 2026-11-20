@@ -3741,7 +3741,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         featureFlags: exposeRecordsToClient(canExposeClinicData && hasPermission(currentUser, 'manage_features'), featureFlags),
         isFeatureLocked,
         toggleFeatureLock,
-        auditLogs: exposeRecordsToClient(canExposeClinicData && hasPermission(currentUser, 'view_audit'), auditLogs),
+        auditLogs: exposeRecordsToClient(canExposeClinicData && (hasPermission(currentUser, 'view_audit') || hasPermission(currentUser, 'export_audit')), auditLogs),
         logAuditEvent,
         workDay: clientWorkDay,
         closeWorkDay,
