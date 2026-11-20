@@ -370,7 +370,6 @@ export const StaffPage: React.FC = () => {
   const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff'].includes(permission)));
   const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission)));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
-  const canAccessStaffModule = canViewUsers || canViewStaffDirectory || canViewShifts || canViewPayroll;
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents');
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll'].includes(permission)));
