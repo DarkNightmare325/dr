@@ -1155,7 +1155,16 @@ export const PatientsPage: React.FC = () => {
                     return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium tabular-nums">{toPersianDigits(t.dateJalali)}</td>
-                      <td className="py-2.5 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
+                      <td className="py-2.5 font-semibold text-[#F4F3F8]">
+                        <span>{t.serviceName}</span>
+                        {canViewFinance && (t.referralCapExcessToPatient || 0) > 0 && (
+                          <div className="mt-1 rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-[10px] font-normal leading-5 text-amber-100">
+                            <p>سقف معرفی‌نامه: {formatToman(t.referralInsuranceCapAmount || 0)} ریال · مصرف قبلی: {formatToman(t.referralInsuranceUsedBefore || 0)} ریال · مانده پیش از خدمت: {formatToman(t.referralInsuranceRemainingBefore || 0)} ریال</p>
+                            <p>سهم بیمه پیش از سقف: {formatToman(t.insuranceShareBeforeCap || 0)} ریال · پرداخت واقعی بیمه: {formatToman(t.insuranceShare)} ریال · انتقال مازاد به سهم آزاد بیمار: {formatToman(t.referralCapExcessToPatient || 0)} ریال</p>
+                            <p>سهم نهایی بیمار: {formatToman(t.patientShare)} ریال · بدهی نهایی ثبت‌شده پس از تخفیف: {formatToman(t.netPayable)} ریال</p>
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewInsurance && (
