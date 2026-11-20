@@ -270,8 +270,8 @@ export const InventoryPage: React.FC = () => {
                   <th className="py-2.5">موجودی فعلی</th>
                   <th className="py-2.5">حداقل آستانه هشدار</th>
                   <th className="py-2.5">وضعیت انبار</th>
-                  {canManageInventory && <th className="py-2.5 text-center">ثبت ورود / خروج</th>}
-                  {canManageInventory && <th className="py-2.5 text-center">مدیریت</th>}
+                  {canAdjustInventory && <th className="py-2.5 text-center">ثبت ورود / خروج</th>}
+                  {(canEditInventory || canDeleteInventory) && <th className="py-2.5 text-center">مدیریت</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -304,13 +304,13 @@ export const InventoryPage: React.FC = () => {
                         <button type="button" onClick={() => { setSelectedItemForTx(item); setTxType('out'); }} className="px-2.5 py-1 rounded-lg bg-[#EF5B6B]/20 hover:bg-[#EF5B6B]/30 text-[#EF5B6B] font-semibold flex items-center gap-1"><ArrowUpLeft size={13} /><span>خروج</span></button>
                       </div>
                     </td>}
-                    {canAdjustInventory && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
-                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>
-                      <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>
+                    {(canEditInventory || canDeleteInventory) && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
+                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>}
+                      {canDeleteInventory && <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>}
                     </div></td>}
                   </tr>
                 ))}
-                {displayedItems.length === 0 && <tr><td colSpan={(canAdjustInventory ? 1 : 0) + (canEditInventory || canDeleteInventory ? 1 : 0) + 5} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
+                {displayedItems.length === 0 && <tr><td colSpan={5 + (canAdjustInventory ? 1 : 0) + (canEditInventory || canDeleteInventory ? 1 : 0)} className="py-8 text-center text-[#85869A]">کالایی مطابق جستجو و فیلتر پیدا نشد.</td></tr>}
               </tbody>
             </table>
           </div>
