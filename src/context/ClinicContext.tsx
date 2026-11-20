@@ -808,7 +808,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const fullName = userData.fullName.trim();
     const linkedStaff = staffListRef.current.find((member) => member.id === userData.staffId && member.status === 'active' && member.role === userData.role);
     const normalizedFullName = fullName.toLocaleLowerCase('fa-IR');
-    if (!linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
+    const allowedRoles = ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin'];
+    if (!allowedRoles.includes(userData.role) || !linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
         users.some((user) => user.staffId === userData.staffId) ||
         !/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
         users.some((user) => user.username.trim().toLowerCase() === username)) {
