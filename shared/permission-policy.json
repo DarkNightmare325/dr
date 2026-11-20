@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -12,6 +12,14 @@
   ],
   "unavailable": [
     "manage_accounting",
-    "manage_document_templates"
+    "manage_document_templates",
+    "view_insurance_services",
+    "create_insurance_services",
+    "edit_insurance_services",
+    "delete_insurance_services",
+    "approve_insurance_services"
+  ],
+  "systemOnly": [
+    "record_audit_events"
   ]
 }
