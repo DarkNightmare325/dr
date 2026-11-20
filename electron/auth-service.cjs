@@ -3,6 +3,11 @@
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const permissionRegistry = require('../shared/permission-registry.json');
+const permissionPolicy = require('../shared/permission-policy.json');
+const NON_DELEGABLE_PERMISSION_IDS = new Set([
+  ...permissionPolicy.managerOnly,
+  ...permissionPolicy.unavailable,
+]);
 const pbkdf2 = promisify(crypto.pbkdf2);
 
 const HASH_SCHEME = 'pbkdf2';
@@ -343,7 +348,8 @@ class ClinicAuthService {
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
         !allowedRoles.has(input.role) || typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
         input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
-        permissions.some(permission => typeof permission !== 'string' || !ALL_PERMISSION_IDS.includes(permission))) {
+        permissions.some(permission => typeof permission !== 'string' ||
+          !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('اطلاعات حساب کاربری یا فهرست مجوزها معتبر نیست.');
     }
     const users = this.readUsers();
@@ -352,7 +358,7 @@ class ClinicAuthService {
     const user = {
       id: 'usr_' + crypto.randomUUID(),
       username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
-      permissionSchemaVersion: 1, permissions, isActive: true, mustChangePassword: true,
+      permissionSchemaVersion: 2, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);
