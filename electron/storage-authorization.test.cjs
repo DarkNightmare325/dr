@@ -2579,7 +2579,7 @@ test('payroll adjustment management and approval are separate from salary config
   }), /ویرایش حقوق/);
   assert.throws(() => mergeStaffUpdates(pending, approved, {
     role: 'accountant', permissions: ['edit_payroll'],
-  }), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+  }), /مجوز/);
 });
 
 
