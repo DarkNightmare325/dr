@@ -670,9 +670,18 @@ test('treatment list hides financial amounts and accounting-only access does not
   assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_accounting'],
   })), []);
-  assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
+  const [treatmentWithScopedRead] = JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_treatments', 'view_accounting'],
-  })), []);
+  }));
+  assert.equal(treatmentWithScopedRead.id, 't-1');
+  assert.equal(treatmentWithScopedRead.serviceName, 'Treatment');
+  assert.equal(treatmentWithScopedRead.grossAmount, 0);
+  assert.equal(treatmentWithScopedRead.insuranceShare, 0);
+  assert.equal(treatmentWithScopedRead.patientShare, 0);
+  assert.equal(treatmentWithScopedRead.discount, 0);
+  assert.equal(treatmentWithScopedRead.netPayable, 0);
+  assert.equal(treatmentWithScopedRead.discountReason, undefined);
+  assert.equal(treatmentWithScopedRead.isFullySettled, undefined);
 
   const historicalTreatments = [
     { ...treatment, id: 't-today', dateJalali: '1405/08/29' },
