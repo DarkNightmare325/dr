@@ -193,6 +193,7 @@ export function canPrintDocumentTemplate(user: PermissionSubject, template: Docu
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
+  if (hasPermission(user, 'view_documents')) return true;
   return (['insurance_report_form', 'insurance_list', 'appointment_card'] as const)
     .some((template) => canPrintDocumentTemplate(user, template));
 }
