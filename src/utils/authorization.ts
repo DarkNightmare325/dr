@@ -131,6 +131,7 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_all_patients',
   'view_appointments',
   'view_treatments',
+  'view_all_treatments',
   'view_dental_chart',
   'edit_dental_chart',
   'view_payments',
