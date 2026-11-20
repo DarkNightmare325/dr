@@ -20,9 +20,10 @@ export function canAssignPermission(permission: string): permission is Permissio
     !SYSTEM_ONLY_PERMISSIONS.has(permission);
 }
 
-export function getPermissionAssignmentRestriction(permission: string): 'manager-only' | 'unavailable' | null {
+export function getPermissionAssignmentRestriction(permission: string): 'manager-only' | 'unavailable' | 'system-only' | null {
   if (MANAGER_ONLY_PERMISSIONS.has(permission)) return 'manager-only';
   if (UNAVAILABLE_PERMISSIONS.has(permission)) return 'unavailable';
+  if (SYSTEM_ONLY_PERMISSIONS.has(permission)) return 'system-only';
   return null;
 }
 
