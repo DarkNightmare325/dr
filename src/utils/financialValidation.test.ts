@@ -41,6 +41,12 @@ const plan = {
   ],
 };
 
+test('installment rounding keeps the first installment adjustment small for modest amounts', () => {
+  assert.deepEqual(calculateInstallmentAmounts(5000, 20), Array.from({ length: 20 }, () => 250));
+  assert.deepEqual(calculateInstallmentAmounts(10000, 3), [3400, 3300, 3300]);
+  assert.deepEqual(calculateInstallmentAmounts(12345, 20), [735, ...Array.from({ length: 19 }, () => 610)]);
+});
+
 test('normalizes full Jalali date keys without dropping the day', () => {
   assert.equal(normalizeJalaliDateKey('۱۴۰۵/۸/۲'), '1405/08/02');
   assert.equal(normalizeJalaliDateKey('1405/08/03'), '1405/08/03');
