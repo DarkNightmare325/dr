@@ -300,6 +300,8 @@ test('payment edits require explicit permission, preserve receipt identity and r
   assert.throws(() => mergePayments(original, [], editor, today), /حذف رسید/);
   const managerEdited = JSON.parse(mergePayments(original, [edited], { role: 'manager', permissions: [] }, today));
   assert.equal(managerEdited[0].grossAmount, 1200);
+  assert.throws(() => mergePayments(original, [{ ...edited, dateJalali: '1405/01/01' }], editor, today), /فقط می‌تواند رسیدهای همان روز/);
+  assert.throws(() => mergePayments(original, [{ ...edited, time: '25:90' }], editor, today), /تاریخ یا ساعت/);
   const deltas = calculatePatientBalanceDeltas([], [], original, [edited], [], [], [], []);
   assert.equal(deltas.get(1), -200);
   assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today))[0].discountDeductFromSalary, true);
