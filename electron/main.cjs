@@ -6,7 +6,7 @@ const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
 const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
-const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -565,10 +565,7 @@ ipcMain.handle('clinic-installments:clear-selection', (event) => {
 ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   const { store, session } = requireStorage(event);
   if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای دریافت اقساط معتبر نیست.');
-  const permissions = new Set(session.permissions || []);
-  const canViewAll = session.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
-  const canViewPatient = permissions.has('view_patients') || permissions.has('view_payments') || permissions.has('view_appointments');
-  const canViewRestricted = (permissions.has('manage_installments_restricted') || permissions.has('pay_installments') || permissions.has('view_patient_installments')) && canViewPatient;
+  const { canViewAll, canViewRestricted } = getPatientInstallmentAccess(session);
   if (!canViewAll && !canViewRestricted) return { ok: true, value: '[]' };
   const patients = JSON.parse(store.getItem('patients') || '[]');
   const selectedPatient = patients.find(patient => patient.fileNumber === fileNumber && patient.isActive !== false);
