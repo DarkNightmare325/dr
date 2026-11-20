@@ -134,6 +134,12 @@ export const Sidebar: React.FC = () => {
       return currentUser?.role === 'manager' || currentUser?.permissions?.includes('manage_settings');
     }
 
+    if (item.id === 'staff') {
+      return currentUser?.role === 'manager' ||
+        currentUser?.permissions?.includes('view_staff') ||
+        currentUser?.permissions?.includes('view_users');
+    }
+
     // A print permission alone must not expose patient, treatment, appointment or insurance data.
     if (item.id === 'documents') {
       return canAccessDocumentsModule(currentUser);
