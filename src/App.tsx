@@ -150,7 +150,9 @@ const AppContent: React.FC = () => {
     documents: 'module_documents',
   };
   const hasModulePermission =
-    activeModule === 'dashboard'
+    activeModule === 'change-password'
+      ? true
+      : activeModule === 'dashboard'
       ? elevated || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
         ? elevated || currentUser.permissions?.includes('manage_settings')
@@ -169,6 +171,8 @@ const AppContent: React.FC = () => {
       );
     }
     switch (activeModule) {
+      case 'change-password':
+        return <PasswordChangeScreen onCancel={() => setActiveModule('dashboard')} />;
       case 'dashboard':
         return <DashboardPage />;
       case 'patients':

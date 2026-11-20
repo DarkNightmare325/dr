@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatToman } from '../../utils/jalali';
 
@@ -178,6 +178,16 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                   <option value="palmer">پالمر · شماره با علامت ربع فک</option>
                 </select>
               </div>
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  setActiveModule('change-password');
+                }}
+                className="w-full text-right px-3 py-2 text-xs rounded-lg text-[#B9B8C8] hover:text-[#F4F3F8] hover:bg-[#2B2D39] flex items-center gap-2"
+              >
+                <KeyRound size={14} className="text-[#8B5CF6]" />
+                <span>تغییر رمز عبور</span>
+              </button>
               <button
                 onClick={() => {
                   setShowUserMenu(false);
