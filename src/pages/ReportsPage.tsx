@@ -8,6 +8,7 @@ import { printElement } from '../utils/printing';
 import {
   BarChart3,
   Printer,
+  Download,
   Calendar,
   Filter,
   CheckCircle,
@@ -140,6 +141,91 @@ export const ReportsPage: React.FC = () => {
   // 3. Debtors
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
+  const canPrintReports = hasPermission(currentUser, 'print_reports');
+  const canExportReports = hasPermission(currentUser, 'export_reports');
+
+  const csvCell = (value: unknown) => {
+    const text = value == null ? '' : String(value);
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const downloadReportCsv = (headers: string[], rows: unknown[][]) => {
+    const csv = '\\uFEFF' + [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'clinic-report-' + selectedReportType + '-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const handleExportReport = () => {
+    const headers = ['نوع', 'تاریخ', 'شماره پرونده', 'نام بیمار', 'شرح', 'مبلغ کل (ریال)', 'سهم بیمه (ریال)', 'سهم بیمار/دریافت (ریال)'];
+    const rows: unknown[][] = [];
+    const addTreatmentRows = (records: typeof treatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
+      'درمان', t.dateJalali, t.fileNumber, t.patientName, t.serviceName, t.grossAmount,
+      t.insuranceShare, t.netPayable,
+    ]));
+    const addAppointmentRows = (records: typeof appointments) => records.forEach(a => rows.push([
+      'نوبت', a.dateJalali, a.fileNumber, a.patientName, a.time + ' · ' + a.status, '', '', '',
+    ]));
+    const addPaymentRows = (records: typeof payments) => records.forEach(p => rows.push([
+      'دریافت', p.dateJalali, p.fileNumber, p.patientName, p.paymentMethod + (p.notes ? ' · ' + p.notes : ''),
+      p.grossAmount, '', p.netAmount,
+    ]));
+    const addExpenseRows = (records: typeof expenses) => records.forEach(e => rows.push([
+      'هزینه', e.dateJalali, '', '', e.category + ' · ' + e.description, e.amount, '', '',
+    ]));
+
+    switch (selectedReportType) {
+      case 'daily':
+        if (selectedDailyTables.includes('appointments')) addAppointmentRows(dailyAppointments);
+        if (selectedDailyTables.includes('treatments')) addTreatmentRows(dailyTreatments);
+        if (selectedDailyTables.includes('payments')) addPaymentRows(dailyRealPayments);
+        if (selectedDailyTables.includes('discounts')) {
+          dailyDiscountsAndZeros.forEach(p => rows.push([
+            'تخفیف/صفر', p.dateJalali, p.fileNumber, p.patientName, p.notes || 'تخفیف ثبت‌شده',
+            p.grossAmount, '', p.discount,
+          ]));
+        }
+        if (selectedDailyTables.includes('expenses') && canViewExpenses) addExpenseRows(dailyExpenses);
+        dailyInsuranceReceipts.forEach(receipt => rows.push([
+          'دریافت بیمه', receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName,
+          receipt.amount, receipt.amount, '',
+        ]));
+        break;
+      case 'doctor':
+        addTreatmentRows(doctorTreatments);
+        break;
+      case 'debtors':
+        debtorPatients.forEach(patient => rows.push([
+          'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
+          patient.mobile || '', patient.balance, '', patient.balance,
+        ]));
+        break;
+      case 'claims':
+        claims.forEach(claim => rows.push([
+          'مطالبه بیمه', claim.dateJalali || '', claim.fileNumber, claim.patientName,
+          claim.serviceName + ' · ' + claim.status, claim.claimedAmount, claim.expectedInsuranceAmount ?? claim.claimedAmount, '',
+        ]));
+        break;
+      case 'range':
+        addAppointmentRows(rangeAppointments);
+        addTreatmentRows(rangeTreatments);
+        addPaymentRows(rangePayments);
+        if (canViewExpenses) addExpenseRows(rangeExpenses);
+        break;
+      case 'organizations':
+        organizationInstallmentDues.forEach(group => group.items.forEach(item => rows.push([
+          'قسط سازمان', item.dueDateJalali, item.fileNumber, item.patientName,
+          group.organizationName + ' · قسط ' + item.installmentIndex, item.amount, '', item.remaining,
+        ])));
+        break;
+    }
+    if (rows.length === 0) {
+      alert('برای گزارش و فیلتر انتخاب‌شده، ردیفی برای خروجی وجود ندارد.');
+      return;
+    }
+    downloadReportCsv(headers, rows);
+  };
 
   if (!hasPermission(currentUser, 'view_accounting')) {
     return (
@@ -160,13 +246,23 @@ export const ReportsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => printElement('.report-print-surface')}
-          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
-        >
-          <Printer size={15} />
-          <span>چاپ رسمی این گزارش (A4)</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {canExportReports && <button
+            type="button"
+            onClick={handleExportReport}
+            className="h-10 px-4 rounded-xl border border-[#3D4050] bg-[#2B2D39] hover:bg-[#343644] text-[#D8D7E1] text-xs font-bold flex items-center gap-2"
+          >
+            <Download size={15} /> خروجی CSV
+          </button>}
+          {canPrintReports && <button
+            type="button"
+            onClick={() => printElement('.report-print-surface')}
+            className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+          >
+            <Printer size={15} />
+            <span>چاپ رسمی این گزارش (A4)</span>
+          </button>}
+        </div>
       </div>
 
       {/* Report Switcher Tabs */}
