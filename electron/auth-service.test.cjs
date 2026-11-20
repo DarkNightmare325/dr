@@ -184,6 +184,25 @@ test('manager receives every registered permission in storage, renderer profile 
   assert.equal(ALL_PERMISSION_IDS.length, 124);
 });
 
+test('secure account creation cannot create another manager or a software support identity', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await service.setupFirstManager({
+    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
+  }, 173);
+  for (const role of ['manager', 'software_support']) {
+    await assert.rejects(() => service.createUser(173, {
+      username: 'secondowner',
+      fullName: 'Second Owner',
+      role,
+      roleTitle: 'مدیر',
+      staffId: 'staff-manager',
+      permissions: [],
+      password: 'StrongStaffPass!2026',
+    }), /ساخت حساب مدیر/);
+  }
+});
+
 test('secure account creation rejects manager-only and unavailable permissions', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
