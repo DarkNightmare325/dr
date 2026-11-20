@@ -164,7 +164,14 @@ test('atomic patient-ledger writes permit only the matching edit and delete gran
 test('every registered permission is available in the manager permission editor', () => {
   const registry = require('../shared/permission-registry.json');
   const staffPage = fs.readFileSync(path.join(__dirname, '../src/pages/StaffPage.tsx'), 'utf8');
-  const exposed = new Set([...staffPage.matchAll(/key:\\s*'([^']+)'/g)].map(match => match[1]));
+  const exposed = new Set([...staffPage.matchAll(/key:\s*'([^']+)'/g)].map(match => match[1]));
   const missing = Object.keys(registry.permissions).filter(permission => !exposed.has(permission));
   assert.deepEqual(missing, []);
+});
+
+
+test('the user directory is not readable without the explicit view_users permission', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [] }, 'users', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_users'] }, 'users', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'users', 'read'), true);
 });
