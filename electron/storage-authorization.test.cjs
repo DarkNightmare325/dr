@@ -2875,9 +2875,7 @@ test('staff IPC projection returns only names required by the authorized workflo
   assert.equal(discount.some(item => item.role === 'doctor'), false);
 
   const accounting = JSON.parse(sanitizeStaffList(roster, { role: 'accountant', permissions: ['view_accounting'] }));
-  assert.deepEqual(accounting.map(item => item.id), ['doc-1']);
-  assert.equal(accounting[0].bankInfo, undefined);
-  assert.equal(accounting[0].baseRate, 0);
+  assert.deepEqual(accounting, []);
 
   const directory = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['view_staff'] }));
   assert.equal(directory.length, 3);
