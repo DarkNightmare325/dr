@@ -472,3 +472,26 @@ test('insurance manager staff can be linked to an insurance_manager account', as
   assert.equal(created.staffId, 'insurance-staff-1');
   assert.equal(store.users()[1].staffId, 'insurance-staff-1');
 });
+
+
+test('new login accounts cannot be created with retired clinic roles', async () => {
+  const staff = [
+    { id: 'legacy-accountant', fullName: 'Legacy Accountant', role: 'accountant', status: 'active' },
+    { id: 'legacy-tech', fullName: 'Legacy Technical Manager', role: 'tech_admin', status: 'active' },
+  ];
+  const store = fakeStore([], staff);
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
+  }, 81);
+
+  for (const [role, fullName, staffId] of [
+    ['accountant', 'Legacy Accountant', 'legacy-accountant'],
+    ['tech_admin', 'Legacy Technical Manager', 'legacy-tech'],
+  ]) {
+    await assert.rejects(() => service.createUser(81, {
+      username: role, fullName, role, roleTitle: role, staffId,
+      permissions: [], password: 'StrongStaffPass!2026',
+    }), /اطلاعات حساب کاربری معتبر نیست/);
+  }
+});

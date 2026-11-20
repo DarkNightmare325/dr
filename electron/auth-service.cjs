@@ -305,7 +305,7 @@ class ClinicAuthService {
     this.requireManager(webContentsId);
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
-    const allowedRoles = new Set(['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin']);
+    const allowedRoles = new Set(Object.keys(permissionRegistry.roleTemplates));
     if (!allowedRoles.has(input.role)) throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     const permissions = Array.isArray(input.permissions)
       ? [...input.permissions]
