@@ -12,6 +12,7 @@ const {
   validateRestrictedInstallmentReceipts,
   getCurrentJalaliDateTehran,
   mergeTreatments,
+  validateReferralInsuranceCapTreatmentUpdates,
   mergeClaims,
   mergePayments,
   mergeAppointments,
@@ -116,6 +117,15 @@ function createClinicStorageSetManyHandler({
           : merger(store.getItem(key), incoming, session);
     values = { ...values, [key]: merged };
     premergedFinancialKeys.add(key);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(values, 'treatments')) {
+    validateReferralInsuranceCapTreatmentUpdates(
+      store.getItem('treatments'),
+      values.treatments,
+      store.getItem('patients'),
+      store.getItem('claims'),
+    );
   }
 
   const patientBalanceDeltas = calculatePatientBalanceDeltas(
