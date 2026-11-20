@@ -127,7 +127,7 @@ interface ClinicContextType {
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
-  updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception'>>) => boolean;
+  updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
   deleteTreatment: (treatmentId: string) => boolean;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
@@ -1505,7 +1505,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateTreatment = (treatmentId: string, updates: Partial<Pick<TreatmentRecord,
     'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
     'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
-    'notes' | 'isHiddenFromReception'>>): boolean => {
+    'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
     if (!requirePermission('edit_treatments', 'ثبت درمان', 'ویرایش درمان ثبت‌شده')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
@@ -1526,6 +1526,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (financialChanged && (!hasPermission(currentUser, 'edit_treatment_financials') ||
         !hasPermission(currentUser, 'view_financial_balance'))) return false;
     if (changed.includes('isHiddenFromReception') && (!hasPermission(currentUser, 'view_hidden_treatments') || !canManageHiddenTreatments(currentUser))) return false;
+    if (changed.includes('isInsuranceOnly') && (!hasPermission(currentUser, 'view_insurance_only_treatments') || !hasPermission(currentUser, 'edit_insurance_only_treatments'))) return false;
+    if (changed.includes('isInsuranceOnly') && (!existing.insurerId || existing.isFreeByZeroFranchise || existing.discount !== 0)) return false;
     if ((changed.includes('discount') || changed.includes('discountReason')) && existing.discount > 0 &&
         !hasPermission(currentUser, 'manage_discounts')) return false;
 
@@ -1551,7 +1553,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       grossAmount,
       patientShare,
       discount,
-      netPayable: existing.isInsuranceOnly || existing.isFreeByZeroFranchise ? 0 : patientShare - discount,
+      netPayable: (updates.isInsuranceOnly ?? existing.isInsuranceOnly) || existing.isFreeByZeroFranchise ? 0 : patientShare - discount,
       isFullDiscount: patientShare > 0 && discount === patientShare,
       discountReason: discount > 0 ? (updates.discountReason ?? existing.discountReason ?? '').trim() : undefined,
     };

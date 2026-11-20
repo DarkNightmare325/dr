@@ -1342,6 +1342,11 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
         throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
+          (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
+            !next.insuranceClaimServiceCode?.trim() || next.discount !== 0 || next.netPayable !== 0)) {
+        throw new Error('خدمت صرفاً بیمه‌ای باید به معرفی‌نامه معتبر متصل باشد و مبلغ قابل دریافت از بیمار نداشته باشد.');
+      }
+      if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
           !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
         throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
       }
@@ -1363,6 +1368,10 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     }
     for (const field of ['id', 'fileNumber', 'serviceRole', 'parentTreatmentId']) {
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
+    }
+    if (changed.has('isInsuranceOnly') && (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
+        !next.insuranceClaimServiceCode?.trim() || next.discount !== 0 || next.netPayable !== 0 || next.isFreeByZeroFranchise)) {
+      throw new Error('تغییر وضعیت خدمت صرفاً بیمه‌ای فقط برای درمان بیمه‌ای معتبر و بدون دریافت از بیمار مجاز است.');
     }
     if (changed.has('isInsuranceOnly') && !manager &&
         (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {

@@ -313,6 +313,22 @@ test('insurance-only and hidden treatment flags require both view and create/man
   assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
 });
 
+test('editing the insurance-only flag requires its dedicated permission and a valid insurer treatment', () => {
+  const today = getCurrentJalaliDateTehran();
+  const original = { id: 't-ins-only', fileNumber: 101, dateJalali: today, serviceRole: 'performed',
+    insurerId: 'ins-1', referralLetterId: 'ref-1', insuranceClaimBaseAmount: 1000,
+    insuranceClaimServiceName: 'خدمت بیمه‌ای', insuranceClaimServiceCode: 'I-1',
+    grossAmount: 1000, insuranceShare: 800, patientShare: 200, discount: 0, netPayable: 200,
+    isInsuranceOnly: false };
+  assert.throws(() => mergeTreatments([original], [{ ...original, isInsuranceOnly: true, netPayable: 0 }], {
+    role: 'insurance_manager', permissions: ['view_treatments', 'view_insurance_only_treatments'],
+  }, undefined, today), /مجوز مستقل ویرایش/);
+  const allowed = JSON.parse(mergeTreatments([original], [{ ...original, isInsuranceOnly: true, netPayable: 0 }], {
+    role: 'insurance_manager', permissions: ['view_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments'],
+  }, undefined, today));
+  assert.equal(allowed[0].isInsuranceOnly, true);
+});
+
 test('insurance-only and zero-franchise treatments cannot gain a patient payable balance', () => {
   const today = getCurrentJalaliDateTehran();
   const original = { id: 't-free', fileNumber: 101, dateJalali: today, serviceRole: 'performed',
