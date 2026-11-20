@@ -1415,7 +1415,7 @@ function sanitizeStaffList(raw, session) {
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
-    'view_reports', 'view_accounting',
+    'view_reports',
   ]) || canSettleDoctors;
   const canSelectAssistants = hasAny([
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
