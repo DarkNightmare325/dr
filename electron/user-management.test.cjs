@@ -2,6 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
+const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
+const permissionPolicy = require('../shared/permission-policy.json');
 
 const permissions = ['view_patients', 'view_national_id', 'view_accounting', 'manage_settings'];
 function fixture() {
@@ -44,6 +46,22 @@ test('permission updates reject unknown and duplicate permission identifiers', (
 test('manager permissions are immutable through the generic renderer persistence path', () => {
   const users = fixture();
   assert.throws(() => updateUsers(users, incoming => { incoming[0].permissions = []; }), /مجوزهای حساب مدیر/);
+});
+
+test('user persistence rejects non-delegable and unavailable grants even when the caller allowlist contains them', () => {
+  const users = fixture();
+  const forbidden = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable]
+    .filter(permission => ALL_PERMISSION_IDS.includes(permission));
+  for (const permission of forbidden) {
+    const incoming = structuredClone(users);
+    incoming[1].permissions = ['view_accounting', permission];
+    assert.throws(() => mergeSafeUserUpdates(
+      JSON.stringify(users),
+      incoming,
+      { userId: 'manager-1', role: 'manager' },
+      ALL_PERMISSION_IDS,
+    ), /فهرست مجوزها/);
+  }
 });
 
 test('manager cannot deactivate their own account or the last active manager', () => {
