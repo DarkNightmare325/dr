@@ -29,7 +29,7 @@ import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
-import { canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
+import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission } from '../utils/authorization';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
@@ -361,6 +361,7 @@ export const StaffPage: React.FC = () => {
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
+  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents');
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll'].includes(permission)));
   const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'approve_payroll'].includes(permission)));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
@@ -1140,7 +1141,7 @@ export const StaffPage: React.FC = () => {
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
               <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
-                <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>
+                {canPrintPayrollDocuments && <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>}
                 <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
               </div>
             </div>
