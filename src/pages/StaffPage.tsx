@@ -299,7 +299,13 @@ export const StaffPage: React.FC = () => {
     updateUserPermissions,
   } = useClinic();
 
-  const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>('shifts');
+  const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>(() =>
+    currentUser?.role !== 'manager' &&
+    currentUser?.permissions?.includes('view_users') &&
+    !currentUser?.permissions?.includes('view_staff')
+      ? 'users'
+      : 'shifts'
+  );
 
   // New Shift Modal
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
@@ -359,6 +365,7 @@ export const StaffPage: React.FC = () => {
   const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
   const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
+  const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.includes('view_staff'));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents');
@@ -741,22 +748,22 @@ export const StaffPage: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-[#30323E] pb-2 text-xs font-medium overflow-x-auto">
-        <button
+        {canViewStaffDirectory && <button
           onClick={() => setActiveTab('shifts')}
           className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
             activeTab === 'shifts' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           شیفت‌های کاری و حضور و غیاب
-        </button>
-        <button
+        </button>}
+        {canViewStaffDirectory && <button
           onClick={() => setActiveTab('directory')}
           className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
             activeTab === 'directory' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
           فهرست پرسنل مطب ({toPersianDigits(staffList.length)})
-        </button>
+        </button>}
         {canViewUsers && (
           <button
             onClick={() => setActiveTab('users')}
@@ -772,7 +779,7 @@ export const StaffPage: React.FC = () => {
       </div>
 
       {/* TAB 1: SHIFTS */}
-      {activeTab === 'shifts' && (
+      {activeTab === 'shifts' && canViewStaffDirectory && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">جدول شیفت‌های کاری ثبت شده</h3>
@@ -842,7 +849,7 @@ export const StaffPage: React.FC = () => {
       )}
 
       {/* TAB 2: STAFF DIRECTORY */}
-      {activeTab === 'directory' && (
+      {activeTab === 'directory' && canViewStaffDirectory && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
