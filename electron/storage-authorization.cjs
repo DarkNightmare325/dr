@@ -2862,7 +2862,8 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   for (const [itemId, delta] of movementDeltas) {
     const item = afterItems.get(itemId);
     const previous = beforeItems.get(itemId);
-    if (!item || !previous || !Number.isSafeInteger(previous.quantity + delta) ||
+    if (!item || !previous || item.isActive === false || previous.isActive === false ||
+        !Number.isSafeInteger(previous.quantity + delta) ||
         previous.quantity + delta < 0 || item.quantity !== previous.quantity + delta) {
       throw new Error('گردش انبار به قلم معتبر متصل نیست یا با موجودی نهایی آن مطابقت ندارد.');
     }
