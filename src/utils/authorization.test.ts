@@ -22,6 +22,24 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });
 
+test('view_users exposes the directory without exposing other users permission grants', () => {
+  const user = {
+    id: 'employee-2',
+    username: 'staff',
+    fullName: 'کارمند نمونه',
+    role: 'doctor',
+    roleTitle: 'دندان‌پزشک',
+    isActive: true,
+    permissions: ['view_financial_balance', 'edit_treatments'],
+    passwordHash: 'never-send-this',
+  } as unknown as User;
+  const directoryOnly = sanitizeUserForClient(user, false);
+  assert.deepEqual(directoryOnly.permissions, []);
+  assert.equal(Object.hasOwn(directoryOnly, 'passwordHash'), false);
+  const managerDirectory = sanitizeUserForClient(user, true);
+  assert.deepEqual(managerDirectory.permissions, user.permissions);
+});
+
 test('feature supervisors can enter settings without inheriting general settings administration', () => {
   const supervisor: Pick<User, 'role' | 'permissions'> = {
     role: 'tech_admin', permissions: ['manage_features'],
