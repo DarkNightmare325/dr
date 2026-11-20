@@ -1131,8 +1131,13 @@ function getPatientInstallmentAccess(session) {
     permissions.has('view_installments') ||
     permissions.has('view_all_installments') ||
     permissions.has('manage_installments');
+  // Keep this list aligned with PATIENT_RECORD_ACCESS_PERMISSIONS in the
+  // renderer: these grants can select a patient, but do not grant clinic-wide
+  // installment visibility by themselves.
   const canViewPatient = session?.role === 'manager' ||
-    ['view_patients', 'view_payments', 'view_appointments', 'view_treatments']
+    ['view_patients', 'view_payments', 'view_appointments', 'view_treatments',
+      'view_accounting', 'view_insurance', 'manage_tariffs',
+      'submit_insurance_claims', 'view_reports']
       .some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
     ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans']
