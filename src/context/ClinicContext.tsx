@@ -1645,6 +1645,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       isInsuranceOnly: Boolean(tData.isInsuranceOnly),
       franchisePercent: undefined,
       franchiseAmount: undefined,
+      referralInsuranceCapAmount: undefined,
+      referralInsuranceUsedBefore: undefined,
+      referralInsuranceRemainingBefore: undefined,
+      insuranceShareBeforeCap: undefined,
+      referralCapExcessToPatient: undefined,
+      referralCapOverrunConfirmed: undefined,
       tariffVersion: tData.insuranceClaimTariffVersion || newTreatment.tariffVersion,
       performedTariffId: undefined,
     } : null;
