@@ -168,7 +168,9 @@ export function calculateInstallmentAmounts(totalAmount: number, installmentCoun
       installmentCount > 20 || installmentCount > totalAmount) return null;
 
   const average = Math.floor(totalAmount / installmentCount);
-  const roundingUnit = average >= 10000 ? 10000 : average >= 1000 ? 1000 : average >= 100 ? 100 : 1;
+  // Keep every regular installment rounded to a practical thousand (or hundred for small plans);
+  // the exact remainder is carried by the first installment, minimizing its premium.
+  const roundingUnit = average >= 1000 ? 1000 : average >= 100 ? 100 : 1;
   const regularAmount = Math.floor(average / roundingUnit) * roundingUnit;
   if (!Number.isSafeInteger(regularAmount) || regularAmount <= 0) return null;
 
