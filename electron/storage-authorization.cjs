@@ -26,7 +26,7 @@ function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients');
+  const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients') || permissions.has('edit_patients');
   const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
     .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
@@ -34,11 +34,31 @@ function sanitizePatientList(raw, session) {
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
-  const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments');
+  const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
     permissions.has('edit_dental_chart') || permissions.has('create_treatments');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
+  const canViewPatientContext = manager || [
+    'view_patients', 'view_all_patients', 'edit_patients',
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
+    'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments',
+    'view_financial_balance', 'view_patient_payment_balance', 'view_accounting',
+    'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
+    'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
+    'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
+    'manage_discounts',
+  ].some(permission => permissions.has(permission));
+  if (!canViewPatientContext && permissions.has('create_patients')) {
+    // A creator needs file-number history only. No names, contact, IDs, balances,
+    // insurance data or clinical details are sent for existing patients.
+    return JSON.stringify(patients.map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      isActive: patient.isActive !== false,
+    })));
+  }
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
