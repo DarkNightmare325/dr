@@ -658,7 +658,7 @@ test('payroll adjustment creation and approval require separate permissions', ()
   assert.equal(JSON.parse(mergeStaffUpdates(original, appended, payrollEditor))[0].payrollAdjustments.length, 1);
 
   const approved = [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })];
-  assert.throws(() => mergeStaffUpdates(appended, approved, payrollEditor), /مجوز لازم را ندارید/);
+  assert.throws(() => mergeStaffUpdates(appended, approved, payrollEditor), /قلم فیش حقوقی پس از ثبت قابل ویرایش نیست/);
   assert.equal(JSON.parse(mergeStaffUpdates(appended, approved, approvalOnly))[0].payrollAdjustments[0].deductFromSalary, true);
 
   assert.throws(() => mergeStaffUpdates(original, [staffMember({ baseRate: 9000000 })], payrollEditor), /ویرایش مدل و مبلغ حقوق/);
