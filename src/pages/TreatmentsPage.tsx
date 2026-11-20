@@ -20,7 +20,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient } from '../types';
-import { calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
+import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
@@ -191,9 +191,25 @@ export const TreatmentsPage: React.FC = () => {
   const insuranceSettlement = hasInsuranceCoverage
     ? calculateInsuranceSettlement(gross, insuranceBaseAmount, franchisePercentValue)
     : null;
+  const referralCapAdjustment = hasInsuranceCoverage &&
+      latestReferralLetter?.insuranceCapAmount != null &&
+      referralInsuranceUsed !== null && insuranceSettlement
+    ? applyReferralInsuranceCap(
+        gross,
+        insuranceSettlement.insuranceShare,
+        latestReferralLetter.insuranceCapAmount,
+        referralInsuranceUsed,
+      )
+    : null;
+  const referralCapCalculationInvalid = Boolean(
+    hasInsuranceCoverage && latestReferralLetter?.insuranceCapAmount != null && !referralCapAdjustment
+  );
+  const referralCapExcessToPatient = referralCapAdjustment?.excessToPatient ?? 0;
   const franchiseAmount = insuranceSettlement?.franchiseAmount || 0;
-  const insShare = insuranceSettlement?.insuranceShare || 0;
-  const initialPatientShare = hasInsuranceCoverage ? (insuranceSettlement?.patientShare ?? 0) : gross;
+  const insShare = referralCapAdjustment?.insuranceShare ?? insuranceSettlement?.insuranceShare ?? 0;
+  const initialPatientShare = hasInsuranceCoverage
+    ? (referralCapAdjustment?.patientShare ?? insuranceSettlement?.patientShare ?? 0)
+    : gross;
   const discount = isInsuranceOnly ? 0 : parseCurrencyNumber(discountAmount);
   const netPayable = isInsuranceOnly ? 0 : Math.max(0, initialPatientShare - discount);
 
@@ -224,10 +240,12 @@ export const TreatmentsPage: React.FC = () => {
       alert('مبنای تعرفه بیمه (خدمت معادل در صورت انتخاب) نباید از قیمت خدمت واقعی بیشتر باشد و درصد فرانشیز باید بین صفر تا صد باشد.');
       return;
     }
-    if (selectedInsurerId && latestReferralLetter?.insuranceCapAmount != null &&
-        (referralInsuranceUsed === null || !Number.isSafeInteger(referralInsuranceUsed + insShare) ||
-          referralInsuranceUsed + insShare > latestReferralLetter.insuranceCapAmount)) {
-      alert('سقف تعهد این معرفی‌نامه کافی نیست. مجموع سهم بیمه خدمات قبلی و این خدمت از سقف معرفی‌نامه بیشتر می‌شود.');
+    if (referralCapCalculationInvalid) {
+      alert('مصرف قبلی سقف معرفی‌نامه قابل محاسبه نیست؛ برای جلوگیری از محاسبه اشتباه، ثبت خدمت متوقف شد.');
+      return;
+    }
+    if (referralCapExcessToPatient > 0 && isInsuranceOnly) {
+      alert('سقف تعهد بیمه برای این خدمت کافی نیست. چون حالت «مطالبه کامل از بیمه» سهمی به بدهی بیمار اضافه نمی‌کند، ابتدا این حالت را غیرفعال کنید تا مازاد سقف به‌صورت آزاد محاسبه شود.');
       return;
     }
     if (isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
@@ -266,6 +284,28 @@ export const TreatmentsPage: React.FC = () => {
     if (discount > 0 && !discountReason.trim()) {
       alert('برای تخفیف درمان، ثبت دلیل الزامی است.');
       return;
+    }
+
+    if (referralCapExcessToPatient > 0 && referralCapAdjustment && latestReferralLetter) {
+      const breakdown = [
+        'سقف معرفی‌نامه از سهم بیمه این خدمت کمتر است.',
+        '',
+        'قیمت خدمت: ' + formatToman(gross) + ' ریال',
+        'فرانشیز قرارداد (' + franchisePercentValue + '%): ' + formatToman(franchiseAmount) + ' ریال',
+        'سهم بیمه طبق فرانشیز پیش از اعمال سقف: ' + formatToman(referralCapAdjustment.insuranceShareBeforeCap) + ' ریال',
+        'سقف کل معرفی‌نامه: ' + formatToman(latestReferralLetter.insuranceCapAmount!) + ' ریال',
+        'مصرف‌شده پیش از این خدمت: ' + formatToman(referralCapAdjustment.usedBefore) + ' ریال',
+        'مانده قابل پرداخت بیمه پیش از این خدمت: ' + formatToman(referralCapAdjustment.remainingBefore) + ' ریال',
+        'مبلغی که بیمه برای این خدمت می‌پردازد: ' + formatToman(referralCapAdjustment.insuranceShare) + ' ریال',
+        'مازاد منتقل‌شده به سهم آزاد بیمار: ' + formatToman(referralCapAdjustment.excessToPatient) + ' ریال',
+        'سهم بیمار قبل از اعمال سقف: ' + formatToman(referralCapAdjustment.patientShareBeforeCap) + ' ریال',
+        'سهم بیمار پس از اعمال سقف: ' + formatToman(referralCapAdjustment.patientShare) + ' ریال',
+        'تخفیف: ' + formatToman(discount) + ' ریال',
+        'مبلغی که پس از تأیید به بدهی بیمار اضافه می‌شود: ' + formatToman(netPayable) + ' ریال',
+        '',
+        'با تأیید، درمان ثبت می‌شود و فقط مبلغ نهایی بالا به بدهی بیمار اضافه خواهد شد. ادامه می‌دهید؟',
+      ].join('\n');
+      if (!window.confirm(breakdown)) return;
     }
 
     // Check if performing doctor differs from primary doctor (Section 4.5)
@@ -326,6 +366,12 @@ export const TreatmentsPage: React.FC = () => {
       insuranceClaimTariffVersion: hasInsuranceCoverage ? (activeInsuranceTariff?.version || actualTariffVersion) : undefined,
       franchisePercent: hasInsuranceCoverage || isFreeByZeroFranchise ? franchisePercentValue : undefined,
       franchiseAmount: hasInsuranceCoverage || isFreeByZeroFranchise ? franchiseAmount : undefined,
+      referralInsuranceCapAmount: referralCapAdjustment ? latestReferralLetter?.insuranceCapAmount : undefined,
+      referralInsuranceUsedBefore: referralCapAdjustment?.usedBefore,
+      referralInsuranceRemainingBefore: referralCapAdjustment?.remainingBefore,
+      insuranceShareBeforeCap: referralCapAdjustment?.insuranceShareBeforeCap,
+      referralCapExcessToPatient: referralCapAdjustment?.excessToPatient,
+      referralCapOverrunConfirmed: referralCapExcessToPatient > 0 ? true : undefined,
       isHiddenFromReception,
       tariffVersion: activeTariff ? (isFreeByZeroFranchise && actualTariffType === 'insurance' ? `تعرفه آزاد · ${activeTariff.version}` : activeTariff.version) : 'ثبت دستی',
       notes,
