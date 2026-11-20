@@ -77,7 +77,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
         !patient || patient.isActive === false ||
         !Number.isSafeInteger(plan.totalAmount) || plan.totalAmount <= 0 ||
         !Number.isSafeInteger(plan.downpayment) || plan.downpayment < 0 || plan.downpayment >= plan.totalAmount ||
-        !Number.isSafeInteger(plan.installmentCount) || plan.installmentCount < 1 || plan.installmentCount > 60 ||
+        !Number.isSafeInteger(plan.installmentCount) || plan.installmentCount < 2 || plan.installmentCount > 20 ||
         !isValidMainJalaliDate(plan.firstDueDateJalali) ||
         plan.status !== 'active' || plan.balanceTransferred !== true ||
         !Array.isArray(plan.installments) || plan.installments.length !== plan.installmentCount ||

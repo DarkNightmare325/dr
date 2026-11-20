@@ -13,6 +13,7 @@ import {
   validateExpenseAmounts,
   validateInstallmentDownpayment,
   validateInstallmentPlanAmounts,
+  calculateInstallmentAmounts,
   validatePaymentAmounts,
   validateTariffAmounts,
   validateTreatmentAmounts,
@@ -300,4 +301,16 @@ test('free and insurance tariffs validate independently of static insurance spli
   assert.equal(validateTariffAmounts({ ...baseTariff, tariffType: 'insurance' }), null);
   assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free' }));
   assert.ok(validateTariffAmounts({ ...baseTariff, tariffType: 'free', contractPrice: 1000, insuranceShare: 1 }));
+});
+
+test('installment allocation rounds equal later installments and puts the difference in the first', () => {
+  assert.deepEqual(calculateInstallmentAmounts(1000000, 3), [340000, 330000, 330000]);
+  assert.deepEqual(calculateInstallmentAmounts(1000000, 4), [250000, 250000, 250000, 250000]);
+  const amounts = calculateInstallmentAmounts(1000123, 7);
+  assert.ok(amounts);
+  assert.equal(amounts.reduce((sum, amount) => sum + amount, 0), 1000123);
+  assert.ok(amounts[0] >= amounts[1]);
+  assert.ok(amounts.slice(1).every((amount) => amount === amounts[1]));
+  assert.equal(calculateInstallmentAmounts(1000, 1), null);
+  assert.equal(calculateInstallmentAmounts(1000, 21), null);
 });

@@ -22,6 +22,7 @@ import { useClinic } from '../context/ClinicContext';
 import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
+import { calculateInstallmentAmounts } from '../utils/financialValidation';
 
 export const PaymentsPage: React.FC = () => {
   const {
@@ -256,14 +257,16 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
 
-    if (!Number.isInteger(count) || count < 1 || count > 60 || count > total) {
-      alert('تعداد اقساط باید عددی بین ۱ تا ۶۰ باشد.');
+    if (!Number.isInteger(count) || count < 2 || count > 20 || count > total) {
+      alert('تعداد اقساط باید عددی بین ۲ تا ۲۰ باشد.');
       return;
     }
 
-    const remaining = total;
-    const basePerInstallment = Math.floor(remaining / count);
-    const remainder = remaining - basePerInstallment * count; // rounding diff goes to final installment
+    const installmentAmounts = calculateInstallmentAmounts(total, count);
+    if (!installmentAmounts) {
+      alert('تقسیم مبلغ به تعداد اقساط انتخاب‌شده امکان‌پذیر نیست.');
+      return;
+    }
     const [startYear, startMonth, startDay] = firstDueDate.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
     if (!startYear || startYear < 1 || !startMonth || startMonth < 1 || startMonth > 12 || !startDay || startDay < 1 || startDay > getDaysInJalaliMonth(startYear, startMonth)) {
       alert('تاریخ اولین قسط معتبر نیست.');
@@ -278,8 +281,8 @@ export const PaymentsPage: React.FC = () => {
       const dueDay = Math.min(startDay, getDaysInJalaliMonth(yearNum, monthNum));
       const dueJalali = toPersianDigits(`${yearNum}/${String(monthNum).padStart(2, '0')}/${String(dueDay).padStart(2, '0')}`);
 
-      // Last installment reconciles rounding
-      const amount = i === count ? basePerInstallment + remainder : basePerInstallment;
+      // The first installment absorbs the rounding difference; the remaining installments stay equal and rounded.
+      const amount = installmentAmounts[i - 1];
 
       installments.push({
         id: `inst_${Date.now()}_${i}`,
@@ -1022,8 +1025,22 @@ export const PaymentsPage: React.FC = () => {
                   <option value="2">۲ قسط (۲ ماهه)</option>
                   <option value="3">۳ قسط (۳ ماهه)</option>
                   <option value="4">۴ قسط (۴ ماهه)</option>
+                  <option value="5">۵ قسط (۵ ماهه)</option>
                   <option value="6">۶ قسط (۶ ماهه)</option>
+                  <option value="7">۷ قسط (۷ ماهه)</option>
+                  <option value="8">۸ قسط (۸ ماهه)</option>
+                  <option value="9">۹ قسط (۹ ماهه)</option>
                   <option value="10">۱۰ قسط (۱۰ ماهه)</option>
+                  <option value="11">۱۱ قسط (۱۱ ماهه)</option>
+                  <option value="12">۱۲ قسط (۱۲ ماهه)</option>
+                  <option value="13">۱۳ قسط (۱۳ ماهه)</option>
+                  <option value="14">۱۴ قسط (۱۴ ماهه)</option>
+                  <option value="15">۱۵ قسط (۱۵ ماهه)</option>
+                  <option value="16">۱۶ قسط (۱۶ ماهه)</option>
+                  <option value="17">۱۷ قسط (۱۷ ماهه)</option>
+                  <option value="18">۱۸ قسط (۱۸ ماهه)</option>
+                  <option value="19">۱۹ قسط (۱۹ ماهه)</option>
+                  <option value="20">۲۰ قسط (۲۰ ماهه)</option>
                 </select>
               </div>
 
