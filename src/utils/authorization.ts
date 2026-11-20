@@ -128,6 +128,7 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
 
 const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
+  'view_all_patients',
   'view_appointments',
   'view_treatments',
   'view_dental_chart',
