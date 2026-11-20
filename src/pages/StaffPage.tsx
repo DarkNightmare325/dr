@@ -1341,19 +1341,22 @@ export const StaffPage: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
                           {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
                             const isChecked = selectedNewPermissions.includes(p.key);
+                            const restriction = getPermissionAssignmentRestriction(p.key);
                             return (
                               <label
                                 key={p.key}
-                                className="flex items-center gap-2 p-1.5 rounded hover:bg-[#2B2D39] cursor-pointer text-[11px]"
+                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
+                                className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
                                 <input
                                   type="checkbox"
                                   checked={isChecked}
+                                  disabled={Boolean(restriction)}
                                   onChange={() => handleToggleNewPermission(p.key)}
-                                  className="w-3.5 h-3.5 rounded text-[#8B5CF6]"
+                                  className="w-3.5 h-3.5 rounded text-[#8B5CF6] disabled:cursor-not-allowed"
                                 />
                                 <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
-                                  {p.label}
+                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : ''}
                                 </span>
                               </label>
                             );
