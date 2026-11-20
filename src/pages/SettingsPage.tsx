@@ -528,6 +528,36 @@ export const SettingsPage: React.FC = () => {
             {activeOptions.length === 0 && <p className="text-xs text-[#85869A]">گزینه فعالی ثبت نشده است.</p>}
           </div>
         </div>
+        {hasPermission(currentUser, 'view_audit') && (
+          <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">گزارش ممیزی · فقط مشاهده</h3>
+                <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditLogs.length)} رویداد قابل مشاهده</p>
+              </div>
+              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] flex items-center gap-1.5">
+                <Download size={14} /> خروجی ممیزی
+              </button>}
+            </div>
+            <div className="max-h-[420px] overflow-auto rounded-xl border border-[#3D4050]">
+              <table className="w-full text-right text-[11px]">
+                <thead className="sticky top-0 bg-[#2B2D39] text-[#85869A]">
+                  <tr><th className="p-2">زمان</th><th className="p-2">کاربر</th><th className="p-2">بخش</th><th className="p-2">عملیات</th><th className="p-2">نتیجه</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#30323E]">
+                  {auditLogs.map(log => <tr key={log.id}>
+                    <td className="p-2 whitespace-nowrap text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
+                    <td className="p-2 text-[#D8D7E1]">{log.actorName}</td>
+                    <td className="p-2 text-[#B9B8C8]">{log.module}</td>
+                    <td className="p-2 text-[#F4F3F8]">{log.action}</td>
+                    <td className={`p-2 ${log.outcome === 'success' ? 'text-emerald-300' : 'text-rose-300'}`}>{log.outcome === 'success' ? 'موفق' : 'ناموفق'}</td>
+                  </tr>)}
+                  {auditLogs.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-[#85869A]">رویدادی برای نمایش وجود ندارد.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
           <h3 className="text-sm font-bold text-[#F4F3F8]">وضعیت قفل قابلیت‌ها</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
