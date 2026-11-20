@@ -497,8 +497,9 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     hasPermission(user, 'approve_payroll') ||
     (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
   const canManageStaff = hasPermission(user, 'manage_staff');
-  const canViewContact = hasPermission(user, 'view_staff') || canManageStaff;
-  const canViewBankInfo = canManageStaff || (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
+  const canViewContact = hasPermission(user, 'view_staff') || hasPermission(user, 'edit_staff') || canManageStaff;
+  const canViewBankInfo = hasPermission(user, 'view_payroll') || hasPermission(user, 'edit_payroll') ||
+    (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
 
   return {
     ...staff,
@@ -569,10 +570,10 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
   const visible = staff.filter(member =>
     canViewDirectory ||
     canViewAllPayroll ||
-    canViewShiftRoster ||
-    (member.role === 'doctor' && canSelectDoctors) ||
-    (member.role === 'assistant' && canSelectAssistants) ||
-    (member.role !== 'doctor' && canSelectDiscountRecipients)
+    (canViewShiftRoster && (member.role === 'doctor' || member.role === 'assistant')) ||
+    (member.role === 'doctor' && canSelectDoctors && member.status === 'active') ||
+    (member.role === 'assistant' && canSelectAssistants && member.status === 'active') ||
+    (member.role !== 'doctor' && canSelectDiscountRecipients && member.status === 'active')
   );
 
   return visible.map(member => {
