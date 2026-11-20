@@ -635,7 +635,7 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {selectedInsurerId && !isFreeByZeroFranchise && (
+        {hasPermission(currentUser, 'create_insurance_only_treatments') && selectedInsurerId && !isFreeByZeroFranchise && (
           <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
               const checked = e.target.checked;

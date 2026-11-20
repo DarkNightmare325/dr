@@ -1011,6 +1011,31 @@ test('treatment hidden state and creator are protected independently; treatment 
   assert.throws(() => mergeTreatments(original, [], { role: 'manager', permissions: [] }, undefined, today), /حذف مستقیم/);
 });
 
+test('insurance-only treatment flag is hidden and editable only with its dedicated permissions', () => {
+  const today = getCurrentJalaliDateTehran();
+  const insuranceOnly = {
+    id: 't-insurance-only', dateJalali: today, isInsuranceOnly: true,
+    serviceRole: 'performed', grossAmount: 1000, insuranceShare: 1000,
+    patientShare: 0, discount: 0, netPayable: 0,
+  };
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList([insuranceOnly], { role: 'doctor', permissions: ['view_treatments'] }, today)),
+    [],
+  );
+  assert.equal(
+    JSON.parse(sanitizeTreatmentList([insuranceOnly], {
+      role: 'doctor', permissions: ['view_treatments', 'view_insurance_only_treatments'],
+    }, today))[0].isInsuranceOnly,
+    true,
+  );
+  assert.throws(() => mergeTreatments([insuranceOnly], [{ ...insuranceOnly, isInsuranceOnly: false }], {
+    role: 'doctor', permissions: ['view_treatments', 'view_insurance_only_treatments', 'edit_treatments'],
+  }, undefined, today), /مجوز مستقل ویرایش/);
+  assert.equal(JSON.parse(mergeTreatments([insuranceOnly], [{ ...insuranceOnly, isInsuranceOnly: false }], {
+    role: 'doctor', permissions: ['view_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments'],
+  }, undefined, today))[0].isInsuranceOnly, false);
+});
+
 test('Main-process treatment reader enforces today-only, all-record and no-access scopes', () => {
   const rows = [
     { id: 'today', dateJalali: '1405/08/29', isHiddenFromReception: false },

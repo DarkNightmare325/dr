@@ -654,6 +654,11 @@
       "module": "payments",
       "label": "view all payments",
       "legacy": false
+    },
+    "edit_insurance_only_treatments": {
+      "module": "treatments",
+      "label": "edit insurance-only treatment flag",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [

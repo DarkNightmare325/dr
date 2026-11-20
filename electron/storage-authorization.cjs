@@ -1327,19 +1327,20 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     for (const field of ['id', 'fileNumber', 'serviceRole', 'parentTreatmentId']) {
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
-    if (changed.has('isInsuranceOnly') && next.isInsuranceOnly === true &&
-        !manager && !session.permissions.includes('create_insurance_only_treatments')) {
-      throw new Error('برای تبدیل خدمت به خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+    if (changed.has('isInsuranceOnly') && !manager &&
+        !permissions.has('edit_insurance_only_treatments')) {
+      throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
     }
     if (changed.has('isHiddenFromReception') && !manager && !session.permissions.includes('manage_hidden_treatments')) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
-    const financialChanges = [...changed].filter(isTreatmentFinancialField);
+    const financialChanges = [...changed].filter(field => isTreatmentFinancialField(field) && field !== 'isInsuranceOnly');
     if (financialChanges.length) validateTreatmentFinancialValues(next, new Set(financialChanges));
     if (financialChanges.length && !manager && !session.permissions.includes('edit_treatment_financials')) {
       throw new Error('برای ویرایش درمان، مجوز مستقل اطلاعات مالی لازم است.');
     }
-    const nonFinancialChanges = [...changed].filter(field => !isTreatmentFinancialField(field) && field !== 'isHiddenFromReception');
+    const nonFinancialChanges = [...changed].filter(field =>
+      !isTreatmentFinancialField(field) && field !== 'isHiddenFromReception' && field !== 'isInsuranceOnly');
     if (nonFinancialChanges.length && !manager && !session.permissions.includes('edit_treatments')) {
       throw new Error('برای ویرایش درمان (فیلدهای غیرمالی) مجوز لازم را ندارید.');
     }
