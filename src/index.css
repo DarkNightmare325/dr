@@ -682,6 +682,41 @@
     border: 1px solid #111827 !important;
   }
 
+  /* Appointment list: allow the complete patient/appointment table to flow across printed pages. */
+  .appointment-list-print-surface,
+  .appointment-list-print-surface * {
+    overflow: visible !important;
+  }
+
+  .appointment-list-print-surface table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+    font-size: 7pt !important;
+  }
+
+  .appointment-list-print-surface thead {
+    display: table-header-group !important;
+  }
+
+  .appointment-list-print-surface tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .appointment-list-print-surface th,
+  .appointment-list-print-surface td {
+    padding: 2mm 1mm !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    border-bottom: 0.2mm solid #9ca3af !important;
+  }
+
+  .appointment-list-print-surface .no-print {
+    display: none !important;
+  }
+
   .payment-receipt-print-surface {
     page: receipt;
     left: calc(50% - 40mm) !important;

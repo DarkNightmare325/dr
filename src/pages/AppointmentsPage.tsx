@@ -434,7 +434,7 @@ export const AppointmentsPage: React.FC = () => {
       {/* Selected day's appointments */}
       <div className="grid grid-cols-1 gap-4">
         {/* RIGHT in RTL: Daily Appointments Table (62% => ~7 cols) */}
-        <div className={`lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between ${printingAppointment ? '' : 'print-surface appointment-list-print-surface'}`}>
+        <div className={`lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between ${printingAppointment ? '' : 'print-surface report-print-surface appointment-list-print-surface'}`}>
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
@@ -448,7 +448,7 @@ export const AppointmentsPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="w-full overflow-hidden">
+            <div className="w-full overflow-x-auto">
               <table className="w-full min-w-0 table-fixed text-right text-[11px]">
                 <colgroup>
                   <col style={{ width: '6%' }} /><col style={{ width: '7%' }} /><col style={{ width: '11%' }} /><col style={{ width: '13%' }} /><col style={{ width: '15%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '9%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} />

@@ -89,12 +89,12 @@ export const DentalChart: React.FC<DentalChartProps> = ({
 
       {/* UPPER JAW (Maxilla) */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-[10px] text-[#85869A] px-2">
+        <div dir="ltr" className="flex items-center justify-between text-[10px] text-[#85869A] px-2">
           <span>راست بیمار (Right)</span>
           <span className="font-semibold text-[#B9B8C8]">فک بالا (Maxilla)</span>
           <span>چپ بیمار (Left)</span>
         </div>
-        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+        <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           {/* Upper Right 18-11 */}
           <div className="flex gap-1">{upperRightAdult.map((num) => renderToothButton(num))}</div>
           {/* Center Midline separator */}
@@ -107,7 +107,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       {/* Primary upper arch: smaller controls distinguish deciduous from adult teeth. */}
       <div className="space-y-1">
         <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک بالا</div>
-        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+        <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           <div className="flex gap-1">{upperRightPrimary.map((num) => renderToothButton(num, true))}</div>
           <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" title="خط وسط (Midline)" />
           <div className="flex gap-1">{upperLeftPrimary.map((num) => renderToothButton(num, true))}</div>
@@ -124,7 +124,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
 
       {/* LOWER JAW (Mandible) */}
       <div className="space-y-1">
-        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+        <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           {/* Lower Right 48-41 */}
           <div className="flex gap-1">{lowerRightAdult.map((num) => renderToothButton(num))}</div>
           {/* Midline separator */}
@@ -132,7 +132,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
           {/* Lower Left 31-38 */}
           <div className="flex gap-1">{lowerLeftAdult.map((num) => renderToothButton(num))}</div>
         </div>
-        <div className="flex items-center justify-between text-[10px] text-[#85869A] px-2 pt-1">
+        <div dir="ltr" className="flex items-center justify-between text-[10px] text-[#85869A] px-2 pt-1">
           <span>راست بیمار</span>
           <span className="font-semibold text-[#B9B8C8]">فک پایین (Mandible)</span>
           <span>چپ بیمار</span>
@@ -141,7 +141,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
 
       {/* Primary lower arch */}
       <div className="space-y-1">
-        <div className="flex justify-center items-center gap-1.5 flex-wrap">
+        <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           <div className="flex gap-1">{lowerRightPrimary.map((num) => renderToothButton(num, true))}</div>
           <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" />
           <div className="flex gap-1">{lowerLeftPrimary.map((num) => renderToothButton(num, true))}</div>
