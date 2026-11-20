@@ -21,6 +21,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
+import { hasPermission } from '../utils/authorization';
 import { Appointment, AppointmentStatus, Patient } from '../types';
 import {
   generateJalaliMonthDays,
@@ -50,7 +51,7 @@ export const AppointmentsPage: React.FC = () => {
   const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
   const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
   const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
-  const canPrintAppointments = currentUser?.role === 'manager' || (Boolean(currentUser?.permissions?.includes('print_documents')) && Boolean(currentUser?.permissions?.includes('print_appointments')));
+  const canPrintAppointments = hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
