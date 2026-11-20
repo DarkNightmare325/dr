@@ -365,14 +365,14 @@ export const StaffPage: React.FC = () => {
   const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
   const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
   const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
-  const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll'].includes(permission)));
+  const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll', 'settle_doctors'].includes(permission)));
   const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
   const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
   const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
   const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission)));
   const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
+  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
   const canViewStaffCompensation = canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll') && canViewPayroll;
