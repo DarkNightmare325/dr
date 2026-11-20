@@ -1457,10 +1457,10 @@ function sanitizeStaffList(raw, session) {
     manager ||
     canViewDirectory ||
     canViewAllPayroll ||
-    canViewShiftRoster ||
-    (member.role === 'doctor' && canSelectDoctors) ||
-    (member.role === 'assistant' && canSelectAssistants) ||
-    (member.role !== 'doctor' && canSelectDiscountRecipients)
+    (canViewShiftRoster && (member.role === 'doctor' || member.role === 'assistant')) ||
+    (member.role === 'doctor' && canSelectDoctors && member.status === 'active') ||
+    (member.role === 'assistant' && canSelectAssistants && member.status === 'active') ||
+    (member.role !== 'doctor' && canSelectDiscountRecipients && member.status === 'active')
   );
 
   return JSON.stringify(visible.map(member => {
@@ -1483,7 +1483,7 @@ function sanitizeStaffList(raw, session) {
     }
 
     const canViewPayroll = canViewAllPayroll || isScopedDoctorSettlement;
-    const canViewBankInfo = permissions.has('manage_staff') || isScopedDoctorSettlement;
+    const canViewBankInfo = permissions.has('view_payroll') || permissions.has('edit_payroll') || isScopedDoctorSettlement;
     const canViewNationalId = permissions.has('view_national_id');
     const canViewStaffContact = permissions.has('view_staff') || permissions.has('manage_staff');
     const canManageStaff = permissions.has('manage_staff');
