@@ -403,7 +403,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
-    notes: canViewTreatments ? patient.notes : undefined,
+    notes: canViewTreatmentSafetyInfo ? patient.notes : undefined,
     balance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.balance : 0,
   };
 }
