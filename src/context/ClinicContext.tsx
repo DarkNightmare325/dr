@@ -2083,7 +2083,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const setEmployeeDiscountDeduction = (paymentId: string, deductFromSalary: boolean): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll'))) {
       logAuditEvent('حقوق و دستمزد', 'رد تغییر تصمیم تخفیف کارکنان', 'مجوز تصمیم‌گیری درباره کسر تخفیف از حقوق وجود ندارد.', `رسید ${paymentId}`, 'failure');
       return false;
     }
@@ -2742,11 +2742,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateStaff = (id: string, updates: Partial<Staff>): boolean => {
+    const payrollFields = new Set<keyof Staff>([
+      'payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'doctorCommissionRates',
+      'doctorCommissionRateHistory', 'insuranceCommissionBasis', 'doctorCommissionSchedules', 'bankInfo',
+    ]);
+    const updateKeys = Object.keys(updates) as (keyof Staff)[];
+    const hasPayrollUpdates = updateKeys.some(key => payrollFields.has(key));
+    const hasProfileUpdates = updateKeys.some(key => !payrollFields.has(key));
+    if (hasPayrollUpdates && !hasPermission(currentUser, 'edit_payroll')) {
+      logAuditEvent('حقوق و دستمزد', 'رد ویرایش مشخصات مالی پرسنل', 'برای تغییر مدل حقوق، نرخ پرداخت، کارانه یا اطلاعات بانکی مجوز مستقل ویرایش حقوق لازم است.', id, 'failure');
+      return false;
+    }
     if (updates.status === 'inactive') {
       if (!requireAnyPermission(['delete_staff', 'manage_staff'], 'مدیریت پرسنل', 'غیرفعال‌سازی پرسنل')) return false;
-      if (Object.keys(updates).some(key => key !== 'status') &&
+      if (hasProfileUpdates && updateKeys.some(key => key !== 'status' && !payrollFields.has(key)) &&
           !requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش هم‌زمان مشخصات پرسنل')) return false;
-    } else if (!requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
+    } else if (hasProfileUpdates && !requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
+    if (!hasProfileUpdates && !hasPayrollUpdates) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
     const linkedAccount = users.find((user) => user.staffId === id);
@@ -2798,7 +2810,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addPayrollAdjustment = (staffId: string, adjustmentData: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>): boolean => {
-    if (!currentUser || !canExposeClinicData || !(currentUser.role === 'manager' || hasPermission(currentUser, 'edit_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!currentUser || !canExposeClinicData || !(currentUser.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش حقوقی', 'مجوز ثبت جزئیات فیش حقوقی وجود ندارد.', staffId, 'failure');
       return false;
     }
@@ -2830,7 +2842,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addStaffPayrollPayment = (staffId: string, periodKey: string, amount: number, method: string, note?: string): boolean => {
-    if (!requireAnyPermission(['create_payroll_payments', 'manage_staff'], 'حقوق و دستمزد', 'ثبت واریز حقوق')) return false;
+    if (!hasPermission(currentUser, 'create_payroll_payments')) { logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق فاقد مجوز', 'برای ثبت واریز حقوق، مجوز مستقل لازم است.', staffId, 'failure'); return false; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق', 'روز کاری بسته است؛ ثبت واریز جدید مجاز نیست.', staffId, 'failure');
       return false;
@@ -2887,7 +2899,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const setPayrollAdjustmentDeduction = (staffId: string, adjustmentId: string, deductFromSalary: boolean): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll'))) {
       logAuditEvent('حقوق و دستمزد', 'رد تصمیم قلم فیش', 'مجوز تصمیم‌گیری درباره کسر از حقوق وجود ندارد.', staffId, 'failure');
       return false;
     }
