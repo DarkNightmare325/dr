@@ -89,7 +89,8 @@ test('non-manager migration strips manager-only, unavailable and system-only per
     role: 'assistant',
     isActive: true,
     passwordHash: 'hash',
-    permissions: ['view_treatments', 'view_dental_chart', ...rejected],
+    permissions: ['view_treatments', 'view_dental_chart', ...rejected,
+      'edit_expenses', 'delete_expenses', 'approve_expenses'],
     permissionSchemaVersion: 1,
   }]);
   migratePermissionSchema(store);
