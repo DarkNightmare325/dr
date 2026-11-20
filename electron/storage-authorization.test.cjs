@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -3095,4 +3095,75 @@ test('accounting insurance receipt projection hides patient identity and private
   }));
   assert.equal(insuranceApprover[0].patientName, 'Private Patient');
   assert.equal(insuranceApprover[0].fileNumber, 123);
+});
+
+
+test('treatment creators receive referral cap data only, not full patient insurance records', () => {
+  const referral = {
+    id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One', number: 'R-10',
+    dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
+    preOpPhotoReceived: true, postOpPhotoReceived: true, createdAtJalali: '1405/08/29',
+  };
+  const patientRecord = patient({
+    insuranceNumber: 'SECRET-POLICY', insuranceExpiry: '1406/01/01',
+    referralLetters: [referral], balance: 900000,
+  });
+  const [treatmentCreator] = JSON.parse(sanitizePatientList([patientRecord], {
+    role: 'doctor', permissions: ['create_treatments'],
+  }));
+  assert.equal(treatmentCreator.insuranceNumber, undefined);
+  assert.equal(treatmentCreator.insuranceExpiry, undefined);
+  assert.equal(treatmentCreator.balance, 0);
+  assert.deepEqual(treatmentCreator.referralLetters, [{
+    id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One',
+    number: 'R-10', dateJalali: '1405/08/29', franchisePercent: 30,
+    insuranceCapAmount: 1500000, createdAtJalali: '1405/08/29',
+  }]);
+
+  const [insuranceViewer] = JSON.parse(sanitizePatientList([patientRecord], {
+    role: 'insurance_manager', permissions: ['view_insurance'],
+  }));
+  assert.equal(insuranceViewer.insuranceNumber, 'SECRET-POLICY');
+  assert.equal(insuranceViewer.referralLetters[0].preOpPhotoReceived, true);
+});
+
+test('treatment creators receive only active tariff fields required for treatment entry', () => {
+  const tariffs = [
+    {
+      id: 'tariff-active', insuranceId: 'ins-1', tariffType: 'insurance',
+      serviceCode: 'S-1', serviceName: 'Treatment A', freePrice: 800000,
+      contractPrice: 600000, insuranceShare: 420000, patientShare: 180000,
+      version: 'v2', validFromJalali: '1405/01/01', isActive: true,
+      internalNote: 'should not be projected',
+    },
+    {
+      id: 'tariff-inactive', serviceCode: 'S-OLD', serviceName: 'Old service',
+      freePrice: 100, contractPrice: 50, version: 'v1', isActive: false,
+    },
+  ];
+  const scoped = JSON.parse(sanitizeTariffList(tariffs, {
+    role: 'doctor', permissions: ['create_treatments'],
+  }));
+  assert.deepEqual(scoped, [{
+    id: 'tariff-active', insuranceId: 'ins-1', tariffType: 'insurance',
+    serviceCode: 'S-1', serviceName: 'Treatment A', freePrice: 800000,
+    contractPrice: 600000, version: 'v2', isActive: true,
+  }]);
+
+  const full = JSON.parse(sanitizeTariffList(tariffs, {
+    role: 'doctor', permissions: ['view_tariffs'],
+  }));
+  assert.equal(full.length, 2);
+  assert.equal(full[0].insuranceShare, 420000);
+});
+
+test('treatment creators receive insurer names and active status without contract details', () => {
+  const insurers = [{
+    id: 'ins-1', name: 'Insurer One', contractNumber: 'SECRET-CONTRACT',
+    validityJalali: '1406/01/01', capAmount: 5000000, isActive: true, notes: 'private note',
+  }];
+  const [scoped] = JSON.parse(sanitizeInsurerList(insurers, {
+    role: 'doctor', permissions: ['create_treatments'],
+  }));
+  assert.deepEqual(scoped, { id: 'ins-1', name: 'Insurer One', isActive: true });
 });
