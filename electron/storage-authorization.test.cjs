@@ -1811,6 +1811,15 @@ test('payment creation without history access preserves all existing receipts', 
 });
 
 
+test('staff name changes cannot desynchronize a linked user account', () => {
+  const existing = [{ id: 'staff-name', fullName: 'Maryam Ghasemi', nationalId: '1234567891',
+    role: 'receptionist', status: 'active', payModel: 'fixed', baseRate: 0 }];
+  const users = [{ id: 'user-name', role: 'receptionist', staffId: 'staff-name', isActive: false }];
+  assert.throws(() => mergeStaffUpdates(existing, [{ ...existing[0], fullName: 'Maryam G.' }], {
+    role: 'manager', userId: 'manager-1', permissions: [],
+  }, users), /تغییر نام پرسنل متصل به حساب/);
+});
+
 test('staff role changes cannot silently desynchronize a linked insurance-manager account', () => {
   const existing = [{
     id: 'staff-insurance', fullName: 'Insurance Operator', nationalId: '1234567891',

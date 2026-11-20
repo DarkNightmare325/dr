@@ -1646,6 +1646,10 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       if (linkedUsers.some(user => user.role !== next.role)) {
         throw new Error('تغییر نقش پرسنل متصل به حساب کاربری مجاز نیست؛ ابتدا اتصال حساب را با مدیر اصلاح کنید.');
       }
+      if (linkedUsers.length && typeof next.fullName === 'string' &&
+          next.fullName.trim().toLocaleLowerCase('fa-IR') !== String(previous.fullName || '').trim().toLocaleLowerCase('fa-IR')) {
+        throw new Error('تغییر نام پرسنل متصل به حساب تا زمان ویرایش هم‌زمان هویت حساب مجاز نیست.');
+      }
       if (linkedUsers.some(user => user.isActive && next.status !== 'active')) {
         throw new Error('ابتدا حساب ورود پرسنل را غیرفعال کنید؛ پرسنل دارای حساب فعال را نمی‌توان غیرفعال کرد.');
       }
