@@ -1092,6 +1092,14 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
   const additions = [];
   const seen = new Set(existingIds);
   for (const entry of incoming) {
+    // The renderer echoes the complete audit collection whenever any clinic state
+    // changes. Financial audit rows are created by Main and intentionally contain
+    // reserved fields. Existing IDs are immutable history, not new client events:
+    // ignore them before validating the shape of genuinely new renderer entries.
+    if (entry && typeof entry === 'object' && !Array.isArray(entry) &&
+        typeof entry.id === 'string' && existingIds.has(entry.id)) {
+      continue;
+    }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
         typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
         typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
