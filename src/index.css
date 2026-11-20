@@ -779,6 +779,7 @@
 /* Isolated clinic document printing: only the explicitly selected surface is rendered. */
 @media print {
   @page { size: A4 portrait; margin: 9mm; }
+  @page appointment-list { size: A4 landscape; margin: 7mm; }
   html, body, #root {
     width: 100% !important;
     height: auto !important;
@@ -856,6 +857,7 @@
     font-size: 8pt !important;
   }
   .appointment-list-print-surface[data-print-active="true"] {
+    page: appointment-list;
     width: 100% !important;
   }
 }
