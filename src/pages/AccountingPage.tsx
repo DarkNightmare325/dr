@@ -61,7 +61,10 @@ export const AccountingPage: React.FC = () => {
   const canCreateExpenses = hasPermission(currentUser, 'create_expenses') ||
     hasPermission(currentUser, 'manage_expenses');
   const canOpenExpenses = canViewExpenses || canCreateExpenses;
-  const canViewPayroll = hasPermission(currentUser, 'view_payroll') || canViewAccountingSummary;
+  const canViewPayroll = [
+    'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
+    'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ].some(permission => hasPermission(currentUser, permission)) || canViewAccountingSummary;
   const canViewInsuranceClaims = hasPermission(currentUser, 'view_insurance') ||
     hasPermission(currentUser, 'receive_insurance_payments') ||
     hasPermission(currentUser, 'manage_tariffs') || canViewAccountingSummary;
