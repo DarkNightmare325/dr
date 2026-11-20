@@ -17,6 +17,7 @@ import {
   Search,
   RotateCcw,
   Printer,
+  Download,
   Calendar,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
@@ -24,7 +25,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
 import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
-import { canViewAllInstallments } from '../utils/authorization';
+import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -79,6 +80,10 @@ export const AccountingPage: React.FC = () => {
   const expenseCategoryOptions = getOptionsFor('expenseCategory');
   const paymentMethodOptions = getOptionsFor('paymentMethod');
   const commissionPaymentMethods = paymentMethodOptions.map((option) => option.label);
+  const canExportAccounting = hasPermission(currentUser, 'export_accounting');
+  const canPrintPayments = hasPermission(currentUser, 'print_payments');
+  const canPrintExpenses = hasPermission(currentUser, 'print_expenses');
+  const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
   const canSettleDoctorCommissions = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('settle_doctors'));
   const canManageStaffPayroll = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_staff'));
   const canManageDoctorPayrollSettings = currentUser?.role === 'manager';
@@ -153,6 +158,33 @@ export const AccountingPage: React.FC = () => {
     setExpenseDesc('');
   };
 
+  const handleExportAccounting = () => {
+    const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
+    const rows: unknown[][] = [
+      ['نوع سند', 'شماره/شناسه', 'تاریخ', 'شماره پرونده', 'نام بیمار/طرف حساب', 'شرح', 'مبلغ (ریال)', 'روش پرداخت', 'ثبت‌کننده'],
+      ...payments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
+      ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
+      ...insuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
+      ...(canViewFinancialBalance ? patients.filter(patient => patient.isActive && patient.balance !== 0).map(patient => [
+        'مانده بیمار', patient.fileNumber, '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
+        patient.balance > 0 ? 'بدهکار' : 'بستانکار', patient.balance, '', '',
+      ]) : []),
+      ...claims.map(claim => ['مطالبه بیمه', claim.id, claim.submissionDateJalali || '', claim.fileNumber, claim.patientName,
+        claim.serviceName + ' · ' + claim.status, claim.expectedInsuranceAmount ?? claim.claimedAmount, '', '']),
+    ];
+    if (rows.length === 1) {
+      alert('اطلاعات قابل خروجی در بخش‌های مجاز این حساب وجود ندارد.');
+      return;
+    }
+    const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'clinic-accounting-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   // Debtor patients
   const debtorPatients = patients.filter((p) => p.balance > 0);
 
@@ -212,7 +244,10 @@ export const AccountingPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canExportAccounting && <button type="button" onClick={handleExportAccounting} className="h-10 px-3 rounded-xl border border-[#3D4050] bg-[#2B2D39] text-[#D8D7E1] hover:bg-[#343644] text-xs font-bold flex items-center gap-1.5">
+            <Download size={14} /> خروجی حسابداری
+          </button>}
           <input
             type="text"
             value={patientLookupQuery}
@@ -362,10 +397,10 @@ export const AccountingPage: React.FC = () => {
           <div className="print-surface accounting-journal-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-3">
               <h3 className="text-sm font-bold text-[#F4F3F8]">آخرین فیش‌های دریافتی صندوق و پوز</h3>
-              <button onClick={() => printElement('.accounting-journal-print-surface')} className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
+              {canPrintPayments && <button type="button" onClick={() => printElement('.accounting-journal-print-surface')} className="no-print text-xs text-[#B9B8C8] hover:text-[#F4F3F8] flex items-center gap-1">
                 <Printer size={13} />
                 <span>چاپ دفتر روزنامه</span>
-              </button>
+              </button>}
             </div>
 
             <div className="overflow-x-auto">
