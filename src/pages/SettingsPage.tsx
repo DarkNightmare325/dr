@@ -473,6 +473,28 @@ export const SettingsPage: React.FC = () => {
 
   const canManageFeatures = hasPermission(currentUser, 'manage_features');
   const canManageSettings = hasPermission(currentUser, 'manage_settings');
+  const canExportAudit = hasPermission(currentUser, 'export_audit');
+  const handleExportAudit = () => {
+    const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
+    const rows: unknown[][] = [
+      ['زمان', 'شناسه عامل', 'نام عامل', 'ماژول', 'عملیات', 'هدف', 'جزئیات', 'نتیجه', 'دلیل'],
+      ...auditLogs.map(log => [
+        log.timestampJalali, log.actorId, log.actorName, log.module,
+        log.action, log.target || '', log.details || '', log.outcome, log.reason || '',
+      ]),
+    ];
+    if (auditLogs.length === 0) {
+      alert('رویدادی برای خروجی وجود ندارد.');
+      return;
+    }
+    const csv = '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'clinic-audit-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   if (!canManageSettings) {
     const activeOptions = configurableOptions.filter(option => option.isActive);
@@ -1236,7 +1258,12 @@ export const SettingsPage: React.FC = () => {
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               سیاهه ممیزی امنیتی و لاگ رویدادها (Immutable Audit Trail)
             </h3>
-            <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
+            <div className="flex items-center gap-2">
+              {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] hover:bg-[#343644] flex items-center gap-1.5">
+                <Download size={14} /> خروجی ممیزی
+              </button>}
+              <span className="text-xs text-[#85869A]">غیرقابل ویرایش یا حذف توسط کاربران</span>
+            </div>
           </div>
 
           <div className="overflow-x-auto text-xs">
