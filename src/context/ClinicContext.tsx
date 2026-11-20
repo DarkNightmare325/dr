@@ -79,8 +79,12 @@ interface DeviceSecurityStatus {
   } | null;
 }
 
+type AuthBootstrapStatus = 'checking' | 'login' | 'first-run' | 'recovery';
+
 interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
+  authBootstrapStatus: AuthBootstrapStatus;
+  authBootstrapMessage: string | null;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -90,7 +94,7 @@ interface ClinicContextType {
   logout: () => void;
   users: User[];
   hasExistingUsers: boolean;
-  initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<boolean>;
+  initializeFirstManager: (data: { username: string; fullName: string; password: string }) => Promise<{ success: boolean; message?: string }>;
   addUser: (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }) => Promise<Omit<User, 'passwordHash'> | null>;
   updateUser: (userId: string, updates: Pick<User, 'isActive'>) => boolean;
   updateOwnToothNumberDisplay: (display: ToothNumberDisplay) => boolean;
@@ -234,6 +238,12 @@ let lastInstallmentPlanNumber = 200;
 declare global {
   interface Window {
     clinicAuth?: {
+      status: () => Promise<{
+        hasUsers: boolean;
+        hasClinicData: boolean;
+        requiresFirstRun: boolean;
+        securityStatus?: DeviceSecurityStatus | null;
+      }>;
       securityStatus: () => DeviceSecurityStatus;
       unlockDevice: (token: unknown) => Promise<{ ok: boolean }>;
     };
@@ -400,6 +410,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [securityStatus, setSecurityStatus] = useState<DeviceSecurityStatus | null>(() => {
     try { return isPackagedDesktopRuntime() ? (window.clinicAuth?.securityStatus?.() || null) : null; } catch { return null; }
   });
+  const [authBootstrapStatus, setAuthBootstrapStatus] = useState<AuthBootstrapStatus>(
+    () => isPackagedDesktopRuntime() ? 'checking' : 'first-run'
+  );
+  const [authBootstrapMessage, setAuthBootstrapMessage] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
@@ -415,6 +429,43 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     window.addEventListener('clinic-storage-error', handleStorageError);
     return () => window.removeEventListener('clinic-storage-error', handleStorageError);
+  }, []);
+
+  // Renderer storage reads are intentionally denied before authentication. Ask the
+  // main process for a non-sensitive bootstrap status instead of interpreting null
+  // as proof that this is a brand-new clinic database.
+  useEffect(() => {
+    if (!isPackagedDesktopRuntime()) return;
+    let active = true;
+    const auth = window.clinicAuth;
+    if (!auth?.status) {
+      setAuthBootstrapMessage('وضعیت حساب‌های کاربری از پردازش امن برنامه دریافت نشد.');
+      setAuthBootstrapStatus('recovery');
+      return;
+    }
+    auth.status().then((status) => {
+      if (!active) return;
+      if (status.securityStatus) setSecurityStatus(status.securityStatus);
+      if (status.securityStatus?.locked || status.hasUsers) {
+        setAuthBootstrapMessage(null);
+        setAuthBootstrapStatus('login');
+      } else if (status.hasClinicData) {
+        setAuthBootstrapMessage('اطلاعات قبلی مطب در پایگاه داده شناسایی شد، اما حساب کاربری قابل ورود وجود ندارد. برای جلوگیری از بازنویسی اطلاعات، ساخت مدیر جدید غیرفعال شده است؛ نسخه پشتیبان معتبر را بازیابی کنید.');
+        setAuthBootstrapStatus('recovery');
+      } else if (status.requiresFirstRun) {
+        setAuthBootstrapMessage(null);
+        setAuthBootstrapStatus('first-run');
+      } else {
+        setAuthBootstrapMessage('وضعیت پایگاه داده برای راه‌اندازی اولیه قابل تأیید نیست؛ برای حفظ اطلاعات، بازیابی امن لازم است.');
+        setAuthBootstrapStatus('recovery');
+      }
+    }).catch((error) => {
+      if (!active) return;
+      console.error('Could not inspect clinic authentication status:', error);
+      setAuthBootstrapMessage('وضعیت پایگاه داده یا حساب‌های کاربری قابل تأیید نیست. برای جلوگیری از بازنویسی اطلاعات، ابتدا نسخه پشتیبان معتبر را بررسی و بازیابی کنید.');
+      setAuthBootstrapStatus('recovery');
+    });
+    return () => { active = false; };
   }, []);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
   const LEGACY_TECH_ADMIN_PERMISSIONS: User['permissions'] = [
@@ -772,22 +823,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveModule('dashboard');
   };
 
-  const initializeFirstManager = async (data: { username: string; fullName: string; password: string }): Promise<boolean> => {
-    if (hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) return false;
+  const initializeFirstManager = async (data: { username: string; fullName: string; password: string }): Promise<{ success: boolean; message?: string }> => {
+    const genericFailure = 'ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره راه‌اندازی کنید.';
+    if (isPackagedDesktopRuntime() && authBootstrapStatus !== 'first-run') {
+      return { success: false, message: 'این پایگاه داده برای راه‌اندازی مدیر جدید تأیید نشده است؛ برای حفظ اطلاعات، عملیات متوقف شد.' };
+    }
+    if (hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) {
+      return { success: false, message: 'ذخیره‌سازی امن آماده نیست یا عملیات دیگری در حال انجام است؛ اطلاعات موجود تغییر نکرد.' };
+    }
     firstManagerInitializationInProgress = true;
     try {
       if (isPackagedDesktopRuntime()) {
         const manager = await (window as any).clinicAuth.setup({ username: data.username, fullName: data.fullName, password: data.password });
-        if (!manager) return false;
+        if (!manager) return { success: false, message: genericFailure };
         // The main process has already created the account and authenticated this renderer.
         // Keep that session alive instead of reloading and discarding it.
         // Re-read the complete persisted user record, including its password hash,
         // so the renderer never writes a redacted public user over the secure database.
         setUsers(loadFromStorage<User[]>('users', []));
         setCurrentUser(manager as User);
-        return true;
+        setAuthBootstrapStatus('login');
+        return { success: true };
       }
-      if (users.length !== 0) return false;
+      if (users.length !== 0) return { success: false, message: 'حساب کاربری از قبل وجود دارد؛ ابتدا وارد شوید.' };
       const permissions: Permission[] = [
         'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
         'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
@@ -803,9 +861,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
       localStorage.setItem('saadat_users', JSON.stringify([firstManager]));
       setUsers([firstManager]); setCurrentUser(firstManager);
-      return true;
-    } catch (error) { console.error('Initial manager setup failed:', error); return false; }
-    finally { firstManagerInitializationInProgress = false; }
+      setAuthBootstrapStatus('login');
+      return { success: true };
+    } catch (error) {
+      console.error('Initial manager setup failed:', error);
+      const rawMessage = error instanceof Error ? error.message : '';
+      const message = rawMessage.includes('اطلاعات قبلی')
+        ? 'این پایگاه داده شامل اطلاعات قبلی مطب است. ساخت مدیر جدید روی آن مجاز نیست؛ نسخه پشتیبان معتبر را از بخش بازیابی وارد کنید.'
+        : rawMessage.includes('راه‌اندازی مدیر فقط')
+          ? 'این نصب قبلاً راه‌اندازی شده است و ساخت مدیر جدید مجاز نیست. با حساب موجود وارد شوید یا نسخه پشتیبان معتبر را بازیابی کنید.'
+          : rawMessage.includes('قفل امنیتی')
+            ? rawMessage
+            : genericFailure;
+      return { success: false, message };
+    } finally {
+      firstManagerInitializationInProgress = false;
+    }
   };
 
   const addUser = async (userData: Omit<User, 'id' | 'passwordHash'> & { password: string }): Promise<Omit<User, 'passwordHash'> | null> => {
@@ -3211,7 +3282,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const restoreBackup = async (backupJson: string, password?: string, manager?: { username: string; password: string }): Promise<boolean> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.restoreBackup) {
-      const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+      const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning) || authBootstrapStatus === 'recovery';
       const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
       if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
           (currentUser !== null && !managerAuthorized) ||
@@ -3224,7 +3295,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         throw new Error(error instanceof Error ? error.message : 'بازیابی نسخه پشتیبان ناموفق بود.');
       }
     }
-    const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning);
+    const recoveryMode = hasStorageReadFailure || hasStorageWriteFailure || Boolean(storageWarning) || authBootstrapStatus === 'recovery';
     const managerAuthorized = Boolean(currentUser && canManageClinicBackup(currentUser));
     if ((!recoveryMode && (!canExposeClinicData || !managerAuthorized)) ||
         (currentUser !== null && !managerAuthorized) ||
@@ -3412,13 +3483,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       value={{
         currentUser: clientCurrentUser,
         securityStatus,
+        authBootstrapStatus,
+        authBootstrapMessage,
         storageWarning,
         dismissStorageWarning,
         login,
         changeOwnPassword,
         logout,
         users: clientUsers,
-        hasExistingUsers: users.length > 0 || Boolean(securityStatus?.locked),
+        hasExistingUsers: authBootstrapStatus === 'login' || users.length > 0 || Boolean(securityStatus?.locked),
         initializeFirstManager,
         addUser,
         updateUser,

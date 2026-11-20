@@ -132,6 +132,29 @@ test('fresh install provisions exactly one restricted support account and requir
   assert.throws(() => service.requireManager(21), /فقط برای مدیر مطب/);
 });
 
+test('auth status identifies a genuinely empty licensed store as first run', () => {
+  const store = fakeStore();
+  store.setItem('users', JSON.stringify([]));
+  const service = new ClinicAuthService({ store });
+  assert.deepEqual(service.getStatus(), {
+    hasUsers: false,
+    hasClinicData: false,
+    requiresFirstRun: true,
+  });
+});
+
+test('auth status requires recovery when clinic data exists without users', () => {
+  const store = fakeStore();
+  store.setItem('users', JSON.stringify([]));
+  store.setItem('patients', JSON.stringify([]));
+  const service = new ClinicAuthService({ store });
+  assert.deepEqual(service.getStatus(), {
+    hasUsers: false,
+    hasClinicData: true,
+    requiresFirstRun: false,
+  });
+});
+
 test('licensed fresh installation can create its first manager without a bootstrap account', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });

@@ -464,7 +464,10 @@ ipcMain.handle('clinic-license:activate', async (event, token) => {
 
 ipcMain.handle('clinic-auth:status', (event) => {
   if (!isTrustedStorageSender(event)) throw new Error('وضعیت احراز هویت از مبدأ نامعتبر رد شد.');
-  if (deviceSecurity?.isLocked()) return { hasUsers: true, securityStatus: deviceSecurity.getStatus() };
+  if (deviceSecurity?.isLocked()) return {
+    hasUsers: true, hasClinicData: true, requiresFirstRun: false,
+    securityStatus: deviceSecurity.getStatus(),
+  };
   if (storageStartupError || !clinicStore || !clinicAuth) throw new Error('وضعیت احراز هویت در دسترس نیست.');
   return { ...clinicAuth.getStatus(), securityStatus: deviceSecurity?.getStatus() || null };
 });

@@ -871,3 +871,61 @@
     width: 100% !important;
   }
 }
+
+
+/* Global form-control contrast: these rules intentionally cover authentication,
+   setup and recovery views as well as the main workspace. */
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+) {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+  border-color: var(--border);
+  caret-color: var(--primary);
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea
+)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1;
+}
+
+:root[data-theme] option {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+):disabled {
+  color: var(--text-muted) !important;
+  opacity: .72;
+  cursor: not-allowed;
+}
+
+:root[data-theme] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select
+):focus-visible {
+  border-color: var(--primary) !important;
+  outline: 2px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  outline-offset: 1px;
+}
+
+:root[data-theme] input:-webkit-autofill,
+:root[data-theme] input:-webkit-autofill:hover,
+:root[data-theme] input:-webkit-autofill:focus,
+:root[data-theme] textarea:-webkit-autofill,
+:root[data-theme] select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-primary) !important;
+  caret-color: var(--text-primary) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
+  box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
+}

@@ -29,8 +29,9 @@ export const FirstRunSetup: React.FC = () => {
     }
     setBusy(true);
     try {
-      if (!await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), password })) {
-        setError('ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره اجرا کنید.');
+      const result = await initializeFirstManager({ username: normalizedUsername, fullName: fullName.trim(), password });
+      if (!result.success) {
+        setError(result.message || 'ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره اجرا کنید.');
       }
     } catch {
       setError('ساخت رمز امن ناموفق بود. دوباره تلاش کنید.');

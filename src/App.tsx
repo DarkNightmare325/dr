@@ -46,7 +46,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, activeModule, setActiveModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
   // Keep the explicitly selected patient when opening Documents from an insurance referral.
   // The patient context is still cleared on every other module transition.
@@ -81,9 +81,13 @@ const AppContent: React.FC = () => {
         <WindowFrame />
         {storageAlert}
         <div className="flex-1 overflow-auto">
-          {storageWarning
-            ? <StorageRecovery />
-            : !hasExistingUsers ? <FirstRunSetup /> : <LoginScreen />}
+          {authBootstrapStatus === 'checking'
+            ? <div role="status" aria-live="polite" className="min-h-full flex items-center justify-center p-6 text-sm text-[#B9B8C8]">در حال بررسی امن وضعیت اطلاعات مطب…</div>
+            : authBootstrapStatus === 'recovery'
+              ? <StorageRecovery />
+              : authBootstrapStatus === 'first-run' && !hasExistingUsers
+                ? <FirstRunSetup />
+                : <LoginScreen />}
         </div>
       </div>
     );

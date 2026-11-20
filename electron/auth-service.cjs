@@ -163,7 +163,16 @@ class ClinicAuthService {
   }
 
   getStatus() {
-    return Object.freeze({ hasUsers: this.readUsers().length > 0 });
+    const hasUsers = this.readUsers().length > 0;
+    // The users collection itself may legitimately be an empty array on a licensed
+    // first run. Detect clinic records separately so an existing database without
+    // an account is routed to recovery, never to a destructive first-manager setup.
+    const hasClinicData = BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null);
+    return Object.freeze({
+      hasUsers,
+      hasClinicData,
+      requiresFirstRun: !hasUsers && !hasClinicData,
+    });
   }
 
   async setupFirstManager(input, webContentsId) {
