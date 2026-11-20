@@ -1000,6 +1000,32 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
 }
 
 function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, existingAuditRaw, now = new Date()) {
+  // A single-key write has no companion renderer state to disambiguate financial
+  // redaction. Reject attempted non-redacted financial edits from users who cannot
+  // read those fields; mergeTreatments still preserves zeroed UI placeholders on
+  // ordinary metadata updates.
+  const existingRows = parseRecordArray(existingTreatmentsRaw, 'درمان‌های ذخیره‌شده');
+  const incomingRows = parseRecordArray(incomingTreatmentsRaw, 'درمان‌های ارسالی');
+  const before = recordMap(existingRows, 'درمان');
+  const canReadFinancials = session?.role === 'manager' ||
+    (session?.permissions || []).includes('view_financial_balance');
+  if (!canReadFinancials) {
+    for (const next of incomingRows) {
+      const previous = before.get(next.id);
+      if (!previous) continue;
+      const changedFinancialFields = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(field =>
+        isTreatmentFinancialField(field) && field !== 'isInsuranceOnly' &&
+        JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))
+      );
+      const containsNonRedactedValue = changedFinancialFields.some(field => {
+        const value = next[field];
+        return value !== undefined && value !== null && value !== '' && value !== false && value !== 0;
+      });
+      if (containsNonRedactedValue) {
+        throw new Error('برای تغییر اطلاعات مالی درمان، دسترسی مشاهده و مجوز مستقل اطلاعات مالی لازم است.');
+      }
+    }
+  }
   const treatments = mergeTreatments(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, getCurrentJalaliDateTehran(now));
   const financialEvents = createTreatmentFinancialAuditEvents(
     existingTreatmentsRaw, treatments, session, usersRaw, now,

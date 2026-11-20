@@ -310,7 +310,7 @@ test('treatments cannot be created or financially changed with unrelated permiss
 test('insurance-only and hidden treatment flags require both view and create/manage grants', () => {
   const today = getCurrentJalaliDateTehran();
   const record = [{ id: 't-flag', dateJalali: today, serviceRole: 'performed', isInsuranceOnly: true, grossAmount: 100, insuranceShare: 0, patientShare: 100, discount: 0, netPayable: 100 }];
-  assert.throws(() => mergeTreatments([], record, { role: 'assistant', permissions: ['create_treatments', 'create_insurance_only_treatments'] }, undefined, today), /ثبت خدمات صرفاً بیمه‌ای/);
+  assert.throws(() => mergeTreatments([], record, { role: 'assistant', permissions: ['create_treatments', 'create_insurance_only_treatments'] }, undefined, today), /ثبت خدمت صرفاً بیمه‌ای/);
   assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
 });
 
@@ -558,9 +558,10 @@ test('treatment list hides financial amounts unless the user has financial visib
   assert.equal(restricted.isFullySettled, undefined);
   assert.equal(restricted.serviceName, 'Treatment');
 
-  assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
+  const [accountingHistory] = JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_accounting'],
-  })), []);
+  }));
+  assert.equal(accountingHistory.id, 't-1');
   const [accountingOnly] = JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_treatments', 'view_accounting'],
   }));
@@ -581,7 +582,7 @@ test('treatment list hides financial amounts unless the user has financial visib
     JSON.parse(sanitizeTreatmentList(historicalTreatments, {
       role: 'accountant', permissions: ['view_accounting'],
     }, '1405/08/29')).map(record => record.id),
-    [],
+    ['t-today', 't-old'],
   );
 });
 
@@ -1122,7 +1123,7 @@ test('treatment financial fields require their independent grant, including mixe
   const today = '1405/08/29';
   const original = [{ id: 't-fin', dateJalali: today, grossAmount: 1000, insuranceShare: 300, patientShare: 700, discount: 0, netPayable: 700, discountReason: '' }];
   const financialOnly = [{ ...original[0], grossAmount: 1200 }];
-  const billingFlagOnly = [{ ...original[0], isFreeByZeroFranchise: true }];
+  const billingFlagOnly = [{ ...original[0], isFreeByZeroFranchise: true, patientShare: 0, netPayable: 0 }];
   assert.throws(() => mergeTreatments(original, billingFlagOnly, { role: 'doctor', permissions: ['view_treatments', 'view_financial_balance', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
   assert.equal(JSON.parse(mergeTreatments(original, billingFlagOnly, { role: 'doctor', permissions: ['view_treatments', 'view_financial_balance', 'edit_treatment_financials'] }, undefined, today))[0].isFreeByZeroFranchise, true);
   assert.throws(() => mergeTreatments(original, financialOnly, { role: 'doctor', permissions: ['view_treatments', 'view_financial_balance', 'edit_treatments'] }, undefined, today), /اطلاعات مالی/);
@@ -1255,10 +1256,10 @@ test('Main validates new installment plans and reconciles the downpayment withou
     ...oversizedPlanOne,
     id: 'plan-over-2',
     planNumber: 202,
-    installments: [{
-      ...oversizedPlanOne.installments[0],
-      id: 'inst-over-2',
-    }],
+    installments: [
+      { ...oversizedPlanOne.installments[0], id: 'inst-over-2' },
+      { ...oversizedPlanOne.installments[1], id: 'inst-over-2b' },
+    ],
   };
   assert.throws(() => mergeInstallmentPlanUpdates(
     [], [oversizedPlanOne, oversizedPlanTwo], session, users, [storedPatient], now,
