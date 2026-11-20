@@ -97,6 +97,36 @@ test('all-history patient and treatment permissions expose the corresponding pro
   assert.equal(treatmentViewer.nationalId, '');
 });
 
+test('treatment creators receive clinical safety fields without patient notes or treatment history', () => {
+  const source = patient({
+    balance: 800000,
+    drugAllergies: 'Allergy',
+    chronicDiseases: 'Condition',
+    currentMedications: 'Medication',
+    imagingHandedToReception: true,
+    notes: 'Private clinical note',
+    insuranceNumber: 'INS-PRIVATE',
+    referralLetters: [{ id: 'ref-1', number: 'R-1' }],
+  });
+  const [result] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['create_treatments'],
+  }));
+
+  assert.equal(result.drugAllergies, 'Allergy');
+  assert.equal(result.chronicDiseases, 'Condition');
+  assert.equal(result.currentMedications, 'Medication');
+  assert.equal(result.imagingHandedToReception, true);
+  assert.equal(result.notes, undefined);
+  assert.equal(result.balance, 0);
+  assert.equal(result.insuranceNumber, undefined);
+  assert.equal(result.referralLetters, undefined);
+
+  const [historyViewer] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_treatments'],
+  }));
+  assert.equal(historyViewer.notes, 'Private clinical note');
+});
+
 test('patient list IPC redacts financial, insurance, and clinical fields without their permissions', () => {
   const record = patient({
     balance: 725000,
