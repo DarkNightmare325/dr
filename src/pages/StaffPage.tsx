@@ -306,9 +306,9 @@ export const StaffPage: React.FC = () => {
     const grants = currentUser?.permissions || [];
     if (currentUser?.role === 'manager' || grants.some(permission =>
       ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission))) return 'shifts';
-    if (grants.some(permission => ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
+    if (grants.some(permission => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
     if (grants.some(permission =>
-      ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
+      ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
     return 'users';
   });
 
