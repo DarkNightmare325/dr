@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -643,4 +643,53 @@ test('payroll-only shift visibility includes calculation inputs but hides shift-
   const shiftViewer = { role: 'assistant', permissions: ['view_shifts'] } as const;
   assert.equal(canReadPayrollShiftData(shiftViewer), false);
   assert.deepEqual(redactShiftForPayroll(shiftViewer, shift), shift);
+});
+
+
+test('payroll users receive only the payment fields needed for salary deductions', () => {
+  const rows = [
+    {
+      id: 'employee-discount', receiptNumber: 55, fileNumber: 10, patientName: 'بیمار محرمانه',
+      grossAmount: 900000, discount: 50000, discountCategory: 'employee' as const,
+      discountEmployeeId: 'staff-1', discountEmployeeName: 'پرسنل یک', discountDeductFromSalary: true,
+      netAmount: 850000, cashAmount: 850000, cardAmount: 0, paymentMethod: 'نقدی',
+      dateJalali: '1405/08/29', time: '10:00', trackingNumber: 'private-tracking', notes: 'یادداشت خصوصی',
+    },
+    {
+      id: 'doctor-discount', receiptNumber: 56, fileNumber: 11, patientName: 'بیمار دیگر',
+      grossAmount: 700000, discount: 30000, discountCategory: 'doctor' as const,
+      discountDoctorId: 'doctor-1', netAmount: 670000, cashAmount: 670000, cardAmount: 0,
+      paymentMethod: 'کارت', dateJalali: '1405/08/29', time: '11:00',
+    },
+    {
+      id: 'ordinary-receipt', receiptNumber: 57, fileNumber: 12, patientName: 'بیمار سوم',
+      grossAmount: 600000, discount: 0, netAmount: 600000, cashAmount: 600000, cardAmount: 0,
+      paymentMethod: 'کارت', dateJalali: '1405/08/29', time: '12:00',
+    },
+  ] as unknown as import('../types').PaymentRecord[];
+
+  const payroll = filterPayrollDiscountPayments(
+    { role: 'accountant', permissions: ['view_payroll'] }, rows,
+  );
+  assert.deepEqual(payroll.map(item => item.id), ['employee-discount', 'doctor-discount']);
+  assert.equal(payroll[0].discountEmployeeId, 'staff-1');
+  assert.equal(payroll[0].discountDeductFromSalary, true);
+  assert.equal(payroll[1].discountDoctorId, 'doctor-1');
+  for (const item of payroll) {
+    assert.equal(item.patientName, '');
+    assert.equal(item.fileNumber, 0);
+    assert.equal(item.receiptNumber, 0);
+    assert.equal(item.grossAmount, 0);
+    assert.equal(item.netAmount, 0);
+    assert.equal(item.paymentMethod, '');
+    assert.equal(item.trackingNumber, undefined);
+    assert.equal(item.notes, undefined);
+  }
+
+  const settlement = filterPayrollDiscountPayments(
+    { role: 'accountant', permissions: ['settle_doctors'] }, rows,
+  );
+  assert.deepEqual(settlement.map(item => item.id), ['doctor-discount']);
+  assert.equal(settlement[0].discountEmployeeId, undefined);
+  assert.equal(settlement[0].discountDeductFromSalary, undefined);
 });
