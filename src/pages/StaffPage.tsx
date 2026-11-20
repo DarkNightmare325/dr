@@ -236,6 +236,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'edit_inventory_items', label: 'ویرایش کالا' },
       { key: 'delete_inventory_items', label: 'حذف کالا' },
       { key: 'adjust_inventory', label: 'اصلاح موجودی و ثبت تعدیل' },
+      { key: 'export_inventory', label: 'خروجی اطلاعات انبار' },
     ],
   },
   {
