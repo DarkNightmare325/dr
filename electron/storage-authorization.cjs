@@ -688,7 +688,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
       const nextNationalId = normalizeNationalId(candidate.nationalId);
       const previousNationalId = normalizeNationalId(previous.nationalId);
-      if (nextNationalId !== previousNationalId) {
+      if ((session.role === 'manager' || session.permissions.includes('view_national_id')) && nextNationalId !== previousNationalId) {
         if (!isValidNationalId(nextNationalId)) throw new Error('کد ملی جدید پرونده معتبر نیست.');
         if (existing.some(record => record.id !== previous.id &&
             normalizeNationalId(record.nationalId) === nextNationalId)) {
