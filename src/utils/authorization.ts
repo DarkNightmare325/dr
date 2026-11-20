@@ -305,6 +305,11 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
   }
   if (!hasPermission(user, 'view_insurance_only_treatments')) delete safe.isInsuranceOnly;
   if (hasPermission(user, 'view_financial_balance')) return safe;
+  for (const field of [
+    'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
+    'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',
+    'referralCapExcessToPatient', 'referralCapOverrunConfirmed',
+  ] as const) delete safe[field];
   return {
     ...safe,
     grossAmount: 0,
