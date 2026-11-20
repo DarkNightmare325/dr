@@ -835,3 +835,33 @@ test('treatment creation can read referral cap inputs without revealing policy i
     createdAtJalali: '1405/08/29',
   }]);
 });
+
+
+test('doctor and assistant selector grants never reveal the staff directory or open staff management', () => {
+  const roster = [
+    { id: 'doctor-1', fullName: 'پزشک یک', nationalId: '0012345678', phone: '09120000001', role: 'doctor', payModel: 'fixed', baseRate: 900000, status: 'active', startDateJalali: '1405/01/01', bankInfo: 'private-bank' },
+    { id: 'assistant-1', fullName: 'دستیار یک', nationalId: '0012345679', phone: '09120000002', role: 'assistant', payModel: 'hourly', baseRate: 300000, status: 'active', startDateJalali: '1405/01/01' },
+    { id: 'receptionist-1', fullName: 'پذیرش یک', nationalId: '0012345680', phone: '09120000003', role: 'receptionist', payModel: 'fixed', baseRate: 500000, status: 'active', startDateJalali: '1405/01/01' },
+  ] as unknown as import('../types').Staff[];
+
+  const doctorPicker = { role: 'receptionist', permissions: ['select_doctors'] } as const;
+  const doctorsOnly = filterStaffListForPermission(doctorPicker, roster);
+  assert.deepEqual(doctorsOnly.map(item => item.id), ['doctor-1']);
+  assert.equal(doctorsOnly[0].fullName, 'پزشک یک');
+  assert.equal(doctorsOnly[0].phone, '');
+  assert.equal(doctorsOnly[0].nationalId, '');
+  assert.equal(doctorsOnly[0].baseRate, 0);
+  assert.equal(doctorsOnly[0].bankInfo, undefined);
+  assert.equal(canReadStaffCollection(doctorPicker), true);
+  assert.equal(canAccessClinicModule(doctorPicker, 'staff'), false);
+
+  const assistantPicker = { role: 'doctor', permissions: ['select_assistants'] } as const;
+  const assistantsOnly = filterStaffListForPermission(assistantPicker, roster);
+  assert.deepEqual(assistantsOnly.map(item => item.id), ['assistant-1']);
+  assert.equal(assistantsOnly[0].phone, '');
+  assert.equal(assistantsOnly[0].nationalId, '');
+  assert.equal(assistantsOnly[0].baseRate, 0);
+  assert.equal(canAccessClinicModule(assistantPicker, 'staff'), false);
+
+  assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['view_staff'] }, 'staff'), true);
+});

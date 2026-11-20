@@ -371,3 +371,16 @@ test('only payroll approvers can persist salary-deduction decisions in payment r
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, 'payments', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_payroll_payments'] }, 'payments', 'write'), false);
 });
+
+
+test('staff selector grants allow read-only staff identity projections without directory or write access', () => {
+  const doctorPicker = { role: 'receptionist', permissions: ['select_doctors'] };
+  const assistantPicker = { role: 'doctor', permissions: ['select_assistants'] };
+
+  assert.equal(hasKeyPermission(doctorPicker, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission(doctorPicker, 'staff', 'write'), false);
+  assert.equal(hasKeyPermission(doctorPicker, 'users', 'read'), false);
+  assert.equal(hasKeyPermission(doctorPicker, 'shifts', 'read'), false);
+  assert.equal(hasKeyPermission(assistantPicker, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission(assistantPicker, 'staff', 'write'), false);
+});

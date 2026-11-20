@@ -3276,3 +3276,29 @@ test('edit-patient readers receive demographics but not national ID without its 
   assert.equal(editor.address, 'Address');
   assert.equal(editor.nationalId, '');
 });
+
+
+test('staff IPC selector grants return only the active selected role without directory details', () => {
+  const roster = [
+    { id: 'doc-1', fullName: 'Doctor One', nationalId: '1234567890', phone: '09120000001', role: 'doctor', status: 'active', payModel: 'fixed', baseRate: 900000, startDateJalali: '1405/01/01', bankInfo: 'doctor-bank' },
+    { id: 'assist-1', fullName: 'Assistant One', nationalId: '1234567891', phone: '09120000002', role: 'assistant', status: 'active', payModel: 'hourly', baseRate: 300000, startDateJalali: '1405/01/01', bankInfo: 'assistant-bank' },
+    { id: 'reception-1', fullName: 'Reception One', nationalId: '1234567892', phone: '09120000003', role: 'receptionist', status: 'active', payModel: 'fixed', baseRate: 500000, startDateJalali: '1405/01/01', bankInfo: 'reception-bank' },
+    { id: 'inactive-doc', fullName: 'Inactive Doctor', nationalId: '1234567893', phone: '09120000004', role: 'doctor', status: 'inactive', payModel: 'fixed', baseRate: 1000000, startDateJalali: '1405/01/01', bankInfo: 'inactive-bank' },
+  ];
+
+  const doctors = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['select_doctors'] }));
+  assert.deepEqual(doctors.map(item => item.id), ['doc-1']);
+  assert.equal(doctors[0].fullName, 'Doctor One');
+  assert.equal(doctors[0].phone, '');
+  assert.equal(doctors[0].nationalId, '');
+  assert.equal(doctors[0].baseRate, 0);
+  assert.equal(doctors[0].bankInfo, undefined);
+  assert.equal(doctors[0].notes, undefined);
+
+  const assistants = JSON.parse(sanitizeStaffList(roster, { role: 'doctor', permissions: ['select_assistants'] }));
+  assert.deepEqual(assistants.map(item => item.id), ['assist-1']);
+  assert.equal(assistants[0].phone, '');
+  assert.equal(assistants[0].nationalId, '');
+  assert.equal(assistants[0].baseRate, 0);
+  assert.equal(assistants[0].bankInfo, undefined);
+});

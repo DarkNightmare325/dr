@@ -233,3 +233,21 @@ test('existing users can log in after migration with the original password hash'
   assert.equal(sessionUser.id, 'legacy-user-1');
   assert.deepEqual(service.requireSession(77).permissions, ['view_accounting']);
 });
+
+
+test('new staff selector permissions survive migration without granting staff directory access', () => {
+  const store = makeStore([{
+    id: 'selector-user',
+    username: 'picker',
+    fullName: 'Picker User',
+    role: 'receptionist',
+    passwordHash: 'unchanged-hash',
+    isActive: true,
+    permissions: ['select_doctors', 'select_assistants'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION - 1,
+  }]);
+  const result = migratePermissionSchema(store);
+  assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
+  assert.deepEqual(store.users()[0].permissions, ['select_doctors', 'select_assistants']);
+  assert.equal(store.users()[0].permissions.includes('view_staff'), false);
+});

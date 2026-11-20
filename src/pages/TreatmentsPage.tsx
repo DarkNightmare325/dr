@@ -711,18 +711,47 @@ export const TreatmentsPage: React.FC = () => {
               </p>
             )}
             {referralCapAdjustment && referralCapAdjustment.excessToPatient > 0 && !isInsuranceOnly && (
-              <div className="col-span-full rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-2">
-                <p className="font-bold text-amber-200">سقف معرفی‌نامه کافی نیست؛ مازاد به سهم آزاد بیمار منتقل می‌شود</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1 text-[11px] leading-6 text-[#D7D6E0]">
-                  <p>سهم بیمه طبق فرانشیز: <strong>{formatToman(referralCapAdjustment.insuranceShareBeforeCap)} ریال</strong></p>
-                  <p>مانده سقف قابل استفاده: <strong>{formatToman(referralCapAdjustment.remainingBefore)} ریال</strong></p>
-                  <p>پرداخت بیمه پس از سقف: <strong className="text-sky-300">{formatToman(referralCapAdjustment.insuranceShare)} ریال</strong></p>
-                  <p>مازاد آزاد بیمار: <strong className="text-amber-200">{formatToman(referralCapAdjustment.excessToPatient)} ریال</strong></p>
-                  <p>سهم بیمار پس از سقف: <strong>{formatToman(referralCapAdjustment.patientShare)} ریال</strong></p>
-                  <p>بدهی افزوده‌شونده پس از تخفیف: <strong className="text-emerald-300">{formatToman(netPayable)} ریال</strong></p>
+              <section role="status" aria-live="polite" className="col-span-full overflow-hidden rounded-2xl border border-amber-300/30 bg-gradient-to-l from-amber-300/[0.08] via-[#20222D] to-sky-300/[0.05]">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-amber-200/15 bg-amber-300/[0.04] px-4 py-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200/25 bg-amber-200/10 text-amber-200"><AlertTriangle size={18} /></span>
+                    <div>
+                      <p className="text-xs font-extrabold text-amber-100">هشدار سقف تعهد معرفی‌نامه</p>
+                      <p className="mt-1 text-[11px] leading-5 text-[#D7D6E0]">سهم بیمه از مانده سقف بیشتر است؛ مازاد فقط پس از تأیید شما به بدهی بیمار اضافه خواهد شد.</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-amber-200/20 bg-amber-200/10 px-3 py-1 text-[10px] font-bold text-amber-100">نیازمند تأیید</span>
                 </div>
-                <p className="text-[10px] leading-5 text-amber-100/80">هیچ مبلغی به بدهی بیمار اضافه نمی‌شود مگر اینکه پیام تأیید نهایی را بپذیرید.</p>
-              </div>
+                <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
+                    <span className="text-[10px] text-[#A6A5B5]">سهم بیمه پیش از اعمال سقف</span>
+                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-[#E5EDFF]">{formatToman(referralCapAdjustment.insuranceShareBeforeCap)} ریال</strong>
+                  </div>
+                  <div className="rounded-xl border border-sky-300/20 bg-sky-300/[0.06] p-3">
+                    <span className="text-[10px] text-sky-100/75">مانده قابل استفاده از سقف</span>
+                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-sky-200">{formatToman(referralCapAdjustment.remainingBefore)} ریال</strong>
+                  </div>
+                  <div className="rounded-xl border border-sky-300/25 bg-sky-300/[0.09] p-3">
+                    <span className="text-[10px] text-sky-100/75">مبلغی که بیمه می‌پردازد</span>
+                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-sky-100">{formatToman(referralCapAdjustment.insuranceShare)} ریال</strong>
+                  </div>
+                  <div className="rounded-xl border border-amber-300/25 bg-amber-300/[0.07] p-3">
+                    <span className="text-[10px] text-amber-100/75">مازاد منتقل‌شده به بیمار</span>
+                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-amber-100">{formatToman(referralCapAdjustment.excessToPatient)} ریال</strong>
+                  </div>
+                  <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
+                    <span className="text-[10px] text-[#A6A5B5]">سهم بیمار پس از اعمال سقف</span>
+                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-[#F4F3F8]">{formatToman(referralCapAdjustment.patientShare)} ریال</strong>
+                  </div>
+                  <div className="rounded-xl border border-emerald-300/25 bg-emerald-300/[0.07] p-3">
+                    <span className="text-[10px] text-emerald-100/75">افزایش بدهی پس از تخفیف و تأیید</span>
+                    <strong className="mt-1 block text-sm font-black tabular-nums text-emerald-200">{formatToman(netPayable)} ریال</strong>
+                  </div>
+                </div>
+                <p className="border-t border-[#3D4050]/80 px-4 py-2.5 text-[10px] leading-5 text-[#B9B8C8]">
+                  این مبلغ دریافت وجه نیست؛ فقط در صورت ثبت موفق درمان و تأیید نهایی، به مانده بدهی پرونده افزوده می‌شود.
+                </p>
+              </section>
             )}
 
           </div>
@@ -782,7 +811,7 @@ export const TreatmentsPage: React.FC = () => {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h3 id="referral-cap-confirmation-title" className="text-sm font-bold text-amber-100">
-                    تأیید انتقال مازاد سقف به سهم آزاد بیمار
+                    هشدار سقف معرفی‌نامه؛ تأیید انتقال مازاد به بیمار
                   </h3>
                   <p className="mt-1.5 text-xs leading-6 text-[#D2D1DC]">
                     مانده تعهد بیمه برای این خدمت کمتر از سهم بیمه محاسبه‌شده است. در صورت تأیید، بیمه فقط تا سقف باقی‌مانده پرداخت می‌کند و مازاد به سهم بیمار منتقل می‌شود. بدهی پرونده تنها پس از ثبت موفق درمان تغییر می‌کند.
@@ -835,7 +864,7 @@ export const TreatmentsPage: React.FC = () => {
               </div>
 
               <div className="rounded-lg border border-amber-300/15 bg-amber-300/[0.05] px-3 py-2 text-[10px] leading-5 text-amber-100/80">
-                این تأیید فقط برای همین خدمت و همین محاسبه است. با بازگشت و تغییر خدمت، مبلغ یا تخفیف، لازم است محاسبه دوباره بررسی و تأیید شود.
+                این تأیید فقط برای همین خدمت و همین محاسبه است. مبلغ بالا وجه دریافتی نیست؛ پس از ثبت موفق درمان به مانده بدهی بیمار افزوده می‌شود. با تغییر خدمت، مبلغ یا تخفیف، محاسبه و تأیید قبلی معتبر نخواهد بود.
               </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -852,7 +881,7 @@ export const TreatmentsPage: React.FC = () => {
                   onClick={() => handleSaveTreatment(true)}
                   className="h-10 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="inline-flex items-center gap-2"><Check size={15} /> تأیید و ثبت درمان با بدهی جدید</span>
+                  <span className="inline-flex items-center gap-2"><Check size={15} /> تأیید و ثبت؛ افزایش بدهی {formatToman(netPayable)} ریال</span>
                 </button>
               </div>
             </div>

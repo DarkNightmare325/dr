@@ -104,11 +104,18 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     ],
   },
   {
+    groupName: 'انتخاب همکار در فرم‌ها',
+    permissions: [
+      { key: 'select_doctors', label: 'انتخاب پزشک فعال در نوبت‌دهی و عملیات مالی (بدون مشاهده فهرست پرسنل)' },
+      { key: 'select_assistants', label: 'انتخاب دستیار فعال در فرم‌های درمان (بدون مشاهده فهرست پرسنل)' },
+    ],
+  },
+  {
     groupName: 'بیمه، پرسنل و انبار',
     permissions: [
       { key: 'view_insurance', label: 'مشاهده کارتابل بیمه و ارسال پرونده‌ها' },
       { key: 'manage_tariffs', label: 'تنظیم و ویرایش تعرفه‌های بیمه' },
-      { key: 'view_staff', label: 'مشاهده پرسنل و شیفت‌ها' },
+      { key: 'view_staff', label: 'مشاهده فهرست پرسنل در بخش مدیریت' },
       { key: 'manage_shifts', label: 'ثبت و مدیریت شیفت‌های دستیاران' },
       { key: 'manage_staff', label: 'افزودن و ویرایش پرسنل و حقوق' },
       { key: 'view_inventory', label: 'مشاهده فهرست اقلام انبار' },
