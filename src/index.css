@@ -12,11 +12,11 @@
     --border-subtle: #30323E;
     --text-primary: #F4F3F8;
     --text-secondary: #B9B8C8;
-    --text-muted: #85869A;
-    --primary: #8B5CF6;
-    --primary-text: #B79AFF;
-    --primary-hover: #9B70FA;
-    --primary-pressed: #7442D8;
+    --text-muted: #A5A7B9;
+    --primary: #7449C8;
+    --primary-text: #C4B5FD;
+    --primary-hover: #8056D0;
+    --primary-pressed: #6138AE;
     --primary-soft: #352746;
     --success: #2EC4A6;
     --warning: #F5B544;
@@ -61,7 +61,7 @@
 }
 
 
-/* Six selectable clinic appearance palettes. Component utility colors are mapped centrally. */
+/* Seven selectable clinic appearance palettes. Component utility colors are mapped centrally. */
 :root[data-theme='cream-silver'] {
   color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#5B6063; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
 }
@@ -1076,4 +1076,35 @@
     font-size: 12px !important;
     line-height: 1.55 !important;
   }
+}
+
+
+/* Dark charcoal palette: readable secondary text and AA-safe purple controls. */
+:root[data-theme='dark'] {
+  --text-muted: #A5A7B9;
+  --primary: #7449C8;
+  --primary-text: #C4B5FD;
+  --primary-hover: #8056D0;
+  --primary-pressed: #6138AE;
+  --danger-text: #FF8795;
+}
+:root[data-theme='dark'] [class~="bg-[#8B5CF6]"] { background-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="bg-[#9B70FA]"] { background-color: var(--primary-hover) !important; }
+:root[data-theme='dark'] [class~="bg-[#7442D8]"] { background-color: var(--primary-pressed) !important; }
+:root[data-theme='dark'] [class~="hover:bg-[#9B70FA]"]:hover { background-color: var(--primary-hover) !important; }
+:root[data-theme='dark'] [class~="hover:bg-[#8B5CF6]"]:hover { background-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="active:bg-[#7442D8]"]:active { background-color: var(--primary-pressed) !important; }
+:root[data-theme='dark'] [class~="border-[#8B5CF6]"] { border-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="accent-[#8B5CF6]"] { accent-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="from-[#8B5CF6]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='dark'] [class~="to-[#7442D8]"] { --tw-gradient-to: var(--primary-pressed) !important; }
+:root[data-theme='dark'] :is([class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#A78BFA]"],[class~="text-[#B79AFF]"],[class~="text-[#D8C7FF]"]):not(button):not(button *) {
+  color: var(--primary-text) !important;
+}
+:root[data-theme='dark'] :is([class~="text-[#EF5B6B]"],[class~="text-[#EF8B96]"],[class~="text-[#EF7B86]"]):not(button):not(button *) {
+  color: var(--danger-text) !important;
+}
+:root[data-theme='dark'] :is(input,textarea,select)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1 !important;
 }
