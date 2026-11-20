@@ -262,7 +262,20 @@ export const InsurancePage: React.FC = () => {
     setIsInsurerModalOpen(true);
   };
 
+  const handleSetInsurerActive = (insurer: InsuranceCompany, nextActive: boolean) => {
+    if (nextActive ? !canApproveInsurers : !canDeleteInsurers) {
+      alert(nextActive ? 'مجوز تأیید و فعال‌سازی بیمه‌گر برای این حساب فعال نیست.' : 'مجوز غیرفعال‌سازی بیمه‌گر برای این حساب فعال نیست.');
+      return;
+    }
+    if (!updateInsuranceCompany(insurer.id, { isActive: nextActive })) {
+      alert('تغییر وضعیت بیمه‌گر انجام نشد؛ مجوز مستقل و وضعیت قرارداد را بررسی کنید.');
+      return;
+    }
+    alert(nextActive ? 'شرکت بیمه فعال شد.' : 'شرکت بیمه غیرفعال شد و سوابق آن حفظ گردید.');
+  };
+
   const handleSaveInsurer = (e: React.FormEvent) => {
+    e.preventDefault();
     if (editingInsurerId ? !canEditInsurers : !canCreateInsurers) {
       alert('مجوز ایجاد یا ویرایش شرکت بیمه برای این حساب فعال نیست.');
       return;
@@ -275,7 +288,6 @@ export const InsurancePage: React.FC = () => {
       alert('تغییر وضعیت فعال‌بودن شرکت بیمه به مجوز تأیید یا غیرفعال‌سازی مستقل نیاز دارد.');
       return;
     }
-    e.preventDefault();
     if (!insurerName.trim()) {
       alert('نام شرکت بیمه الزامی است.');
       return;
@@ -808,14 +820,20 @@ export const InsurancePage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 text-center">
-                      {canEditInsurers && <button
-                        type="button"
-                        onClick={() => handleOpenEditInsurer(ins)}
-                        className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors cursor-pointer"
-                        title="ویرایش بیمه"
-                      >
-                        <Edit2 size={14} />
-                      </button>}
+                      <div className="flex items-center justify-center gap-1.5">
+                        {canEditInsurers && <button
+                          type="button"
+                          onClick={() => handleOpenEditInsurer(ins)}
+                          className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors cursor-pointer"
+                          title="ویرایش اطلاعات قرارداد"
+                        >
+                          <Edit2 size={14} />
+                        </button>}
+                        {ins.isActive && canDeleteInsurers && <button type="button" onClick={() => {
+                          if (window.confirm('شرکت بیمه غیرفعال شود؟ سوابق و اسناد قبلی حفظ می‌شوند.')) handleSetInsurerActive(ins, false);
+                        }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#EF8B96]" title="غیرفعال‌سازی">غیرفعال‌سازی</button>}
+                        {!ins.isActive && canApproveInsurers && <button type="button" onClick={() => handleSetInsurerActive(ins, true)} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#2EC4A6]" title="فعال‌سازی">فعال‌سازی</button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
