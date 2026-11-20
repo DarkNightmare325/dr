@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -8,7 +8,8 @@
     "view_permissions",
     "manage_permissions",
     "create_backup",
-    "restore_backup"
+    "restore_backup",
+    "manage_settings"
   ],
   "unavailable": [
     "manage_accounting",
