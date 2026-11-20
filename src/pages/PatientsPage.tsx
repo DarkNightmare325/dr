@@ -17,7 +17,6 @@ import {
   RotateCcw,
   Check,
   ChevronDown,
-  Trash2,
   Lock,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';

@@ -229,6 +229,15 @@ test('patient records cannot be deleted even by managers or users with legacy de
   }
 });
 
+test('new patient records cannot be created in an inactive or soft-deleted state', () => {
+  for (const session of [
+    { role: 'manager', permissions: [] },
+    { role: 'assistant', permissions: ['create_patients'] },
+  ]) {
+    assert.throws(() => mergePatientUpdates([], [patient({ isActive: false })], session), /پرونده جدید باید فعال ایجاد شود/);
+  }
+});
+
 test('patient records cannot be soft-deleted even by managers or legacy delete grants', () => {
   const original = [patient({ isActive: true })];
   for (const session of [

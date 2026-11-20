@@ -520,6 +520,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
       const candidate = { ...patient };
+      if (candidate.isActive === false) {
+        throw new Error('پرونده جدید باید فعال ایجاد شود؛ غیرفعال‌سازی یا حذف پرونده مجاز نیست.');
+      }
       // Enforce field-level write permissions even when a caller bypasses the UI.
       if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = '';
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
