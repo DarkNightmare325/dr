@@ -242,7 +242,12 @@ const AppContent: React.FC = () => {
         : activeModule === 'documents'
           ? elevated || canAccessDocumentsModule(currentUser)
           : activeModule === 'staff'
-            ? elevated || Boolean(currentUser.permissions?.includes('view_staff') || currentUser.permissions?.includes('view_users'))
+            ? elevated || Boolean(currentUser.permissions?.some(permission =>
+                ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
+                  'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts',
+                  'view_payroll', 'manage_payroll_adjustments', 'settle_doctors',
+                  'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)
+              ))
             : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
