@@ -359,10 +359,10 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
-  const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments');
+  const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
-  const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'edit_appointments') ||
+  const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
     hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
   const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
   const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
