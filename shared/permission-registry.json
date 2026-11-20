@@ -657,6 +657,12 @@
     },
     "export_inventory": {
       "label": "خروجی اطلاعات انبار"
+    },
+    "view_inventory_transactions": {
+      "label": "مشاهده تاریخچه گردش انبار"
+    },
+    "print_payroll": {
+      "label": "چاپ فیش و گزارش حقوق"
     }
   },
   "legacyPermissionIds": [
