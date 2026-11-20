@@ -420,8 +420,7 @@ export const InsurancePage: React.FC = () => {
     const reviewChanged = claim.acceptedAmount !== acceptedInput ||
       claim.rejectedAmount !== rejectedInput ||
       claim.managerDecision !== requestedDecision ||
-      (claim.decisionNotes || '') !== decisionNotes.trim() ||
-      !claim.decisionDateJalali;
+      (claim.decisionNotes || '') !== decisionNotes.trim();
     if (reviewChanged && !canApproveInsuranceClaims) {
       alert('برای تأیید/رد مبلغ و تعیین تکلیف کسورات، مجوز مستقل «تأیید بیمه» لازم است.');
       return;
