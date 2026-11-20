@@ -88,7 +88,7 @@ test('non-manager permissions are normalized to unique known IDs without gaining
     role: 'doctor',
     isActive: true,
     passwordHash: 'doctor-hash',
-    permissions: [...legacyPermissions, 'view_treatments', 'stale_removed_permission'],
+    permissions: [...legacyPermissions, 'view_treatments', 'manage_settings', 'stale_removed_permission'],
     permissionSchemaVersion: 1,
   }]);
   migratePermissionSchema(store);
