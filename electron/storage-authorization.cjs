@@ -1298,6 +1298,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const canViewToday = canViewAll || permissions.has('view_treatments');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
   const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
   const canSeeExistingTreatment = treatment => canViewToday &&
     (canViewAll || normalizeJalaliDate(treatment.dateJalali) === today) &&
@@ -1308,8 +1309,19 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const now = new Date();
   const createdAtJalali = getCurrentJalaliDateTehran(now) + ' - ' +
     new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
-  const normalized = incoming.map(next => {
-    const previous = before.get(next.id);
+  const normalized = incoming.map(incomingRecord => {
+    const previous = before.get(incomingRecord.id);
+    const next = previous ? { ...incomingRecord } : incomingRecord;
+    // Financial values are redacted to zero for users without read access. Preserve
+    // the authoritative stored values during unrelated edits; never accept renderer
+    // placeholders or attempted financial changes from a user who cannot view them.
+    if (previous && !canViewFinancials) {
+      for (const field of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+        if (!isTreatmentFinancialField(field)) continue;
+        if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
+        else delete next[field];
+      }
+    }
     if (!previous) {
       validateTreatmentFinancialValues(next);
       if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');

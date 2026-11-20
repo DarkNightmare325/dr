@@ -1040,6 +1040,27 @@ test('treatment hidden state and creator are protected independently; treatment 
   assert.throws(() => mergeTreatments(original, [], { role: 'manager', permissions: [] }, undefined, today), /حذف مستقیم/);
 });
 
+test('non-financial treatment edits preserve authoritative financial values for users without financial read access', () => {
+  const today = getCurrentJalaliDateTehran();
+  const stored = {
+    id: 't-redacted', fileNumber: 1, patientName: 'A B', doctorId: 'doc-1', doctorName: 'Doctor',
+    serviceCode: 'S1', serviceName: 'Service', toothNumber: 16, dateJalali: today, time: '10:00',
+    grossAmount: 1000, insuranceShare: 0, patientShare: 1000, discount: 100,
+    discountReason: 'authorized discount', netPayable: 900, serviceRole: 'performed',
+  };
+  const redacted = {
+    ...stored, grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0,
+    discountReason: undefined, netPayable: 0,
+  };
+  const edited = JSON.parse(mergeTreatments([stored], [{ ...redacted, notes: 'metadata corrected' }], {
+    role: 'doctor', permissions: ['view_treatments', 'edit_treatments'],
+  }, undefined, today))[0];
+  assert.equal(edited.notes, 'metadata corrected');
+  assert.equal(edited.grossAmount, 1000);
+  assert.equal(edited.discount, 100);
+  assert.equal(edited.netPayable, 900);
+});
+
 test('insurance-only treatment flag is hidden and editable only with its dedicated permissions', () => {
   const today = getCurrentJalaliDateTehran();
   const insuranceOnly = {
