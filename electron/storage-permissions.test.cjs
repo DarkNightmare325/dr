@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
 
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
@@ -156,4 +158,13 @@ test('atomic patient-ledger writes permit only the matching edit and delete gran
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_payments'] }, 'patients', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['delete_treatments'] }, 'patients', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
+});
+
+
+test('every registered permission is available in the manager permission editor', () => {
+  const registry = require('../shared/permission-registry.json');
+  const staffPage = fs.readFileSync(path.join(__dirname, '../src/pages/StaffPage.tsx'), 'utf8');
+  const exposed = new Set([...staffPage.matchAll(/key:\\s*'([^']+)'/g)].map(match => match[1]));
+  const missing = Object.keys(registry.permissions).filter(permission => !exposed.has(permission));
+  assert.deepEqual(missing, []);
 });

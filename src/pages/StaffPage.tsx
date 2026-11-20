@@ -123,6 +123,145 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'close_workday', label: 'بستن و بازگشایی روز کاری' },
     ],
   },
+  {
+    groupName: 'چاپ پرونده بیماران',
+    permissions: [
+      { key: 'print_patients', label: 'چاپ پرونده بیمار' },
+    ],
+  },
+  {
+    groupName: 'مدیریت پیشرفته نوبت‌دهی',
+    permissions: [
+      { key: 'delete_appointments', label: 'حذف نوبت' },
+      { key: 'print_appointments', label: 'چاپ نوبت‌ها' },
+      { key: 'approve_appointments', label: 'تأیید نوبت' },
+    ],
+  },
+  {
+    groupName: 'چارت دندان و چاپ درمان',
+    permissions: [
+      { key: 'print_treatments', label: 'چاپ سوابق درمان' },
+      { key: 'view_dental_chart', label: 'مشاهده چارت دندان' },
+      { key: 'edit_dental_chart', label: 'ویرایش چارت دندان' },
+      { key: 'print_dental_chart', label: 'چاپ چارت دندان' },
+    ],
+  },
+  {
+    groupName: 'خدمات بیمه‌ای',
+    permissions: [
+      { key: 'view_insurance_services', label: 'مشاهده خدمات بیمه‌ای' },
+      { key: 'create_insurance_services', label: 'ثبت خدمت بیمه‌ای' },
+      { key: 'edit_insurance_services', label: 'ویرایش خدمت بیمه‌ای' },
+      { key: 'delete_insurance_services', label: 'حذف خدمت بیمه‌ای' },
+      { key: 'approve_insurance_services', label: 'تأیید خدمت بیمه‌ای' },
+      { key: 'print_insurance_services', label: 'چاپ خدمات بیمه‌ای' },
+    ],
+  },
+  {
+    groupName: 'عملیات تکمیلی صندوق',
+    permissions: [
+      { key: 'void_payments', label: 'ابطال رسید پرداخت' },
+      { key: 'print_payments', label: 'چاپ رسیدهای پرداخت' },
+      { key: 'approve_payments', label: 'تأیید پرداخت' },
+    ],
+  },
+  {
+    groupName: 'مدیریت جزئی اقساط',
+    permissions: [
+      { key: 'view_installments', label: 'مشاهده طرح‌های اقساط' },
+      { key: 'edit_installment_plans', label: 'ویرایش طرح اقساط' },
+      { key: 'void_installment_plans', label: 'ابطال طرح اقساط' },
+      { key: 'approve_installments', label: 'تأیید اقساط' },
+      { key: 'print_installments', label: 'چاپ طرح اقساط' },
+    ],
+  },
+  {
+    groupName: 'حسابداری و هزینه‌ها',
+    permissions: [
+      { key: 'manage_accounting', label: 'مدیریت حسابداری' },
+      { key: 'export_accounting', label: 'خروجی اطلاعات حسابداری' },
+      { key: 'view_expenses', label: 'مشاهده هزینه‌ها' },
+      { key: 'create_expenses', label: 'ثبت هزینه' },
+      { key: 'edit_expenses', label: 'ویرایش هزینه' },
+      { key: 'delete_expenses', label: 'حذف هزینه' },
+      { key: 'approve_expenses', label: 'تأیید هزینه' },
+      { key: 'print_expenses', label: 'چاپ هزینه‌ها' },
+    ],
+  },
+  {
+    groupName: 'مدیریت شرکت‌های بیمه و تعرفه‌ها',
+    permissions: [
+      { key: 'create_insurance', label: 'افزودن شرکت بیمه' },
+      { key: 'edit_insurance', label: 'ویرایش شرکت بیمه' },
+      { key: 'delete_insurance', label: 'حذف شرکت بیمه' },
+      { key: 'approve_insurance', label: 'تأیید اطلاعات بیمه' },
+      { key: 'submit_insurance_claims', label: 'ارسال اسناد و مطالبات بیمه' },
+      { key: 'receive_insurance_payments', label: 'ثبت وصول مطالبات بیمه' },
+      { key: 'view_tariffs', label: 'مشاهده تعرفه‌ها' },
+      { key: 'create_tariffs', label: 'افزودن تعرفه' },
+      { key: 'edit_tariffs', label: 'ویرایش تعرفه' },
+      { key: 'delete_tariffs', label: 'حذف تعرفه' },
+      { key: 'approve_tariffs', label: 'تأیید تعرفه' },
+    ],
+  },
+  {
+    groupName: 'چاپ و خروجی گزارش‌ها',
+    permissions: [
+      { key: 'print_reports', label: 'چاپ گزارش‌ها' },
+      { key: 'export_reports', label: 'دریافت خروجی گزارش‌ها' },
+    ],
+  },
+  {
+    groupName: 'مدیریت پرسنل، شیفت و حقوق',
+    permissions: [
+      { key: 'create_staff', label: 'افزودن پرسنل' },
+      { key: 'edit_staff', label: 'ویرایش پرسنل' },
+      { key: 'delete_staff', label: 'حذف یا غیرفعال‌سازی پرسنل' },
+      { key: 'view_shifts', label: 'مشاهده شیفت‌ها' },
+      { key: 'create_shifts', label: 'ثبت شیفت' },
+      { key: 'edit_shifts', label: 'ویرایش شیفت' },
+      { key: 'delete_shifts', label: 'حذف شیفت' },
+      { key: 'approve_shifts', label: 'تأیید شیفت' },
+      { key: 'view_payroll', label: 'مشاهده حقوق و دستمزد' },
+      { key: 'create_payroll_payments', label: 'ثبت پرداخت حقوق' },
+      { key: 'edit_payroll', label: 'ویرایش اطلاعات حقوق' },
+      { key: 'approve_payroll', label: 'تأیید حقوق و دستمزد' },
+    ],
+  },
+  {
+    groupName: 'مدیریت انبار',
+    permissions: [
+      { key: 'create_inventory_items', label: 'افزودن کالا به انبار' },
+      { key: 'edit_inventory_items', label: 'ویرایش کالا' },
+      { key: 'delete_inventory_items', label: 'حذف کالا' },
+      { key: 'adjust_inventory', label: 'اصلاح موجودی و ثبت تعدیل' },
+    ],
+  },
+  {
+    groupName: 'اسناد و تنظیمات',
+    permissions: [
+      { key: 'view_documents', label: 'مشاهده اسناد' },
+      { key: 'manage_document_templates', label: 'مدیریت قالب‌های اسناد' },
+      { key: 'view_settings', label: 'مشاهده تنظیمات' },
+    ],
+  },
+  {
+    groupName: 'مدیریت کاربران و امنیت',
+    permissions: [
+      { key: 'view_users', label: 'مشاهده کاربران' },
+      { key: 'create_users', label: 'ایجاد حساب کاربری' },
+      { key: 'edit_users', label: 'ویرایش حساب کاربری' },
+      { key: 'deactivate_users', label: 'غیرفعال‌سازی حساب کاربری' },
+      { key: 'reset_user_passwords', label: 'بازنشانی رمز عبور کاربران' },
+      { key: 'view_permissions', label: 'مشاهده مجوزها' },
+      { key: 'manage_permissions', label: 'مدیریت مجوزها' },
+      { key: 'export_audit', label: 'خروجی گزارش ممیزی' },
+      { key: 'record_audit_events', label: 'ثبت رویدادهای ممیزی' },
+      { key: 'create_backup', label: 'تهیه نسخه پشتیبان (مدیر)' },
+      { key: 'restore_backup', label: 'بازیابی نسخه پشتیبان (مدیر)' },
+      { key: 'reopen_workday', label: 'بازگشایی روز کاری' },
+    ],
+  },
 ];
 
 export const StaffPage: React.FC = () => {
