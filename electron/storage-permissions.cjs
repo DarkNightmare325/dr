@@ -8,8 +8,8 @@ const KEY_PERMISSIONS = Object.freeze({
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'print_appointments', 'approve_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'] },
   treatments: { read: ['view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'view_accounting', 'print_treatments', 'view_dental_chart'], write: ['create_treatments', 'create_insurance_only_treatments', 'edit_treatments', 'edit_treatment_financials', 'delete_treatments', 'edit_insurance_only_treatments', 'manage_hidden_treatments'] },
   payments: { read: ['view_payments', 'view_all_payments', 'view_accounting', 'print_payments'], write: ['create_payments', 'edit_payments', 'void_payments', 'approve_payments', 'manage_discounts', 'manage_payroll_adjustments'] },
-  installment_plans: { read: ['view_all_installments', 'view_installments', 'view_patient_installments', 'manage_installments', 'print_installments'], write: ['create_installment_plans', 'edit_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'approve_installments'] },
-  insurers: { read: ['view_insurance', 'view_insurance_services', 'print_insurance_services', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_tariffs', 'view_accounting'], write: ['manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'submit_insurance_claims', 'receive_insurance_payments'] },
+  installment_plans: { read: ['view_all_installments', 'view_installments', 'manage_installments', 'print_installments'], write: ['create_installment_plans', 'edit_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'approve_installments'] },
+  insurers: { read: ['view_insurance', 'view_insurance_services', 'print_insurance_services', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_tariffs', 'view_accounting'], write: ['manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'] },
   tariffs: { read: ['view_tariffs', 'view_insurance', 'manage_tariffs', 'view_accounting'], write: ['manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs'] },
   claims: { read: ['view_insurance', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_accounting'], write: ['create_treatments', 'submit_insurance_claims', 'receive_insurance_payments', 'approve_insurance', 'manage_tariffs'] },
   insurance_receipts: { read: ['view_insurance', 'manage_tariffs', 'receive_insurance_payments', 'view_accounting', 'settle_doctors'], write: ['receive_insurance_payments', 'approve_insurance', 'manage_tariffs'] },
@@ -30,6 +30,7 @@ const KEY_PERMISSIONS = Object.freeze({
 function hasKeyPermission(session, key, operation) {
   if (!session || !Array.isArray(session.permissions)) return false;
   if (session.role === 'manager') return true;
+  if (session.role === 'software_support' && key === 'users' && operation === 'read') return true;
   if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;

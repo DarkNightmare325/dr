@@ -541,6 +541,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     incomingIds.add(patient.id);
     const previous = existingById.get(patient.id);
+    if (previous && previous.isActive !== false && patient.isActive === false) {
+      throw new Error('غیرفعال‌سازی یا حذف پرونده بیمار از این مسیر مطلقاً مجاز نیست.');
+    }
     const canUpdateVisit = session.role === 'manager' || session.permissions.includes('create_treatments');
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
@@ -623,11 +626,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (changed.has('lastVisitJalali') && !canUpdateVisit) {
       throw new Error('برای تغییر تاریخ آخرین مراجعه مجوز لازم را ندارید.');
     }
-    const isDeactivation = previous.isActive !== false && candidate.isActive === false;
     const isReactivation = previous.isActive === false && candidate.isActive === true;
-    if (isDeactivation) {
-      throw new Error('غیرفعال‌سازی یا حذف پرونده بیمار از این مسیر مطلقاً مجاز نیست.');
-    }
     if (isReactivation && session.role !== 'manager') {
       throw new Error('فعال‌سازی مجدد پرونده از این مسیر مجاز نیست.');
     }
@@ -678,7 +677,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments');
+  const canViewAll = manager || permissions.has('view_all_treatments') || permissions.has('view_accounting');
   const canViewToday = canViewAll || permissions.has('view_treatments');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
@@ -1343,7 +1342,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     // placeholders or attempted financial changes from a user who cannot view them.
     if (previous && !canViewFinancials) {
       for (const field of new Set([...Object.keys(previous), ...Object.keys(next)])) {
-        if (!isTreatmentFinancialField(field)) continue;
+        if (!isTreatmentFinancialField(field) || field === 'isInsuranceOnly') continue;
         if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
         else delete next[field];
       }
@@ -1358,13 +1357,13 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
         throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
+          !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
+        throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+      }
+      if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
           (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
             !next.insuranceClaimServiceCode?.trim() || next.discount !== 0 || next.netPayable !== 0)) {
         throw new Error('خدمت صرفاً بیمه‌ای باید به معرفی‌نامه معتبر متصل باشد و مبلغ قابل دریافت از بیمار نداشته باشد.');
-      }
-      if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
-          !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
-        throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
       }
       if (next.isHiddenFromReception && !manager && (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
         throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
@@ -1385,14 +1384,14 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     for (const field of ['id', 'fileNumber', 'serviceRole', 'parentTreatmentId']) {
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
+    if (changed.has('isInsuranceOnly') && !manager &&
+        (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
+      throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
+    }
     if (changed.has('isInsuranceOnly') && (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
         !next.insuranceClaimServiceCode?.trim() || next.isFreeByZeroFranchise ||
         (next.isInsuranceOnly === true && (next.discount !== 0 || next.netPayable !== 0)))) {
       throw new Error('تغییر وضعیت خدمت صرفاً بیمه‌ای فقط برای درمان بیمه‌ای معتبر و بدون دریافت از بیمار مجاز است.');
-    }
-    if (changed.has('isInsuranceOnly') && !manager &&
-        (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
-      throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
     }
     if (changed.has('isHiddenFromReception') && !manager &&
         (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
@@ -1618,7 +1617,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('edit_payroll');
   const canApprovePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('approve_payroll');
   const canCreatePayrollPayments = isManager || canManageStaff || session.permissions.includes('create_payroll_payments');
-  const canViewPayroll = isManager || session.permissions.includes('view_payroll') || canManageStaff || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('create_payroll_payments') || session.permissions.includes('edit_payroll');
+  const canViewPayroll = isManager || session.permissions.includes('view_payroll') || canManageStaff || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('create_payroll_payments') || session.permissions.includes('edit_payroll') || session.permissions.includes('approve_payroll');
   const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
 
@@ -2085,7 +2084,7 @@ function mergeInsurers(existingRaw, incomingRaw, session) {
       throw new Error('برای ویرایش شرکت بیمه مجوز مستقل لازم است.');
     }
     if (changed.has('isActive')) {
-      if (next.isActive === false && !can('delete_insurance')) throw new Error('برای غیرفعال‌سازی شرکت بیمه مجوز مستقل لازم است.');
+      if (previous && previous.isActive === true && next.isActive === false && !can('delete_insurance')) throw new Error('برای غیرفعال‌سازی شرکت بیمه مجوز مستقل لازم است.');
       if (next.isActive === true && previous?.isActive === false && !can('approve_insurance')) {
         throw new Error('برای فعال‌سازی شرکت بیمه مجوز تأیید لازم است.');
       }
@@ -2188,7 +2187,7 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
       throw new Error('برای ویرایش نسخه تعرفه مجوز مستقل لازم است.');
     }
     if (changed.has('isActive')) {
-      if (next.isActive === false && !can('delete_tariffs')) throw new Error('برای غیرفعال‌سازی نسخه تعرفه مجوز مستقل لازم است.');
+      if (previous && previous.isActive === true && next.isActive === false && !can('delete_tariffs')) throw new Error('برای غیرفعال‌سازی نسخه تعرفه مجوز مستقل لازم است.');
       if (next.isActive === true && previous?.isActive === false && !can('approve_tariffs')) {
         throw new Error('برای فعال‌سازی نسخه تعرفه مجوز تأیید لازم است.');
       }
