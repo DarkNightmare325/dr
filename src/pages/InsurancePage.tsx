@@ -61,7 +61,7 @@ export const InsurancePage: React.FC = () => {
   const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
   const canViewInsuranceDetails = currentUser?.role === 'manager' || Boolean(
     currentUser?.permissions?.some((permission) =>
-      ['view_insurance', 'manage_tariffs', 'view_accounting'].includes(permission),
+      ['view_insurance', 'view_tariffs', 'manage_tariffs', 'view_accounting'].includes(permission),
     ),
   );
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
