@@ -327,6 +327,11 @@ test('editing the insurance-only flag requires its dedicated permission and a va
     role: 'insurance_manager', permissions: ['view_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments'],
   }, undefined, today));
   assert.equal(allowed[0].isInsuranceOnly, true);
+  const restored = JSON.parse(mergeTreatments(allowed, [{ ...allowed[0], isInsuranceOnly: false, netPayable: 200 }], {
+    role: 'insurance_manager', permissions: ['view_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments'],
+  }, undefined, today));
+  assert.equal(restored[0].isInsuranceOnly, false);
+  assert.equal(restored[0].netPayable, 200);
 });
 
 test('insurance-only and zero-franchise treatments cannot gain a patient payable balance', () => {
