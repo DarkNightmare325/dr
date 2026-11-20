@@ -1498,10 +1498,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد سهم بیمه نامعتبر', 'برای سهم بیمه باید شرکت بیمه فعال انتخاب شود.', undefined, 'failure');
       return null;
     }
-    if (isDuplicateSubmission(JSON.stringify(['treatment', tData.fileNumber, tData.doctorId, tData.assistantId || '', tData.serviceCode, tData.insuranceClaimServiceCode || '', tData.insuranceClaimBaseAmount || 0, tData.franchisePercent ?? 0, tData.toothNumber, tData.surfaces || [], tData.dateJalali, tData.time, tData.grossAmount, tData.insuranceShare, tData.patientShare, tData.discount, discountReason]))) {
-      logAuditEvent('ثبت درمان', 'رد ثبت تکراری درمان', 'درخواست ثبت یکسان درمان در فاصله کوتاه دوباره ارسال شد.', `پرونده ${tData.fileNumber}`, 'failure');
-      return null;
-    }
     const newTreatment: TreatmentRecord = {
       ...tData,
       discountReason: tData.discount > 0 ? discountReason : undefined,

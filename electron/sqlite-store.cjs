@@ -26,6 +26,14 @@ const COLLECTIONS = Object.freeze({
 });
 const SETTINGS = new Set(['identity', 'workday']);
 const STORAGE_KEYS = new Set([...Object.keys(COLLECTIONS), ...SETTINGS]);
+// Delete child rows before parents so foreign-key RESTRICT constraints remain valid.
+// Collection upserts happen first; this order applies only to rows omitted from a new snapshot.
+const COLLECTION_DELETE_ORDER = Object.freeze([
+  'insurance_receipts', 'claims', 'appointments', 'payments', 'installment_plans',
+  'treatments', 'tariffs', 'shifts', 'doctor_commission_payments',
+  'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
+  'inventory', 'users', 'expenses', 'options', 'features', 'audit',
+]);
 const SCHEMA_VERSION = 3;
 
 function intOrNull(value) {
@@ -238,21 +246,30 @@ class ClinicSqliteStore {
     const parsed = Object.entries(values).map(([key, value]) => [key, parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
-      for (const [key, data] of parsed) this.writeCollection(key, data);
+      const pendingDeletes = new Map();
+      for (const [key, data] of parsed) {
+        if (COLLECTIONS[key]) {
+          this.writeCollection(key, data, { deferDeletes: true });
+          pendingDeletes.set(key, data);
+        } else {
+          this.writeCollection(key, data);
+        }
+      }
+      for (const key of COLLECTION_DELETE_ORDER) {
+        if (pendingDeletes.has(key)) this.deleteMissingRecords(key, pendingDeletes.get(key));
+      }
     });
     transaction();
     this.assertForeignKeys();
   }
 
-  writeCollection(key, data) {
+  writeCollection(key, data, options = {}) {
     if (SETTINGS.has(key)) {
       this.db.prepare('INSERT INTO clinic_settings(setting_key, payload_json) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET payload_json = excluded.payload_json')
         .run(key, JSON.stringify(data));
       return;
     }
     const table = COLLECTIONS[key].table;
-    this.db.prepare('DELETE FROM ' + table).run();
-    const insert = this.db.prepare(INSERT_SQL[key]);
     const normalizedData = key === 'tariffs'
       ? data.map((record) => {
           const type = record.tariffType ?? (record.insuranceId ? 'insurance' : 'free');
@@ -263,8 +280,28 @@ class ClinicSqliteStore {
           return { ...record, tariffType: 'insurance' };
         })
       : data;
-    normalizedData.forEach((record, ordinal) => insert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
+    const tableColumns = this.db.pragma('table_info(' + table + ')').map((column) => column.name);
+    const mutableColumns = tableColumns.filter((column) => column !== 'record_id');
+    if (!mutableColumns.length || !tableColumns.includes('record_id')) {
+      throw new Error('ساختار جدول «' + table + '» برای ذخیره‌سازی رکوردها معتبر نیست.');
+    }
+    const upsertSql = INSERT_SQL[key] + ' ON CONFLICT(record_id) DO UPDATE SET ' +
+      mutableColumns.map((column) => column + ' = excluded.' + column).join(', ');
+    const upsert = this.db.prepare(upsertSql);
+    normalizedData.forEach((record, ordinal) =>
+      upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
     this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
+    if (!options.deferDeletes) this.deleteMissingRecords(key, normalizedData);
+  }
+
+  deleteMissingRecords(key, data) {
+    const table = COLLECTIONS[key].table;
+    const retainedIds = new Set(data.map((record) => record.id));
+    const existingIds = this.db.prepare('SELECT record_id FROM ' + table).all();
+    const remove = this.db.prepare('DELETE FROM ' + table + ' WHERE record_id = ?');
+    for (const { record_id: id } of existingIds) {
+      if (!retainedIds.has(id)) remove.run(id);
+    }
   }
 
   replaceAll(values) {
@@ -274,7 +311,9 @@ class ClinicSqliteStore {
     this.createSafetyBackup();
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
-      for (const config of Object.values(COLLECTIONS)) this.db.prepare('DELETE FROM ' + config.table).run();
+      for (const key of COLLECTION_DELETE_ORDER) {
+        this.db.prepare('DELETE FROM ' + COLLECTIONS[key].table).run();
+      }
       this.db.prepare('DELETE FROM clinic_settings').run();
       this.db.prepare('DELETE FROM collection_state').run();
       for (const [key, data] of parsed) this.writeCollection(key, data);

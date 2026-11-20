@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Search,
@@ -50,6 +50,8 @@ export const TreatmentsPage: React.FC = () => {
 
   // Selected tooth
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
+  const treatmentSubmitLock = useRef(false);
+  const [isSavingTreatment, setIsSavingTreatment] = useState(false);
 
   // Doctors & Assistants
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
@@ -198,6 +200,7 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
+    if (treatmentSubmitLock.current) return;
     if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
@@ -284,6 +287,13 @@ export const TreatmentsPage: React.FC = () => {
     const assistantName = assistantObj ? assistantObj.fullName : undefined;
 
     const insurerObj = hasInsuranceCoverage ? insurers.find((i) => i.id === selectedInsurerId) : undefined;
+
+    treatmentSubmitLock.current = true;
+    setIsSavingTreatment(true);
+    window.setTimeout(() => {
+      treatmentSubmitLock.current = false;
+      setIsSavingTreatment(false);
+    }, 900);
 
     const createdTreatment = addTreatment({
       fileNumber: activePatient.fileNumber,
@@ -687,10 +697,12 @@ export const TreatmentsPage: React.FC = () => {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="h-11 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
+            disabled={isSavingTreatment}
+            aria-busy={isSavingTreatment}
+            className="h-11 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Check size={16} />
-            <span>ثبت نهایی درمان دندانپزشکی</span>
+            <span>{isSavingTreatment ? 'در حال ثبت درمان…' : 'ثبت نهایی درمان دندانپزشکی'}</span>
           </button>
         </div>
       </form>
