@@ -6,6 +6,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
 
+test('inventory creation permission grants catalogue reads but not transaction history or unrelated data', () => {
+  const creator = { role: 'inventory_operator', permissions: ['create_inventory_items'] };
+  assert.equal(hasKeyPermission(creator, 'inventory', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'inventory', 'write'), true);
+  assert.equal(hasKeyPermission(creator, 'inventory_tx', 'read'), false);
+  assert.equal(hasKeyPermission(creator, 'inventory_tx', 'write'), true);
+  assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
+});
+
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
