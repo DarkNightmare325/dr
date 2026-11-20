@@ -100,7 +100,7 @@ export function applyReferralInsuranceCap(
   if (!Number.isSafeInteger(grossAmount) || grossAmount <= 0 ||
       !Number.isSafeInteger(insuranceShareBeforeCap) || insuranceShareBeforeCap < 0 ||
       insuranceShareBeforeCap > grossAmount ||
-      !Number.isSafeInteger(capAmount) || capAmount < 0 ||
+      !Number.isSafeInteger(capAmount) || capAmount < 0 || capAmount === Number.MAX_SAFE_INTEGER ||
       !Number.isSafeInteger(usedBefore) || usedBefore < 0) return null;
 
   const remainingBefore = Math.max(0, capAmount - usedBefore);
