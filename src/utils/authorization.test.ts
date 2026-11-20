@@ -642,6 +642,9 @@ test('operational personnel selectors are least-privilege and separate from the 
   assert.deepEqual(filterStaffListForPermission(
     { role: 'receptionist', permissions: ['view_payments'] }, roster,
   ), []);
+  assert.deepEqual(filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['create_staff'] }, roster,
+  ), []);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['create_appointments'] }), true);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['view_payments'] }), false);
   assert.equal(canReadStaffCollection({ role: 'accountant', permissions: ['view_accounting'] }), false);
