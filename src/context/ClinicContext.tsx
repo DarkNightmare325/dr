@@ -1313,7 +1313,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteAppointment = (id: string): boolean => {
-    if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'حذف نوبت')) return false;
+    if (!requirePermission('delete_appointments', 'نوبت‌دهی', 'حذف نوبت از فهرست')) return false;
     const appointment = appointments.find((item) => item.id === id);
     if (!appointment) {
       logAuditEvent('نوبت‌دهی', 'رد حذف نوبت', 'نوبت موردنظر پیدا نشد.', `شناسه ${id}`, 'failure');

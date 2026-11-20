@@ -2174,3 +2174,21 @@ test('edit_payroll and approve_payroll are independently enforced for payroll ad
     role: 'accountant', permissions: ['edit_payroll'],
   }), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
 });
+
+
+test('soft deletion of an appointment requires delete_appointments, not cancellation or edit permission', () => {
+  const original = [{
+    id: 'apt-delete', patientName: 'Patient', dateJalali: '1405/08/20',
+    status: 'registered', isDeleted: false,
+  }];
+  const deleted = [{ ...original[0], isDeleted: true }];
+  assert.throws(() => mergeAppointments(original, deleted, {
+    role: 'receptionist', permissions: ['cancel_appointments'],
+  }), /ویرایش نوبت/);
+  assert.throws(() => mergeAppointments(original, deleted, {
+    role: 'receptionist', permissions: ['edit_appointments'],
+  }), /ویرایش نوبت/);
+  assert.equal(JSON.parse(mergeAppointments(original, deleted, {
+    role: 'receptionist', permissions: ['delete_appointments'],
+  }))[0].isDeleted, true);
+});

@@ -49,6 +49,8 @@ export const AppointmentsPage: React.FC = () => {
 
   const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
   const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
+  const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
+  const canPrintAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('print_appointments')) || Boolean(currentUser?.permissions?.includes('print_documents'));
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -545,7 +547,7 @@ export const AppointmentsPage: React.FC = () => {
                                 <Edit2 size={14} />
                               </button>
                             )}
-                            <button
+                            {canPrintAppointments && <button
                               type="button"
                               aria-label={`چاپ نوبت ${apt.patientName}`}
                               onClick={() => setPrintingAppointment(apt)}
@@ -553,8 +555,8 @@ export const AppointmentsPage: React.FC = () => {
                               title="چاپ همین نوبت"
                             >
                               <Printer size={14} />
-                            </button>
-                            {canCancelAppointments && (
+                            </button>}
+                            {canDeleteAppointments && (
                               <button
                                 type="button"
                                 aria-label={`حذف نوبت از فهرست ${apt.patientName}`}

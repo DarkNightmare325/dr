@@ -1304,7 +1304,9 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
     ));
     const cancellationOnly = next.status === 'cancelled' && previous.status !== 'cancelled' &&
       Array.from(changed).every(key => key === 'status' || key === 'cancelReason');
-    const required = cancellationOnly ? 'cancel_appointments' : 'edit_appointments';
+    const deletionOnly = next.isDeleted === true && previous.isDeleted !== true &&
+      Array.from(changed).every(key => key === 'isDeleted');
+    const required = cancellationOnly ? 'cancel_appointments' : deletionOnly ? 'delete_appointments' : 'edit_appointments';
     if (!session.permissions.includes(required) && session.role !== 'manager') throw new Error(cancellationOnly
       ? 'برای لغو نوبت مجوز لازم را ندارید.' : 'برای ویرایش نوبت مجوز لازم را ندارید.');
   }
