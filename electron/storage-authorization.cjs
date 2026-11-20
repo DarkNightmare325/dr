@@ -1543,6 +1543,116 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
   return JSON.stringify(merged);
 }
+function validateReferralInsuranceCapTreatmentUpdates(existingTreatmentsRaw, incomingTreatmentsRaw, patientsRaw, existingClaimsRaw) {
+  const existing = parseRecordArray(existingTreatmentsRaw, 'درمان‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingTreatmentsRaw, 'درمان‌های ارسالی');
+  const patients = parseRecordArray(patientsRaw, 'پرونده‌های ذخیره‌شده');
+  const claims = parseRecordArray(existingClaimsRaw, 'اسناد بیمه ذخیره‌شده');
+  const existingById = recordMap(existing, 'درمان');
+  const existingTreatmentById = existingById;
+  const immutableCapFields = [
+    'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
+    'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',
+    'referralCapExcessToPatient', 'referralCapOverrunConfirmed',
+  ];
+
+  for (const treatment of incoming) {
+    const previous = existingById.get(treatment.id);
+    if (previous) {
+      for (const field of immutableCapFields) {
+        if (JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(treatment[field]))) {
+          throw new Error('گزارش محاسبه سقف معرفی‌نامه پس از ثبت قابل تغییر نیست.');
+        }
+      }
+      continue;
+    }
+    if (treatment.serviceRole === 'insurance_claim' || !treatment.insurerId) continue;
+
+    const patient = patients.find(record =>
+      record.fileNumber === treatment.fileNumber && record.isActive !== false
+    );
+    const referralLetters = Array.isArray(patient?.referralLetters) ? patient.referralLetters : [];
+    const referral = referralLetters[referralLetters.length - 1];
+    if (!referral || referral.id !== treatment.referralLetterId || referral.insurerId !== treatment.insurerId) {
+      throw new Error('درمان بیمه‌ای باید به آخرین معرفی‌نامه معتبر همان پرونده متصل باشد.');
+    }
+
+    if (referral.insuranceCapAmount === undefined || referral.insuranceCapAmount === null) {
+      if (immutableCapFields.some(field => treatment[field] !== undefined)) {
+        throw new Error('برای معرفی‌نامه بدون سقف، ارسال داده‌های محاسبه سقف مجاز نیست.');
+      }
+      continue;
+    }
+
+    const capAmount = referral.insuranceCapAmount;
+    const grossAmount = treatment.grossAmount;
+    const insuranceBaseAmount = treatment.insuranceClaimBaseAmount;
+    const franchisePercent = referral.franchisePercent;
+    if (!Number.isSafeInteger(capAmount) || capAmount < 0 ||
+        !Number.isSafeInteger(grossAmount) || grossAmount <= 0 ||
+        !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
+        insuranceBaseAmount > grossAmount ||
+        typeof franchisePercent !== 'number' || !Number.isFinite(franchisePercent) ||
+        franchisePercent < 0 || franchisePercent > 100) {
+      throw new Error('اطلاعات پایه محاسبه سقف معرفی‌نامه معتبر نیست.');
+    }
+    const linkedClaims = claims.filter(claim =>
+      claim.fileNumber === treatment.fileNumber &&
+      claim.insurerId === treatment.insurerId &&
+      (claim.referralLetterId
+        ? claim.referralLetterId === referral.id
+        : claim.letterOfIntroNumber === referral.number &&
+          claim.letterOfIntroDateJalali === referral.dateJalali)
+    );
+    const usage = sumSafeIntegerAmounts(linkedClaims.map(claim => {
+      if (claim.expectedInsuranceAmount !== undefined) return claim.expectedInsuranceAmount;
+      const linkedTreatment = existingTreatmentById.get(claim.treatmentId);
+      const performedTreatment = linkedTreatment?.serviceRole === 'insurance_claim' && linkedTreatment.parentTreatmentId
+        ? existingTreatmentById.get(linkedTreatment.parentTreatmentId)
+        : linkedTreatment;
+      return performedTreatment?.insuranceShare ?? claim.claimedAmount;
+    }));
+    if (usage === null) throw new Error('مصرف قبلی سقف معرفی‌نامه قابل محاسبه نیست.');
+
+    const basisPoints = Math.round(franchisePercent * 100);
+    if (Math.abs(franchisePercent * 100 - basisPoints) > 0.000001) {
+      throw new Error('درصد فرانشیز معرفی‌نامه بیش از دو رقم اعشار دارد.');
+    }
+    const franchiseAmount = Number(
+      (BigInt(insuranceBaseAmount) * BigInt(basisPoints) + 5000n) / 10000n
+    );
+    const insuranceShareBeforeCap = insuranceBaseAmount - franchiseAmount;
+    const remainingBefore = Math.max(0, capAmount - usage);
+    const insuranceShare = Math.min(insuranceShareBeforeCap, remainingBefore);
+    const patientShare = grossAmount - insuranceShare;
+    const excessToPatient = insuranceShareBeforeCap - insuranceShare;
+    if (![franchiseAmount, insuranceShareBeforeCap, remainingBefore, insuranceShare, patientShare, excessToPatient]
+      .every(Number.isSafeInteger) || franchiseAmount < 0 || insuranceShare < 0 ||
+      patientShare < 0 || insuranceShare + patientShare !== grossAmount) {
+      throw new Error('محاسبه سهم بیمه و بیمار در برابر سقف معرفی‌نامه معتبر نیست.');
+    }
+
+    if (treatment.referralInsuranceCapAmount !== capAmount ||
+        treatment.referralInsuranceUsedBefore !== usage ||
+        treatment.referralInsuranceRemainingBefore !== remainingBefore ||
+        treatment.insuranceShareBeforeCap !== insuranceShareBeforeCap ||
+        treatment.referralCapExcessToPatient !== excessToPatient ||
+        treatment.franchiseAmount !== franchiseAmount ||
+        treatment.insuranceShare !== insuranceShare ||
+        treatment.patientShare !== patientShare) {
+      throw new Error('ریز محاسبات سهم بیمه و انتقال مازاد سقف با اطلاعات معتبر پرونده مطابقت ندارد.');
+    }
+    if (excessToPatient > 0 &&
+        (treatment.referralCapOverrunConfirmed !== true || treatment.isInsuranceOnly === true)) {
+      throw new Error('انتقال مازاد سقف معرفی‌نامه به بدهی بیمار نیازمند تأیید صریح کاربر است.');
+    }
+    if (excessToPatient === 0 && treatment.referralCapOverrunConfirmed === true) {
+      throw new Error('تأیید انتقال مازاد برای خدمتی که از سقف عبور نکرده معتبر نیست.');
+    }
+  }
+  return true;
+}
+
 function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran(), usersRaw) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
@@ -2407,4 +2517,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
   return JSON.stringify(normalized);
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
+module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
