@@ -854,13 +854,15 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
     module: 'پرداخت',
     createdAction: 'ثبت رسید دریافت وجه',
     updatedAction: (_old, _record, changed) => changed.includes('discountDeductFromSalary')
-      ? 'تعیین تکلیف کسر تخفیف کارکنان از حقوق' : 'تغییر اطلاعات مالی رسید',
+      ? 'تعیین تکلیف کسر تخفیف کارکنان از حقوق'
+      : changed.some(field => ['grossAmount', 'netAmount', 'cashAmount', 'cardAmount'].includes(field))
+        ? 'اصلاح مبلغ رسید پرداخت' : 'اصلاح اطلاعات رسید پرداخت',
     fields: ['receiptNumber', 'fileNumber', 'grossAmount', 'discount', 'netAmount',
-      'cashAmount', 'cardAmount', 'paymentMethod', 'trackingNumber', 'dateJalali',
+      'cashAmount', 'cardAmount', 'paymentMethod', 'trackingNumber', 'dateJalali', 'time',
       'notes', 'discountReason', 'discountCategory', 'discountDeductFromSalary',
       'installmentPlanId', 'installmentId', 'installmentPaymentKind'],
     createdDetails: 'رسید دریافت وجه در Main Process ثبت شد.',
-    updatedDetails: 'تصمیم مجاز مرتبط با رسید دریافت وجه تغییر کرد.',
+    updatedDetails: 'اصلاح مجاز رسید پرداخت در Main Process ثبت شد.',
   });
 
   diffCollection('claims', 'سند بیمه', {
