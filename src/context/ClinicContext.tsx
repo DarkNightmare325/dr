@@ -3612,10 +3612,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs');
+  const canViewTreatmentTariffs = hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const canViewInsuranceDirectory = ([
     'view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance',
     'delete_insurance', 'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs',
-    'approve_tariffs', 'submit_insurance_claims', 'receive_insurance_payments',
+    'approve_tariffs', 'submit_insurance_claims', 'receive_insurance_payments', 'create_treatments', 'edit_treatments',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
   const clientInsuranceReferralPatients = exposeRecordsToClient(
@@ -3747,7 +3748,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payInstallment,
         voidInstallmentPlan,
         insurers: exposeRecordsToClient(canExposeClinicData && canViewInsuranceDirectory, insurers),
-        tariffs: exposeRecordsToClient(canExposeClinicData && canViewInsurance, tariffs),
+        tariffs: exposeRecordsToClient(canExposeClinicData && (canViewInsurance || canViewTreatmentTariffs), tariffs),
         claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims.filter((claim) => {
           const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
           return !linkedTreatment?.isHiddenFromReception || canViewHiddenTreatments(currentUser);
