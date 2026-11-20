@@ -46,7 +46,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
   // Keep the explicitly selected patient when opening Documents from an insurance referral.
   // The patient context is still cleared on every other module transition.
@@ -60,6 +60,30 @@ const AppContent: React.FC = () => {
       <button onClick={dismissStorageWarning} className="shrink-0 rounded-lg px-3 py-1.5 bg-[#EF5B6B]/15 hover:bg-[#EF5B6B]/25 text-[#F4F3F8]">متوجه شدم</button>
     </div>
   ) : null;
+
+  // A rejected/temporary write must stop further edits until the renderer reloads
+  // from the last committed database snapshot, but it must not trigger backup recovery.
+  if (storageOperationError) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto flex items-center justify-center p-6">
+          <section role="alert" className="w-full max-w-2xl rounded-3xl border border-amber-400/30 bg-[#242631] p-8 space-y-5 shadow-2xl">
+            <h1 className="text-xl font-black text-white">ذخیره تغییرات انجام نشد</h1>
+            <p className="text-sm leading-7 text-[#D0CFDA]">
+              درخواست ذخیره‌سازی رد شد یا سرویس ذخیره‌سازی موقتاً در دسترس نبود. این پیام به‌تنهایی به معنی خراب شدن پایگاه داده نیست؛ اطلاعات این تغییر در دیتابیس ثبت نشده است.
+            </p>
+            <p className="rounded-xl border border-white/10 bg-black/10 p-3 text-sm leading-7 text-amber-100">
+              بخش‌های درگیر: {storageOperationError.keys.join('، ') || 'ثبت اطلاعات'}
+              {'\n'}علت گزارش‌شده: {storageOperationError.message}
+            </p>
+            <p className="text-xs leading-6 text-[#B9B8C8]">برای جلوگیری از ادامه کار با اطلاعات ذخیره‌نشده، برنامه متوقف شده است. با بازخوانی، آخرین اطلاعات ثبت‌شده از پایگاه داده خوانده می‌شود؛ نیازی به وارد کردن فایل پشتیبان نیست مگر اینکه بعداً خرابی واقعی تأیید شود.</p>
+            <button type="button" onClick={() => window.location.reload()} className="w-full h-12 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold">بازخوانی برنامه و دریافت آخرین اطلاعات ذخیره‌شده</button>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   // A storage integrity warning must block every authenticated workflow.
   // Never allow financial or clinical edits while persisted data may be inconsistent.
