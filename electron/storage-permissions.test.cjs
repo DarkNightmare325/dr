@@ -294,6 +294,8 @@ test('patient data reads follow appointment and treatment visibility, not create
   assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), false);
   assert.equal(hasKeyPermission(treatmentViewer, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(appointmentViewer, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_dental_chart'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_dental_chart'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission(creatorOnly, 'patients', 'write'), false);
 });
