@@ -2660,7 +2660,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Expenses
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
-    if (!requirePermission('manage_expenses', 'حسابداری', 'ثبت هزینه')) return null;
+    if (!requireAnyPermission(['create_expenses', 'manage_expenses'], 'حسابداری', 'ثبت هزینه')) return null;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
       return null;
