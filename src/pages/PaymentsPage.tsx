@@ -94,6 +94,7 @@ export const PaymentsPage: React.FC = () => {
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
   const canPrintInstallments = hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
+  const canPrintPayments = hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -1044,15 +1045,16 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 text-[#B9B8C8]">{p.discount > 0 ? <><span className="font-semibold">{p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? `تخفیف کارکنان · ${p.discountEmployeeName || 'کارمند'}` : 'تخفیف پزشک'}</span><small className="block text-[10px] text-[#85869A]">{p.discountReason || '—'}</small></> : '—'}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                   <td className="py-3 text-[#F4F3F8]">{p.createdBy}</td>
-                  <td className="py-3 text-center">
+                  {canPrintPayments && <td className="py-3 text-center">
                     <button
+                      type="button"
                       onClick={() => setPrintedReceipt(p)}
                       className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors"
                       title="چاپ رسید رسمی"
                     >
                       <Printer size={14} />
                     </button>
-                  </td>
+                  </td>}
                   {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && (
                     <td className="py-3 text-center">
                       {(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId &&
@@ -1307,13 +1309,14 @@ export const PaymentsPage: React.FC = () => {
               >
                 بستن
               </button>
-              <button
+              {canPrintPayments && <button
+                type="button"
                 onClick={() => printElement('.payment-receipt-print-surface')}
                 className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2"
               >
                 <Printer size={15} />
                 <span>چاپ فیش پرینتر</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>
