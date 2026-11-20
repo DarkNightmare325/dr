@@ -187,7 +187,7 @@ test('manager receives every registered permission in storage, renderer profile 
 test('secure account creation rejects manager-only and unavailable permissions', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
-  await setupManager(service, store, {
+  await service.setupFirstManager({
     username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
   }, 172);
   store.setItem('staff', JSON.stringify([{
