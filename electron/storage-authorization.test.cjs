@@ -2353,6 +2353,26 @@ test('treatment creation does not expose historical dental chart data without a 
   assert.deepEqual(chartViewer.dentalChart, source.dentalChart);
 });
 
+test('chart-only readers receive dental chart and minimum patient identity, not the full patient profile', () => {
+  const source = patient({
+    fatherName: 'Private father',
+    mobile: '09120000000',
+    address: 'Private address',
+    dentalChart: { teeth: { '11': ['caries'] } },
+  });
+  const [result] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['view_dental_chart'],
+  }));
+  assert.deepEqual(result.dentalChart, source.dentalChart);
+  assert.equal(result.fileNumber, source.fileNumber);
+  assert.equal(result.firstName, source.firstName);
+  assert.equal(result.lastName, source.lastName);
+  assert.equal(result.fatherName, undefined);
+  assert.equal(result.mobile, '');
+  assert.equal(result.address, undefined);
+  assert.equal(result.balance, 0);
+});
+
 test('dental chart edits require their own permission and do not require general patient editing', () => {
   const original = [patient({ dentalChart: { teeth: { '11': ['caries'] } } })];
   const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
