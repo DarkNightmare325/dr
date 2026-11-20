@@ -76,6 +76,13 @@ test('audit write remains authenticated for ordinary and failure events but audi
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_audit'] }, 'audit', 'read'), true);
 });
 
+test('catalogue create/edit/delete grants cannot write to stock transaction history', () => {
+  for (const permission of ['create_inventory_items', 'edit_inventory_items', 'delete_inventory_items']) {
+    assert.equal(hasKeyPermission({ role: 'assistant', permissions: [permission] }, 'inventory_tx', 'write'), false);
+  }
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['adjust_inventory'] }, 'inventory_tx', 'write'), true);
+});
+
 test('inventory catalogue and stock history reads require separate grants', () => {
   const catalogueOnly = { role: 'assistant', permissions: ['view_inventory'] };
   const historyOnly = { role: 'assistant', permissions: ['view_inventory_transactions'] };
