@@ -365,18 +365,20 @@ export const StaffPage: React.FC = () => {
   const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
   const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
   const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
-  const canViewBankInfo = isManager || canManageStaff || Boolean(currentUser?.permissions?.includes('settle_doctors'));
+  const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll'].includes(permission)));
   const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
   const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
   const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
   const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff'].includes(permission)));
   const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
+  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
+  const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
+  const canCreatePayrollPayments = isManager || Boolean(currentUser?.permissions?.includes('create_payroll_payments'));
   const canViewStaffCompensation = canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll') && canViewPayroll;
-  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll'].includes(permission)));
-  const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'approve_payroll'].includes(permission)));
+  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.includes('approve_payroll'));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
   const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
   const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
@@ -522,7 +524,7 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleOpenEditStaff = (person: Staff) => {
-    if (!canEditStaff) return;
+    if (!canEditStaff && !canEditPayroll) return;
     setEditingStaffId(person.id);
     setStaffFullName(person.fullName);
     setStaffNationalId(person.nationalId);
@@ -555,41 +557,65 @@ export const StaffPage: React.FC = () => {
 
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffFullName.trim()) {
+    const existingStaff = editingStaffId ? staffList.find((person) => person.id === editingStaffId) : undefined;
+    if (!editingStaffId && !staffFullName.trim()) {
       alert('لطفاً نام و نام خانوادگی را وارد کنید.');
       return;
     }
-    if (!staffRole || !staffPayModel) {
-      alert('لطفاً نقش پرسنل و مدل پرداخت را صریحاً انتخاب کنید.');
+    if (!editingStaffId && !staffRole) {
+      alert('لطفاً نقش پرسنل را انتخاب کنید.');
       return;
     }
-    const selectedRole: Staff['role'] = staffRole;
-    const selectedPayModel: Staff['payModel'] = staffPayModel;
-    if (!toEnglishDigits(staffNationalId).trim()) { alert('کد ملی پرسنل الزامی است.'); return; }
-    if (selectedPayModel !== 'percentage' && !staffBaseRate.trim()) {
+    if (!editingStaffId && !toEnglishDigits(staffNationalId).trim()) {
+      alert('کد ملی پرسنل الزامی است.');
+      return;
+    }
+    if (!editingStaffId && canEditPayroll && !staffPayModel) {
+      alert('برای تعیین حقوق اولیه، مدل پرداخت را صریحاً انتخاب کنید.');
+      return;
+    }
+    const selectedRole: Staff['role'] = canEditStaff || !editingStaffId
+      ? staffRole as Staff['role']
+      : existingStaff?.role || staffRole as Staff['role'];
+    const selectedPayModel: Staff['payModel'] = canEditPayroll
+      ? (staffPayModel || existingStaff?.payModel || 'fixed') as Staff['payModel']
+      : existingStaff?.payModel || 'fixed';
+    if (canEditPayroll && selectedPayModel !== 'percentage' && !staffBaseRate.trim()) {
       alert('مبلغ پایه را وارد کنید؛ برای حقوق صفر، عدد صفر را وارد کنید.');
       return;
     }
-    if (selectedPayModel === 'percentage' && selectedRole !== 'doctor') { alert('مدل پرداخت درصدی فقط برای پزشکان قابل انتخاب است.'); return; }
+    if (canEditPayroll && selectedPayModel === 'percentage' && selectedRole !== 'doctor') {
+      alert('مدل پرداخت درصدی فقط برای پزشکان قابل انتخاب است.');
+      return;
+    }
 
     const commissionText = toEnglishDigits(staffCommission).trim();
     const parsedCommission = commissionText === '' ? Number.NaN : Number(commissionText);
-    if (selectedPayModel === 'percentage' &&
+    if (canEditPayroll && selectedPayModel === 'percentage' &&
         (!/^\d+$/.test(commissionText) || !Number.isSafeInteger(parsedCommission) || parsedCommission < 0 || parsedCommission > 100)) {
       alert('درصد کارانه پزشک باید عدد صحیحی بین صفر تا صد باشد.');
       return;
     }
 
     if (editingStaffId) {
-      const saved = updateStaff(editingStaffId, {
-        fullName: staffFullName.trim(), nationalId: toEnglishDigits(staffNationalId).trim(), phone: staffPhone.trim(),
-        role: selectedRole, payModel: selectedPayModel, baseRate: selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate),
-        overtimeRate: undefined,
-        doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
-        bankInfo: staffBankInfo.trim() || undefined, notes: staffNotesInput.trim() || undefined,
-      });
-      if (!saved) { alert('ویرایش انجام نشد؛ مجوز، کد ملی، تاریخ شروع و اطلاعات حقوق و کارانه را بررسی کنید.'); return; }
-      setIsAddStaffModalOpen(false); setEditingStaffId(null); alert('اطلاعات پرسنل با موفقیت ویرایش شد.'); return;
+      const updates: Partial<Staff> = {};
+      if (canEditStaff) {
+        updates.fullName = staffFullName.trim();
+        updates.phone = staffPhone.trim();
+        updates.role = selectedRole;
+        if (canViewNationalId) updates.nationalId = toEnglishDigits(staffNationalId).trim();
+        if (canManageStaff) updates.notes = staffNotesInput.trim() || undefined;
+      }
+      if (canEditPayroll) {
+        updates.payModel = selectedPayModel;
+        updates.baseRate = selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate);
+        updates.overtimeRate = undefined;
+        updates.doctorCommissionRate = selectedPayModel === 'percentage' ? parsedCommission : undefined;
+        updates.bankInfo = staffBankInfo.trim() || undefined;
+      }
+      const saved = Object.keys(updates).length > 0 && updateStaff(editingStaffId, updates);
+      if (!saved) { alert('ویرایش انجام نشد؛ مجوز و اطلاعات را بررسی کنید.'); return; }
+      setIsAddStaffModalOpen(false); setEditingStaffId(null); alert('اطلاعات مجاز پرسنل با موفقیت ویرایش شد.'); return;
     }
 
     let loginUsername = '';
@@ -614,7 +640,7 @@ export const StaffPage: React.FC = () => {
       }
     }
 
-    const parsedRate = selectedPayModel === 'percentage' ? 0 : parseStaffRate(staffBaseRate);
+    const parsedRate = canEditPayroll && selectedPayModel !== 'percentage' ? parseStaffRate(staffBaseRate) : 0;
 
     const roleTitles: Record<UserRole, string> = {
       manager: 'مدیر کلینیک',
@@ -631,14 +657,14 @@ export const StaffPage: React.FC = () => {
       nationalId: toEnglishDigits(staffNationalId).trim(),
       phone: staffPhone.trim(),
       role: selectedRole,
-      payModel: selectedPayModel,
+      payModel: canEditPayroll ? selectedPayModel : 'fixed',
       baseRate: parsedRate,
       overtimeRate: undefined,
-      doctorCommissionRate: selectedPayModel === 'percentage' ? parsedCommission : undefined,
+      doctorCommissionRate: canEditPayroll && selectedPayModel === 'percentage' ? parsedCommission : undefined,
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
-      bankInfo: staffBankInfo.trim() || undefined,
-      notes: staffNotesInput.trim() || undefined,
+      ...(canEditPayroll && staffBankInfo.trim() ? { bankInfo: staffBankInfo.trim() } : {}),
+      ...(canManageStaff && staffNotesInput.trim() ? { notes: staffNotesInput.trim() } : {}),
     });
     if (!newStaff) {
       alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
@@ -902,7 +928,7 @@ export const StaffPage: React.FC = () => {
                       {STAFF_ROLE_LABELS[st.role] || 'پرسنل'}
                     </span>
                     <div className="flex items-center gap-1">
-                      {canEditStaff && <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>}
+                      {(canEditStaff || canEditPayroll) && <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>}
                       {((st.status === 'active' && canDeleteStaff) || (st.status !== 'active' && canEditStaff)) ? (
                         <button
                           onClick={() => handleToggleStaffActive(st)}
@@ -1127,7 +1153,10 @@ export const StaffPage: React.FC = () => {
                     <tr key={ast.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
-                        <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="mt-1 text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                        <div className="mt-1 flex flex-wrap items-center gap-3">
+                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                          {canEditPayroll && <button type="button" onClick={() => handleOpenEditStaff(ast)} className="text-[10px] text-[#F5B544] hover:text-[#F7CA72]">ویرایش نرخ حقوق</button>}
+                        </div>
                       </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
                       <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
@@ -1226,6 +1255,7 @@ export const StaffPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    readOnly={Boolean(editingStaffId && !canEditStaff)}
                     value={staffFullName}
                     onChange={(e) => setStaffFullName(e.target.value)}
                     placeholder="مثال: مریم قاسمی"
@@ -1237,6 +1267,7 @@ export const StaffPage: React.FC = () => {
                   <label className="block text-[#B9B8C8] mb-1 font-medium">کد ملی *</label>
                   <input
                     type="text" required maxLength={10} inputMode="numeric"
+                    readOnly={Boolean(editingStaffId && (!canEditStaff || !canViewNationalId))}
                     value={staffNationalId}
                     onChange={(e) => setStaffNationalId(toEnglishDigits(e.target.value).replace(/[^0-9]/g, '').slice(0,10))}
                     placeholder="۱۰ رقم بدون خط تیره"
@@ -1248,6 +1279,7 @@ export const StaffPage: React.FC = () => {
                   <label className="block text-[#B9B8C8] mb-1 font-medium">شماره تماس</label>
                   <input
                     type="text"
+                    readOnly={Boolean(editingStaffId && !canEditStaff)}
                     value={staffPhone}
                     onChange={(e) => setStaffPhone(e.target.value)}
                     placeholder="۰۹۱۲..."
@@ -1259,6 +1291,7 @@ export const StaffPage: React.FC = () => {
                   <label className="block text-[#B9B8C8] mb-1 font-medium">نقش سازمانی *</label>
                   <select
                     value={staffRole}
+                    disabled={Boolean(editingStaffId && !canEditStaff)}
                     onChange={(e) => setStaffRole(e.target.value as Staff['role'] | '')}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
@@ -1277,55 +1310,63 @@ export const StaffPage: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">مدل پرداخت حقوق</label>
-                  <select
-                    value={staffPayModel}
-                    onChange={(e) => setStaffPayModel(e.target.value as Staff['payModel'] | '')}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
-                  >
-                    <option value="">-- انتخاب مدل پرداخت --</option>
-                    <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
-                    <option value="fixed">ثابت ماهیانه</option>
-                    <option value="hourly">ساعتی</option>
-                    {staffRole === 'doctor' && <option value="percentage">درصدی (ویژه پزشک)</option>}
-                  </select>
-                </div>
+                {canEditPayroll ? (
+                  <>
+                    <div>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">مدل پرداخت حقوق</label>
+                      <select
+                        value={staffPayModel}
+                        onChange={(e) => setStaffPayModel(e.target.value as Staff['payModel'] | '')}
+                        className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
+                      >
+                        <option value="">-- انتخاب مدل پرداخت --</option>
+                        <option value="shift">شیفتی (به ازای هر واحد شیفت)</option>
+                        <option value="fixed">ثابت ماهیانه</option>
+                        <option value="hourly">ساعتی</option>
+                        {staffRole === 'doctor' && <option value="percentage">درصدی (ویژه پزشک)</option>}
+                      </select>
+                    </div>
 
-                {staffPayModel !== 'percentage' && <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال) *' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال) *' : 'نرخ هر واحد شیفت (ریال) *'}</label>
-                  <input
-                    type="text" required
-                    value={staffBaseRate}
-                    onChange={(e) => setStaffBaseRate(formatCurrencyWithCommas(e.target.value))}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
-                  />
-                </div>}
-                {staffRole === 'doctor' && staffPayModel === 'percentage' && (
-                  <div>
-                    <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
-                    <input
-                      type="number" required min={0}
-                      max={100}
-                      step={1}
-                      inputMode="numeric"
-                      value={staffCommission}
-                      onChange={(e) => setStaffCommission(e.target.value)}
-                      className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                    />
-                  </div>
+                    {staffPayModel !== 'percentage' && <div>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">{staffPayModel === 'fixed' || staffPayModel === 'fixed_overtime' ? 'حقوق پایه ماهانه (ریال) *' : staffPayModel === 'hourly' ? 'نرخ هر ساعت کار (ریال) *' : 'نرخ هر واحد شیفت (ریال) *'}</label>
+                      <input
+                        type="text" required
+                        value={staffBaseRate}
+                        onChange={(e) => setStaffBaseRate(formatCurrencyWithCommas(e.target.value))}
+                        className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono"
+                      />
+                    </div>}
+                    {staffRole === 'doctor' && staffPayModel === 'percentage' && (
+                      <div>
+                        <label className="block text-[#B9B8C8] mb-1 font-medium">درصد کارانه دندان‌پزشک (٪)</label>
+                        <input
+                          type="number" required min={0}
+                          max={100}
+                          step={1}
+                          inputMode="numeric"
+                          value={staffCommission}
+                          onChange={(e) => setStaffCommission(e.target.value)}
+                          className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[#B9B8C8] mb-1 font-medium">اطلاعات بانکی (شماره شبا یا کارت)</label>
+                      <input
+                        type="text"
+                        value={staffBankInfo}
+                        onChange={(e) => setStaffBankInfo(e.target.value)}
+                        placeholder="IR..."
+                        className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="md:col-span-2 rounded-lg border border-dashed border-[#3D4050] bg-[#20212B] px-3 py-3 text-[11px] leading-5 text-[#9B9BAA]">
+                    مشخصات حقوق، کارانه و اطلاعات بانکی فقط با مجوز مستقل «ویرایش حقوق» قابل مشاهده یا تغییر است. مدیر حقوق می‌تواند این موارد را جداگانه تکمیل کند.
+                  </p>
                 )}
-
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">اطلاعات بانکی (شماره شبا یا کارت)</label>
-                  <input
-                    type="text"
-                    value={staffBankInfo}
-                    onChange={(e) => setStaffBankInfo(e.target.value)}
-                    placeholder="IR..."
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-                  />
-                </div>
               </div>
 
               {!editingStaffId && isManager && (
