@@ -1069,10 +1069,14 @@ export const StaffPage: React.FC = () => {
                     <option value="assistant">دستیار دندان‌پزشک</option>
                     <option value="receptionist">منشی و پذیرش</option>
                     <option value="doctor">دندان‌پزشک</option>
-                    <option value="accountant">حسابدار</option>
                     <option value="insurance_manager">مسئول بیمه</option>
                     <option value="manager">مدیر کلینیک</option>
-                    <option value="tech_admin">مسئول فنی</option>
+                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'accountant' && (
+                      <option value="accountant">حسابدار (نقش قدیمی)</option>
+                    )}
+                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'tech_admin' && (
+                      <option value="tech_admin">مسئول فنی (نقش قدیمی)</option>
+                    )}
                   </select>
                 </div>
 
