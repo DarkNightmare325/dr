@@ -664,7 +664,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const canViewToday = canViewAll || permissions.has('view_treatments');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
-  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
+  const canViewFinancials = manager || permissions.has('view_financial_balance');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
   const visibleTreatments = visibleByDate.filter(treatment =>
@@ -1300,7 +1300,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const canViewToday = canViewAll || permissions.has('view_treatments');
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
-  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
+  const canViewFinancials = manager || permissions.has('view_financial_balance');
   const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
   const canSeeExistingTreatment = treatment => canViewToday &&
     (canViewAll || normalizeJalaliDate(treatment.dateJalali) === today) &&

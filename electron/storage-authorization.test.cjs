@@ -476,6 +476,11 @@ test('treatment list hides financial amounts unless the user has financial visib
   assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_accounting'],
   })), []);
+  const [accountingOnly] = JSON.parse(sanitizeTreatmentList([treatment], {
+    role: 'accountant', permissions: ['view_treatments', 'view_accounting'],
+  }));
+  assert.equal(accountingOnly.grossAmount, 0);
+  assert.equal(accountingOnly.netPayable, 0);
 
   const historicalTreatments = [
     { ...treatment, id: 't-today', dateJalali: '1405/08/29' },
