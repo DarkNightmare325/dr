@@ -336,7 +336,7 @@ test('accounting summary does not implicitly grant treatment administration, tar
   assert.equal(hasKeyPermission(accounting, 'expenses', 'read'), true);
   assert.equal(hasKeyPermission(accounting, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(accounting, 'insurance_receipts', 'read'), true);
-  assert.equal(hasKeyPermission(accounting, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'insurers', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'tariffs', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'inventory', 'read'), false);
