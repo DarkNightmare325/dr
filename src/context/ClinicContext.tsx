@@ -3594,7 +3594,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
     patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
   );
-  const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
+  const canViewExpenses = hasPermission(currentUser, 'view_accounting') ||
+    hasPermission(currentUser, 'manage_expenses') ||
+    hasPermission(currentUser, 'view_expenses');
   const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'create_shifts') || hasPermission(currentUser, 'edit_shifts') || hasPermission(currentUser, 'manage_shifts') || hasPermission(currentUser, 'delete_shifts') || hasPermission(currentUser, 'approve_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
   const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
