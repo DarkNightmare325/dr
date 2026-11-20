@@ -1000,6 +1000,13 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
 }
 
 function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmentsRaw, session, usersRaw, existingAuditRaw, now = new Date()) {
+  // Validate the authenticated Main actor before evaluating renderer-supplied
+  // treatment data so an invalid/spoofed actor cannot probe later validation paths.
+  const authenticatedUsers = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const authenticatedActor = authenticatedUsers.find(user =>
+    user.id === session?.userId && user.isActive !== false
+  );
+  if (!authenticatedActor) throw new Error('حساب ثبت‌کننده گزارش مالی معتبر نیست.');
   // A single-key write has no companion renderer state to disambiguate financial
   // redaction. Reject attempted non-redacted financial edits from users who cannot
   // read those fields; mergeTreatments still preserves zeroed UI placeholders on
