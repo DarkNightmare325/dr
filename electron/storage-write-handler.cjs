@@ -28,6 +28,7 @@ const {
   calculatePatientBalanceDeltas,
   mergePatientUpdates,
   validateInsuranceClaimReceipts,
+  mergeInventoryUpdates,
 } = require('./storage-authorization.cjs');
 
 function createClinicStorageSetManyHandler({
@@ -101,6 +102,23 @@ function createClinicStorageSetManyHandler({
   if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
     const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
     values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(values, 'inventory') ||
+      Object.prototype.hasOwnProperty.call(values, 'inventory_tx')) {
+    const inventoryResult = mergeInventoryUpdates(
+      store.getItem('inventory'),
+      values.inventory ?? store.getItem('inventory'),
+      store.getItem('inventory_tx'),
+      values.inventory_tx ?? store.getItem('inventory_tx'),
+      session,
+      store.getItem('users'),
+    );
+    values = {
+      ...values,
+      inventory: inventoryResult.inventory,
+      inventory_tx: inventoryResult.inventoryTransactions,
+    };
   }
 
   // Normalize financial records in Main before trusting any matching patient-ledger update.
