@@ -231,6 +231,7 @@ interface ClinicContextType {
 const ClinicContext = createContext<ClinicContextType | undefined>(undefined);
 
 let initialStorageReadError: string | null = null;
+let initialStorageReadMessage: string | null = null;
 const LEGACY_STORAGE_KEYS = [
   'users', 'identity', 'patients', 'appointments', 'treatments', 'payments',
   'installment_plans', 'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
@@ -381,6 +382,8 @@ function loadFromStorage<T>(key: string, fallback: T): T {
     console.error(`Error loading ${key}`, e);
     hasStorageReadFailure = true;
     initialStorageReadError = initialStorageReadError || key;
+    initialStorageReadMessage = initialStorageReadMessage ||
+      (e instanceof Error ? e.message : String(e));
   }
   return fallback;
 }
@@ -453,8 +456,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
-      setStorageRecoveryMessage('خواندن اطلاعات این بخش از پایگاه داده با خطا مواجه شد. جزئیات فنی را در گزارش برنامه بررسی کنید.');
+      setStorageRecoveryMessage(initialStorageReadMessage || 'خواندن اطلاعات این بخش از پایگاه داده با خطا مواجه شد.');
       initialStorageReadError = null;
+      initialStorageReadMessage = null;
     }
     const handleStorageError = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail;
@@ -516,7 +520,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }).catch((error) => {
       if (!active) return;
       console.error('Could not inspect clinic authentication status:', error);
-      setAuthBootstrapMessage('وضعیت پایگاه داده یا حساب‌های کاربری قابل تأیید نیست. برای جلوگیری از بازنویسی اطلاعات، ابتدا نسخه پشتیبان معتبر را بررسی و بازیابی کنید.');
+      const reason = error instanceof Error ? error.message : String(error || 'خطای نامشخص');
+      setAuthBootstrapMessage('وضعیت پایگاه داده یا حساب‌های کاربری قابل تأیید نیست. جزئیات خطا: ' + reason);
       setAuthBootstrapStatus('recovery');
     });
     return () => { active = false; };
