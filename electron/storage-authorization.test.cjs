@@ -1049,6 +1049,35 @@ test('Main validates new installment plans and reconciles the downpayment withou
   assert.equal(created[0].createdBy, 'Authenticated Plan Manager');
   assert.equal(created[0].createdAtJalali, getCurrentJalaliDateTehran(now));
 
+  const oversizedPlanOne = {
+    ...plan,
+    id: 'plan-over-1',
+    planNumber: 201,
+    totalAmount: 600,
+    downpayment: 0,
+    installmentCount: 1,
+    installments: [{
+      id: 'inst-over-1',
+      installmentIndex: 1,
+      dueDateJalali: '1405/09/01',
+      amount: 600,
+      paidAmount: 0,
+      status: 'unpaid',
+    }],
+  };
+  const oversizedPlanTwo = {
+    ...oversizedPlanOne,
+    id: 'plan-over-2',
+    planNumber: 202,
+    installments: [{
+      ...oversizedPlanOne.installments[0],
+      id: 'inst-over-2',
+    }],
+  };
+  assert.throws(() => mergeInstallmentPlanUpdates(
+    [], [oversizedPlanOne, oversizedPlanTwo], session, users, [storedPatient], now,
+  ), /مجموع طرح‌های جدید/);
+
   const receipt = {
     id: 'pay-downpayment', receiptNumber: 5001, fileNumber: 1, patientName: 'A B',
     grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0,

@@ -206,6 +206,46 @@ test('create-only installment users keep hidden plans and receive only the Main-
   assert.equal(receipt.notes, 'پیش‌پرداخت طرح اقساط 901');
 });
 
+
+test('Main rejects multiple new installment plans whose combined principal exceeds one patient debt', () => {
+  const store = makeInstallmentStore();
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans'],
+    },
+  });
+  const makePlan = (id, planNumber, installmentId) => makeInstallmentPlan({
+    id,
+    planNumber,
+    totalAmount: 600,
+    downpayment: 0,
+    installmentCount: 1,
+    installments: [{
+      id: installmentId,
+      installmentIndex: 1,
+      dueDateJalali: '1405/09/01',
+      amount: 600,
+      paidAmount: 0,
+      status: 'unpaid',
+    }],
+  });
+  assert.throws(() => handler({ sender: { id: 85 } }, {
+    installment_plans: [
+      makePlan('plan-over-1', 201, 'inst-over-1'),
+      makePlan('plan-over-2', 202, 'inst-over-2'),
+    ],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 1200, isActive: true,
+    }],
+  }), /مجموع طرح‌های جدید/);
+  assert.equal(store.writeCount, 0);
+  assert.deepEqual(store.read('installment_plans'), []);
+});
+
 test('Main rejects a transferred installment plan with no downpayment receipt or a receipt linked to another plan', () => {
   const session = {
     userId: 'u-plan',

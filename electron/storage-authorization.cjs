@@ -109,6 +109,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
   };
 
   const accepted = new Map();
+  const allocatedPlanTotalsByFile = new Map();
   for (const plan of newRows) {
     expectedPlanNumber += 1;
     if (!Number.isSafeInteger(expectedPlanNumber)) {
@@ -121,6 +122,11 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
     if (!validInitialPlan(plan, patient)) {
       throw new Error('مبلغ، پیش‌پرداخت، تعداد، سررسید یا ساختار اولیه طرح اقساط معتبر نیست.');
     }
+    const allocatedTotal = (allocatedPlanTotalsByFile.get(plan.fileNumber) || 0) + plan.totalAmount;
+    if (!Number.isSafeInteger(allocatedTotal) || allocatedTotal > patient.balance) {
+      throw new Error('مجموع طرح‌های جدید از مانده بدهی پرونده بیمار بیشتر است.');
+    }
+    allocatedPlanTotalsByFile.set(plan.fileNumber, allocatedTotal);
     if (!actor) throw new Error('حساب ثبت‌کننده ایجاد طرح اقساط معتبر نیست.');
     accepted.set(plan.id, {
       ...plan,
