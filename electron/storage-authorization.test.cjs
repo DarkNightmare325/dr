@@ -1033,6 +1033,73 @@ test('Main expenses are append-only, require active configured options and stamp
     { dateJalali: today, isOpen: true }, today), /ویرایش هزینه/);
 });
 
+test('create-only expense accounts append without reading or replacing historical expense rows', () => {
+  const today = getCurrentJalaliDateTehran();
+  const options = [
+    { id: 'cat-rent', categoryKey: 'expenseCategory', label: 'اجاره', isActive: true },
+    { id: 'method-cash', categoryKey: 'paymentMethod', label: 'نقدی', isActive: true },
+  ];
+  const users = [{ id: 'u-exp-create', fullName: 'Expense Creator', isActive: true }];
+  const previous = [{
+    id: 'exp-private-history', dateJalali: today, category: 'اجاره',
+    amount: 500, method: 'نقدی', description: 'Historical expense', createdBy: 'Owner',
+  }];
+  const added = {
+    id: 'exp-new-only', dateJalali: today, category: 'اجاره',
+    amount: 1000, method: 'نقدی', description: 'New expense', createdBy: 'Spoof',
+  };
+  const merged = JSON.parse(mergeExpenses(previous, [added], {
+    role: 'accountant', userId: 'u-exp-create', permissions: ['create_expenses'],
+  }, users, options, { dateJalali: today, isOpen: true }, today));
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, previous[0].id);
+  assert.equal(merged[1].createdBy, 'Expense Creator');
+  assert.throws(() => mergeExpenses(previous, [{ ...added, id: 'exp-private-history', amount: 900 }], {
+    role: 'accountant', userId: 'u-exp-create', permissions: ['create_expenses'],
+  }, users, options, { dateJalali: today, isOpen: true }, today), /ویرایش هزینه ثبت‌شده/);
+});
+
+test('payroll grants append only their own generated expense categories and preserve hidden history', () => {
+  const today = getCurrentJalaliDateTehran();
+  const options = [{ id: 'method-cash', categoryKey: 'paymentMethod', label: 'نقدی', isActive: true }];
+  const users = [{ id: 'u-payroll-exp', fullName: 'Payroll Operator', isActive: true }];
+  const historical = [{
+    id: 'hidden-expense', dateJalali: today, category: 'اجاره',
+    amount: 400, method: 'نقدی', description: 'Hidden historical expense', createdBy: 'Owner',
+  }];
+  const payrollRows = [
+    {
+      id: 'salary-1', dateJalali: today, category: 'پرداخت حقوق پرسنل',
+      amount: 1200, method: 'نقدی', description: 'واریز حقوق مریم برای دوره 1405/08', createdBy: 'spoof',
+    },
+    {
+      id: 'doctor-payroll-1', dateJalali: today, category: 'پرداخت حقوق و کارانه پزشکان',
+      amount: 1800, method: 'نقدی', description: 'پرداخت به دکتر الف بابت فیش 1405/08 · پرداخت ماهانه', createdBy: 'spoof',
+    },
+    {
+      id: 'doctor-commission-1', dateJalali: today, category: 'تسویه کارانه پزشکان',
+      amount: 900, method: 'نقدی', description: 'پرداخت کارانه دکتر الف برای دوره 1405-Q3 (فصلی)', createdBy: 'spoof',
+    },
+  ];
+  const payrollSession = { role: 'accountant', userId: 'u-payroll-exp', permissions: ['create_payroll_payments', 'settle_doctors'] };
+  const merged = JSON.parse(mergeExpenses(
+    historical, payrollRows, payrollSession, users, options,
+    { dateJalali: today, isOpen: true }, today,
+  ));
+  assert.equal(merged.length, 4);
+  assert.equal(merged[0].id, historical[0].id);
+  assert.ok(merged.slice(1).every(row => row.createdBy === 'Payroll Operator'));
+  const payrollOnlySession = { ...payrollSession, permissions: ['create_payroll_payments'] };
+  assert.throws(() => mergeExpenses(
+    historical, [payrollRows[1]], payrollOnlySession, users, options,
+    { dateJalali: today, isOpen: true }, today,
+  ), /مجوز مستقل/);
+  assert.throws(() => mergeExpenses(
+    historical, [{ ...payrollRows[0], category: 'اجاره', description: 'سند عادی جعلی' }],
+    payrollSession, users, options, { dateJalali: today, isOpen: true }, today,
+  ), /مبلغ، تاریخ/);
+});
+
 test('Main insurer collection accepts built-in placeholders but rejects half-completed contract metadata', () => {
   const manager = { role: 'manager', userId: 'u-manager', permissions: [] };
   const placeholder = {
