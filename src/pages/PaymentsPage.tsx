@@ -93,6 +93,7 @@ export const PaymentsPage: React.FC = () => {
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
+  const canPrintInstallments = hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -833,8 +834,8 @@ export const PaymentsPage: React.FC = () => {
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
       {(canViewAllInstallmentPlans || (Boolean(activePatient) && canManageInstallments)) && patientPlans.length > 0 && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
+        <div className="print-surface installment-plans-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
+          <div className="no-print flex items-center justify-between gap-3 pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
               {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
@@ -845,6 +846,9 @@ export const PaymentsPage: React.FC = () => {
               <select value={installmentSortOrder} onChange={(event) => setInstallmentSortOrder(event.target.value as typeof installmentSortOrder)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
                 <option value="due_asc">سررسید: قدیمی به جدید</option><option value="due_desc">سررسید: جدید به قدیم</option><option value="status">مرتب‌سازی بر اساس وضعیت</option>
               </select>
+              {canPrintInstallments && <button type="button" onClick={() => printElement('.installment-plans-print-surface')} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[11px] font-bold text-[#D8C8FF] flex items-center gap-1.5">
+                <Printer size={13} /> چاپ طرح‌های اقساط
+              </button>}
             </div>
           </div>
 
