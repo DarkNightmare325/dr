@@ -2526,4 +2526,147 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
   return JSON.stringify(normalized);
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
+function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw) {
+  const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده');
+  const incomingItems = parseRecordArray(incomingItemsRaw, 'اقلام انبار ارسالی');
+  const existingTransactions = parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
+  const incomingTransactions = parseRecordArray(incomingTransactionsRaw, 'گردش‌های انبار ارسالی');
+  const beforeItems = recordMap(existingItems, 'قلم انبار');
+  const afterItems = recordMap(incomingItems, 'قلم انبار');
+  const beforeTransactions = recordMap(existingTransactions, 'گردش انبار');
+  const afterTransactions = recordMap(incomingTransactions, 'گردش انبار');
+  const manager = session?.role === 'manager';
+  const permissions = new Set(session?.permissions || []);
+  const can = permission => manager || permissions.has('manage_inventory') || permissions.has(permission);
+  const users = usersRaw === undefined ? null : parseRecordArray(usersRaw, 'حساب‌های کاربری انبار');
+  const actor = users?.find(user => user.id === session?.userId && user.isActive === true);
+  const knownItemFields = new Set([
+    'id', 'name', 'category', 'categoryLabel', 'quantity', 'alertThreshold',
+    'unit', 'status', 'lastRestockedJalali', 'isActive',
+  ]);
+  const expectedStatus = (quantity, threshold) =>
+    quantity === 0 ? 'depleted' : quantity <= threshold ? 'low' : 'normal';
+  const movementDeltas = new Map();
+  const addedTransactions = [];
+
+  for (const [id, next] of afterTransactions) {
+    const previous = beforeTransactions.get(id);
+    if (previous) {
+      if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next))) {
+        throw new Error('گردش ثبت‌شده انبار قابل ویرایش نیست؛ گردش اصلاحی جداگانه ثبت کنید.');
+      }
+      continue;
+    }
+    if (!can('adjust_inventory')) throw new Error('برای ثبت گردش ورود یا خروج انبار مجوز مستقل لازم است.');
+    if (!next || typeof next !== 'object' || Array.isArray(next) ||
+        typeof next.id !== 'string' || !next.id.trim() || next.id.length > 128 ||
+        typeof next.itemId !== 'string' || !next.itemId.trim() ||
+        !['in', 'out'].includes(next.type) ||
+        !Number.isSafeInteger(next.quantity) || next.quantity <= 0 ||
+        !isValidMainJalaliDate(next.dateJalali) ||
+        typeof next.itemName !== 'string' || !next.itemName.trim() || next.itemName.length > 160 ||
+        typeof next.description !== 'string' || next.description.length > 500 ||
+        typeof next.createdBy !== 'string' || !next.createdBy.trim() || next.createdBy.length > 120) {
+      throw new Error('اطلاعات گردش انبار معتبر نیست.');
+    }
+    const delta = next.type === 'in' ? next.quantity : -next.quantity;
+    const combined = (movementDeltas.get(next.itemId) || 0) + delta;
+    if (!Number.isSafeInteger(combined)) throw new Error('مجموع گردش کالا از محدوده عددی مجاز خارج است.');
+    movementDeltas.set(next.itemId, combined);
+    addedTransactions.push(next);
+  }
+  for (const id of beforeTransactions.keys()) {
+    if (!afterTransactions.has(id)) throw new Error('حذف فیزیکی گردش انبار مجاز نیست؛ تاریخچه گردش‌ها باید حفظ شود.');
+  }
+  if (addedTransactions.length && usersRaw !== undefined && !actor) {
+    throw new Error('حساب ثبت‌کننده گردش انبار معتبر نیست.');
+  }
+  if (addedTransactions.some(transaction => usersRaw !== undefined && transaction.createdBy !== actor.fullName)) {
+    throw new Error('نام ثبت‌کننده گردش انبار باید از حساب احراز هویت‌شده استخراج شود.');
+  }
+
+  for (const [id, next] of afterItems) {
+    const previous = beforeItems.get(id);
+    if (!next || typeof next !== 'object' || Array.isArray(next) ||
+        typeof next.id !== 'string' || !next.id.trim() || next.id.length > 128 ||
+        [...Object.keys(next)].some(field => !knownItemFields.has(field)) ||
+        typeof next.name !== 'string' || !next.name.trim() || next.name.length > 160 ||
+        !['consumables', 'tools'].includes(next.category) ||
+        next.categoryLabel !== (next.category === 'consumables' ? 'مواد مصرفی' : 'ابزار و تجهیزات') ||
+        typeof next.unit !== 'string' || !next.unit.trim() || next.unit.length > 30 ||
+        !Number.isSafeInteger(next.quantity) || next.quantity < 0 ||
+        !Number.isSafeInteger(next.alertThreshold) || next.alertThreshold < 0 ||
+        next.status !== expectedStatus(next.quantity, next.alertThreshold) ||
+        typeof next.isActive !== 'boolean' ||
+        (next.lastRestockedJalali !== undefined && !isValidMainJalaliDate(next.lastRestockedJalali))) {
+      throw new Error('مشخصات یا موجودی قلم انبار معتبر نیست.');
+    }
+
+    if (!previous) {
+      if (!can('create_inventory_items')) throw new Error('برای افزودن کالای جدید مجوز مستقل لازم است.');
+      if (movementDeltas.has(id)) throw new Error('موجودی اولیه کالای تازه باید در زمان ایجاد ثبت شود؛ گردش جداگانه پس از ایجاد مجاز است.');
+      continue;
+    }
+
+    const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(field =>
+      JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))
+    ));
+    if ([...changed].some(field => !knownItemFields.has(field))) {
+      throw new Error('فیلد ناشناخته در اطلاعات قلم انبار مجاز نیست.');
+    }
+    const metadataFields = ['name', 'category', 'categoryLabel', 'unit', 'alertThreshold'];
+    if (metadataFields.some(field => changed.has(field)) && !can('edit_inventory_items')) {
+      throw new Error('برای ویرایش مشخصات کالا مجوز مستقل لازم است.');
+    }
+    if (changed.has('isActive')) {
+      if (previous.isActive !== false && next.isActive === false && !can('delete_inventory_items')) {
+        throw new Error('برای غیرفعال‌سازی کالا مجوز مستقل لازم است.');
+      }
+      if (previous.isActive === false && next.isActive === true) {
+        throw new Error('فعال‌سازی مجدد قلم غیرفعال از مسیر عادی مجاز نیست.');
+      }
+    }
+    const quantityChanged = next.quantity !== previous.quantity;
+    if (quantityChanged) {
+      if (!can('adjust_inventory')) throw new Error('تغییر مستقیم موجودی بدون مجوز گردش انبار مجاز نیست.');
+      const expectedDelta = movementDeltas.get(id) || 0;
+      if (!Number.isSafeInteger(previous.quantity + expectedDelta) ||
+          previous.quantity + expectedDelta < 0 ||
+          next.quantity !== previous.quantity + expectedDelta ||
+          !movementDeltas.has(id)) {
+        throw new Error('تغییر موجودی باید دقیقاً با گردش ورود یا خروج متناظر ثبت شود.');
+      }
+    } else if (movementDeltas.has(id) && movementDeltas.get(id) !== 0) {
+      throw new Error('مقدار گردش ثبت‌شده با موجودی نهایی کالا مطابقت ندارد.');
+    }
+    if (changed.has('lastRestockedJalali')) {
+      throw new Error('تاریخ آخرین تأمین کالا فقط هنگام ایجاد قلم ثبت می‌شود و قابل ویرایش نیست.');
+    }
+  }
+
+  for (const [itemId, delta] of movementDeltas) {
+    const item = afterItems.get(itemId);
+    const previous = beforeItems.get(itemId);
+    if (!item || !previous || !Number.isSafeInteger(previous.quantity + delta) ||
+        previous.quantity + delta < 0 || item.quantity !== previous.quantity + delta) {
+      throw new Error('گردش انبار به قلم معتبر متصل نیست یا با موجودی نهایی آن مطابقت ندارد.');
+    }
+    if (addedTransactions.some(transaction => transaction.itemId === itemId &&
+        transaction.itemName !== item.name)) {
+      throw new Error('نام کالا در گردش جدید با قلم انبار مطابقت ندارد.');
+    }
+  }
+
+  const names = new Set();
+  for (const item of incomingItems) {
+    const key = item.name.trim().toLocaleLowerCase('fa-IR');
+    if (names.has(key)) throw new Error('نام کالا در فهرست انبار باید یکتا باشد.');
+    names.add(key);
+  }
+  return {
+    inventory: JSON.stringify(incomingItems),
+    inventoryTransactions: JSON.stringify(incomingTransactions),
+  };
+}
+
+module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates };
