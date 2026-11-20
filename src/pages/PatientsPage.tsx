@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { printElement } from '../utils/printing';
 import {
   Search,
   UserPlus,
@@ -20,6 +21,7 @@ import {
   Check,
   ChevronDown,
   Lock,
+  Printer,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
@@ -94,6 +96,7 @@ export const PatientsPage: React.FC = () => {
   }, [activePatient?.id]);
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
+  const canPrintPatientFile = hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
@@ -827,6 +830,15 @@ export const PatientsPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Patient print is restricted independently from patient record visibility. */}
+          {canPrintPatientFile && !isCreatingNew && (
+            <button type="button" onClick={() => printElement('.patient-file-print-surface')}
+              className="no-print px-3.5 py-2 bg-[#352746] hover:bg-[#403050] text-[#D8C8FF] text-xs font-semibold rounded-xl border border-[#8B5CF6]/30 transition-colors flex items-center gap-1.5 shrink-0">
+              <Printer size={13} />
+              <span>چاپ پرونده</span>
+            </button>
+          )}
+
           {/* Change Patient Button (Rule 12.3) */}
           <button
             onClick={handleClearPatientContext}
@@ -840,9 +852,9 @@ export const PatientsPage: React.FC = () => {
 
       {/* ===================== PATIENT TABS (If patient loaded) ===================== */}
       {activePatient && !isCreatingNew && (
-        <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
+        <div className="print-surface patient-file-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
           {/* Tab Navigation */}
-          <div className="flex items-center gap-2 border-b border-[#30323E] pb-3 mb-4 text-xs font-medium">
+          <div className="no-print flex items-center gap-2 border-b border-[#30323E] pb-3 mb-4 text-xs font-medium">
             <button
               onClick={() => setActiveTab('summary')}
               className={`px-4 py-2 rounded-xl transition-colors ${
