@@ -53,6 +53,14 @@ test('closing or reopening the workday includes the minimum workday read require
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['reopen_workday'] }, 'workday', 'read'), true);
 });
 
+test('authenticated users can read only the safe feature-lock and workday snapshots needed by modules', () => {
+  const user = { role: 'assistant', permissions: [] };
+  assert.equal(hasKeyPermission(user, 'features', 'read'), true);
+  assert.equal(hasKeyPermission(user, 'features', 'write'), false);
+  assert.equal(hasKeyPermission(user, 'workday', 'read'), true);
+  assert.equal(hasKeyPermission(user, 'workday', 'write'), false);
+});
+
 test('audit write remains authenticated for ordinary and failure events but audit reads are explicit', () => {
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'read'), false);
