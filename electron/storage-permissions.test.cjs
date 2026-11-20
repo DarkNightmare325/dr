@@ -53,7 +53,7 @@ test('legacy accounting grants retain scoped treatment and payment reads', () =>
 
 test('atomic patient writes are permitted for the linked financial workflow permissions', () => {
   for (const permission of [
-    'create_payments', 'create_treatments', 'edit_treatment_financials',
+    'create_payments', 'edit_payments', 'create_treatments', 'delete_treatments', 'edit_treatment_financials',
     'manage_tariffs', 'create_installment_plans', 'manage_installments',
     'manage_installments_restricted', 'pay_installments', 'void_installment_plans',
   ]) {
@@ -147,4 +147,13 @@ test('payment edits require the explicit edit_payments grant at the storage gate
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'write'), true);
+});
+
+
+test('atomic patient-ledger writes permit only the matching edit and delete grants', () => {
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['delete_treatments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_payments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['delete_treatments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
 });
