@@ -1401,26 +1401,81 @@ function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPayroll = manager || permissions.has('view_payroll') || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments') || permissions.has('create_payroll_payments') || permissions.has('edit_payroll') || permissions.has('approve_payroll');
-  const canViewBankInfo = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
-  const canViewNationalId = manager || permissions.has('view_national_id');
-  const canViewStaffContact = manager || permissions.has('view_staff');
-  const canManageStaff = manager || permissions.has('manage_staff');
-  return JSON.stringify(staff.map(member => ({
-    ...member,
-    nationalId: canViewNationalId ? member.nationalId : '',
-    ...(Object.prototype.hasOwnProperty.call(member, 'phone')
-      ? { phone: canViewStaffContact ? member.phone : '' }
-      : {}),
-    notes: canManageStaff ? member.notes : undefined,
-    payModel: canViewPayroll ? member.payModel : 'fixed',
-    baseRate: canViewPayroll ? member.baseRate : 0,
-    overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
-    doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
-    bankInfo: canViewBankInfo ? member.bankInfo : undefined,
-    payrollAdjustments: canViewPayroll ? member.payrollAdjustments : undefined,
-    payrollPayments: canViewPayroll ? member.payrollPayments : undefined,
-  })));
+  const hasAny = items => manager || items.some(permission => permissions.has(permission));
+
+  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff']);
+  const canViewAllPayroll = hasAny([
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ]);
+  const canSettleDoctors = hasAny(['settle_doctors']);
+  const canViewShiftRoster = hasAny([
+    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  ]);
+  const canSelectDoctors = hasAny([
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
+    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
+    'view_reports', 'view_accounting',
+  ]) || canSettleDoctors;
+  const canSelectAssistants = hasAny([
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
+  ]);
+  const canSelectDiscountRecipients = hasAny(['manage_discounts']);
+
+  const visible = staff.filter(member =>
+    manager ||
+    canViewDirectory ||
+    canViewAllPayroll ||
+    canViewShiftRoster ||
+    (member.role === 'doctor' && canSelectDoctors) ||
+    (member.role === 'assistant' && canSelectAssistants) ||
+    (member.role !== 'doctor' && canSelectDiscountRecipients)
+  );
+
+  return JSON.stringify(visible.map(member => {
+    if (manager) return member;
+
+    const isScopedDoctorSettlement = canSettleDoctors && member.role === 'doctor';
+    if (!canViewDirectory && !canViewAllPayroll && !isScopedDoctorSettlement) {
+      // Selection-only projection: provider/employee identity, never HR or payroll data.
+      return {
+        id: member.id,
+        fullName: member.fullName,
+        nationalId: '',
+        phone: '',
+        role: member.role,
+        payModel: 'fixed',
+        baseRate: 0,
+        status: member.status,
+        startDateJalali: '',
+      };
+    }
+
+    const canViewPayroll = canViewAllPayroll || isScopedDoctorSettlement;
+    const canViewBankInfo = permissions.has('manage_staff') || isScopedDoctorSettlement;
+    const canViewNationalId = permissions.has('view_national_id');
+    const canViewStaffContact = permissions.has('view_staff') || permissions.has('manage_staff');
+    const canManageStaff = permissions.has('manage_staff');
+    return {
+      ...member,
+      nationalId: canViewNationalId ? member.nationalId : '',
+      ...(Object.prototype.hasOwnProperty.call(member, 'phone')
+        ? { phone: canViewStaffContact ? member.phone : '' }
+        : {}),
+      notes: canManageStaff ? member.notes : undefined,
+      payModel: canViewPayroll ? member.payModel : 'fixed',
+      baseRate: canViewPayroll ? member.baseRate : 0,
+      overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
+      doctorCommissionRate: canViewPayroll ? member.doctorCommissionRate : undefined,
+      doctorCommissionRates: canViewPayroll ? member.doctorCommissionRates : undefined,
+      doctorCommissionRateHistory: canViewPayroll ? member.doctorCommissionRateHistory : undefined,
+      insuranceCommissionBasis: canViewPayroll ? member.insuranceCommissionBasis : undefined,
+      doctorCommissionSchedules: canViewPayroll ? member.doctorCommissionSchedules : undefined,
+      bankInfo: canViewBankInfo ? member.bankInfo : undefined,
+      payrollAdjustments: canViewPayroll ? member.payrollAdjustments : undefined,
+      payrollPayments: canViewPayroll ? member.payrollPayments : undefined,
+    };
+  }));
 }
 
 function sanitizeInsurerList(raw, session) {
