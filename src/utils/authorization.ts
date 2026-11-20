@@ -32,6 +32,49 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
+const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
+  dashboard: ['view_dashboard'],
+  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance'],
+  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
+  treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
+    'view_dental_chart', 'edit_dental_chart', 'view_hidden_treatments', 'manage_hidden_treatments',
+    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments'],
+  payments: ['view_payments', 'view_all_payments', 'create_payments', 'edit_payments', 'void_payments', 'approve_payments',
+    'view_installments', 'view_all_installments', 'view_patient_installments', 'create_installment_plans',
+    'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
+  insurance: ['view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
+    'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+    'submit_insurance_claims', 'receive_insurance_payments'],
+  accounting: ['view_accounting', 'manage_expenses', 'view_expenses', 'create_expenses', 'edit_expenses',
+    'delete_expenses', 'approve_expenses', 'settle_doctors', 'view_payroll',
+    'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
+  staff: ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_payroll', 'manage_payroll_adjustments', 'settle_doctors',
+    'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
+  inventory: ['view_inventory', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'],
+  reports: ['view_reports'],
+};
+
+/**
+ * Module entry is separate from data visibility and write authorization.
+ * An operational grant can open its workflow; individual collections and
+ * mutations remain gated by their own read/write permissions in Context and IPC.
+ */
+export function canAccessClinicModule(user: PermissionSubject, module: string): boolean {
+  if (user?.role === 'manager') return true;
+  if (module === 'documents') return canAccessDocumentsModule(user);
+  if (module === 'settings') {
+    return hasPermission(user, 'manage_settings') ||
+      hasPermission(user, 'view_settings') ||
+      hasPermission(user, 'view_audit') ||
+      hasPermission(user, 'export_audit');
+  }
+  if (module === 'change-password') return Boolean(user);
+  const permissions = MODULE_ACCESS_PERMISSIONS[module];
+  return Boolean(permissions?.some(permission => hasPermission(user, permission)));
+}
+
 /** Clinic-wide activity lists are date-scoped unless the user has explicit all-history access. */
 export function filterClinicActivityForUser<T extends { dateJalali: string }>(
   user: PermissionSubject,
