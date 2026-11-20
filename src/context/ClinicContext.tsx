@@ -81,6 +81,12 @@ interface DeviceSecurityStatus {
 
 type AuthBootstrapStatus = 'checking' | 'login' | 'first-run' | 'recovery';
 
+interface StorageOperationIssue {
+  keys: string[];
+  code: 'WRITE_REJECTED' | 'STORAGE_UNAVAILABLE';
+  message: string;
+}
+
 interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
   authBootstrapStatus: AuthBootstrapStatus;
@@ -88,6 +94,8 @@ interface ClinicContextType {
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
+  storageRecoveryMessage: string | null;
+  storageOperationError: StorageOperationIssue | null;
   dismissStorageWarning: () => void;
   login: (username: string, password: string) => Promise<boolean>;
   changeOwnPassword: (currentPassword: string, newPassword: string, confirmPassword: string) => Promise<{ success: boolean; message: string }>;
@@ -381,11 +389,32 @@ function saveManyToStorage(data: Record<string, unknown>): void {
   if (hasStorageReadFailure || hasStorageWriteFailure) return;
   const reportFailure = (error: unknown) => {
     console.error('Atomic clinic data save failed:', error);
-    hasStorageWriteFailure = true;
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail: 'all' }));
+    const issue = error as { code?: unknown; message?: unknown } | null;
+    const code = issue?.code === 'STORAGE_CORRUPT'
+      ? 'STORAGE_CORRUPT'
+      : issue?.code === 'STORAGE_UNAVAILABLE'
+        ? 'STORAGE_UNAVAILABLE'
+        : 'WRITE_REJECTED';
+    const detail = {
+      keys: Object.keys(data),
+      message: typeof issue?.message === 'string' && issue.message.trim()
+        ? issue.message
+        : 'درخواست ذخیره‌سازی رد شد؛ اطلاعات جاری در پایگاه داده ثبت نشده‌اند.',
+      code,
+    };
+    if (code === 'STORAGE_CORRUPT') {
+      hasStorageWriteFailure = true;
+      window.dispatchEvent(new CustomEvent('clinic-storage-error', { detail }));
+    } else {
+      // Authorization, validation and transient storage errors must not masquerade
+      // as database corruption or launch the backup-restore workflow.
+      window.dispatchEvent(new CustomEvent('clinic-storage-write-rejected', { detail }));
+    }
   };
   if (isPackagedDesktopRuntime() && !window.clinicStorage) {
-    reportFailure(new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.'));
+    const error = new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.') as Error & { code: string };
+    error.code = 'STORAGE_UNAVAILABLE';
+    reportFailure(error);
     return;
   }
   if (window.clinicStorage) {
@@ -416,20 +445,44 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [authBootstrapMessage, setAuthBootstrapMessage] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [storageRecoveryMessage, setStorageRecoveryMessage] = useState<string | null>(null);
+  const [storageOperationError, setStorageOperationError] = useState<StorageOperationIssue | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
   // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
   const canExposeClinicData = Boolean(currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
+      setStorageRecoveryMessage('خواندن اطلاعات این بخش از پایگاه داده با خطا مواجه شد. جزئیات فنی را در گزارش برنامه بررسی کنید.');
       initialStorageReadError = null;
     }
     const handleStorageError = (event: Event) => {
-      const key = (event as CustomEvent<string>).detail;
-      setStorageWarning(key || 'اطلاعات');
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (typeof detail === 'string') {
+        setStorageWarning(detail || 'اطلاعات');
+        setStorageRecoveryMessage(null);
+        return;
+      }
+      const issue = detail && typeof detail === 'object' ? detail as { keys?: unknown; message?: unknown } : {};
+      const keys = Array.isArray(issue.keys) ? issue.keys.filter((key): key is string => typeof key === 'string') : [];
+      setStorageWarning(keys.join('، ') || 'اطلاعات');
+      setStorageRecoveryMessage(typeof issue.message === 'string' ? issue.message : null);
+    };
+    const handleWriteRejected = (event: Event) => {
+      const detail = (event as CustomEvent<{ keys?: unknown; code?: unknown; message?: unknown }>).detail;
+      const keys = Array.isArray(detail?.keys) ? detail.keys.filter((key): key is string => typeof key === 'string') : [];
+      setStorageOperationError({
+        keys,
+        code: detail?.code === 'STORAGE_UNAVAILABLE' ? 'STORAGE_UNAVAILABLE' : 'WRITE_REJECTED',
+        message: typeof detail?.message === 'string' ? detail.message : 'ذخیره تغییرات انجام نشد.',
+      });
     };
     window.addEventListener('clinic-storage-error', handleStorageError);
-    return () => window.removeEventListener('clinic-storage-error', handleStorageError);
+    window.addEventListener('clinic-storage-write-rejected', handleWriteRejected);
+    return () => {
+      window.removeEventListener('clinic-storage-error', handleStorageError);
+      window.removeEventListener('clinic-storage-write-rejected', handleWriteRejected);
+    };
   }, []);
 
   // Renderer storage reads are intentionally denied before authentication. Ask the
@@ -3533,6 +3586,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         authBootstrapStatus,
         authBootstrapMessage,
         storageWarning,
+        storageRecoveryMessage,
+        storageOperationError,
         dismissStorageWarning,
         login,
         changeOwnPassword,
