@@ -106,14 +106,26 @@ class ClinicAuthService {
 
   isUserStaffValid(user) {
     if (!user || user.role === 'manager' || user.role === 'software_support') return Boolean(user);
-    if (typeof user.staffId !== 'string' || !user.staffId) return false;
     try {
       const raw = this.store.getItem('staff');
       const staff = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
-      return Array.isArray(staff) && staff.some(record => record && record.id === user.staffId &&
-        record.status === 'active' && record.role === user.role &&
-        typeof record.fullName === 'string' &&
-        record.fullName.trim().toLocaleLowerCase('fa-IR') === String(user.fullName || '').trim().toLocaleLowerCase('fa-IR'));
+      if (!Array.isArray(staff)) return false;
+      const normalizedName = String(user.fullName || '').trim().toLocaleLowerCase('fa-IR');
+      const matches = staff.filter(record => record && record.status === 'active' && record.role === user.role &&
+        typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
+      const linked = typeof user.staffId === 'string' && user.staffId
+        ? matches.find(record => record.id === user.staffId)
+        : matches.length === 1 ? matches[0] : null;
+      if (!linked) return false;
+      if (!user.staffId) {
+        const users = this.readUsers();
+        const index = users.findIndex(record => record.id === user.id);
+        if (index < 0) return false;
+        users[index] = { ...users[index], staffId: linked.id };
+        this.store.setItem('users', JSON.stringify(users));
+        user.staffId = linked.id;
+      }
+      return true;
     } catch { return false; }
   }
 
