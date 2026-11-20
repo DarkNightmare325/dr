@@ -25,6 +25,23 @@ function makeStore(users, staff = []) {
   };
 }
 
+test('predefined role templates contain only known delegable permission IDs', () => {
+  const registry = require('../shared/permission-registry.json');
+  const protectedIds = new Set([
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ]);
+  for (const [role, template] of Object.entries(registry.roleTemplates || {})) {
+    assert.equal(Array.isArray(template), true, role + ' template must be an array');
+    assert.equal(new Set(template).size, template.length, role + ' template must not duplicate grants');
+    for (const permission of template) {
+      assert.ok(registry.permissions[permission], role + ' references an unknown permission ' + permission);
+      assert.equal(protectedIds.has(permission), false, role + ' includes a non-delegable permission ' + permission);
+    }
+  }
+});
+
 test('manager migration grants every registered permission without changing identity or credentials', () => {
   const original = [{
     id: 'manager-1',
