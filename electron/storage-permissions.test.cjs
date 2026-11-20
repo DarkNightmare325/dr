@@ -33,6 +33,26 @@ test('treatment financial editing is independent from treatment editing and tari
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_hidden_treatments'] }, 'treatments', 'write'), true);
 });
 
+test('print-only grants never authorize raw clinical, financial or insurance collection reads', () => {
+  const cases = [
+    ['print_appointments', 'appointments'],
+    ['print_treatments', 'treatments'],
+    ['print_payments', 'payments'],
+    ['print_installments', 'installment_plans'],
+    ['print_insurance_services', 'insurers'],
+    ['print_expenses', 'expenses'],
+  ];
+  for (const [permission, key] of cases) {
+    assert.equal(hasKeyPermission({ role: 'assistant', permissions: [permission] }, key, 'read'), false, permission + ' must not grant ' + key + ' read access');
+  }
+});
+
+test('closing or reopening the workday includes the minimum workday read required by its operation', () => {
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'workday', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['close_workday'] }, 'workday', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['reopen_workday'] }, 'workday', 'read'), true);
+});
+
 test('audit write remains authenticated for ordinary and failure events but audit reads are explicit', () => {
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: [] }, 'audit', 'read'), false);
