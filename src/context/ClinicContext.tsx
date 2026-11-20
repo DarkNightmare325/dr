@@ -825,7 +825,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const initializeFirstManager = async (data: { username: string; fullName: string; password: string }): Promise<{ success: boolean; message?: string }> => {
     const genericFailure = 'ساخت حساب مدیر انجام نشد. وضعیت ذخیره‌سازی را بررسی کنید یا برنامه را دوباره راه‌اندازی کنید.';
-    if (isPackagedDesktopRuntime() && authBootstrapStatus !== 'first-run') {
+    // A confirmed empty install may create its first manager. The legacy software-support
+    // route remains available only to an authenticated support session; the main process
+    // independently enforces that session before replacing the bootstrap account.
+    const supportSetupAllowed = currentUser?.role === 'software_support';
+    if (isPackagedDesktopRuntime() && authBootstrapStatus !== 'first-run' && !supportSetupAllowed) {
       return { success: false, message: 'این پایگاه داده برای راه‌اندازی مدیر جدید تأیید نشده است؛ برای حفظ اطلاعات، عملیات متوقف شد.' };
     }
     if (hasStorageReadFailure || hasStorageWriteFailure || firstManagerInitializationInProgress) {
