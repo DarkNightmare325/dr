@@ -735,7 +735,8 @@
       "print_documents",
       "print_reports",
       "print_insurance_services",
-      "approve_insurance"
+      "approve_insurance",
+      "view_national_id"
     ],
     "assistant": [
       "view_dashboard",
