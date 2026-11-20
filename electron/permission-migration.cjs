@@ -4,6 +4,9 @@ const permissionRegistry = require('../shared/permission-registry.json');
 const PERMISSION_SCHEMA_VERSION = 2;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
+const permissionPolicy = require('../shared/permission-policy.json');
+const MANAGER_ONLY_PERMISSION_IDS = new Set(permissionPolicy.managerOnly);
+const UNAVAILABLE_PERMISSION_IDS = new Set(permissionPolicy.unavailable);
 
 function parseUsers(raw) {
   let users;
@@ -37,7 +40,11 @@ function normalizePermissions(user) {
   if (user.role === 'software_support') return [];
 
   const source = Array.isArray(user.permissions) ? user.permissions : [];
-  const permissions = [...new Set(source)].filter(permission => KNOWN_PERMISSION_IDS.has(permission));
+  const permissions = [...new Set(source)].filter(permission =>
+    KNOWN_PERMISSION_IDS.has(permission) &&
+    !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&
+    !UNAVAILABLE_PERMISSION_IDS.has(permission)
+  );
 
   // Keep the one-time compatibility rule for accounts predating schema v1.
   // Schema-v1 accounts have already been migrated and must not gain new grants.
