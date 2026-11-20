@@ -47,6 +47,26 @@ const AppContent: React.FC = () => {
   }, []);
 
   const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const storageSectionLabels: Record<string, string> = {
+    users: 'حساب‌های کاربری',
+    identity: 'اطلاعات مطب',
+    patients: 'پرونده بیماران',
+    appointments: 'نوبت‌ها',
+    treatments: 'درمان‌ها',
+    payments: 'دریافت‌ها و پرداخت‌ها',
+    installment_plans: 'اقساط',
+    insurers: 'شرکت‌های بیمه',
+    tariffs: 'تعرفه‌ها',
+    claims: 'اسناد بیمه',
+    insurance_receipts: 'دریافت‌های بیمه',
+    expenses: 'هزینه‌ها',
+    staff: 'پرسنل',
+    shifts: 'شیفت‌ها',
+    inventory: 'انبار',
+    inventory_tx: 'گردش انبار',
+    audit: 'سوابق فعالیت',
+    workday: 'روز کاری',
+  };
 
   // Keep the explicitly selected patient when opening Documents from an insurance referral.
   // The patient context is still cleared on every other module transition.
@@ -74,7 +94,7 @@ const AppContent: React.FC = () => {
               درخواست ذخیره‌سازی رد شد یا سرویس ذخیره‌سازی موقتاً در دسترس نبود. این پیام به‌تنهایی به معنی خراب شدن پایگاه داده نیست؛ اطلاعات این تغییر در دیتابیس ثبت نشده است.
             </p>
             <p className="rounded-xl border border-white/10 bg-black/10 p-3 text-sm leading-7 text-amber-100">
-              بخش‌های درگیر: {storageOperationError.keys.join('، ') || 'ثبت اطلاعات'}
+              بخش‌های درگیر: {storageOperationError.keys.map((key) => storageSectionLabels[key] || key).join('، ') || 'ثبت اطلاعات'}
               {'\n'}علت گزارش‌شده: {storageOperationError.message}
             </p>
             <p className="text-xs leading-6 text-[#B9B8C8]">برای جلوگیری از ادامه کار با اطلاعات ذخیره‌نشده، برنامه متوقف شده است. با بازخوانی، آخرین اطلاعات ثبت‌شده از پایگاه داده خوانده می‌شود؛ نیازی به وارد کردن فایل پشتیبان نیست مگر اینکه بعداً خرابی واقعی تأیید شود.</p>
