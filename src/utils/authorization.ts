@@ -393,18 +393,112 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
   };
 }
 
-/** Payroll approval does not by itself grant access to staff bank details. */
+/** Payroll approval does not by itself grant access to the staff directory or bank details. */
 export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
-  if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
-  const canViewPayroll = hasPermission(user, 'view_payroll') || hasPermission(user, 'manage_payroll_adjustments') || hasPermission(user, 'create_payroll_payments') || hasPermission(user, 'edit_payroll') || hasPermission(user, 'approve_payroll');
+  if (user?.role === 'manager') return staff;
+
+  const canViewPayroll = hasPermission(user, 'view_payroll') ||
+    hasPermission(user, 'manage_payroll_adjustments') ||
+    hasPermission(user, 'create_payroll_payments') ||
+    hasPermission(user, 'edit_payroll') ||
+    hasPermission(user, 'approve_payroll') ||
+    (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
+  const canManageStaff = hasPermission(user, 'manage_staff');
+  const canViewContact = hasPermission(user, 'view_staff') || canManageStaff;
+  const canViewBankInfo = canManageStaff || (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
+
   return {
     ...staff,
+    nationalId: hasPermission(user, 'view_national_id') ? staff.nationalId : '',
+    phone: canViewContact ? staff.phone : '',
+    notes: canManageStaff ? staff.notes : undefined,
     payModel: canViewPayroll ? staff.payModel : 'fixed',
     baseRate: canViewPayroll ? staff.baseRate : 0,
     overtimeRate: canViewPayroll ? staff.overtimeRate : undefined,
     doctorCommissionRate: canViewPayroll ? staff.doctorCommissionRate : undefined,
-    bankInfo: undefined,
+    doctorCommissionRates: canViewPayroll ? staff.doctorCommissionRates : undefined,
+    doctorCommissionRateHistory: canViewPayroll ? staff.doctorCommissionRateHistory : undefined,
+    insuranceCommissionBasis: canViewPayroll ? staff.insuranceCommissionBasis : undefined,
+    doctorCommissionSchedules: canViewPayroll ? staff.doctorCommissionSchedules : undefined,
+    bankInfo: canViewBankInfo ? staff.bankInfo : undefined,
     payrollAdjustments: canViewPayroll ? staff.payrollAdjustments : undefined,
     payrollPayments: canViewPayroll ? staff.payrollPayments : undefined,
   };
+}
+
+/** Whether the signed-in workflow needs any purpose-limited staff projection. */
+export function canReadStaffCollection(user: PermissionSubject): boolean {
+  if (user?.role === 'manager') return true;
+  const permissions: Permission[] = [
+    'view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+    'settle_doctors',
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
+    'delete_appointments', 'approve_appointments',
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
+    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
+    'view_reports', 'view_accounting', 'manage_discounts',
+  ];
+  return permissions.some(permission => hasPermission(user, permission));
+}
+
+/**
+ * Operational selectors receive only the provider/employee names required by
+ * their workflow. A staff-directory grant is separate and is the only way to
+ * receive the complete personnel roster.
+ */
+export function filterStaffListForPermission(user: PermissionSubject, staff: Staff[]): Staff[] {
+  if (!canReadStaffCollection(user)) return [];
+  if (user?.role === 'manager') return staff;
+
+  const hasAny = (permissions: Permission[]) => permissions.some(permission => hasPermission(user, permission));
+  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff']);
+  const canViewAllPayroll = hasAny([
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ]);
+  const canSettleDoctors = hasPermission(user, 'settle_doctors');
+  const canViewShiftRoster = hasAny([
+    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  ]);
+  const canSelectDoctors = hasAny([
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
+    'delete_appointments', 'approve_appointments',
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
+    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
+    'view_reports', 'view_accounting',
+  ]) || canSettleDoctors;
+  const canSelectAssistants = hasAny([
+    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
+  ]);
+  const canSelectDiscountRecipients = hasPermission(user, 'manage_discounts');
+
+  const visible = staff.filter(member =>
+    canViewDirectory ||
+    canViewAllPayroll ||
+    canViewShiftRoster ||
+    (member.role === 'doctor' && canSelectDoctors) ||
+    (member.role === 'assistant' && canSelectAssistants) ||
+    (member.role !== 'doctor' && canSelectDiscountRecipients)
+  );
+
+  return visible.map(member => {
+    if (canViewDirectory || canViewAllPayroll || (canSettleDoctors && member.role === 'doctor')) {
+      return redactStaffForPermission(user, member);
+    }
+
+    // Selector-only projection deliberately omits contact, national ID, payroll,
+    // bank details, HR notes, commission configuration and personal history.
+    return {
+      id: member.id,
+      fullName: member.fullName,
+      nationalId: '',
+      phone: '',
+      role: member.role,
+      payModel: 'fixed',
+      baseRate: 0,
+      status: member.status,
+      startDateJalali: '',
+    };
+  });
 }
