@@ -52,7 +52,7 @@ const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
     'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments', 'settle_doctors',
     'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  inventory: ['view_inventory', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'],
+  inventory: ['view_inventory', 'view_inventory_transactions', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'],
   reports: ['view_reports'],
 };
 
