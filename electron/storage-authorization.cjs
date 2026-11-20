@@ -268,6 +268,8 @@ function calculatePatientBalanceDeltas(
   existingPaymentsRaw, nextPaymentsRaw,
   existingClaimsRaw, nextClaimsRaw,
   existingPlansRaw, nextPlansRaw,
+  session = { role: 'manager', permissions: [] },
+  today = getCurrentJalaliDateTehran(),
 ) {
   const deltas = new Map();
   const add = (fileNumber, delta) => {
@@ -459,8 +461,17 @@ function calculatePatientBalanceDeltas(
     if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('مبلغ رسید برای محاسبه مانده بیمار معتبر نیست.');
     add(payment.fileNumber, -amount);
   }
+  const paymentPermissions = new Set(session?.permissions || []);
+  const paymentManager = !session || session.role === 'manager';
+  const canSeeAllPayments = paymentManager || paymentPermissions.has('view_all_payments');
+  const canSeeTodayPayments = canSeeAllPayments || paymentPermissions.has('view_payments');
+  const canSeePayment = payment => canSeeTodayPayments &&
+    (canSeeAllPayments || normalizeJalaliDate(payment.dateJalali) === today);
   for (const [id, previousPayment] of oldPaymentMap) {
-    if (newPaymentMap.has(id)) continue;
+    if (newPaymentMap.has(id) || !canSeePayment(previousPayment)) continue;
+    if (!paymentManager && !paymentPermissions.has('void_payments')) {
+      throw new Error('حذف رسید پرداخت مجاز نیست؛ برای ابطال رسید، مجوز مستقل ابطال پرداخت لازم است.');
+    }
     if (previousPayment.installmentPaymentKind || previousPayment.installmentPlanId || previousPayment.installmentId ||
         /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previousPayment.notes || '')) {
       throw new Error('ابطال رسید مرتبط با اقساط یا پیش‌پرداخت طرح مجاز نیست.');

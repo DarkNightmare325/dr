@@ -123,6 +123,7 @@ function createClinicStorageSetManyHandler({
     store.getItem('payments'), values.payments ?? store.getItem('payments'),
     store.getItem('claims'), values.claims ?? store.getItem('claims'),
     store.getItem('installment_plans'), values.installment_plans ?? store.getItem('installment_plans'),
+    session, getCurrentJalaliDateTehran(),
   );
   if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
     throw new Error('تغییر مانده بدهی باید همراه با سند مالی و پرونده بیمار در یک تراکنش ذخیره شود.');

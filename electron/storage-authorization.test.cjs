@@ -2033,6 +2033,23 @@ test('installment receipts are bound to the exact plan and installment, not only
   ), /همان طرح/);
 });
 
+test('omitted historical payment rows for daily readers are not treated as voided receipts', () => {
+  const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
+  const historical = {
+    id: 'pay-hidden-history', fileNumber: 8, dateJalali: '1405/08/27',
+    grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500,
+    cardAmount: 0, paymentMethod: 'cash',
+  };
+  const deltas = calculatePatientBalanceDeltas([], [], [historical], [], [], [], [], [],
+    { role: 'receptionist', permissions: ['view_payments'] }, '1405/08/28');
+  assert.deepEqual([...deltas.entries()], []);
+  assert.throws(() => calculatePatientBalanceDeltas([], [], [{
+    ...historical, dateJalali: '1405/08/28',
+  }], [], [], [], [], [], {
+    role: 'receptionist', permissions: ['view_payments'],
+  }, '1405/08/28'), /مجوز مستقل ابطال/);
+});
+
 test('voiding a normal receipt restores the patient balance without allowing installment receipt deletion', () => {
   const { calculatePatientBalanceDeltas } = require('./storage-authorization.cjs');
   const receipt = {
