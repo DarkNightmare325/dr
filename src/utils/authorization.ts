@@ -358,6 +358,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewPatients = hasPermission(user, 'view_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
   const canViewTreatments = hasPermission(user, 'view_treatments');
+  const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments');
@@ -382,10 +383,10 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
       ? { referralLetters: patient.referralLetters }
       : {}),
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    drugAllergies: canViewTreatments ? patient.drugAllergies : undefined,
-    chronicDiseases: canViewTreatments ? patient.chronicDiseases : undefined,
-    currentMedications: canViewTreatments ? patient.currentMedications : undefined,
-    imagingHandedToReception: canViewTreatments ? patient.imagingHandedToReception : false,
+    drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
+    chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
+    currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
+    imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance ? patient.balance : 0,
   };
