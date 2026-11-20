@@ -1601,7 +1601,8 @@ function validateReferralInsuranceCapTreatmentUpdates(existingTreatmentsRaw, inc
         !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
         insuranceBaseAmount > grossAmount ||
         typeof franchisePercent !== 'number' || !Number.isFinite(franchisePercent) ||
-        franchisePercent < 0 || franchisePercent > 100) {
+        franchisePercent < 0 || franchisePercent > 100 ||
+        treatment.franchisePercent !== franchisePercent) {
       throw new Error('اطلاعات پایه محاسبه سقف معرفی‌نامه معتبر نیست.');
     }
     const linkedClaims = claims.filter(claim =>
