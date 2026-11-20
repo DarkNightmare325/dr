@@ -73,6 +73,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_all_treatments', label: 'مشاهده تمام سوابق درمان' },
       { key: 'create_treatments', label: 'ثبت درمان و خدمت دندان‌پزشکی' },
       { key: 'edit_treatments', label: 'ویرایش فیلدهای غیرمالی درمان' },
+      { key: 'delete_treatments', label: 'حذف درمان ثبت‌شده با اصلاح مانده بیمار' },
       { key: 'edit_treatment_financials', label: 'ویرایش مبالغ و اطلاعات مالی درمان' },
       { key: 'view_insurance_only_treatments', label: 'مشاهده خدمات صرفاً بیمه‌ای' },
       { key: 'create_insurance_only_treatments', label: 'ثبت خدمات صرفاً بیمه‌ای' },

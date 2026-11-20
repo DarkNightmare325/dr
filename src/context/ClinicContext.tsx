@@ -128,6 +128,7 @@ interface ClinicContextType {
   treatments: TreatmentRecord[];
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception'>>) => boolean;
+  deleteTreatment: (treatmentId: string) => boolean;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
@@ -1578,6 +1579,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const deleteTreatment = (treatmentId: string): boolean => {
+    if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
+    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    if (!existing || existing.serviceRole === 'insurance_claim' || existing.insurerId ||
+        existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
+        existing.insuranceClaimBaseAmount || claims.some((claim) => claim.treatmentId === treatmentId)) {
+      logAuditEvent('ثبت درمان', 'رد حذف درمان', 'درمان بیمه‌ای یا مرتبط با اسناد مطالبه از این مسیر قابل حذف نیست.', treatmentId, 'failure');
+      return false;
+    }
+    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    if (!patient || !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
+    setTreatments((previous) => previous.filter((treatment) => treatment.id !== treatmentId));
+    setPatients((previous) => previous.map((item) => item.id === patient.id
+      ? { ...item, balance: item.balance - existing.netPayable } : item));
+    setActivePatient((previous) => previous?.id === patient.id
+      ? { ...previous, balance: previous.balance - existing.netPayable } : previous);
+    logAuditEvent('ثبت درمان', 'حذف درمان ثبت‌شده', 'درمان آزاد حذف شد و اثر آن بر مانده پرونده اصلاح گردید.', treatmentId);
+    return true;
+  };
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
     if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
@@ -3397,6 +3417,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canViewHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
         addTreatment,
         updateTreatment,
+        deleteTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         updatePayment,

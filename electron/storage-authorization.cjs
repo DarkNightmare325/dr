@@ -1375,7 +1375,11 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   });
   for (const [id, previous] of before) {
     if (!after.has(id) && canSeeExistingTreatment(previous)) {
-      throw new Error('حذف مستقیم سابقه درمان مجاز نیست.');
+      if (!manager && !permissions.has('delete_treatments')) throw new Error('برای حذف درمان ثبت‌شده مجوز مستقل لازم است.');
+      if (previous.serviceRole === 'insurance_claim' || previous.insurerId || previous.isFreeByZeroFranchise ||
+          previous.isInsuranceOnly || (previous.insuranceShare || 0) > 0 || previous.insuranceClaimBaseAmount) {
+        throw new Error('درمان بیمه‌ای یا مرتبط با اسناد مطالبه از مسیر حذف عادی قابل حذف نیست.');
+      }
     }
   }
   const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
