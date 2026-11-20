@@ -14,10 +14,12 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), true);
   assert.equal(canAssignPermission('create_users'), false);
+  assert.equal(canAssignPermission('manage_settings'), false);
   assert.equal(canAssignPermission('manage_accounting'), false);
   assert.equal(canAssignPermission('record_audit_events'), false);
   assert.equal(canAssignPermission('unknown_permission'), false);
   assert.equal(getPermissionAssignmentRestriction('create_users'), 'manager-only');
+  assert.equal(getPermissionAssignmentRestriction('manage_settings'), 'manager-only');
   assert.equal(getPermissionAssignmentRestriction('manage_accounting'), 'unavailable');
   assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });
