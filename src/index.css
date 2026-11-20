@@ -982,11 +982,11 @@
 :is(
   [class~="text-[#A6A5B5]"],[class~="text-[#A8A8B8]"],[class~="text-[#9695A7]"],
   [class~="text-[#9B9BAA]"],[class~="text-[#A9A8B8]"],[class~="text-[#777789]"],
-  [class~="text-[#C4B5FD]"],[class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],
+  [class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],
   [class~="text-[#E7E6EE]"],[class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],
   [class~="text-[#C7C6D2]"],[class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],
   [class~="text-[#C4C5D1]"],[class~="text-[#D2D0DD]"],[class~="text-[#E5EDFF]"],
-  [class~="text-[#DCEBFF]"],[class~="text-[#D6C8FF]"],[class~="text-[#CFC3F4]"]
+  [class~="text-[#DCEBFF]"],]
 ):not(button):not(button *) {
   color: var(--text-secondary) !important;
 }
@@ -995,6 +995,7 @@
 :root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
 :is(
   [class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#B79AFF]"],
+  [class~="text-[#C4B5FD]"],[class~="text-[#D6C8FF]"],
   [class~="text-[#A78BFA]"],[class~="text-[#D8C8FF]"],[class~="text-[#D8C7FF]"],
   [class~="text-[#B99BFF]"],[class~="text-[#E4D8FF]"],[class~="text-[#CFC3F4]"]
 ):not(button):not(button *) {
@@ -1031,7 +1032,7 @@
   color: var(--text-secondary) !important;
 }
 :root[data-theme='midnight-lavender'] main.app-content
-:is([class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#B79AFF]"],[class~="text-[#A78BFA]"],[class~="text-[#D8C8FF]"],[class~="text-[#D8C7FF]"],[class~="text-[#B99BFF]"],[class~="text-[#E4D8FF]"]):not(button):not(button *) {
+:is([class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#B79AFF]"],[class~="text-[#C4B5FD]"],[class~="text-[#D6C8FF]"],[class~="text-[#A78BFA]"],[class~="text-[#D8C8FF]"],[class~="text-[#D8C7FF]"],[class~="text-[#B99BFF]"],[class~="text-[#E4D8FF]"]):not(button):not(button *) {
   color: var(--primary-text) !important;
 }
 
