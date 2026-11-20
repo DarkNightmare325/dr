@@ -479,6 +479,14 @@ test('insurance approvers can read claim decisions and receipt totals without re
   assert.equal(canViewInsuranceReceipts(approver), true);
   assert.equal(canViewInsuranceReferralPatients(approver), false);
   assert.equal(canAccessPatientRecords(approver), false);
+
+  const receiver: Pick<User, 'role' | 'permissions'> = {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments'],
+  };
+  assert.equal(canViewInsuranceWorklist(receiver), true);
+  assert.equal(canViewInsuranceReceipts(receiver), true);
+  assert.equal(canViewInsuranceReferralPatients(receiver), false);
+  assert.equal(canAccessPatientRecords(receiver), false);
 });
 
 test('report print and export grants do not open or expose reports without view_reports', () => {

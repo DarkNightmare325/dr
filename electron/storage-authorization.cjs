@@ -44,7 +44,7 @@ function sanitizePatientList(raw, session) {
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments',
-    'view_financial_balance', 'view_patient_payment_balance', 'view_accounting',
+    'view_financial_balance', 'view_accounting',
     'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
     'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
     'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
@@ -59,6 +59,7 @@ function sanitizePatientList(raw, session) {
       isActive: patient.isActive !== false,
     })));
   }
+  if (!canViewPatientContext) return JSON.stringify([]);
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
@@ -98,7 +99,7 @@ function sanitizePatientList(raw, session) {
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
-    notes: canViewTreatmentSafetyInfo ? patient.notes : undefined,
+    notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
   })));
 }
@@ -1392,8 +1393,8 @@ function getPatientInstallmentAccess(session) {
     'create_installment_plans', 'edit_installment_plans', 'void_installment_plans',
     'manage_installments', 'manage_installments_restricted', 'view_patient_installments',
     'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments',
-    'view_insurance', 'manage_tariffs', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'manage_discounts',
+    'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
+    'manage_discounts',
   ].some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
     ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans']

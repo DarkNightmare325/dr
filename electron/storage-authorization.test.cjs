@@ -59,8 +59,25 @@ test('patient records cannot be deleted or deactivated even by a manager', () =>
 test('patient reads do not expose national identifiers without explicit permission', () => {
   const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
   assert.equal(result[0].nationalId, '');
-  const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] }));
+  const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients', 'view_national_id'] }));
   assert.equal(permitted[0].nationalId, '1234567890');
+  assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] })), []);
+});
+
+test('insurance approval and receipt permissions do not grant patient-directory or patient-scoped installment access', () => {
+  const records = [patient()];
+  for (const permission of ['approve_insurance', 'receive_insurance_payments']) {
+    assert.deepEqual(JSON.parse(sanitizePatientList(records, {
+      role: 'insurance_manager', permissions: [permission],
+    })), []);
+    assert.deepEqual(getPatientInstallmentAccess({
+      role: 'insurance_manager', permissions: [permission, 'view_patient_installments'],
+    }), { canViewAll: false, canViewRestricted: false });
+  }
+
+  assert.equal(JSON.parse(sanitizePatientList(records, {
+    role: 'insurance_manager', permissions: ['submit_insurance_claims'],
+  })).length, 1);
 });
 
 test('accounting lookup can read national ID only after the manager grants that permission', () => {

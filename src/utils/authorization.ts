@@ -168,8 +168,6 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_insurance',
   'manage_tariffs',
   'submit_insurance_claims',
-  'approve_insurance',
-  'receive_insurance_payments',
   'manage_discounts',
 ];
 
@@ -403,7 +401,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
-    notes: canViewTreatmentSafetyInfo ? patient.notes : undefined,
+    notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.balance : 0,
   };
 }
