@@ -209,8 +209,12 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
     return { ...previous, installments: mergedItems, status: expectedStatus };
   });
 
-  for (const id of before.keys()) {
-    if (!after.has(id)) throw new Error('حذف فیزیکی طرح اقساط مجاز نیست؛ طرح باید با سابقه ابطال شود.');
+  const canSeeAllPlans = manager || permissions.has('manage_installments') || permissions.has('view_all_installments');
+  for (const [id, previous] of before) {
+    if (after.has(id)) continue;
+    if (canSeeAllPlans) throw new Error('حذف فیزیکی طرح اقساط مجاز نیست؛ طرح باید با سابقه ابطال شود.');
+    // A create-only account never receives the clinic-wide plan collection. Preserve every hidden row.
+    normalized.push(previous);
   }
   return JSON.stringify(normalized);
 }

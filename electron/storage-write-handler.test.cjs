@@ -93,13 +93,13 @@ function makeInstallmentPlan(overrides = {}) {
   };
 }
 
-function makeInstallmentStore(options = {}) {
+function makeInstallmentStore(options = {}, existingPlans = []) {
   return createFakeStore({
     patients: [{
       id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
       balance: 1000, installmentBalance: 0, isActive: true,
     }],
-    installment_plans: [],
+    installment_plans: existingPlans,
     payments: [],
     treatments: [],
     claims: [],
@@ -169,6 +169,41 @@ test('Main commits a new installment plan, its downpayment receipt, both patient
   const audit = store.read('audit');
   assert.ok(audit.some(event => event.action === 'ایجاد طرح اقساط' && event.actorId === 'u-plan'));
   assert.ok(audit.some(event => event.action === 'ثبت رسید دریافت وجه' && event.actorId === 'u-plan'));
+});
+
+
+test('create-only installment users keep hidden plans and receive only the Main-assigned new plan number', () => {
+  const hiddenExistingPlan = {
+    id: 'another-patient-plan', planNumber: 900, fileNumber: 99,
+    totalAmount: 500, downpayment: 0, installmentCount: 0,
+    firstDueDateJalali: '1405/09/01', status: 'completed',
+    balanceTransferred: false, installments: [],
+  };
+  const store = makeInstallmentStore({}, [hiddenExistingPlan]);
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'accountant',
+      permissions: ['create_installment_plans', 'create_payments'],
+    },
+  });
+  const result = handler({ sender: { id: 84 } }, {
+    installment_plans: [makeInstallmentPlan({ planNumber: 201 })],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.installmentPlanNumbers, [{ id: 'plan-main', planNumber: 901 }]);
+  const storedPlans = store.read('installment_plans');
+  assert.equal(storedPlans.length, 2);
+  assert.equal(storedPlans.find(plan => plan.id === 'another-patient-plan').planNumber, 900);
+  assert.equal(storedPlans.find(plan => plan.id === 'plan-main').planNumber, 901);
+  const [receipt] = store.read('payments');
+  assert.equal(receipt.notes, 'پیش‌پرداخت طرح اقساط 901');
 });
 
 test('Main rejects a transferred installment plan with no downpayment receipt or a receipt linked to another plan', () => {
