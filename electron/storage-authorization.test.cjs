@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -2973,4 +2973,43 @@ test('payroll payment reads return only discount deductions without patient rece
   assert.deepEqual(settlement.map(item => item.id), ['doctor-discount']);
   assert.equal(settlement[0].discountEmployeeId, undefined);
   assert.equal(settlement[0].discountDeductFromSalary, undefined);
+});
+
+
+test('accounting insurance receipt projection hides patient identity and private notes', () => {
+  const receipts = [{
+    id: 'receipt-1', claimId: 'claim-1', treatmentId: 'treatment-1',
+    doctorId: 'doctor-1', doctorName: 'Doctor One',
+    fileNumber: 123, patientName: 'Private Patient',
+    insurerId: 'insurer-1', insurerName: 'Insurer One',
+    amount: 450000, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    trackingNumber: 'BANK-TRACK-123', note: 'Private patient note', createdBy: 'Cashier',
+  }];
+
+  const accounting = JSON.parse(sanitizeInsuranceReceiptList(receipts, {
+    role: 'accountant', permissions: ['view_accounting'],
+  }));
+  assert.equal(accounting.length, 1);
+  assert.equal(accounting[0].amount, 450000);
+  assert.equal(accounting[0].insurerName, 'Insurer One');
+  assert.equal(accounting[0].method, 'انتقال بانکی');
+  assert.equal(accounting[0].trackingNumber, 'BANK-TRACK-123');
+  assert.equal(accounting[0].patientName, undefined);
+  assert.equal(accounting[0].fileNumber, undefined);
+  assert.equal(accounting[0].note, undefined);
+
+  const payroll = JSON.parse(sanitizeInsuranceReceiptList(receipts, {
+    role: 'accountant', permissions: ['view_payroll'],
+  }));
+  assert.equal(payroll[0].doctorId, 'doctor-1');
+  assert.equal(payroll[0].amount, 450000);
+  assert.equal(payroll[0].insurerName, undefined);
+  assert.equal(payroll[0].trackingNumber, undefined);
+  assert.equal(payroll[0].patientName, undefined);
+
+  const insuranceApprover = JSON.parse(sanitizeInsuranceReceiptList(receipts, {
+    role: 'insurance_manager', permissions: ['approve_insurance'],
+  }));
+  assert.equal(insuranceApprover[0].patientName, 'Private Patient');
+  assert.equal(insuranceApprover[0].fileNumber, 123);
 });
