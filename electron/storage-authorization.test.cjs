@@ -1548,6 +1548,52 @@ test('audit history is append-only and Renderer cannot forge actor or timestamp'
   assert.equal(merged[1].actorId, 'u-old');
 });
 
+test('existing Main-owned financial audit rows can be echoed while new forged financial rows remain rejected', () => {
+  const trustedFinancialEvent = {
+    id: 'trusted-financial-log',
+    actorId: 'u-real',
+    actorName: 'Authenticated Actor',
+    treatmentId: 't-42',
+    module: 'درمان',
+    action: 'ثبت درمان با اطلاعات مالی',
+    target: 't-42',
+    timestampJalali: '1405/08/29 - 12:30:00',
+    occurredAtUtc: '2026-11-20T09:00:00.000Z',
+    changedFields: ['grossAmount', 'netPayable'],
+    previousValues: { grossAmount: null, netPayable: null },
+    newValues: { grossAmount: 1000, netPayable: 1000 },
+    outcome: 'success',
+    details: 'رویداد مالی معتبر ایجادشده در پردازش اصلی.',
+  };
+  const original = [trustedFinancialEvent, {
+    id: 'old-log',
+    actorId: 'u-old',
+    actorName: 'Old Actor',
+    module: 'patients',
+    action: 'old event',
+    timestampJalali: '1405/01/01',
+    outcome: 'success',
+  }];
+  const incomingEcho = [
+    { ...trustedFinancialEvent },
+    { ...original[1], action: 'tampered old event' },
+    { id: 'new-log', module: 'patients', action: 'view record', outcome: 'success' },
+  ];
+
+  const merged = JSON.parse(mergeSafeAuditUpdates(incomingEcho.length ? original : [], incomingEcho, {
+    userId: 'u-real',
+  }, [{ id: 'u-real', fullName: 'Authenticated Actor', isActive: true }],
+  new Date('2026-11-20T10:00:00.000Z')));
+
+  assert.equal(merged.length, 3);
+  assert.deepEqual(merged.find(entry => entry.id === trustedFinancialEvent.id), trustedFinancialEvent);
+  assert.equal(merged.find(entry => entry.id === 'old-log').action, 'old event');
+  const newEntry = merged.find(entry => entry.id === 'new-log');
+  assert.equal(newEntry.actorId, 'u-real');
+  assert.equal(newEntry.actorName, 'Authenticated Actor');
+  assert.equal(newEntry.occurredAtUtc, '2026-11-20T10:00:00.000Z');
+});
+
 test('audit history cannot be deleted or forged as a financial audit from Renderer', () => {
   const original = [{ id: 'old-log', actorId: 'u-old', module: 'patients', action: 'old event', outcome: 'success' }];
   const omitted = JSON.parse(mergeSafeAuditUpdates(original, [], { userId: 'u-real' }, [
