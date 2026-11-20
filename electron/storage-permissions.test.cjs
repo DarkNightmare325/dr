@@ -90,7 +90,7 @@ test('inventory catalogue and stock history reads require separate grants', () =
   assert.equal(hasKeyPermission(catalogueOnly, 'inventory_tx', 'read'), false);
   assert.equal(hasKeyPermission(historyOnly, 'inventory', 'read'), false);
   assert.equal(hasKeyPermission(historyOnly, 'inventory_tx', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'inventory_tx', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'inventory_tx', 'read'), false);
 });
 
 test('payroll print grants do not independently reveal payroll or staff collections', () => {
@@ -113,11 +113,11 @@ test('insurance approval and receipt-entry permissions do not grant patient coll
   }
 });
 
-test('legacy accounting grants retain scoped treatment and payment reads', () => {
+test('legacy accounting grants retain accounting reads without treatment or inventory administration', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
-  assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);
-  assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), true);
+  assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), false);
 });
 
 
