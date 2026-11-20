@@ -2502,6 +2502,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('مدیریت پرسنل', 'رد تغییر نقش پرسنل متصل', 'برای جلوگیری از ناسازگاری نقش حساب ورود، ابتدا اتصال حساب باید توسط مدیر اصلاح شود.', id, 'failure');
       return false;
     }
+    if (linkedAccount && updates.fullName !== undefined &&
+        updates.fullName.trim().toLocaleLowerCase('fa-IR') !== existing.fullName.trim().toLocaleLowerCase('fa-IR')) {
+      logAuditEvent('مدیریت پرسنل', 'رد تغییر نام پرسنل متصل به حساب', 'برای جلوگیری از قطع دسترسی حساب کاربری، تغییر نام پرسنل دارای حساب ورود تا زمان فراهم شدن ویرایش هم‌زمان هویت حساب مسدود است.', id, 'failure');
+      return false;
+    }
     const { id: _staffId, ...mergedData } = { ...existing, ...updates };
     if (existing.role === 'doctor' && (updates.doctorCommissionRates || updates.doctorCommissionRate !== undefined || updates.insuranceCommissionBasis || updates.doctorCommissionSchedules)) {
       const effectiveFrom = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
