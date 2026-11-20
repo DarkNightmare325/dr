@@ -347,7 +347,7 @@ export const AccountingPage: React.FC = () => {
             activeTab === 'expenses' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          هزینه‌های مطب ({toPersianDigits(expenses.length)})
+          {canViewExpenses ? `هزینه‌های مطب (${toPersianDigits(expenses.length)})` : 'ثبت هزینه'}
         </button>}
 
         {canViewFinancialBalance && <button
@@ -414,12 +414,12 @@ export const AccountingPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
+            {canViewFinancialBalance && <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">طلب از بیماران (بدهکاران)</span>
               <div className="text-xl font-bold text-[#F5B544] mt-1 tabular-nums">
                 {formatToman(totalPatientDebt)} ریال
               </div>
-            </div>
+            </div>}
           </div>
 
           <div className="print-surface accounting-journal-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
