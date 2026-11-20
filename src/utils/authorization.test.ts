@@ -22,6 +22,16 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });
 
+test('feature supervisors can enter settings without inheriting general settings administration', () => {
+  const supervisor: Pick<User, 'role' | 'permissions'> = {
+    role: 'tech_admin', permissions: ['manage_features'],
+  };
+  assert.equal(canAccessClinicModule(supervisor, 'settings'), true);
+  assert.equal(hasPermission(supervisor, 'manage_features'), true);
+  assert.equal(hasPermission(supervisor, 'manage_settings'), false);
+  assert.equal(hasPermission(supervisor, 'view_users'), false);
+});
+
 test('manager retains full operational access', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
 });
