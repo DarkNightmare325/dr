@@ -1156,7 +1156,7 @@ export const SettingsPage: React.FC = () => {
                             {group.items.map((item) => {
                               const restriction = getPermissionAssignmentRestriction(item.key);
                               return (
-                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
+                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
                                   className={`flex items-center gap-2 text-[11px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D0DD] cursor-pointer'}`}>
                                   <input type="checkbox" checked={(user.permissions || []).includes(item.key)} disabled={Boolean(restriction)} onChange={(event) => {
                                     if (!canAssignPermission(item.key)) return;
@@ -1165,7 +1165,7 @@ export const SettingsPage: React.FC = () => {
                                       : (user.permissions || []).filter((permission) => permission !== item.key);
                                     updateUserPermissions(user.id, next.filter(canAssignPermission));
                                   }} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
-                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : ''}</span>
+                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}</span>
                                 </label>
                               );
                             })}
