@@ -605,6 +605,20 @@ test('operational personnel selectors are least-privilege and separate from the 
     },
   ] as unknown as import('../types').Staff[];
 
+  const patientCreator = filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['create_patients'] }, roster,
+  );
+  assert.deepEqual(patientCreator.map(item => item.id), ['doctor-1']);
+  assert.equal(patientCreator[0].phone, '');
+  assert.equal(patientCreator[0].nationalId, '');
+  assert.equal(patientCreator[0].baseRate, 0);
+
+  const patientEditor = filterStaffListForPermission(
+    { role: 'receptionist', permissions: ['edit_patients'] }, roster,
+  );
+  assert.deepEqual(patientEditor.map(item => item.id), ['doctor-1']);
+  assert.equal(patientEditor[0].bankInfo, undefined);
+
   const appointmentOnly = filterStaffListForPermission(
     { role: 'receptionist', permissions: ['view_appointments'] }, roster,
   );
