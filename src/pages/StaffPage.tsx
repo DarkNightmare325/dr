@@ -779,7 +779,7 @@ export const StaffPage: React.FC = () => {
         )}
         {canViewUsers && (
           <button
-            onClick={() => setActiveTab('users')
+            onClick={() => setActiveTab('users')}
             className={`px-4 py-2 rounded-xl transition-colors cursor-pointer shrink-0 flex items-center gap-1.5 ${
               activeTab === 'users' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
             }`}
