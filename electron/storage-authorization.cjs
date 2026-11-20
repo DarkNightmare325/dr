@@ -16,12 +16,12 @@ function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPatients = manager || permissions.has('view_patients');
+  const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients');
   const canViewAppointments = manager || permissions.has('view_appointments');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
-  const canViewTreatments = manager || permissions.has('view_treatments');
+  const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
     permissions.has('edit_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
