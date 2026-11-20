@@ -175,3 +175,10 @@ test('the user directory is not readable without the explicit view_users permiss
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_users'] }, 'users', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'users', 'read'), true);
 });
+
+
+test('patient storage writes never authorize patient deletion, including legacy grants', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_patients'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_patients', 'edit_patients'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'patients', 'write'), true);
+});
