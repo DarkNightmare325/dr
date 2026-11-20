@@ -364,3 +364,10 @@ test('patient creation grants only limited patient collection reads', () => {
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_patients'] }, 'patients', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), true);
 });
+
+
+test('payroll approval permission can persist the salary-deduction decision flag', () => {
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['approve_payroll'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_payroll_payments'] }, 'payments', 'write'), false);
+});
