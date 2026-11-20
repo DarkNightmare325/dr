@@ -5,11 +5,11 @@ const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-ma
 const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 
-const permissions = ['view_patients', 'view_national_id', 'view_accounting', 'manage_settings'];
+const permissions = ALL_PERMISSION_IDS;
 function fixture() {
   return [
     { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
-      isActive: true, permissions: ['view_patients', 'manage_settings'], mustChangePassword: false, passwordHash: 'manager-hash' },
+      isActive: true, permissions: [...ALL_PERMISSION_IDS], mustChangePassword: false, passwordHash: 'manager-hash' },
     { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
       isActive: true, permissions: ['view_accounting'], mustChangePassword: false, passwordHash: 'accountant-hash' },
   ];
