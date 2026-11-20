@@ -986,7 +986,7 @@
   [class~="text-[#E7E6EE]"],[class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],
   [class~="text-[#C7C6D2]"],[class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],
   [class~="text-[#C4C5D1]"],[class~="text-[#D2D0DD]"],[class~="text-[#E5EDFF]"],
-  [class~="text-[#DCEBFF]"],]
+  [class~="text-[#DCEBFF]"]
 ):not(button):not(button *) {
   color: var(--text-secondary) !important;
 }
@@ -1018,6 +1018,16 @@
 :root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
 :is([class~="text-[#59A7F5]"],[class~="text-[#9CCBFA]"],[class*="text-sky-"],[class*="text-blue-"]):not(button):not(button *) {
   color: #245F91 !important;
+}
+
+/* Additional dark-neutral surfaces in the light lavender workspace. */
+:root[data-theme='midnight-lavender'] main.app-content
+:is([class~="bg-[#1E202A]"],[class~="bg-[#1F212C]"],[class~="bg-[#20222D]"],[class~="bg-[#171922]"],[class~="bg-[#191A23]"],[class~="bg-[#292A34]"],[class~="bg-[#292B37]"],[class~="bg-[#2B2C38]"],[class~="bg-[#30313D]"],[class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#202431]"],[class~="bg-[#2A2D39]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],[class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]) {
+  background-color: var(--surface-2) !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content
+:is([class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],[class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]) {
+  background-color: var(--surface-3) !important;
 }
 
 /* The lavender theme has a dark sidebar by design; keep sidebar/footer labels light. */
