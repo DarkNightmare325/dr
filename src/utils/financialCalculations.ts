@@ -75,6 +75,55 @@ export interface InsuranceSettlement {
   patientShare: number;
 }
 
+export interface ReferralInsuranceCapAdjustment {
+  insuranceShareBeforeCap: number;
+  insuranceShare: number;
+  patientShareBeforeCap: number;
+  patientShare: number;
+  usedBefore: number;
+  remainingBefore: number;
+  excessToPatient: number;
+}
+
+/**
+ * Applies the remaining cumulative referral-letter ceiling to this service.
+ * Any part of the insurer's contractual share that exceeds the remaining cap
+ * is transferred to the patient's payable share, without changing the
+ * contractual franchise calculation.
+ */
+export function applyReferralInsuranceCap(
+  grossAmount: number,
+  insuranceShareBeforeCap: number,
+  capAmount: number,
+  usedBefore: number,
+): ReferralInsuranceCapAdjustment | null {
+  if (!Number.isSafeInteger(grossAmount) || grossAmount <= 0 ||
+      !Number.isSafeInteger(insuranceShareBeforeCap) || insuranceShareBeforeCap < 0 ||
+      insuranceShareBeforeCap > grossAmount ||
+      !Number.isSafeInteger(capAmount) || capAmount < 0 ||
+      !Number.isSafeInteger(usedBefore) || usedBefore < 0) return null;
+
+  const remainingBefore = Math.max(0, capAmount - usedBefore);
+  const insuranceShare = Math.min(insuranceShareBeforeCap, remainingBefore);
+  const patientShareBeforeCap = grossAmount - insuranceShareBeforeCap;
+  const patientShare = grossAmount - insuranceShare;
+  const excessToPatient = insuranceShareBeforeCap - insuranceShare;
+  if (![remainingBefore, insuranceShare, patientShareBeforeCap, patientShare, excessToPatient]
+    .every(Number.isSafeInteger) ||
+      insuranceShare + patientShare !== grossAmount ||
+      patientShareBeforeCap + insuranceShareBeforeCap !== grossAmount) return null;
+
+  return {
+    insuranceShareBeforeCap,
+    insuranceShare,
+    patientShareBeforeCap,
+    patientShare,
+    usedBefore,
+    remainingBefore,
+    excessToPatient,
+  };
+}
+
 /**
  * Split a performed service against an insurer-equivalent tariff.
  * The insurer document keeps the full base; the franchise reduces only the
