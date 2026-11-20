@@ -1742,6 +1742,9 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     after.set(id, next);
   }
   for (const id of before.keys()) {
+    if (!after.has(id) && users.some(user => user.staffId === id)) {
+      throw new Error('پرسنل متصل به حساب کاربری قابل حذف نیست؛ ابتدا حساب را از مسیر مجاز تعیین تکلیف کنید.');
+    }
     if (!after.has(id) && !canManageStaff) throw new Error('برای حذف یا غیرفعال‌سازی ساختاری پرسنل مجوز مدیریت پرسنل لازم است.');
   }
   return JSON.stringify(incoming.map(item => after.get(item.id)));
