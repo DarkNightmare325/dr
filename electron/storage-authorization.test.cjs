@@ -743,6 +743,7 @@ test('staff payroll visibility requires staff management or doctor settlement pe
   const member = {
     id: 's-2',
     fullName: 'Doctor',
+    role: 'doctor',
     nationalId: '1234567890',
     payModel: 'shift',
     baseRate: 300000,
@@ -2839,4 +2840,38 @@ test('inventory validator rejects a stock transaction whose authenticated actor 
     [movement],
     { ...fixture.session, permissions: ['adjust_inventory'] },
   ), /نام ثبت‌کننده|نام کالا/);
+});
+
+
+test('staff IPC projection returns only names required by the authorized workflow', () => {
+  const roster = [
+    { id: 'doc-1', fullName: 'Doctor One', nationalId: '1234567890', phone: '09120000001', role: 'doctor', status: 'active', payModel: 'fixed', baseRate: 900000, startDateJalali: '1405/01/01', bankInfo: 'doctor-bank' },
+    { id: 'assist-1', fullName: 'Assistant One', nationalId: '1234567891', phone: '09120000002', role: 'assistant', status: 'active', payModel: 'hourly', baseRate: 300000, startDateJalali: '1405/01/01', bankInfo: 'assistant-bank' },
+    { id: 'reception-1', fullName: 'Reception One', nationalId: '1234567892', phone: '09120000003', role: 'receptionist', status: 'active', payModel: 'fixed', baseRate: 500000, startDateJalali: '1405/01/01', bankInfo: 'reception-bank' },
+  ];
+
+  const appointment = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['create_appointments'] }));
+  assert.deepEqual(appointment.map(item => item.id), ['doc-1']);
+  assert.equal(appointment[0].fullName, 'Doctor One');
+  assert.equal(appointment[0].phone, '');
+  assert.equal(appointment[0].baseRate, 0);
+  assert.equal(appointment[0].bankInfo, undefined);
+
+  const treatment = JSON.parse(sanitizeStaffList(roster, { role: 'doctor', permissions: ['create_treatments'] }));
+  assert.deepEqual(treatment.map(item => item.id), ['doc-1', 'assist-1']);
+  assert.equal(treatment.every(item => item.nationalId === '' && item.phone === '' && item.baseRate === 0), true);
+
+  const discount = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['manage_discounts'] }));
+  assert.deepEqual(discount.map(item => item.id), ['assist-1', 'reception-1']);
+  assert.equal(discount.some(item => item.role === 'doctor'), false);
+
+  const accounting = JSON.parse(sanitizeStaffList(roster, { role: 'accountant', permissions: ['view_accounting'] }));
+  assert.deepEqual(accounting.map(item => item.id), ['doc-1']);
+  assert.equal(accounting[0].bankInfo, undefined);
+  assert.equal(accounting[0].baseRate, 0);
+
+  const directory = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['view_staff'] }));
+  assert.equal(directory.length, 3);
+  assert.equal(directory[0].phone, '09120000001');
+  assert.equal(directory[0].baseRate, 0);
 });
