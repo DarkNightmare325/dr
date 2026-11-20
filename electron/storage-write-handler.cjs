@@ -161,6 +161,7 @@ function createClinicStorageSetManyHandler({
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(
       store.getItem('patients'), incoming, session, installmentBalanceDeltas, patientBalanceDeltas,
+      store.getItem('staff'),
     ) };
   }
   for (const [key, merger] of [
