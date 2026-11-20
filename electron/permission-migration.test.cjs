@@ -7,6 +7,7 @@ const {
   PERMISSION_SCHEMA_VERSION,
   migratePermissionSchema,
 } = require('./permission-migration.cjs');
+const permissionPolicy = require('../shared/permission-policy.json');
 const {
   ClinicAuthService,
   hashPassword,
@@ -78,6 +79,22 @@ test('non-manager permissions are normalized to unique known IDs without gaining
   assert.equal(store.users()[0].permissions.includes('edit_treatment_financials'), false);
   assert.equal(store.users()[0].permissions.includes('view_all_treatments'), false);
   assert.equal(store.users()[0].permissionSchemaVersion, 2);
+});
+
+test('non-manager migration strips manager-only and unimplemented permissions', () => {
+  const rejected = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable];
+  const store = makeStore([{
+    id: 'assistant-1',
+    username: 'assistant',
+    role: 'assistant',
+    isActive: true,
+    passwordHash: 'hash',
+    permissions: ['view_treatments', 'view_dental_chart', ...rejected],
+    permissionSchemaVersion: 1,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, ['view_treatments', 'view_dental_chart']);
+  assert.equal(store.users()[0].permissions.some(permission => rejected.includes(permission)), false);
 });
 
 test('the legacy hidden-treatment compatibility grant is applied only before schema version one', () => {
