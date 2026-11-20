@@ -1225,11 +1225,21 @@ function getPatientInstallmentAccess(session) {
   // Keep this list aligned with PATIENT_RECORD_ACCESS_PERMISSIONS in the
   // renderer: these grants can select a patient, but do not grant clinic-wide
   // installment visibility by themselves.
-  const canViewPatient = session?.role === 'manager' ||
-    ['view_patients', 'view_payments', 'view_appointments', 'view_treatments',
-      'view_accounting', 'view_insurance', 'manage_tariffs',
-      'submit_insurance_claims', 'view_reports']
-      .some(permission => permissions.has(permission));
+  const canViewPatient = session?.role === 'manager' || [
+    'view_patients', 'view_all_patients', 'view_financial_balance',
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
+    'delete_appointments', 'approve_appointments',
+    'view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments',
+    'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
+    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
+    'view_dental_chart', 'edit_dental_chart',
+    'view_payments', 'create_payments', 'edit_payments', 'void_payments', 'approve_payments',
+    'create_installment_plans', 'edit_installment_plans', 'void_installment_plans',
+    'manage_installments', 'manage_installments_restricted', 'view_patient_installments',
+    'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments',
+    'view_insurance', 'manage_tariffs', 'submit_insurance_claims', 'approve_insurance',
+    'receive_insurance_payments', 'manage_discounts',
+  ].some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
     ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans']
       .some(permission => permissions.has(permission));
