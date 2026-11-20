@@ -530,18 +530,18 @@ export const SettingsPage: React.FC = () => {
             {activeOptions.length === 0 && <p className="text-xs text-[#85869A]">گزینه فعالی ثبت نشده است.</p>}
           </div>
         </div>}
-        {hasPermission(currentUser, 'view_audit') && (
+        {(hasPermission(currentUser, 'view_audit') || canExportAudit) && (
           <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-[#F4F3F8]">گزارش ممیزی · فقط مشاهده</h3>
-                <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditLogs.length)} رویداد قابل مشاهده</p>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">{hasPermission(currentUser, 'view_audit') ? 'گزارش ممیزی · فقط مشاهده' : 'خروجی ممیزی'}</h3>
+                {hasPermission(currentUser, 'view_audit') && <p className="mt-1 text-[11px] text-[#85869A]">{toPersianDigits(auditLogs.length)} رویداد قابل مشاهده</p>}
               </div>
               {canExportAudit && <button type="button" onClick={handleExportAudit} className="no-print h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 text-xs font-bold text-[#D8D7E1] flex items-center gap-1.5">
                 <Download size={14} /> خروجی ممیزی
               </button>}
             </div>
-            <div className="max-h-[420px] overflow-auto rounded-xl border border-[#3D4050]">
+            {hasPermission(currentUser, 'view_audit') ? <div className="max-h-[420px] overflow-auto rounded-xl border border-[#3D4050]">
               <table className="w-full text-right text-[11px]">
                 <thead className="sticky top-0 bg-[#2B2D39] text-[#85869A]">
                   <tr><th className="p-2">زمان</th><th className="p-2">کاربر</th><th className="p-2">بخش</th><th className="p-2">عملیات</th><th className="p-2">نتیجه</th></tr>
@@ -557,7 +557,7 @@ export const SettingsPage: React.FC = () => {
                   {auditLogs.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-[#85869A]">رویدادی برای نمایش وجود ندارد.</td></tr>}
                 </tbody>
               </table>
-            </div>
+            </div> : <p className="rounded-xl bg-[#2B2D39] p-3 text-xs leading-6 text-[#B9B8C8]">این حساب فقط مجوز خروجی گرفتن از گزارش ممیزی را دارد و امکان مشاهدهٔ ردیف‌ها در برنامه برای آن فعال نیست.</p>}
           </div>
         )}
         {hasPermission(currentUser, 'view_settings') && <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
