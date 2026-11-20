@@ -1368,7 +1368,7 @@ export const StaffPage: React.FC = () => {
                             return (
                               <label
                                 key={p.key}
-                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
+                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
                                 className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
                                 <input
@@ -1379,7 +1379,7 @@ export const StaffPage: React.FC = () => {
                                   className="w-3.5 h-3.5 rounded text-[#8B5CF6] disabled:cursor-not-allowed"
                                 />
                                 <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
-                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : ''}
+                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}
                                 </span>
                               </label>
                             );
@@ -1489,11 +1489,11 @@ export const StaffPage: React.FC = () => {
                               ? 'bg-[#352746]/70 border-[#8B5CF6]/60 text-white'
                               : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A]'
                           } ${restriction ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-[#3D4050]'}`}
-                          title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
+                          title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
                         >
                           <span className="min-w-0">
                             <span className="block text-[11px] font-medium">{perm.label}</span>
-                            {restriction && <span className="mt-1 block text-[9px] text-amber-300">{restriction === 'manager-only' ? 'فقط مدیر مطب' : 'غیرفعال در این نسخه'}</span>}
+                            {restriction && <span className="mt-1 block text-[9px] text-amber-300">{restriction === 'manager-only' ? 'فقط مدیر مطب' : restriction === 'system-only' ? 'مجوز داخلی سیستم' : 'غیرفعال در این نسخه'}</span>}
                           </span>
                           <input
                             type="checkbox"
