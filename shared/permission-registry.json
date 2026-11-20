@@ -733,9 +733,6 @@
     "insurance_manager": [
       "view_dashboard",
       "view_insurance",
-      "view_insurance_services",
-      "create_insurance_services",
-      "edit_insurance_services",
       "view_insurance_only_treatments",
       "view_treatments",
       "submit_insurance_claims",
