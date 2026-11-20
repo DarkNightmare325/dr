@@ -2504,8 +2504,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const reviewChanged = claim.acceptedAmount !== acceptedAmount ||
       claim.rejectedAmount !== rejectedAmount ||
       claim.managerDecision !== effectiveDecision ||
-      (claim.decisionNotes || '') !== safeNotes ||
-      !claim.decisionDateJalali;
+      (claim.decisionNotes || '') !== safeNotes;
     const receiptAmount = receipt?.amount ?? 0;
     if (reviewChanged &&
         !requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تأیید یا رد نتیجه رسیدگی بیمه')) return false;
