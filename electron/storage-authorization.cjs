@@ -2169,7 +2169,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
     if (submissionChanges.length && !canSubmit) throw new Error('برای ارسال اسناد بیمه مجوز مستقل لازم است.');
     if (documentChanges.length && !canSubmit) throw new Error('برای به‌روزرسانی مدارک بیمه مجوز مستقل لازم است.');
     if (reviewChanges.length && !canReview) throw new Error('برای تأیید یا رد نتیجه رسیدگی بیمه مجوز مستقل لازم است.');
-    if (closeChanges.length && !canReceive) throw new Error('برای بستن مطالبه بیمه مجوز مستقل لازم است.');
+    if (closeChanges.length && !canReview) throw new Error('برای بستن و نهایی‌سازی مطالبه بیمه مجوز تأیید مستقل لازم است.');
 
     if (submissionChanges.length &&
         (previous.submissionStatus !== 'unsubmitted' || next.submissionStatus !== 'submitted' ||
@@ -2195,8 +2195,9 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
         throw new Error('نتیجه مالی رسیدگی بیمه معتبر نیست.');
       }
     }
-    if (closeChanges.length && (previous.isClosed === true || next.isClosed !== true)) {
-      throw new Error('بستن مطالبه بیمه فقط یک‌بار مجاز است و قابل بازگشایی نیست.');
+    if (closeChanges.length && (previous.isClosed === true || next.isClosed !== true ||
+        previous.submissionStatus !== 'submitted')) {
+      throw new Error('بستن مطالبه بیمه فقط یک‌بار و پس از ارسال به بیمه مجاز است.');
     }
     const normalized = { ...next };
     if (submissionChanges.length) {
@@ -2293,8 +2294,8 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
   const claims = recordMap(parseRecordArray(claimsRaw, 'اسناد بیمه ذخیره‌شده'), 'سند بیمه');
   for (const receipt of additions) {
     const claim = claims.get(receipt.claimId);
-    if (!claim || claim.isClosed === true) {
-      throw new Error('ثبت وصول جدید برای مطالبه نامعتبر یا بسته‌شده بیمه مجاز نیست.');
+    if (!claim || claim.isClosed === true || claim.submissionStatus !== 'submitted') {
+      throw new Error('ثبت وصول جدید فقط برای مطالبه ارسال‌شده و باز بیمه مجاز است.');
     }
   }
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
