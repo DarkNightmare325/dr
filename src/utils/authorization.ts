@@ -315,9 +315,9 @@ export function canManageClinicBackup(user: PermissionSubject): boolean {
 
 
 /** Remove credentials and patient fields outside the caller's permissions before exposing context data. */
-export function sanitizeUserForClient(user: User): Omit<User, 'passwordHash'> {
+export function sanitizeUserForClient(user: User, includePermissions = true): Omit<User, 'passwordHash'> {
   const { passwordHash: _passwordHash, ...safeUser } = user;
-  return safeUser;
+  return includePermissions ? safeUser : { ...safeUser, permissions: [] };
 }
 
 export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
