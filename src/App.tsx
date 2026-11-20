@@ -46,7 +46,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, activeModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, activeModule, setActiveModule, setActivePatient, storageWarning, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
 
   // Keep the explicitly selected patient when opening Documents from an insurance referral.
   // The patient context is still cleared on every other module transition.

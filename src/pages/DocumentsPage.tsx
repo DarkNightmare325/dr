@@ -579,7 +579,7 @@ export const DocumentsPage: React.FC = () => {
                         <td className="border border-black p-1 text-center">{toPersianDigits(index + 1)}</td>
                         <td className="border border-black p-1 text-center">{toPersianDigits(row.treatment?.dateJalali || row.claim.submissionDateJalali || '—')}</td>
                         <td className="border border-black p-1">{row.claim.serviceName}</td>
-                        <td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={row.treatment?.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
+                        <td className="border border-black p-1 text-center">{row.treatment?.toothNumber != null ? <ToothNumberDisplay toothNumber={row.treatment.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> : '—'}</td>
                         <td className="border border-black p-1 text-center">{formatToman(row.grossAmount)} ریال</td>
                         <td className="border border-black p-1 text-center">{formatToman(row.patientAmount)} ریال</td>
                         <td className="border border-black p-1 text-center">{formatToman(row.insuranceAmount)} ریال</td>

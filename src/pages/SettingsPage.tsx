@@ -241,7 +241,7 @@ export const SettingsPage: React.FC = () => {
     { title: 'پرونده بیماران', items: [
       { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
       { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
-      { key: 'delete_patients', label: 'غیرفعال‌سازی پرونده' }, { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
+      { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
     ]},
     { title: 'نوبت‌دهی و درمان', items: [
       { key: 'view_appointments', label: 'مشاهده نوبت‌ها' }, { key: 'create_appointments', label: 'ثبت نوبت' },
