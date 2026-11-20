@@ -2745,6 +2745,21 @@ test('inventory items cannot be physically deleted', () => {
   assert.throws(() => validateInventoryFixture(fixture, [], []), /حذف فیزیکی قلم انبار/);
 });
 
+test('inventory movements cannot change stock of an inactive item', () => {
+  const fixture = makeInventoryFixture();
+  const inactive = { ...fixture.items[0], isActive: false };
+  const movement = {
+    id: 'tx-inactive', itemId: 'inv-1', itemName: 'ماسک', type: 'out', quantity: 2,
+    dateJalali: '1405/09/01', description: 'مصرف', createdBy: 'مسئول انبار',
+  };
+  assert.throws(() => validateInventoryFixture(
+    fixture,
+    [inactive],
+    [movement],
+    { ...fixture.session, permissions: ['adjust_inventory', 'delete_inventory_items'] },
+  ), /گردش انبار به قلم معتبر/);
+});
+
 test('inventory transaction history is append-only and cannot be deleted or rewritten', () => {
   const fixture = makeInventoryFixture();
   const oldMovement = {
