@@ -40,7 +40,6 @@ export const InsurancePage: React.FC = () => {
     updateInsuranceCompany,
     addTariff,
     updateTariff,
-    deactivateTariff,
     updateClaimReview,
     closeInsuranceClaim,
     updateReferralLetterMaterials,
