@@ -529,7 +529,7 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
 export function canReadStaffCollection(user: PermissionSubject): boolean {
   if (user?.role === 'manager') return true;
   const permissions: Permission[] = [
-    'view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_staff', 'manage_staff', 'edit_staff', 'delete_staff',
     'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
     'settle_doctors',
