@@ -29,6 +29,7 @@ import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
+import { canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
@@ -673,7 +674,7 @@ export const StaffPage: React.FC = () => {
 
   const handleSavePermissions = () => {
     if (!editingUser) return;
-    const saved = updateUserPermissions(editingUser.id, editPermissions);
+    const saved = updateUserPermissions(editingUser.id, editPermissions.filter(canAssignPermission));
     if (!saved) {
       alert('ذخیره مجوزها انجام نشد. حساب مدیر یا مجوزهای این کاربر قابل تغییر نیست.');
       return;
@@ -683,12 +684,14 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleTogglePermission = (permKey: Permission) => {
+    if (!canAssignPermission(permKey)) return;
     setEditPermissions((previous) => previous.includes(permKey)
       ? previous.filter((permission) => permission !== permKey)
       : [...previous, permKey]);
   };
 
   const handleToggleNewPermission = (permKey: Permission) => {
+    if (!canAssignPermission(permKey)) return;
     setSelectedNewPermissions((previous) => previous.includes(permKey)
       ? previous.filter((permission) => permission !== permKey)
       : [...previous, permKey]);
@@ -1451,21 +1454,27 @@ export const StaffPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     {group.permissions.map((perm) => {
                       const isChecked = editPermissions.includes(perm.key);
+                      const restriction = getPermissionAssignmentRestriction(perm.key);
                       return (
                         <label
                           key={perm.key}
-                          className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
+                          className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                             isChecked
                               ? 'bg-[#352746]/70 border-[#8B5CF6]/60 text-white'
-                              : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A] hover:border-[#3D4050]'
-                          }`}
+                              : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A]'
+                          } ${restriction ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-[#3D4050]'}`}
+                          title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
                         >
-                          <span className="text-[11px] font-medium">{perm.label}</span>
+                          <span className="min-w-0">
+                            <span className="block text-[11px] font-medium">{perm.label}</span>
+                            {restriction && <span className="mt-1 block text-[9px] text-amber-300">{restriction === 'manager-only' ? 'فقط مدیر مطب' : 'غیرفعال در این نسخه'}</span>}
+                          </span>
                           <input
                             type="checkbox"
                             checked={isChecked}
+                            disabled={Boolean(restriction)}
                             onChange={() => handleTogglePermission(perm.key)}
-                            className="w-4 h-4 rounded text-[#8B5CF6] cursor-pointer"
+                            className="w-4 h-4 shrink-0 rounded text-[#8B5CF6] cursor-pointer disabled:cursor-not-allowed"
                           />
                         </label>
                       );
