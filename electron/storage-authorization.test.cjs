@@ -352,6 +352,24 @@ test('removing an authorized ordinary treatment reverses its patient-balance con
   assert.equal(calculatePatientBalanceDeltas([claimLine], [], [], [], [], [], [], []).size, 0);
 });
 
+test('authorized treatment deletion persists while restricted omissions preserve hidden and historical records', () => {
+  const today = getCurrentJalaliDateTehran();
+  const treatment = { id: 't-delete-persist', fileNumber: 101, dateJalali: today,
+    serviceRole: 'performed', netPayable: 750, patientShare: 750, insuranceShare: 0 };
+  const removed = JSON.parse(mergeTreatments([treatment], [], {
+    role: 'manager', permissions: [],
+  }, undefined, today));
+  assert.equal(removed.length, 0);
+
+  const restricted = { role: 'receptionist', permissions: ['view_treatments'] };
+  assert.throws(() => mergeTreatments([treatment], [], restricted, undefined, today), /حذف درمان ثبت‌شده/);
+
+  const oldTreatment = { ...treatment, id: 't-old', dateJalali: '1400/01/01' };
+  const hiddenTreatment = { ...treatment, id: 't-hidden', isHiddenFromReception: true };
+  const preserved = JSON.parse(mergeTreatments([oldTreatment, hiddenTreatment], [], restricted, undefined, today));
+  assert.deepEqual(preserved.map(item => item.id), ['t-old', 't-hidden']);
+});
+
 test('payment edits require explicit permission, preserve receipt identity and remain auditable', () => {
   const today = getCurrentJalaliDateTehran();
   const original = [{

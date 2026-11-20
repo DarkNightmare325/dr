@@ -1427,7 +1427,11 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       throw new Error('ردیف مالی بیمه باید به درمان اصلی معتبر متصل باشد و مبلغ مستقلی نداشته باشد.');
     }
   }
-  const merged = existing.map(previous => normalizedById.get(previous.id) || previous);
+  // Only records visible to this session can be removed. Keep omitted historical,
+  // hidden, or insurance-only rows intact for restricted readers.
+  const merged = existing
+    .filter(previous => after.has(previous.id) || !canSeeExistingTreatment(previous))
+    .map(previous => normalizedById.get(previous.id) || previous);
   for (const treatment of normalized) if (!before.has(treatment.id)) merged.push(treatment);
   return JSON.stringify(merged);
 }
