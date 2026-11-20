@@ -683,19 +683,15 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleTogglePermission = (permKey: Permission) => {
-    if (editPermissions.includes(permKey)) {
-      setEditPermissions(editPermissions.filter((p) => p !== permKey));
-    } else {
-      setEditPermissions([...editPermissions, permKey]);
-    }
+    setEditPermissions((previous) => previous.includes(permKey)
+      ? previous.filter((permission) => permission !== permKey)
+      : [...previous, permKey]);
   };
 
   const handleToggleNewPermission = (permKey: Permission) => {
-    if (selectedNewPermissions.includes(permKey)) {
-      setSelectedNewPermissions(selectedNewPermissions.filter((p) => p !== permKey));
-    } else {
-      setSelectedNewPermissions([...selectedNewPermissions, permKey]);
-    }
+    setSelectedNewPermissions((previous) => previous.includes(permKey)
+      ? previous.filter((permission) => permission !== permKey)
+      : [...previous, permKey]);
   };
 
   const handleToggleUserActive = (user: User) => {
@@ -1418,13 +1414,12 @@ export const StaffPage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         const allGroupKeys = group.permissions.map((p) => p.key);
-                        const allActive = allGroupKeys.every((k) => editPermissions.includes(k));
-                        if (allActive) {
-                          setEditPermissions(editPermissions.filter((k) => !allGroupKeys.includes(k)));
-                        } else {
-                          const union = Array.from(new Set([...editPermissions, ...allGroupKeys]));
-                          setEditPermissions(union);
-                        }
+                        setEditPermissions((previous) => {
+                          const allActive = allGroupKeys.every((key) => previous.includes(key));
+                          return allActive
+                            ? previous.filter((key) => !allGroupKeys.includes(key))
+                            : [...new Set([...previous, ...allGroupKeys])];
+                        });
                       }}
                       className="text-[10px] text-[#85869A] hover:text-[#F4F3F8] cursor-pointer"
                     >
@@ -1432,13 +1427,17 @@ export const StaffPage: React.FC = () => {
                     </button>
                   </div>
 
+                  {group.groupName === 'ثبت خدمات و درمان' && (
+                    <p className="text-[10px] leading-6 text-[#A9A8B8]">
+                      برای ورود به بخش درمان و انتخاب پرونده، «مشاهده درمان‌ها» لازم است؛ برای ثبت خدمت نیز «ثبت درمان» را جداگانه فعال کنید.
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     {group.permissions.map((perm) => {
                       const isChecked = editPermissions.includes(perm.key);
                       return (
-                        <div
+                        <label
                           key={perm.key}
-                          onClick={() => handleTogglePermission(perm.key)}
                           className={`p-2.5 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
                             isChecked
                               ? 'bg-[#352746]/70 border-[#8B5CF6]/60 text-white'
@@ -1449,10 +1448,10 @@ export const StaffPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={isChecked}
-                            readOnly
+                            onChange={() => handleTogglePermission(perm.key)}
                             className="w-4 h-4 rounded text-[#8B5CF6] cursor-pointer"
                           />
-                        </div>
+                        </label>
                       );
                     })}
                   </div>
