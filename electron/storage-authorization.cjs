@@ -565,7 +565,13 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       return candidate;
     }
     const candidate = { ...patient };
-    if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) candidate.dentalChart = previous.dentalChart;
+    if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) {
+      if (Object.prototype.hasOwnProperty.call(patient, 'dentalChart') &&
+          JSON.stringify(stable(patient.dentalChart)) !== JSON.stringify(stable(previous.dentalChart))) {
+        throw new Error('برای ویرایش چارت دندان مجوز مستقل لازم است.');
+      }
+      candidate.dentalChart = previous.dentalChart;
+    }
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
     if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
       for (const field of ['insuranceNumber', 'insuranceExpiry']) {

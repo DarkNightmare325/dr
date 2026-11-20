@@ -2113,7 +2113,7 @@ test('dental chart edits require their own permission and do not require general
   const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
   assert.throws(() => mergePatientUpdates(original, [updated], {
     role: 'doctor', permissions: ['edit_patients'],
-  }), /ویرایش پرونده/);
+  }), /چارت دندان/);
   const [saved] = JSON.parse(mergePatientUpdates(original, [updated], {
     role: 'doctor', permissions: ['edit_dental_chart'],
   }));
