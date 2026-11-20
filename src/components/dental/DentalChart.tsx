@@ -4,6 +4,8 @@
  */
 
 import React from 'react';
+import { Printer } from 'lucide-react';
+import { printElement } from '../../utils/printing';
 import { ToothNumberDisplay } from './ToothNumberDisplay';
 import type { ToothNumberDisplay as ToothNumberDisplayMode } from '../../types';
 
@@ -12,6 +14,9 @@ interface DentalChartProps {
   onSelectTooth: (toothNumber: number) => void;
   teethWithTreatments?: number[];
   notation?: ToothNumberDisplayMode;
+  canView?: boolean;
+  canSelect?: boolean;
+  canPrint?: boolean;
 }
 
 export const DentalChart: React.FC<DentalChartProps> = ({
@@ -19,7 +24,17 @@ export const DentalChart: React.FC<DentalChartProps> = ({
   onSelectTooth,
   teethWithTreatments = [],
   notation = 'fdi',
+  canView = true,
+  canSelect = true,
+  canPrint = false,
 }) => {
+  if (!canView) {
+    return (
+      <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 text-sm leading-7 text-[#B9B8C8]">
+        برای مشاهده چارت دندان، مجوز «مشاهده چارت دندان» لازم است.
+      </div>
+    );
+  }
   // Adult Permanent Teeth:
   // Upper Right (Q1): 18 down to 11
   // Upper Left  (Q2): 21 up to 28
@@ -44,7 +59,9 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       <button
         key={num}
         type="button"
-        onClick={() => onSelectTooth(num)}
+        onClick={() => { if (canSelect) onSelectTooth(num); }}
+        disabled={!canSelect}
+        aria-disabled={!canSelect}
         className={`${primary ? 'w-8 h-10' : 'w-9 h-12'} rounded-xl flex flex-col items-center justify-between py-1.5 transition-all text-xs font-semibold relative ${
           isSelected
             ? 'bg-[#8B5CF6] text-white shadow-md shadow-[#8B5CF6]/50 ring-2 ring-[#B79AFF]'
@@ -64,7 +81,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
   };
 
   return (
-    <div className="bg-[#171821] border border-[#30323E] rounded-2xl p-4 select-none space-y-4">
+    <div className="print-surface dental-chart-print-surface bg-[#171821] border border-[#30323E] rounded-2xl p-4 select-none space-y-4">
       {/* Chart Title & FDI Legend */}
       <div className="flex items-center justify-between text-xs pb-2 border-b border-[#30323E]">
         <div className="flex items-center gap-2">
@@ -74,6 +91,11 @@ export const DentalChart: React.FC<DentalChartProps> = ({
               دندان انتخاب شده: <ToothNumberDisplay toothNumber={selectedTooth} notation={notation} className="text-white" />
             </span>
           )}
+        </div>
+        <div className="no-print flex items-center gap-2">
+          {canPrint && <button type="button" onClick={() => printElement('.dental-chart-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2.5 py-1.5 text-[10px] font-bold text-[#D8C8FF] hover:bg-[#343644] flex items-center gap-1.5">
+            <Printer size={13} /> چاپ چارت
+          </button>}
         </div>
         <div className="flex items-center gap-3 text-[11px] text-[#85869A]">
           <div className="flex items-center gap-1">
