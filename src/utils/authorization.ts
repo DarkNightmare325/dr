@@ -275,9 +275,14 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 
 /** Hide treatment amounts from users who can see clinical care but not financial balances. */
 export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
-  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'view_accounting')) return treatment;
+  const safe: TreatmentRecord = { ...treatment };
+  if (!hasPermission(user, 'view_hidden_treatments') && !hasPermission(user, 'manage_hidden_treatments')) {
+    delete safe.isHiddenFromReception;
+  }
+  if (!hasPermission(user, 'view_insurance_only_treatments')) delete safe.isInsuranceOnly;
+  if (hasPermission(user, 'view_financial_balance')) return safe;
   return {
-    ...treatment,
+    ...safe,
     grossAmount: 0,
     insuranceShare: 0,
     patientShare: 0,

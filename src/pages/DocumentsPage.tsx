@@ -26,7 +26,7 @@ export const DocumentsPage: React.FC = () => {
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
-    canPrintInsurance ? 'insurance_report_form' : canPrintTreatment ? 'treatment_sheet' : canPrintAppointment ? 'appointment_card' : 'insurance_list'
+    canPrintInsurance ? 'insurance_list' : canPrintAppointment ? 'appointment_card' : 'insurance_report_form'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
@@ -125,7 +125,7 @@ export const DocumentsPage: React.FC = () => {
         <div>
           <h2 className="text-base font-bold text-[#F4F3F8]">اسناد رسمی و قالب‌های چاپی کلینیک</h2>
           <p className="text-xs text-[#B9B8C8]">
-            صدور برگه شرح درمان (ریز خدمات)، لیست ارسال به بیمه و کارت نوبت بیمار
+            گزارش ارسال‌شده به بیمه، فرم رسمی بیمه و کارت یادآور نوبت
           </p>
         </div>
 
@@ -144,30 +144,6 @@ export const DocumentsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className="text-[#85869A]">قالب سند:</span>
           <div className="flex gap-1.5">
-            {canPrintTreatment && (
-              <button
-                onClick={() => setSelectedTemplate('treatment_sheet')}
-                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
-                  selectedTemplate === 'treatment_sheet'
-                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
-                    : 'bg-[#343644] text-[#B9B8C8]'
-                }`}
-              >
-                شرح درمان (ریز خدمات پزشکی)
-              </button>
-            )}
-            {canPrintInsurance && (
-              <button
-                onClick={() => setSelectedTemplate('insurance_service_sheet')}
-                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
-                  selectedTemplate === 'insurance_service_sheet'
-                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
-                    : 'bg-[#343644] text-[#B9B8C8]'
-                }`}
-              >
-                ریز خدمات بیمه‌ای بیمار
-              </button>
-            )}
             {canPrintInsurance && (
               <button
                 onClick={() => setSelectedTemplate('insurance_report_form')}

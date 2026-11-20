@@ -39,6 +39,54 @@ async function setupManager(service, store, input, webContentsId) {
   return service.setupFirstManager(input, webContentsId);
 }
 
+test('legacy employee account with a unique matching staff record is linked on login', async () => {
+  const passwordHash = await hashPassword('LegacyStaffPass!2026');
+  const legacyUser = { id: 'usr-legacy', username: 'legacy', fullName: 'مریم قاسمی', role: 'receptionist',
+    roleTitle: 'منشی', staffId: null, permissions: [], isActive: true, passwordHash, mustChangePassword: false };
+  const store = fakeStore([legacyUser], [{ id: 'staff-legacy', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }]);
+  const service = new ClinicAuthService({ store });
+  const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 51);
+  assert.equal(loggedIn.staffId, 'staff-legacy');
+  assert.equal(store.users()[0].staffId, 'staff-legacy');
+});
+
+test('linked user cannot log in or retain a session after their staff record becomes inactive', async () => {
+  const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
+  const store = fakeStore([], staff);
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, { username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026' }, 41);
+  await service.createUser(41, { username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026' });
+  assert.ok(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 42));
+  store.setItem('staff', JSON.stringify([{ ...staff[0], fullName: 'مریم جدید' }]));
+  assert.ok(service.getSessionUser(42));
+  store.setItem('staff', JSON.stringify([{ ...staff[0], status: 'inactive' }]));
+  assert.equal(service.getSessionUser(42), null);
+  assert.equal(await service.login({ username: 'maryam', password: 'StrongStaffPass!2026' }, 43), null);
+});
+
+test('user creation requires one active staff record with matching role and name', async () => {
+  const staff = [{ id: 'staff-1', fullName: 'مریم قاسمی', role: 'receptionist', status: 'active' }];
+  const store = fakeStore([], staff);
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
+  }, 31);
+
+  await assert.rejects(() => service.createUser(31, {
+    username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'missing', permissions: [], password: 'StrongStaffPass!2026',
+  }), /اتصال یکتای حساب به پرسنل/);
+  await assert.rejects(() => service.createUser(31, {
+    username: 'maryam', fullName: 'نام متفاوت', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026',
+  }), /اتصال یکتای حساب به پرسنل/);
+  const created = await service.createUser(31, {
+    username: 'maryam', fullName: 'مریم قاسمی', role: 'receptionist', roleTitle: 'منشی',
+    staffId: 'staff-1', permissions: [], password: 'StrongStaffPass!2026',
+  });
+  assert.equal(created.staffId, 'staff-1');
+});
+
 test('hashes passwords with bounded PBKDF2-SHA256 parameters', async () => {
   const encoded = await hashPassword('StrongClinicPass!2026');
   assert.match(encoded, /^pbkdf2\$600000\$/);

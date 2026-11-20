@@ -47,6 +47,7 @@ export const DashboardPage: React.FC = () => {
     setActiveModule,
     cancelAppointment,
     currentUser,
+    clinicIdentity,
   } = useClinic();
 
   const latestBackup = auditLogs.find((entry) => entry.action === 'تهیه فایل بکاپ رمزنگاری‌شده');
@@ -88,6 +89,23 @@ export const DashboardPage: React.FC = () => {
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
+  const monthWeeklyFinancials = Array.from({ length: 5 }, (_, weekIndex) => {
+    const startDay = weekIndex * 7 + 1;
+    const endDay = Math.min(31, startDay + 6);
+    const inWeek = (date: string) => {
+      const normalized = normalizeDate(date);
+      if (!normalized.startsWith(monthPrefix)) return false;
+      const day = Number(normalized.slice(monthPrefix.length));
+      return day >= startDay && day <= endDay;
+    };
+    return {
+      label: ['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم', 'هفته پنجم'][weekIndex],
+      income: monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
+        monthInsuranceReceipts.filter((receipt) => inWeek(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
+      expense: monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
+    };
+  });
+  const weeklyMaxValue = Math.max(1, ...monthWeeklyFinancials.flatMap((week) => [week.income, week.expense]));
 
   // Next/prev month
   const handlePrevMonth = () => {
@@ -470,53 +488,42 @@ export const DashboardPage: React.FC = () => {
           <>
         {/* Center: Financial Month Summary Chart (Area/Line) */}
         <div className="md:col-span-6 bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-[#30323E] mb-2">
-            <div className="flex items-center gap-2">
-              <TrendingUp size={16} className="text-[#8B5CF6]" />
-              <h3 className="text-xs font-bold text-[#F4F3F8]">خلاصه مالی ماه جاری</h3>
+          <div className="pb-3 border-b border-[#30323E] mb-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp size={16} className="text-[#8B5CF6]" />
+                <h3 className="text-xs font-bold text-[#F4F3F8]">خلاصه مالی ماه جاری</h3>
+              </div>
+              <span className="text-[10px] text-[#85869A] tabular-nums">{toPersianDigits(monthPrefix.slice(0, 7))}</span>
             </div>
-            {/* Chart Legend */}
-            <div className="flex items-center gap-4 text-[11px]">
-              <div className="flex items-center gap-1 text-[#2EC4A6]">
-                <span className="w-2 h-2 rounded-full bg-[#2EC4A6]" />
-                <span>درآمد کل: <span className="tabular-nums font-semibold">{formatToman(monthIncomeTotal)}</span></span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#2EC4A6]/[0.06] px-3 py-2">
+                <span className="block text-[10px] text-[#2EC4A6]">درآمد ثبت‌شده</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
               </div>
-              <div className="flex items-center gap-1 text-[#EF5B6B]">
-                <span className="w-2 h-2 rounded-full bg-[#EF5B6B]" />
-                <span>هزینه‌ها: <span className="tabular-nums font-semibold">{formatToman(monthExpenseTotal)}</span></span>
+              <div className="rounded-xl border border-[#EF5B6B]/25 bg-[#EF5B6B]/[0.06] px-3 py-2">
+                <span className="block text-[10px] text-[#EF8B96]">هزینه ثبت‌شده</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
               </div>
-              <div className="flex items-center gap-1 text-[#8B5CF6]">
-                <span className="w-2 h-2 rounded-full bg-[#8B5CF6]" />
-                <span>سود خالص: <span className="tabular-nums font-semibold">{formatToman(monthNetTotal)}</span></span>
+              <div className="rounded-xl border border-[#8B5CF6]/25 bg-[#8B5CF6]/[0.06] px-3 py-2">
+                <span className="block text-[10px] text-[#B79AFF]">خالص ماه</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
               </div>
             </div>
           </div>
 
           {/* Actual weekly cash flow; values are calculated from the clinic's saved transactions. */}
           <div className="relative h-40 w-full pt-2">
-            <div className="h-full grid grid-cols-4 gap-3 items-end px-2">
-              {Array.from({ length: 4 }, (_, weekIndex) => {
-                const startDay = weekIndex * 7 + 1;
-                const endDay = weekIndex === 3 ? 31 : startDay + 6;
-                const inWeek = (date: string) => {
-                  const normalized = normalizeDate(date);
-                  if (!normalized.startsWith(monthPrefix)) return false;
-                  const day = Number(normalized.slice(monthPrefix.length));
-                  return day >= startDay && day <= endDay;
-                };
-                const income = monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0);
-                const expense = monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0);
-                const maxValue = Math.max(1, monthIncomeTotal, monthExpenseTotal);
-                return (
-                  <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
-                    <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
-                      <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (income / maxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(income) + ' ریال'} />
-                      <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (expense / maxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(expense) + ' ریال'} />
-                    </div>
-                    <span className="text-[10px] text-[#85869A]">{['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم'][weekIndex]}</span>
+            <div className="h-full grid grid-cols-5 gap-2 items-end px-1">
+              {monthWeeklyFinancials.map((week, weekIndex) => (
+                <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
+                  <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
+                    <div className="w-4 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.income / weeklyMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(week.income) + ' ریال'} />
+                    <div className="w-4 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.expense / weeklyMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(week.expense) + ' ریال'} />
                   </div>
-                );
-              })}
+                  <span className="text-[10px] text-[#85869A]">{week.label}</span>
+                </div>
+              ))}
             </div>
           </div>
           <div className="flex items-center justify-center gap-4 text-[10px] text-[#85869A] pt-2">
@@ -563,14 +570,12 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Illuminated translucent 3D dental wireframe graphic matching screenshot */}
+          {/* Clinic logo replaces the decorative dental illustration. */}
           <div className="relative py-3 flex items-center justify-center">
-            <div className="w-20 h-20 rounded-2xl bg-radial from-[#8B5CF6]/30 via-[#352746]/20 to-transparent flex items-center justify-center text-[#9B70FA] animate-pulse">
-              <svg className="w-14 h-14 drop-shadow-[0_0_12px_rgba(139,92,246,0.6)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
-                <path d="M9 7c1 1 2 1 3 0" />
-                <ellipse cx="12" cy="11" rx="4" ry="2" strokeOpacity="0.5" />
-              </svg>
+            <div className="w-24 h-24 rounded-2xl border border-[#8B5CF6]/25 bg-[#352746]/20 p-3 flex items-center justify-center overflow-hidden">
+              {clinicIdentity.logoDataUrl
+                ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain" />
+                : <span className="text-3xl font-bold text-[#9B70FA]">{clinicIdentity.name.trim().slice(0, 1) || 'م'}</span>}
             </div>
           </div>
         </div>

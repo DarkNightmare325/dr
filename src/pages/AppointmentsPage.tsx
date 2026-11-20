@@ -434,7 +434,7 @@ export const AppointmentsPage: React.FC = () => {
       {/* Selected day's appointments */}
       <div className="grid grid-cols-1 gap-4">
         {/* RIGHT in RTL: Daily Appointments Table (62% => ~7 cols) */}
-        <div className={`lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between ${printingAppointment ? '' : 'print-surface appointment-list-print-surface'}`}>
+        <div className={`lg:col-span-12 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-between ${printingAppointment ? '' : 'print-surface report-print-surface appointment-list-print-surface'}`}>
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
@@ -448,7 +448,7 @@ export const AppointmentsPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="w-full overflow-hidden">
+            <div className="w-full overflow-x-auto">
               <table className="w-full min-w-0 table-fixed text-right text-[11px]">
                 <colgroup>
                   <col style={{ width: '6%' }} /><col style={{ width: '7%' }} /><col style={{ width: '11%' }} /><col style={{ width: '13%' }} /><col style={{ width: '15%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '9%' }} /><col style={{ width: '9%' }} /><col style={{ width: '10%' }} />
@@ -484,6 +484,7 @@ export const AppointmentsPage: React.FC = () => {
                             className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
                             placeholder="علت مراجعه"
                           />
+                          <span className="hidden print-only text-black text-[9px]">{reasonDrafts[apt.id] ?? apt.reason ?? '—'}</span>
                         </td>
                         <td className="py-2 px-1">
                           <select
@@ -511,6 +512,7 @@ export const AppointmentsPage: React.FC = () => {
                             <option value="done">انجام شد</option>
                             <option value="cancelled">لغو شده</option>
                           </select>
+                          <span className="hidden print-only text-black text-[9px]">{{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}</span>
                         </td>
                         <td className="py-2 px-1">
                           <select
@@ -528,6 +530,7 @@ export const AppointmentsPage: React.FC = () => {
                               <option key={opt.id} value={opt.label}>{opt.label}</option>
                             ))}
                           </select>
+                          <span className="hidden print-only text-black text-[9px]">{apt.followUp || '—'}</span>
                         </td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>

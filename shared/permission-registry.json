@@ -65,11 +65,6 @@
       "label": "edit patients",
       "legacy": true
     },
-    "delete_patients": {
-      "module": "patients",
-      "label": "delete patients",
-      "legacy": true
-    },
     "print_patients": {
       "module": "patients",
       "label": "print patients",
@@ -653,6 +648,11 @@
     "view_all_payments": {
       "module": "payments",
       "label": "view all payments",
+      "legacy": false
+    },
+    "edit_insurance_only_treatments": {
+      "module": "treatments",
+      "label": "edit insurance-only treatment flag",
       "legacy": false
     }
   },

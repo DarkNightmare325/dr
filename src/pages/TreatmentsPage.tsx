@@ -635,7 +635,7 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {selectedInsurerId && !isFreeByZeroFranchise && (
+        {hasPermission(currentUser, 'view_insurance_only_treatments') && hasPermission(currentUser, 'create_insurance_only_treatments') && selectedInsurerId && !isFreeByZeroFranchise && (
           <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
               const checked = e.target.checked;
@@ -664,7 +664,7 @@ export const TreatmentsPage: React.FC = () => {
         )}
 
 
-        {canManageHiddenTreatments(currentUser) && (
+        {hasPermission(currentUser, 'view_hidden_treatments') && canManageHiddenTreatments(currentUser) && (
           <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isHiddenFromReception} onChange={(e) => setIsHiddenFromReception(e.target.checked)} className="h-4 w-4 accent-amber-500" />
             مخفی از پذیرش

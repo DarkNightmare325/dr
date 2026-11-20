@@ -104,6 +104,31 @@ class ClinicAuthService {
     return parseUsers(this.store.getItem('users'));
   }
 
+  isUserStaffValid(user) {
+    if (!user || user.role === 'manager' || user.role === 'software_support') return Boolean(user);
+    try {
+      const raw = this.store.getItem('staff');
+      const staff = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+      if (!Array.isArray(staff)) return false;
+      const normalizedName = String(user.fullName || '').trim().toLocaleLowerCase('fa-IR');
+      const matches = staff.filter(record => record && record.status === 'active' && record.role === user.role &&
+        typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
+      const linked = typeof user.staffId === 'string' && user.staffId
+        ? staff.find(record => record && record.id === user.staffId && record.status === 'active' && record.role === user.role)
+        : matches.length === 1 ? matches[0] : null;
+      if (!linked) return false;
+      if (!user.staffId) {
+        const users = this.readUsers();
+        const index = users.findIndex(record => record.id === user.id);
+        if (index < 0) return false;
+        users[index] = { ...users[index], staffId: linked.id };
+        this.store.setItem('users', JSON.stringify(users));
+        user.staffId = linked.id;
+      }
+      return true;
+    } catch { return false; }
+  }
+
   ensureBootstrapAccount() {
     if (this.store.getItem('users') !== null) return false;
     if (BOOTSTRAP_EMPTY_KEYS.some(key => this.store.getItem(key) !== null)) return false;
@@ -223,6 +248,12 @@ class ClinicAuthService {
       this.loginAttempts.set(webContentsId, attempt);
       return null;
     }
+    if (!this.isUserStaffValid(user)) {
+      attempt.failures += 1;
+      if (attempt.failures >= 5) { attempt.failures = 0; attempt.blockedUntil = now + 30_000; }
+      this.loginAttempts.set(webContentsId, attempt);
+      return null;
+    }
     this.loginAttempts.delete(webContentsId);
     if (user.role === 'software_support') this.security?.recordSupportSuccess();
     this.sessions.set(webContentsId, {
@@ -238,7 +269,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) return null;
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user) {
+    if (!user || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       return null;
     }
@@ -252,7 +283,7 @@ class ClinicAuthService {
     const session = this.sessions.get(webContentsId);
     if (!session) throw new Error('ورود معتبر برای دسترسی به اطلاعات مطب الزامی است.');
     const user = this.readUsers().find(candidate => candidate.id === session.userId && candidate.isActive);
-    if (!user) {
+    if (!user || !this.isUserStaffValid(user)) {
       this.sessions.delete(webContentsId);
       throw new Error('حساب کاربری غیرفعال شده یا دیگر معتبر نیست؛ دوباره وارد شوید.');
     }
@@ -291,7 +322,8 @@ class ClinicAuthService {
       record.role === input.role && typeof record.fullName === 'string' &&
       record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName);
     const staffId = requestedStaffId || (matchingStaff.length === 1 ? matchingStaff[0].id : '');
-    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role)) {
+    if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role &&
+      typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName)) {
       throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
     }
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
