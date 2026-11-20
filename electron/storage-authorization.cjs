@@ -31,6 +31,7 @@ function sanitizePatientList(raw, session) {
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
+  const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
@@ -57,7 +58,20 @@ function sanitizePatientList(raw, session) {
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewInsurance || canSubmitInsuranceClaims ? patient.referralLetters : undefined,
+    referralLetters: canViewInsurance || canSubmitInsuranceClaims
+      ? patient.referralLetters
+      : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
+        ? patient.referralLetters.map(letter => ({
+            id: letter.id,
+            insurerId: letter.insurerId,
+            insurerName: letter.insurerName,
+            number: letter.number,
+            dateJalali: letter.dateJalali,
+            franchisePercent: letter.franchisePercent,
+            insuranceCapAmount: letter.insuranceCapAmount,
+            createdAtJalali: letter.createdAtJalali,
+          }))
+        : undefined,
     drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
@@ -1536,6 +1550,36 @@ function sanitizeShiftList(raw, session) {
   })));
 }
 
+function sanitizeTariffList(raw, session) {
+  const tariffs = parseRecordArray(raw, 'فهرست تعرفه‌های ذخیره‌شده');
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canViewFullTariffs = manager || [
+    'view_tariffs', 'view_insurance', 'manage_tariffs',
+    'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+  ].some(permission => permissions.has(permission));
+  if (canViewFullTariffs) return JSON.stringify(tariffs);
+
+  const canUseTreatmentTariffs = permissions.has('create_treatments') || permissions.has('edit_treatments');
+  if (!canUseTreatmentTariffs) return JSON.stringify([]);
+
+  // Treatment entry needs active service codes and prices, not inactive tariff
+  // history or tariff-administration metadata.
+  return JSON.stringify(tariffs
+    .filter(tariff => tariff.isActive !== false)
+    .map(tariff => ({
+      id: tariff.id,
+      insuranceId: tariff.insuranceId,
+      tariffType: tariff.tariffType,
+      serviceCode: tariff.serviceCode,
+      serviceName: tariff.serviceName,
+      freePrice: tariff.freePrice,
+      contractPrice: tariff.contractPrice,
+      version: tariff.version,
+      isActive: true,
+    })));
+}
+
 function sanitizeInsurerList(raw, session) {
   const insurers = parseRecordArray(raw, 'فهرست شرکت‌های بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -1546,6 +1590,14 @@ function sanitizeInsurerList(raw, session) {
       'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     ].some(permission => permissions.has(permission));
   if (fullDetails) return JSON.stringify(insurers);
+
+  const treatmentReferenceOnly = permissions.has('create_treatments') || permissions.has('edit_treatments');
+  if (treatmentReferenceOnly) {
+    return JSON.stringify(insurers
+      .filter(insurer => insurer.isActive === true)
+      .map(insurer => ({ id: insurer.id, name: insurer.name, isActive: true })));
+  }
+
   return JSON.stringify(insurers.map(insurer => ({
     ...insurer, contractNumber: '', validityJalali: '',
     capAmount: undefined, notes: undefined,
@@ -3054,4 +3106,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { getPatientInstallmentAccess, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
