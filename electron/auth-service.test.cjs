@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ClinicAuthService, hashPassword, verifyPassword, publicUser, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
+const permissionPolicy = require('../shared/permission-policy.json');
+const permissionRegistry = require('../shared/permission-registry.json');
 
 const TEST_BOOTSTRAP_PASSWORD = 'TestBootstrap!2026';
 const TEST_CHANGED_PASSWORD = 'ChangedBootstrap!2026';
@@ -178,7 +180,34 @@ test('manager receives every registered permission in storage, renderer profile 
   assert.deepEqual(manager.permissions, ALL_PERMISSION_IDS);
   assert.deepEqual(store.users()[0].permissions, ALL_PERMISSION_IDS);
   assert.deepEqual(service.requireSession(171).permissions, ALL_PERMISSION_IDS);
+  assert.equal(store.users()[0].permissionSchemaVersion, 2);
   assert.equal(ALL_PERMISSION_IDS.length, 124);
+});
+
+test('secure account creation rejects manager-only and unavailable permissions', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
+  }, 172);
+  store.setItem('staff', JSON.stringify([{
+    id: 'assistant-1', fullName: 'Assistant', role: 'assistant', status: 'active',
+  }]));
+  const rejectedPermissions = [
+    permissionPolicy.managerOnly[0],
+    permissionPolicy.unavailable.find(id => permissionRegistry.permissions[id]),
+  ].filter(Boolean);
+  for (const permission of rejectedPermissions) {
+    await assert.rejects(() => service.createUser(172, {
+      username: 'assistant-test',
+      fullName: 'Assistant',
+      role: 'assistant',
+      roleTitle: 'دستیار',
+      staffId: 'assistant-1',
+      permissions: [permission],
+      password: 'StrongStaffPass!2026',
+    }), /معتبر نیست/);
+  }
 });
 
 test('licensed first-run migration removes only the unchanged built-in support identity', () => {
