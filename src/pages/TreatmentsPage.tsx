@@ -717,6 +717,21 @@ export const TreatmentsPage: React.FC = () => {
                 سقف سهم بیمه معرفی‌نامه: {formatToman(latestReferralLetter.insuranceCapAmount)} ریال · مصرف‌شده: {referralInsuranceUsed == null ? 'نامعتبر' : `${formatToman(referralInsuranceUsed)} ریال`} · مانده: {referralInsuranceRemaining == null ? 'نامشخص' : `${formatToman(referralInsuranceRemaining)} ریال`}
               </p>
             )}
+            {referralCapAdjustment && referralCapAdjustment.excessToPatient > 0 && !isInsuranceOnly && (
+              <div className="col-span-full rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 space-y-2">
+                <p className="font-bold text-amber-200">سقف معرفی‌نامه کافی نیست؛ مازاد به سهم آزاد بیمار منتقل می‌شود</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1 text-[11px] leading-6 text-[#D7D6E0]">
+                  <p>سهم بیمه طبق فرانشیز: <strong>{formatToman(referralCapAdjustment.insuranceShareBeforeCap)} ریال</strong></p>
+                  <p>مانده سقف قابل استفاده: <strong>{formatToman(referralCapAdjustment.remainingBefore)} ریال</strong></p>
+                  <p>پرداخت بیمه پس از سقف: <strong className="text-sky-300">{formatToman(referralCapAdjustment.insuranceShare)} ریال</strong></p>
+                  <p>مازاد آزاد بیمار: <strong className="text-amber-200">{formatToman(referralCapAdjustment.excessToPatient)} ریال</strong></p>
+                  <p>سهم بیمار پس از سقف: <strong>{formatToman(referralCapAdjustment.patientShare)} ریال</strong></p>
+                  <p>بدهی افزوده‌شونده پس از تخفیف: <strong className="text-emerald-300">{formatToman(netPayable)} ریال</strong></p>
+                </div>
+                <p className="text-[10px] leading-5 text-amber-100/80">هیچ مبلغی به بدهی بیمار اضافه نمی‌شود مگر اینکه پیام تأیید نهایی را بپذیرید.</p>
+              </div>
+            )}
+
           </div>
         )}
 
