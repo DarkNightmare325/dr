@@ -1117,6 +1117,7 @@ export const PatientsPage: React.FC = () => {
                 <tbody className="divide-y divide-[#30323E]/50">
                   {patientTreatments.map((t) => {
                     const isInsuranceService = Boolean(t.insurerId || t.insuranceShare > 0 || (t.insuranceName && t.insuranceName !== 'آزاد'));
+                    const isProtectedTreatment = isInsuranceService || Boolean(t.isFreeByZeroFranchise || t.isInsuranceOnly || t.insuranceClaimBaseAmount);
                     const serviceRoleLabel = t.isInsuranceOnly ? 'خدمت بیمه‌ای خاص (بدون سهم بیمار)' : isInsuranceService ? 'خدمت واقعی بیمه‌ای' : 'خدمت واقعی آزاد';
                     return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
@@ -1134,7 +1135,7 @@ export const PatientsPage: React.FC = () => {
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.insuranceShare)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.netPayable)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatToman(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
-                      {(canEditTreatments || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatments && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
+                      {(canEditTreatments || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatments && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && !isProtectedTreatment && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
                     </tr>
                     );
                   })}
