@@ -172,6 +172,38 @@ test('insurance submission and receipt worklists can read insurer identities but
 });
 
 
+test('granular insurer and tariff operators can read only the directories they manage', () => {
+  for (const permission of ['create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance']) {
+    const user = { role: 'insurance_manager', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'insurers', 'read'), true, permission + ' should read insurer directory');
+    assert.equal(hasKeyPermission(user, 'tariffs', 'read'), false, permission + ' should not read tariff directory');
+    assert.equal(hasKeyPermission(user, 'claims', 'read'), false, permission + ' should not read patient claim worklists');
+  }
+  for (const permission of ['create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs']) {
+    const user = { role: 'insurance_manager', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'tariffs', 'read'), true, permission + ' should read tariff directory');
+    assert.equal(hasKeyPermission(user, 'insurers', 'read'), true, permission + ' should read the insurer selector');
+    assert.equal(hasKeyPermission(user, 'claims', 'read'), false, permission + ' should not read patient claim worklists');
+  }
+});
+
+test('insurer and tariff directory mutations require their exact independent grants', () => {
+  for (const [permission, key] of [
+    ['create_insurance', 'insurers'],
+    ['edit_insurance', 'insurers'],
+    ['delete_insurance', 'insurers'],
+    ['approve_insurance', 'insurers'],
+    ['create_tariffs', 'tariffs'],
+    ['edit_tariffs', 'tariffs'],
+    ['delete_tariffs', 'tariffs'],
+    ['approve_tariffs', 'tariffs'],
+  ]) {
+    assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: [permission] }, key, 'write'), true);
+  }
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance'] }, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_tariffs'] }, 'tariffs', 'write'), false);
+});
+
 test('legacy manage_tariffs retains read access to insurance worklists without new permission migration', () => {
   const legacy = { role: 'accountant', permissions: ['manage_tariffs'] };
   for (const key of ['patients', 'insurers', 'tariffs', 'claims', 'insurance_receipts']) {
