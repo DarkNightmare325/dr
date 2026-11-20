@@ -41,7 +41,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 import {
@@ -3595,23 +3595,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments');
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
-  const canViewAllPayments = currentUser?.role === 'manager' ||
-    hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
   const canViewPayrollPaymentDeductions = ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors']
     .some(permission => hasPermission(currentUser, permission));
-  const todayPaymentDate = toEnglishDigits(getCurrentJalaliDate()).replace(/-/g, '/').trim();
-  const normalizePaymentDate = (value: string) => toEnglishDigits(value || '').replace(/-/g, '/').trim();
-  const payrollPaymentDeductions = canViewPayrollPaymentDeductions
-    ? filterPayrollDiscountPayments(currentUser, payments)
-    : [];
-  const clientPaymentRows = canViewAllPayments
-    ? payments
-    : canViewPayments
-      ? [
-          ...payments.filter(payment => normalizePaymentDate(payment.dateJalali) === todayPaymentDate),
-          ...payrollPaymentDeductions.filter(payment => normalizePaymentDate(payment.dateJalali) !== todayPaymentDate),
-        ]
-      : payrollPaymentDeductions;
+  const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs');
   const canViewInsuranceDirectory = canViewInsuranceWorklist(currentUser) || hasPermission(currentUser, 'view_tariffs');
