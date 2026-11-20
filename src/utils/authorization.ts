@@ -12,6 +12,22 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
 }
 
+/** Clinic-wide activity lists are date-scoped unless the user has explicit all-history access. */
+export function filterClinicActivityForUser<T extends { dateJalali: string }>(
+  user: PermissionSubject,
+  records: T[],
+  allHistoryPermission: Permission,
+  todayJalali: string,
+): T[] {
+  if (hasPermission(user, allHistoryPermission)) return records;
+  const normalize = (value: string) => String(value || '')
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/-/g, '/')
+    .trim();
+  const today = normalize(todayJalali);
+  return records.filter((record) => normalize(record.dateJalali) === today);
+}
+
 const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'id',
   'fileNumber',

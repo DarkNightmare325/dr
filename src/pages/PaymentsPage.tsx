@@ -20,7 +20,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 import { calculateInstallmentAmounts } from '../utils/financialValidation';
@@ -366,7 +366,7 @@ export const PaymentsPage: React.FC = () => {
 
   const patientPayments = activePatient
     ? payments.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : payments;
+    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)

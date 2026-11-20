@@ -22,7 +22,7 @@ import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNu
 import { Patient } from '../types';
 import { calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
-import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
+import { canManageHiddenTreatments, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
@@ -343,7 +343,8 @@ export const TreatmentsPage: React.FC = () => {
   // Get teeth with treatments for this patient
   const patientTreatments = (activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : treatments).filter((treatment) => treatment.serviceRole !== 'insurance_claim');
+    : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+    .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
 
   return (

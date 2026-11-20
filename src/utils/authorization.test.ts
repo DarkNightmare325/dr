@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -458,4 +458,17 @@ test('legacy manage_tariffs permission keeps insurance referral details visible 
   }, patient);
   assert.equal(projection.insuranceNumber, 'INS-1');
   assert.equal(projection.referralLetters?.[0].number, 'R-1');
+});
+
+
+test('clinic-wide activity lists show only today unless all-history permission is granted', () => {
+  const records = [
+    { id: 'old', dateJalali: '۱۴۰۵/۰۸/۱۹' },
+    { id: 'today', dateJalali: '1405/08/20' },
+  ];
+  const receptionist = { role: 'receptionist', permissions: ['view_treatments'] } as const;
+  const manager = { role: 'manager', permissions: [] } as const;
+  assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_treatments', '۱۴۰۵/۰۸/۲۰').map((item) => item.id), ['today']);
+  assert.deepEqual(filterClinicActivityForUser(manager, records, 'view_all_treatments', '1405/08/20').map((item) => item.id), ['old', 'today']);
+  assert.deepEqual(filterClinicActivityForUser(receptionist, records, 'view_all_payments', '1405/08/20').map((item) => item.id), ['today']);
 });
