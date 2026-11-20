@@ -48,6 +48,21 @@ test('manager permissions are immutable through the generic renderer persistence
   assert.throws(() => updateUsers(users, incoming => { incoming[0].permissions = []; }), /مجوزهای حساب مدیر/);
 });
 
+test('manager full permission set is accepted unchanged while ordinary accounts remain delegated', () => {
+  const users = fixture();
+  users[0].permissions = [...ALL_PERMISSION_IDS];
+  users[1].permissions = ['view_accounting'];
+  const incoming = structuredClone(users);
+  const merged = JSON.parse(mergeSafeUserUpdates(
+    JSON.stringify(users),
+    incoming,
+    { userId: 'manager-1', role: 'manager' },
+    ALL_PERMISSION_IDS,
+  ));
+  assert.deepEqual(merged[0].permissions, ALL_PERMISSION_IDS);
+  assert.deepEqual(merged[1].permissions, ['view_accounting']);
+});
+
 test('user persistence rejects non-delegable and unavailable grants even when the caller allowlist contains them', () => {
   const users = fixture();
   const forbidden = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable]
