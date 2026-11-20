@@ -843,7 +843,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return false;
   };
 
-  const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'receive_insurance_payments', module: string, action: string): boolean => {
+  const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'approve_insurance' | 'receive_insurance_payments', module: string, action: string): boolean => {
     if (canExposeClinicData && (hasPermission(currentUser, permission) || hasPermission(currentUser, 'manage_tariffs'))) return true;
     logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
     return false;
