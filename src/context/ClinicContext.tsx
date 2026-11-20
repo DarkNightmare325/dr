@@ -521,6 +521,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Payments & Installments
   const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
+  // Patient-scoped installment projections are read-only UI state, never a full
+  // collection snapshot. Keep their exact array identity so persistence can skip
+  // these temporary replacements without suppressing later real user edits.
+  const transientInstallmentPlansRef = useRef<InstallmentPlan[] | null>(null);
+  const installmentPlansStateRef = useRef(installmentPlans);
+  installmentPlansStateRef.current = installmentPlans;
+  const setTransientInstallmentPlans = (plans: InstallmentPlan[]) => {
+    transientInstallmentPlansRef.current = plans;
+    installmentPlansStateRef.current = plans;
+    setInstallmentPlans(plans);
+  };
+
   useEffect(() => {
     const applyAuthoritativePlanNumbers = (event: Event) => {
       const rows = (event as CustomEvent<Array<{ id: string; planNumber: number }>>).detail;
@@ -529,7 +541,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         .map(row => [row.id, row.planNumber] as const));
       if (!numbers.size) return;
       for (const number of numbers.values()) lastInstallmentPlanNumber = Math.max(lastInstallmentPlanNumber, number);
-      setInstallmentPlans(previous => previous.map(plan => numbers.has(plan.id)
+      setTransientInstallmentPlans(installmentPlansStateRef.current.map(plan => numbers.has(plan.id)
         ? { ...plan, planNumber: numbers.get(plan.id)! }
         : plan));
       setPayments(previous => previous.map(payment => {
@@ -673,6 +685,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Hydration is read-only. Persist only deliberate state changes after the first complete render.
     if (!previous || !canExposeClinicData) return;
     const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    const transientPlans = transientInstallmentPlansRef.current;
+    if (transientPlans) {
+      // Do not persist an empty or patient-filtered projection as though it were
+      // the user's complete installment collection. Only suppress the exact
+      // transient snapshot; a later real update has a different array identity.
+      if (snapshot.installment_plans === transientPlans) delete changed.installment_plans;
+      transientInstallmentPlansRef.current = null;
+    }
     if (Object.keys(changed).length === 0) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
@@ -3467,7 +3487,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setActiveReferralLetterId(null);
       installmentSelectionFileNumber.current = null;
       if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) {
-        setInstallmentPlans([]);
+        setTransientInstallmentPlans([]);
         if (isPackagedDesktopRuntime()) {
           window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
             console.error('Could not clear the restricted installment selection:', error)
@@ -3481,26 +3501,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveReferralLetterId(null);
     const user = state.currentUser;
     const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
-      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments')));
+      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans')));
     if (!storedPatient || !needsPatientScopedPlans) {
       installmentSelectionFileNumber.current = null;
-      if (!canViewAllInstallments(user)) setInstallmentPlans([]);
+      if (!canViewAllInstallments(user)) setTransientInstallmentPlans([]);
       return;
     }
     const fileNumber = storedPatient.fileNumber;
     installmentSelectionFileNumber.current = fileNumber;
-    setInstallmentPlans([]);
+    setTransientInstallmentPlans([]);
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getInstallmentPlansForPatient) {
       window.clinicStorage.getInstallmentPlansForPatient(fileNumber).then((serialized) => {
         if (installmentSelectionFileNumber.current !== fileNumber) return;
         const parsed: unknown = JSON.parse(serialized || '[]');
-        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setInstallmentPlans(parsed as unknown as InstallmentPlan[]);
+        if (Array.isArray(parsed) && parsed.every(isStoredRecord)) setTransientInstallmentPlans(parsed as unknown as InstallmentPlan[]);
       }).catch((error) => {
-        if (installmentSelectionFileNumber.current === fileNumber) setInstallmentPlans([]);
+        if (installmentSelectionFileNumber.current === fileNumber) setTransientInstallmentPlans([]);
         console.error('Could not load the selected patient installment plans:', error);
       });
     } else {
-      setInstallmentPlans((previous) => previous.filter((plan) => plan.fileNumber === fileNumber));
+      setTransientInstallmentPlans(installmentPlansStateRef.current.filter((plan) => plan.fileNumber === fileNumber));
     }
   }, []);
 
