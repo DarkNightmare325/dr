@@ -1125,6 +1125,20 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
   return JSON.stringify([...additions, ...existing]);
 }
 
+function getPatientInstallmentAccess(session) {
+  const permissions = new Set(session?.permissions || []);
+  const canViewAll = session?.role === 'manager' ||
+    permissions.has('view_all_installments') ||
+    permissions.has('manage_installments');
+  const canViewPatient = session?.role === 'manager' ||
+    ['view_patients', 'view_payments', 'view_appointments', 'view_treatments']
+      .some(permission => permissions.has(permission));
+  const canViewRestricted = !canViewAll && canViewPatient &&
+    ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans']
+      .some(permission => permissions.has(permission));
+  return { canViewAll, canViewRestricted };
+}
+
 function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '') {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
@@ -2379,4 +2393,4 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
   return JSON.stringify(normalized);
 }
 
-module.exports = { sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
+module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments };
