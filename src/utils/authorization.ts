@@ -434,6 +434,7 @@ export function filterPayrollDiscountPayments(user: PermissionSubject, payments:
       dateJalali: payment.dateJalali,
       time: '',
       notes: undefined,
+      createdBy: '',
     }));
 }
 
