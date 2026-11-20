@@ -1,10 +1,27 @@
 import type { InstallmentPlan, Permission, Patient, Staff, TreatmentRecord, User } from '../types';
 import permissionRegistry from '../../shared/permission-registry.json';
+import permissionPolicy from '../../shared/permission-policy.json';
 
 type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
+}
+
+const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
+const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
+
+/** Only permissions backed by an implemented, delegable workflow may be assigned to non-manager accounts. */
+export function canAssignPermission(permission: string): permission is Permission {
+  return isKnownPermission(permission) &&
+    !MANAGER_ONLY_PERMISSIONS.has(permission) &&
+    !UNAVAILABLE_PERMISSIONS.has(permission);
+}
+
+export function getPermissionAssignmentRestriction(permission: string): 'manager-only' | 'unavailable' | null {
+  if (MANAGER_ONLY_PERMISSIONS.has(permission)) return 'manager-only';
+  if (UNAVAILABLE_PERMISSIONS.has(permission)) return 'unavailable';
+  return null;
 }
 
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
