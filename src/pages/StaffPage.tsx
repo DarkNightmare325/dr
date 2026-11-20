@@ -340,11 +340,14 @@ export const StaffPage: React.FC = () => {
   const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
   const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
-  const canManageShifts = isManager || Boolean(currentUser?.permissions?.includes('manage_shifts'));
-  const canViewUsers = isManager;
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
+  const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
+  const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
+  const canManageShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
+  const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
+  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll'].includes(permission)));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
-  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
+  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
   const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
   const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
@@ -489,7 +492,7 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleOpenEditStaff = (person: Staff) => {
-    if (!canManageStaff) return;
+    if (!canCreateStaff) return;
     setEditingStaffId(person.id);
     setStaffFullName(person.fullName);
     setStaffNationalId(person.nationalId);
@@ -700,7 +703,7 @@ export const StaffPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {canManageStaff && (
+          {canCreateStaff && (
             <button
               onClick={handleOpenAddStaff}
               className="h-10 px-4 bg-[#2EC4A6] hover:bg-[#25b094] text-[#171821] text-xs font-bold rounded-xl flex items-center gap-2 shadow-md cursor-pointer transition-colors"
@@ -859,7 +862,7 @@ export const StaffPage: React.FC = () => {
                     }`}>
                       {st.role === 'doctor' ? 'دندان‌پزشک' : st.role === 'assistant' ? 'دستیار دندان‌پزشک' : 'کادر اداری / مالی'}
                     </span>
-                    {canManageStaff ? (
+                    {canEditStaff ? (
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>
                         <button

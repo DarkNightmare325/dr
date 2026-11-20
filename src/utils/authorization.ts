@@ -296,7 +296,7 @@ export function redactTreatmentForPermission(user: PermissionSubject, treatment:
 /** Payroll approval does not by itself grant access to staff bank details. */
 export function redactStaffForPermission(user: PermissionSubject, staff: Staff): Staff {
   if (hasPermission(user, 'manage_staff') || hasPermission(user, 'settle_doctors')) return staff;
-  const canViewPayroll = hasPermission(user, 'manage_payroll_adjustments');
+  const canViewPayroll = hasPermission(user, 'view_payroll') || hasPermission(user, 'manage_payroll_adjustments') || hasPermission(user, 'create_payroll_payments') || hasPermission(user, 'edit_payroll');
   return {
     ...staff,
     payModel: canViewPayroll ? staff.payModel : 'fixed',

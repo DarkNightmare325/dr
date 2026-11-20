@@ -707,6 +707,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
 
+  const requireAnyPermission = (permissions: Permission[], module: string, action: string): boolean => {
+    if (canExposeClinicData && (currentUser?.role === 'manager' || permissions.some(permission => hasPermission(currentUser, permission)))) return true;
+    logAuditEvent(module, 'رد عملیات فاقد مجوز', `یکی از مجوزهای لازم برای ${action} وجود ندارد.`, undefined, 'failure');
+    return false;
+  };
+
   const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'receive_insurance_payments', module: string, action: string): boolean => {
     if (canExposeClinicData && (hasPermission(currentUser, permission) || hasPermission(currentUser, 'manage_tariffs'))) return true;
     logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
@@ -1860,7 +1866,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const setEmployeeDiscountDeduction = (paymentId: string, deductFromSalary: boolean): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد تغییر تصمیم تخفیف کارکنان', 'مجوز تصمیم‌گیری درباره کسر تخفیف از حقوق وجود ندارد.', `رسید ${paymentId}`, 'failure');
       return false;
     }
@@ -2463,7 +2469,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Staff & Shifts (Section 4.10 & 14.13)
   const addStaff = (staffData: Omit<Staff, 'id'>): Staff | null => {
-    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
+    if (!requireAnyPermission(['create_staff', 'manage_staff'], 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
     const normalizedStaff = normalizeAndValidateStaffRecord(staffData, staffList);
     if (!normalizedStaff) {
       logAuditEvent('مدیریت پرسنل', 'رد ثبت اطلاعات پرسنل نامعتبر', 'نام، شناسه، تاریخ شروع، مدل حقوق، مبلغ پایه، نقش یا درصد کارانه معتبر نیست.', undefined, 'failure');
@@ -2490,7 +2496,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateStaff = (id: string, updates: Partial<Staff>): boolean => {
-    if (!requirePermission('manage_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
+    if (updates.status === 'inactive') {
+      if (!requireAnyPermission(['delete_staff', 'manage_staff'], 'مدیریت پرسنل', 'غیرفعال‌سازی پرسنل')) return false;
+      if (Object.keys(updates).some(key => key !== 'status') &&
+          !requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش هم‌زمان مشخصات پرسنل')) return false;
+    } else if (!requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
     const linkedAccount = users.find((user) => user.staffId === id);
@@ -2574,7 +2584,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addStaffPayrollPayment = (staffId: string, periodKey: string, amount: number, method: string, note?: string): boolean => {
-    if (!requirePermission('manage_staff', 'حقوق و دستمزد', 'ثبت واریز حقوق')) return false;
+    if (!requireAnyPermission(['create_payroll_payments', 'manage_staff'], 'حقوق و دستمزد', 'ثبت واریز حقوق')) return false;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('حقوق و دستمزد', 'رد واریز حقوق', 'روز کاری بسته است؛ ثبت واریز جدید مجاز نیست.', staffId, 'failure');
       return false;
@@ -2631,7 +2641,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const setPayrollAdjustmentDeduction = (staffId: string, adjustmentId: string, deductFromSalary: boolean): boolean => {
-    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!canExposeClinicData || !(currentUser?.role === 'manager' || hasPermission(currentUser, 'approve_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد تصمیم قلم فیش', 'مجوز تصمیم‌گیری درباره کسر از حقوق وجود ندارد.', staffId, 'failure');
       return false;
     }
@@ -3343,7 +3353,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
   );
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'manage_expenses');
-  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
+  const canViewStaff = hasPermission(currentUser, 'view_staff') || hasPermission(currentUser, 'manage_staff') || hasPermission(currentUser, 'create_staff') || hasPermission(currentUser, 'edit_staff') || hasPermission(currentUser, 'delete_staff') || hasPermission(currentUser, 'view_shifts') || hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_payroll');
   const canViewShifts = canViewStaff || hasPermission(currentUser, 'manage_shifts');
   const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_accounting');
   const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'view_accounting');

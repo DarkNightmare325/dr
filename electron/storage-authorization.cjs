@@ -1236,7 +1236,7 @@ function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPayroll = manager || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments');
+  const canViewPayroll = manager || permissions.has('view_payroll') || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments') || permissions.has('create_payroll_payments') || permissions.has('edit_payroll');
   const canViewBankInfo = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canManageStaff = manager || permissions.has('manage_staff');
@@ -1610,8 +1610,12 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const canManageStaff = isManager || session.permissions.includes('manage_staff');
-  const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
-  const canViewPayroll = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments');
+  const canCreateStaff = canManageStaff || session.permissions.includes('create_staff');
+  const canEditStaff = canManageStaff || session.permissions.includes('edit_staff');
+  const canDeleteStaff = canManageStaff || session.permissions.includes('delete_staff');
+  const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('edit_payroll');
+  const canCreatePayrollPayments = isManager || canManageStaff || session.permissions.includes('create_payroll_payments');
+  const canViewPayroll = isManager || session.permissions.includes('view_payroll') || canManageStaff || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('create_payroll_payments') || session.permissions.includes('edit_payroll');
   const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
 
@@ -1643,7 +1647,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   for (const [id, incomingRaw] of after) {
     const previous = before.get(id);
     if (!previous) {
-      if (!canManageStaff) throw new Error('برای افزودن پرسنل مجوز مدیریت پرسنل لازم است.');
+      if (!canCreateStaff) throw new Error('برای افزودن پرسنل مجوز مستقل لازم است.');
       if ((Array.isArray(incomingRaw.payrollAdjustments) && incomingRaw.payrollAdjustments.length > 0) ||
           (Array.isArray(incomingRaw.payrollPayments) && incomingRaw.payrollPayments.length > 0)) {
         throw new Error('سابقه حقوق پرسنل باید پس از ایجاد رکورد پرسنل، در عملیات مستقل ثبت شود.');
@@ -1675,7 +1679,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     const previousPayrollPayments = Array.isArray(previous.payrollPayments) ? previous.payrollPayments : [];
     const explicitlySubmittedPayrollPayments = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollPayments') &&
       incomingRaw.payrollPayments !== undefined;
-    if (!canManageStaff) {
+    if (!canCreatePayrollPayments) {
       next.payrollPayments = previous.payrollPayments;
     } else if (!explicitlySubmittedPayrollPayments) {
       if (previousPayrollPayments.length > 0) throw new Error('حذف سابقه واریز حقوق مجاز نیست.');
@@ -1713,7 +1717,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       }
     }
     if (!canViewBankInfo) next.bankInfo = previous.bankInfo;
-    if (!canManageStaff) next.notes = previous.notes;
+    if (!canEditStaff) next.notes = previous.notes;
     if (!canViewNationalId) next.nationalId = previous.nationalId;
 
     const nextPayroll = Array.isArray(next.payrollAdjustments) ? next.payrollAdjustments : [];
@@ -1770,14 +1774,20 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       delete nextComparable.nationalId;
     }
     const profileChanged = JSON.stringify(stable(previousComparable)) !== JSON.stringify(stable(nextComparable));
-    if (profileChanged && !canManageStaff) throw new Error('برای ویرایش مشخصات پرسنل مجوز مدیریت پرسنل لازم است.');
+    const changedProfileKeys = [...new Set([...Object.keys(previousComparable), ...Object.keys(nextComparable)])].filter(key =>
+      JSON.stringify(stable(previousComparable[key])) !== JSON.stringify(stable(nextComparable[key]))
+    );
+    const statusOnlyDeactivation = changedProfileKeys.length === 1 && changedProfileKeys[0] === 'status' &&
+      previous.status !== 'inactive' && next.status === 'inactive';
+    if (statusOnlyDeactivation && !canDeleteStaff) throw new Error('برای غیرفعال‌سازی پرسنل مجوز مستقل لازم است.');
+    if (profileChanged && !canEditStaff && !statusOnlyDeactivation) throw new Error('برای ویرایش مشخصات پرسنل مجوز مستقل لازم است.');
     after.set(id, next);
   }
   for (const id of before.keys()) {
     if (!after.has(id) && users.some(user => user.staffId === id)) {
       throw new Error('پرسنل متصل به حساب کاربری قابل حذف نیست؛ ابتدا حساب را از مسیر مجاز تعیین تکلیف کنید.');
     }
-    if (!after.has(id) && !canManageStaff) throw new Error('برای حذف یا غیرفعال‌سازی ساختاری پرسنل مجوز مدیریت پرسنل لازم است.');
+    if (!after.has(id) && !canDeleteStaff) throw new Error('برای حذف پرسنل مجوز مستقل لازم است.');
   }
   return JSON.stringify(incoming.map(item => after.get(item.id)));
 }
