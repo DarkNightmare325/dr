@@ -713,7 +713,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments') || permissions.has('view_accounting');
+  const canViewAll = manager || permissions.has('view_all_treatments');
   const canViewToday = canViewAll || permissions.has('view_treatments');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
