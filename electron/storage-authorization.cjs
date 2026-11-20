@@ -772,11 +772,11 @@ function sanitizeInsuranceReceiptList(raw, session) {
   const manager = session?.role === 'manager';
   const canViewFullReceipts = manager || [
     'view_insurance', 'manage_tariffs', 'receive_insurance_payments',
-    'view_accounting', 'settle_doctors',
+    'view_accounting',
   ].some(permission => permissions.has(permission));
   if (canViewFullReceipts) return JSON.stringify(receipts);
 
-  const canViewPayroll = permissions.has('view_payroll') ||
+  const canViewPayroll = permissions.has('view_payroll') || permissions.has('settle_doctors') ||
     permissions.has('manage_payroll_adjustments') ||
     permissions.has('create_payroll_payments') ||
     permissions.has('edit_payroll') ||
