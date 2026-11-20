@@ -3120,7 +3120,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Inventory
   const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>): boolean => {
-    if (!requirePermission('manage_inventory', 'انبار', 'افزودن کالا')) return false;
+    if (!requirePermission('create_inventory_items', 'انبار', 'افزودن کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
     const cleanName = itemData.name?.trim();
     if (
       !cleanName ||
@@ -3148,7 +3148,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateInventoryItem = (itemId: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>): boolean => {
-    if (!requirePermission('manage_inventory', 'انبار', 'ویرایش کالا')) return false;
+    if (!requirePermission('edit_inventory_items', 'انبار', 'ویرایش کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
     const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
     const cleanName = typeof updates.name === 'string' ? updates.name.trim() : '';
     const cleanUnit = typeof updates.unit === 'string' ? updates.unit.trim().slice(0, 30) : '';
@@ -3168,7 +3168,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateInventoryItem = (itemId: string): boolean => {
-    if (!requirePermission('manage_inventory', 'انبار', 'غیرفعال‌سازی کالا')) return false;
+    if (!requirePermission('delete_inventory_items', 'انبار', 'غیرفعال‌سازی کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
     const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
     if (!existing) return false;
     setInventory((previous) => previous.map((item) => item.id === itemId ? { ...item, isActive: false } : item));
@@ -3177,7 +3177,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
-    if (!requirePermission('manage_inventory', 'انبار', 'ثبت گردش کالا')) return false;
+    if (!requirePermission('adjust_inventory', 'انبار', 'ثبت گردش کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
