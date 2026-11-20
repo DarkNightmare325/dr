@@ -299,3 +299,25 @@ test('patient data reads follow appointment and treatment visibility, not create
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_dental_chart'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
 });
+
+
+test('staff reads support operational selectors without granting the full roster to unrelated users', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_appointments'] }, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_discounts'] }, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'staff', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'staff', 'read'), false);
+
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_staff'] }, 'shifts', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_shifts'] }, 'shifts', 'read'), true);
+});
+
+test('payroll permissions do not grant patient payment history and accounting summary does not grant payroll ledgers', () => {
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_payroll'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_payroll_payments'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'doctor_payroll_payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'doctor_commission_payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'payments', 'read'), true);
+});
