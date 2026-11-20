@@ -63,19 +63,19 @@
 
 /* Seven selectable clinic appearance palettes. Component utility colors are mapped centrally. */
 :root[data-theme='cream-silver'] {
-  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#5B6063; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
+  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#5B6063; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-action:#705C40; --primary-action-hover:#7D694D; --primary-action-pressed:#6B5942; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
 }
 :root[data-theme='arctic-silver'] {
-  color-scheme:light; --app-bg:#EEF3F7; --sidebar-bg:#E2EAF0; --surface-1:#FFFFFF; --surface-2:#F3F7FA; --surface-3:#E7EEF3; --border:#C9D5DF; --border-subtle:#DCE5EC; --text-primary:#293744; --text-secondary:#536574; --text-muted:#586B78; --primary:#477FAF; --primary-text:#2F6894; --primary-hover:#376D9B; --primary-pressed:#2D5C85; --primary-soft:#DDEAF4;
+  color-scheme:light; --app-bg:#EEF3F7; --sidebar-bg:#E2EAF0; --surface-1:#FFFFFF; --surface-2:#F3F7FA; --surface-3:#E7EEF3; --border:#C9D5DF; --border-subtle:#DCE5EC; --text-primary:#293744; --text-secondary:#536574; --text-muted:#586B78; --primary:#477FAF; --primary-text:#2F6894; --primary-action:#2F6894; --primary-action-hover:#376D9B; --primary-action-pressed:#2D5C85; --primary-hover:#376D9B; --primary-pressed:#2D5C85; --primary-soft:#DDEAF4;
 }
 :root[data-theme='sage'] {
-  color-scheme:light; --app-bg:#EEF1EA; --sidebar-bg:#E3E9DF; --surface-1:#FAFCF7; --surface-2:#F1F5ED; --surface-3:#E5EBDD; --border:#CFD8C9; --border-subtle:#DEE5D8; --text-primary:#344034; --text-secondary:#5E6B5C; --text-muted:#566652; --primary:#71866C; --primary-text:#566D50; --primary-hover:#5F765A; --primary-pressed:#4D6349; --primary-soft:#E0E9DC;
+  color-scheme:light; --app-bg:#EEF1EA; --sidebar-bg:#E3E9DF; --surface-1:#FAFCF7; --surface-2:#F1F5ED; --surface-3:#E5EBDD; --border:#CFD8C9; --border-subtle:#DEE5D8; --text-primary:#344034; --text-secondary:#5E6B5C; --text-muted:#566652; --primary:#71866C; --primary-text:#566D50; --primary-action:#566D50; --primary-action-hover:#5F765A; --primary-action-pressed:#4D6349; --primary-hover:#5F765A; --primary-pressed:#4D6349; --primary-soft:#E0E9DC;
 }
 :root[data-theme='lavender'] {
-  color-scheme:light; --app-bg:#F1EFF6; --sidebar-bg:#E8E4EF; --surface-1:#FCFBFF; --surface-2:#F4F1F8; --surface-3:#EAE6F1; --border:#D8D1E3; --border-subtle:#E6E0ED; --text-primary:#393545; --text-secondary:#686174; --text-muted:#605A70; --primary:#8978A8; --primary-text:#6D5B91; --primary-hover:#776696; --primary-pressed:#665584; --primary-soft:#E9E2F2;
+  color-scheme:light; --app-bg:#F1EFF6; --sidebar-bg:#E8E4EF; --surface-1:#FCFBFF; --surface-2:#F4F1F8; --surface-3:#EAE6F1; --border:#D8D1E3; --border-subtle:#E6E0ED; --text-primary:#393545; --text-secondary:#686174; --text-muted:#605A70; --primary:#8978A8; --primary-text:#6D5B91; --primary-action:#6D5B91; --primary-action-hover:#776696; --primary-action-pressed:#665584; --primary-hover:#776696; --primary-pressed:#665584; --primary-soft:#E9E2F2;
 }
 :root[data-theme='rose'] {
-  color-scheme:light; --app-bg:#F5EFED; --sidebar-bg:#EEE4E1; --surface-1:#FFFCFA; --surface-2:#F8F1EF; --surface-3:#F0E6E3; --border:#E1D2CD; --border-subtle:#EDE1DD; --text-primary:#443735; --text-secondary:#745F5B; --text-muted:#6C5752; --primary:#A87878; --primary-text:#895B5B; --primary-hover:#936565; --primary-pressed:#7E5555; --primary-soft:#F1E2E0;
+  color-scheme:light; --app-bg:#F5EFED; --sidebar-bg:#EEE4E1; --surface-1:#FFFCFA; --surface-2:#F8F1EF; --surface-3:#F0E6E3; --border:#E1D2CD; --border-subtle:#EDE1DD; --text-primary:#443735; --text-secondary:#745F5B; --text-muted:#6C5752; --primary:#A87878; --primary-text:#895B5B; --primary-action:#895B5B; --primary-action-hover:#936565; --primary-action-pressed:#7E5555; --primary-hover:#936565; --primary-pressed:#7E5555; --primary-soft:#F1E2E0;
 }
 /* Shared remapping keeps all existing pages and dialogs consistent across palettes. */
 :root[data-theme='cream-silver'] body,
@@ -270,7 +270,7 @@
   --text-muted: #5C6687;
   --primary-text: #5845B8;
   --primary: #6D54D9;
-  --primary-hover: #7C65E7;
+  --primary-hover: #7158D5;
   --primary-pressed: #513DB2;
   --primary-soft: #E7E1FF;
   --success: #159B76;
@@ -1108,3 +1108,61 @@
   color: var(--text-muted) !important;
   opacity: 1 !important;
 }
+
+
+/* License / recovery screens use a few one-off dark colors; map them too. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#10131D]"]) { background-color: var(--app-bg) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#202431]"]) { background-color: var(--surface-1) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#141824]"],[class~="bg-[#191D29]"]) { background-color: var(--surface-2) !important; }
+
+/* Keep white action labels readable on fixed purple and license-gradient controls. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#8B5CF6]"]) { background-color: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#9B70FA]"]) { background-color: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#7442D8]"]) { background-color: var(--primary-action-pressed) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:bg-[#9B70FA]"]:hover) { background-color: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:bg-[#8B5CF6]"]:hover) { background-color: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="active:bg-[#7442D8]"]:active) { background-color: var(--primary-action-pressed) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="from-[#8B5CF6]"],[class~="from-[#7652C8]"]) { --tw-gradient-from: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="to-[#7442D8]"],[class~="to-[#9B7AE8]"]) { --tw-gradient-to: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:from-[#9B70FA]"]:hover) { --tw-gradient-from: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:to-[#8B5CF6]"]:hover) { --tw-gradient-to: var(--primary-action) !important; }
+
+/* License recovery copy/status labels need dark foregrounds on light screens. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#B8BAC8]"],[class~="text-[#D7D8E0]"],[class~="text-[#C8D3E8]"],[class~="text-[#85899A]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#F0B45B]"]):not(button):not(button *) {
+  color: #855600 !important;
+}
+
+/* Midnight Lavender license/recovery screens render outside the main workspace. */
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#10131D]"]) { background-color: var(--app-bg) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#202431]"]) { background-color: var(--surface-1) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#141824]"],[class~="bg-[#191D29]"]) { background-color: var(--surface-2) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="text-[#B8BAC8]"],[class~="text-[#D7D8E0]"],[class~="text-[#C8D3E8]"],[class~="text-[#85899A]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root[data-theme='midnight-lavender'] :is([class~="text-[#F0B45B]"]):not(button):not(button *) {
+  color: #855600 !important;
+}
+:root[data-theme='midnight-lavender'] [class~="from-[#7652C8]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='midnight-lavender'] [class~="to-[#9B7AE8]"] { --tw-gradient-to: var(--primary-hover) !important; }
+
+/* Dark charcoal license gradient follows the safer charcoal action colors. */
+:root[data-theme='dark'] [class~="from-[#7652C8]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='dark'] [class~="to-[#9B7AE8]"] { --tw-gradient-to: var(--primary-hover) !important; }
