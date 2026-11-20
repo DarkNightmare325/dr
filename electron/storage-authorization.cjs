@@ -1485,7 +1485,7 @@ function sanitizeStaffList(raw, session) {
     const canViewPayroll = canViewAllPayroll || isScopedDoctorSettlement;
     const canViewBankInfo = permissions.has('view_payroll') || permissions.has('edit_payroll') || isScopedDoctorSettlement;
     const canViewNationalId = permissions.has('view_national_id');
-    const canViewStaffContact = permissions.has('view_staff') || permissions.has('manage_staff');
+    const canViewStaffContact = permissions.has('view_staff') || permissions.has('edit_staff') || permissions.has('manage_staff');
     const canManageStaff = permissions.has('manage_staff');
     return {
       ...member,
@@ -1853,7 +1853,7 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const canViewToday = canViewAll || permissions.has('view_payments');
   const canSeeExistingPayment = payment => canViewToday &&
     (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
-  const canManagePayroll = manager || permissions.has('manage_payroll_adjustments');
+  const canApprovePayroll = manager || permissions.has('approve_payroll');
 
   for (const [id, previous] of before) {
     const nextPayment = after.get(id);
@@ -1878,7 +1878,7 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
       changedFields.size === 1 && changedFields.has('discountDeductFromSalary') &&
       typeof nextPayment.discountDeductFromSalary === 'boolean';
     if (salaryDecisionOnly) {
-      if (!canManagePayroll || !previous.discountEmployeeId) {
+      if (!canApprovePayroll || !previous.discountEmployeeId) {
         throw new Error('تصمیم درباره کسر تخفیف کارکنان از حقوق مجاز نیست.');
       }
       continue;
