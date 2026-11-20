@@ -63,7 +63,7 @@ test('manager full permission set is accepted unchanged while ordinary accounts 
   assert.deepEqual(merged[1].permissions, ['view_accounting']);
 });
 
-test('user persistence rejects non-delegable and unavailable grants even when the caller allowlist contains them', () => {
+test('user persistence rejects manager-only, unavailable and system-only grants even when the allowlist contains them', () => {
   const users = fixture();
   const forbidden = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable]
     .filter(permission => ALL_PERMISSION_IDS.includes(permission));
