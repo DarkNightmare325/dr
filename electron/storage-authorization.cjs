@@ -750,31 +750,45 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_all_payments') || permissions.has('view_accounting');
-  const canViewToday = canViewAll || permissions.has('view_payments');
+  const canViewToday = permissions.has('view_payments');
   if (canViewAll) return JSON.stringify(payments);
-  if (canViewToday) {
-    return JSON.stringify(payments.filter(payment => normalizeJalaliDate(payment.dateJalali) === today));
-  }
 
   // Payroll users may need employee/doctor discount deductions to calculate
   // net payroll, but must not receive patient receipt or payment details.
-  const canViewPayroll = [
-    'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
-    'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  const canViewStaffPayroll = [
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ].some(permission => permissions.has(permission));
-  if (!canViewPayroll) return JSON.stringify([]);
-  return JSON.stringify(payments
-    .filter(payment => payment.discount > 0 &&
-      (payment.discountCategory === 'employee' || payment.discountCategory === 'doctor' || !payment.discountCategory))
-    .map(payment => ({
-      id: payment.id,
-      dateJalali: payment.dateJalali,
-      discount: payment.discount,
-      discountCategory: payment.discountCategory,
-      discountEmployeeId: payment.discountEmployeeId,
-      discountDoctorId: payment.discountDoctorId,
-      discountDeductFromSalary: payment.discountDeductFromSalary,
-    })));
+  const canSettleDoctors = permissions.has('settle_doctors');
+  const canViewPayroll = canViewStaffPayroll || canSettleDoctors;
+  const payrollDiscounts = canViewPayroll
+    ? payments
+      .filter(payment => payment.discount > 0 && (
+        canViewStaffPayroll
+          ? (payment.discountCategory === 'employee' || payment.discountCategory === 'doctor' || !payment.discountCategory)
+          : (payment.discountCategory === 'doctor' || !payment.discountCategory)
+      ))
+      .map(payment => ({
+        id: payment.id,
+        dateJalali: payment.dateJalali,
+        discount: payment.discount,
+        discountCategory: payment.discountCategory,
+        discountEmployeeId: canViewStaffPayroll ? payment.discountEmployeeId : undefined,
+        discountDoctorId: payment.discountDoctorId,
+        discountDeductFromSalary: canViewStaffPayroll ? payment.discountDeductFromSalary : undefined,
+      }))
+    : [];
+
+  if (canViewToday) {
+    const todayPayments = payments.filter(payment => normalizeJalaliDate(payment.dateJalali) === today);
+    if (!canViewPayroll) return JSON.stringify(todayPayments);
+    // Today remains visible under view_payments; older history is reduced to
+    // the exact deduction inputs needed by payroll calculations.
+    const historicalDeductions = payrollDiscounts.filter(payment =>
+      normalizeJalaliDate(payment.dateJalali) !== today
+    );
+    return JSON.stringify([...todayPayments, ...historicalDeductions]);
+  }
+  return JSON.stringify(payrollDiscounts);
 }
 
 function sanitizeInsuranceReceiptList(raw, session) {
