@@ -444,9 +444,14 @@ test('payment edits require explicit permission, preserve receipt identity and r
   assert.throws(() => mergePayments(original, [{ ...edited, time: '25:90' }], editor, today), /تاریخ یا ساعت/);
   const deltas = calculatePatientBalanceDeltas([], [], original, [edited], [], [], [], []);
   assert.equal(deltas.get(1), -200);
-  assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today))[0].discountDeductFromSalary, true);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], {
+    role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'],
+  }, today), /تصمیم درباره کسر/);
+  assert.equal(JSON.parse(mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], {
+    role: 'accountant', permissions: ['view_payments', 'approve_payroll'],
+  }, today))[0].discountDeductFromSalary, true);
   assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], visible, today), /تصمیم درباره کسر/);
-  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'manage_payroll_adjustments'] }, today), /مجوز مستقل ویرایش/);
+  assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'approve_payroll'] }, today), /مجوز مستقل ویرایش/);
 });
 
 test('installment-linked payment receipts remain immutable even with edit_payments permission', () => {
