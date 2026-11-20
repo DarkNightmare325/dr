@@ -2441,7 +2441,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateClaimDecision = (claimId: string, decision: 'transfer_to_patient' | 'discount' | 'remain_receivable', notes?: string): boolean => {
-    if (!requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
+    if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
     const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
