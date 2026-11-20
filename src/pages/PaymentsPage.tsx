@@ -1030,7 +1030,7 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">نوع و دلیل تخفیف</th>
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
-                <th className="py-2.5 text-center">چاپ مجدد</th>
+                {canPrintPayments && <th className="py-2.5 text-center">چاپ مجدد</th>}
                 {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && <th className="py-2.5 text-center">عملیات</th>}
               </tr>
             </thead>
