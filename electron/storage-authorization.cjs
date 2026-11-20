@@ -2526,6 +2526,110 @@ function mergeDoctorCommissionPayments(existingRaw, incomingRaw, session, usersR
   return JSON.stringify(normalized);
 }
 
+function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw, staffRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
+  const existing = parseRecordArray(existingRaw, 'پرداخت‌های حقوق پزشکان ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های حقوق پزشکان ارسالی');
+  const merged = JSON.parse(mergeAppendOnlyRecords(existing, incoming, 'پرداخت حقوق پزشک', 'پرداخت حقوق پزشک'));
+  const before = recordMap(existing, 'پرداخت حقوق پزشک');
+  const additions = merged.filter(payment => !before.has(payment.id));
+  if (!additions.length) return JSON.stringify(merged);
+
+  const isManager = session?.role === 'manager';
+  const permissions = new Set(session?.permissions || []);
+  if (!isManager && !permissions.has('create_payroll_payments') && !permissions.has('settle_doctors')) {
+    throw new Error('برای ثبت پرداخت حقوق پزشک مجوز مستقل لازم است.');
+  }
+  if (!workDayAllowsNewExpense(workdayRaw, today)) {
+    throw new Error('روز کاری بسته است؛ ثبت پرداخت حقوق پزشک مجاز نیست.');
+  }
+
+  const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
+  const actor = users.find(user => user.id === session.userId && user.isActive);
+  if (!actor) throw new Error('حساب ثبت‌کننده پرداخت حقوق پزشک معتبر نیست.');
+  const staff = parseRecordArray(staffRaw, 'فهرست پرسنل ذخیره‌شده');
+  const doctors = new Map(staff.filter(person =>
+    person.role === 'doctor' && person.status === 'active'
+  ).map(person => [person.id, person]));
+  const options = parseMainOptions(optionsRaw);
+  const activeMethods = new Set(options.filter(option =>
+    option.categoryKey === 'paymentMethod' && option.isActive === true
+  ).map(option => option.label));
+  const legacyPayments = parseRecordArray(
+    arguments.length > 8 ? arguments[8] : [],
+    'تسویه‌های قدیمی کارانه پزشکان',
+  );
+
+  const priorPaymentsByDoctor = new Map();
+  for (const payment of existing) {
+    const values = priorPaymentsByDoctor.get(payment.doctorId) || [];
+    values.push(payment.periodKey);
+    priorPaymentsByDoctor.set(payment.doctorId, values);
+  }
+  for (const payment of legacyPayments) {
+    let month = '';
+    if (payment.periodType === 'patient_month') {
+      month = normalizeJalaliDate(payment.periodKey);
+    } else if (payment.periodType === 'insurance_quarter' && typeof payment.periodKey === 'string') {
+      const [year, quarter] = payment.periodKey.split('-Q').map(Number);
+      if (Number.isSafeInteger(year) && quarter >= 1 && quarter <= 4) {
+        month = year + '/' + String(quarter * 3).padStart(2, '0');
+      }
+    }
+    if (month) {
+      const values = priorPaymentsByDoctor.get(payment.doctorId) || [];
+      values.push(month);
+      priorPaymentsByDoctor.set(payment.doctorId, values);
+    }
+  }
+
+  for (const payment of additions) {
+    const doctor = doctors.get(payment.doctorId);
+    const period = normalizeJalaliDate(payment.periodKey);
+    const validPeriod = /^\d{4}\/(0[1-9]|1[0-2])$/.test(period);
+    const currentMonth = today.slice(0, 7);
+    const previousPeriods = (priorPaymentsByDoctor.get(payment.doctorId) || [])
+      .map(normalizeJalaliDate)
+      .filter(value => /^\d{4}\/(0[1-9]|1[0-2])$/.test(value))
+      .sort();
+    const latestPaidMonth = previousPeriods[previousPeriods.length - 1];
+    const firstAllowedMonth = latestPaidMonth || normalizeJalaliDate(doctor?.startDateJalali || currentMonth).slice(0, 7);
+    const [year, month] = firstAllowedMonth.split('/').map(Number);
+    const nextAllowedMonth = month === 12
+      ? String(year + 1).padStart(4, '0') + '/01'
+      : String(year).padStart(4, '0') + '/' + String(month + 1).padStart(2, '0');
+    const allocations = payment.allocations;
+    const validAllocations = Array.isArray(allocations) && allocations.length > 0 && allocations.length <= 3 &&
+      allocations.every(item => item && ['free', 'franchise', 'insurance'].includes(item.bucket) &&
+        Number.isSafeInteger(item.amount) && item.amount > 0) &&
+      new Set(allocations.map(item => item.bucket)).size === allocations.length;
+    const allocationTotal = validAllocations
+      ? allocations.reduce((sum, item) => sum + item.amount, 0)
+      : NaN;
+    if (!payment || typeof payment !== 'object' || Array.isArray(payment) ||
+        Object.keys(payment).some(field => ![
+          'id', 'doctorId', 'doctorName', 'periodKey', 'paidAtJalali', 'paidBy',
+          'method', 'purpose', 'allocations',
+        ].includes(field)) ||
+        typeof payment.id !== 'string' || !payment.id.trim() || payment.id.length > 128 ||
+        !doctor || typeof payment.doctorName !== 'string' || payment.doctorName !== doctor.fullName ||
+        !validPeriod || period !== nextAllowedMonth || period > currentMonth ||
+        !isValidMainJalaliDate(payment.paidAtJalali) ||
+        normalizeJalaliDate(payment.paidAtJalali) !== today ||
+        !validAllocations || !Number.isSafeInteger(allocationTotal) || allocationTotal <= 0 ||
+        typeof payment.method !== 'string' || !activeMethods.has(payment.method) ||
+        typeof payment.purpose !== 'string' || !payment.purpose.trim() || payment.purpose.length > 300) {
+      throw new Error('اطلاعات پرداخت حقوق، دوره مجاز، پزشک، سهم‌ها یا روش پرداخت معتبر نیست.');
+    }
+    payment.periodKey = period;
+    payment.paidBy = actor.fullName;
+    payment.allocations = allocations.map(item => ({ bucket: item.bucket, amount: item.amount }));
+    const prior = priorPaymentsByDoctor.get(payment.doctorId) || [];
+    prior.push(period);
+    priorPaymentsByDoctor.set(payment.doctorId, prior);
+  }
+  return JSON.stringify(merged);
+}
+
 function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw) {
   const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده')
     .map(item => ({ ...item, isActive: item.isActive !== false }));
@@ -2677,4 +2781,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates };
+module.exports = { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeClaimList, sanitizeInsurerList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
