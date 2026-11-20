@@ -430,11 +430,20 @@ function preserveWorkDaySnapshot(store, incoming, session) {
   return JSON.stringify({ ...incoming, ...(existing && Object.prototype.hasOwnProperty.call(existing, 'snapshot') ? { snapshot: existing.snapshot } : {}) });
 }
 
-function safeUserList(store) {
+function safeUserList(store, session) {
   let users = [];
   try { users = JSON.parse(store.getItem('users') || '[]'); } catch { throw new Error('فهرست حساب‌های کاربری معتبر نیست.'); }
   if (!Array.isArray(users)) throw new Error('فهرست حساب‌های کاربری معتبر نیست.');
-  return users.map(user => { const safe = { ...user }; delete safe.passwordHash; return safe; });
+  const canViewPermissions = session?.role === 'manager' ||
+    (Array.isArray(session?.permissions) && session.permissions.includes('view_permissions'));
+  return users.map(user => {
+    const safe = { ...user };
+    delete safe.passwordHash;
+    // view_users reveals the directory only; permission inspection is a separate,
+    // manager-only capability and must not cross the Main-process IPC boundary.
+    if (!canViewPermissions) safe.permissions = [];
+    return safe;
+  });
 }
 
 ipcMain.handle('clinic-license:status', (event) => {
@@ -598,7 +607,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
     if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
