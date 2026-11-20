@@ -344,10 +344,13 @@ export const StaffPage: React.FC = () => {
   const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
   const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
   const canManageShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
+  const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
+  const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll'].includes(permission)));
   const canViewStaffCompensation = canManageStaff || canViewPayroll;
-  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll', 'approve_payroll'].includes(permission)));
+  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'edit_payroll'].includes(permission)));
+  const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_payroll_adjustments', 'approve_payroll'].includes(permission)));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
   const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
   const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
@@ -481,6 +484,7 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleOpenAddStaff = () => {
+    if (!canCreateStaff) return;
     setEditingStaffId(null);
     setStaffFullName(''); setStaffNationalId(''); setStaffPhone('');
     setStaffRole(''); setStaffPayModel('');
@@ -492,7 +496,7 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleOpenEditStaff = (person: Staff) => {
-    if (!canCreateStaff) return;
+    if (!canEditStaff) return;
     setEditingStaffId(person.id);
     setStaffFullName(person.fullName);
     setStaffNationalId(person.nationalId);
@@ -712,7 +716,7 @@ export const StaffPage: React.FC = () => {
               <span>تعریف پرسنل جدید</span>
             </button>
           )}
-          {canManageShifts && (
+          {canCreateShifts && (
             <button
               onClick={handleOpenAddShift}
               className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
@@ -781,7 +785,7 @@ export const StaffPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {shifts.map((sh) => (
                   <tr key={sh.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-medium tabular-nums">{canManageShifts ? <input aria-label={`تاریخ شیفت ${sh.staffName}`} defaultValue={sh.dateJalali} onBlur={(e) => { if (e.target.value !== sh.dateJalali) { if (!updateShiftDate(sh.id, e.target.value)) { alert('تاریخ شمسی معتبر وارد کنید (مثال: ۱۴۰۵/۰۸/۲۰).'); e.currentTarget.value = sh.dateJalali; } } }} className="w-28 bg-[#343644] border border-[#3D4050] rounded px-2 py-1" /> : toPersianDigits(sh.dateJalali)}</td>
+                    <td className="py-3 font-medium tabular-nums">{canEditShifts ? <input aria-label={`تاریخ شیفت ${sh.staffName}`} defaultValue={sh.dateJalali} onBlur={(e) => { if (e.target.value !== sh.dateJalali) { if (!updateShiftDate(sh.id, e.target.value)) { alert('تاریخ شمسی معتبر وارد کنید (مثال: ۱۴۰۵/۰۸/۲۰).'); e.currentTarget.value = sh.dateJalali; } } }} className="w-28 bg-[#343644] border border-[#3D4050] rounded px-2 py-1" /> : toPersianDigits(sh.dateJalali)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{sh.staffName}</td>
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(sh.startTime)} الی {toPersianDigits(sh.endTime)}</td>
                     <td className="py-3">
@@ -802,7 +806,7 @@ export const StaffPage: React.FC = () => {
                     </td>
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(sh.overtimeHours)} ساعت</td>
                     <td className="py-3">
-                      {canManageShifts ? (
+                      {canEditShifts ? (
                         <select
                           value={sh.presence}
                           onChange={(e) => updateShiftPresence(sh.id, e.target.value as any)}
@@ -862,24 +866,24 @@ export const StaffPage: React.FC = () => {
                     }`}>
                       {st.role === 'doctor' ? 'دندان‌پزشک' : st.role === 'assistant' ? 'دستیار دندان‌پزشک' : 'کادر اداری / مالی'}
                     </span>
-                    {canEditStaff ? (
-                      <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>
+                    <div className="flex items-center gap-1">
+                      {canEditStaff && <button type="button" onClick={() => handleOpenEditStaff(st)} title="ویرایش اطلاعات پرسنل" className="px-2 py-0.5 rounded text-[10px] bg-[#343644] text-[#B9B8C8] cursor-pointer">ویرایش</button>}
+                      {((st.status === 'active' && canDeleteStaff) || (st.status !== 'active' && canEditStaff)) ? (
                         <button
-                        onClick={() => handleToggleStaffActive(st)}
-                        title={st.status === 'active' ? 'غیرفعال‌سازی پرسنل' : 'فعال‌سازی پرسنل'}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                          st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
-                        }`}
-                      >
-                        {st.status === 'active' ? 'فعال' : 'غیرفعال'}
-                      </button>
-                      </div>
-                    ) : (
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'}`}>
-                        {st.status === 'active' ? 'فعال' : 'غیرفعال'}
-                      </span>
-                    )}
+                          onClick={() => handleToggleStaffActive(st)}
+                          title={st.status === 'active' ? 'غیرفعال‌سازی پرسنل' : 'فعال‌سازی پرسنل'}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                            st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'
+                          }`}
+                        >
+                          {st.status === 'active' ? 'فعال' : 'غیرفعال'}
+                        </button>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${st.status === 'active' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-red-500/20 text-red-300'}`}>
+                          {st.status === 'active' ? 'فعال' : 'غیرفعال'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1132,7 +1136,7 @@ export const StaffPage: React.FC = () => {
             </div>
             <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ریز اقلام حقوقی</h4></div>
             <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="text-[#85869A] border-b border-[#3D4050]"><th className="py-2">تاریخ</th><th className="py-2">نوع</th><th className="py-2">شرح و دلیل</th><th className="py-2">مبلغ (ریال)</th><th className="py-2 no-print">تصمیم کسر</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-              {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatToman(item.amount)}{item.direction === 'deduction' ? item.deductFromSalary ? ' · کسرشده' : ' · در انتظار تصمیم' : ''}</td><td className="py-2 no-print">{canManagePayrollAdjustments && item.direction === 'deduction' && <button type="button" onClick={() => { const ok=setPayrollAdjustmentDeduction(payrollSlipStaff.id,item.id,!item.deductFromSalary); if(!ok) alert('ذخیره تصمیم کسر حقوق انجام نشد.'); }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#F4F3F8]">{item.deductFromSalary ? 'لغو کسر' : 'تأیید کسر از حقوق'}</button>}</td></tr>)}
+              {payrollSlipAdjustments.map((item) => <tr key={item.id}><td className="py-2 tabular-nums">{toPersianDigits(item.dateJalali)}</td><td className="py-2">{item.category === 'fine' ? 'جریمه' : item.category === 'personal_service' ? 'خدمت شخصی' : item.category === 'family_service' ? 'خدمت اعضای خانواده' : item.category === 'bonus' ? 'پاداش / اضافه' : 'سایر'}</td><td className="py-2">{item.reason}<small className="block text-[#85869A]">ثبت‌کننده: {item.createdBy}</small></td><td className={`py-2 font-semibold ${item.direction === 'deduction' ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>{item.direction === 'deduction' ? '−' : '+'}{formatToman(item.amount)}{item.direction === 'deduction' ? item.deductFromSalary ? ' · کسرشده' : ' · در انتظار تصمیم' : ''}</td><td className="py-2 no-print">{canApprovePayroll && item.direction === 'deduction' && <button type="button" onClick={() => { const ok=setPayrollAdjustmentDeduction(payrollSlipStaff.id,item.id,!item.deductFromSalary); if(!ok) alert('ذخیره تصمیم کسر حقوق انجام نشد.'); }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#F4F3F8]">{item.deductFromSalary ? 'لغو کسر' : 'تأیید کسر از حقوق'}</button>}</td></tr>)}
               {payrollSlipEmployeeDiscounts.map((payment) => <tr key={payment.id}><td className="py-2 tabular-nums">{toPersianDigits(payment.dateJalali)}</td><td className="py-2">تخفیف کارکنان</td><td className="py-2">{payment.discountReason || 'تخفیف ثبت‌شده برای کارمند'}<small className="block text-[#85869A]">رسید {toPersianDigits(payment.receiptNumber)} · {payment.patientName}</small></td><td className="py-2 font-semibold text-[#F5B544]">{formatToman(payment.discount)}{payment.discountDeductFromSalary ? ' (کسر شد)' : ' (اطلاعاتی)'}</td><td className="py-2 no-print">—</td></tr>)}
               {payrollSlipAdjustments.length === 0 && payrollSlipEmployeeDiscounts.length === 0 && <tr><td colSpan={5} className="py-5 text-center text-[#85869A]">برای این دوره قلم اضافه یا کسری ثبت نشده است.</td></tr>}
             </tbody></table></div>
@@ -1147,7 +1151,7 @@ export const StaffPage: React.FC = () => {
                 <button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-4 text-white font-semibold md:col-span-2">ثبت در فیش حقوقی</button>
               </form>
             </div>}
-            {canManagePayrollAdjustments && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatToman(payment.discount)} ریال</span><button type="button" onClick={()=>setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary)} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
+            {canApprovePayroll && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatToman(payment.discount)} ریال</span><button type="button" onClick={()=>setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary)} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
           </div>
         </div>
       )}

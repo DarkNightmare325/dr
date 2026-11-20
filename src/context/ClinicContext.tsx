@@ -2552,7 +2552,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addPayrollAdjustment = (staffId: string, adjustmentData: Omit<import('../types').StaffPayrollAdjustment, 'id' | 'createdBy'>): boolean => {
-    if (!currentUser || !canExposeClinicData || !(currentUser.role === 'manager' || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
+    if (!currentUser || !canExposeClinicData || !(currentUser.role === 'manager' || hasPermission(currentUser, 'edit_payroll') || hasPermission(currentUser, 'manage_payroll_adjustments'))) {
       logAuditEvent('حقوق و دستمزد', 'رد ثبت قلم فیش حقوقی', 'مجوز ثبت جزئیات فیش حقوقی وجود ندارد.', staffId, 'failure');
       return false;
     }
@@ -2656,7 +2656,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift | null => {
-    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'ثبت شیفت')) return null;
+    if (!requireAnyPermission(['create_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'ثبت شیفت')) return null;
     const assistant = staffList.find((member) => member.id === sData.staffId && member.role === 'assistant' && member.status === 'active');
     const normalizedDate = toEnglishDigits(sData.dateJalali).trim();
     const [year, month, day] = normalizedDate.split('/').map(Number);
@@ -2702,14 +2702,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateShiftPresence = (id: string, presence: StaffShift['presence']) => {
-    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
+    if (!requireAnyPermission(['edit_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
     if (!shifts.some((shift) => shift.id === id) || !['present', 'absent', 'leave', 'delay'].includes(presence)) return;
     setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
     logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
   };
 
   const updateShiftDate = (id: string, dateJalali: string): boolean => {
-    if (!requirePermission('manage_shifts', 'مدیریت پرسنل', 'اصلاح تاریخ شیفت')) return false;
+    if (!requireAnyPermission(['edit_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'اصلاح تاریخ شیفت')) return false;
     const normalized = toEnglishDigits(dateJalali).trim();
     if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) return false;
     const [year, month, day] = normalized.split('/').map(Number);
