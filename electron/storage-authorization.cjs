@@ -1509,7 +1509,7 @@ function sanitizeInsurerList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const fullDetails = session?.role === 'manager' ||
     [
-      'view_insurance', 'manage_tariffs', 'view_accounting',
+      'view_insurance', 'manage_tariffs',
       'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
       'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     ].some(permission => permissions.has(permission));
