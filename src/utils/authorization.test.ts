@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -8,6 +8,18 @@ test('hidden-treatment management is explicit and independent from insurance vie
   assert.equal(canManageHiddenTreatments({ role: 'receptionist', permissions: ['view_insurance'] }), false);
   assert.equal(canManageHiddenTreatments({ role: 'accountant', permissions: ['view_insurance'] }), false);
   assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
+});
+
+test('only implemented delegable permissions can be assigned to staff accounts', () => {
+  assert.equal(canAssignPermission('view_treatments'), true);
+  assert.equal(canAssignPermission('create_treatments'), true);
+  assert.equal(canAssignPermission('create_users'), false);
+  assert.equal(canAssignPermission('manage_accounting'), false);
+  assert.equal(canAssignPermission('record_audit_events'), false);
+  assert.equal(canAssignPermission('unknown_permission'), false);
+  assert.equal(getPermissionAssignmentRestriction('create_users'), 'manager-only');
+  assert.equal(getPermissionAssignmentRestriction('manage_accounting'), 'unavailable');
+  assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });
 
 test('manager retains full operational access', () => {
