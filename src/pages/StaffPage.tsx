@@ -1206,7 +1206,7 @@ export const StaffPage: React.FC = () => {
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">مانده حقوق</span><b className="block mt-1 text-[#F5B544]">{formatToman(payrollSlipRemaining)} ریال</b></div>
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">ثبت واریز حقوق</h4><span className="text-[11px] text-[#85869A]">دوره {toPersianDigits(payrollMonth)}</span></div>
+              <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">سوابق واریز حقوق</h4><span className="text-[11px] text-[#85869A]">دوره {toPersianDigits(payrollMonth)}</span></div>
               <p className="rounded-lg border border-[#8B5CF6]/25 bg-[#8B5CF6]/5 px-3 py-2 text-xs text-[#B9B8C8]">ثبت تمام واریزهای حقوق کارکنان از مسیر حسابداری ← حقوق و دستمزد انجام می‌شود تا مانده‌های انتقالی و ترتیب ماه‌ها یکپارچه کنترل شوند.</p>
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ واریز</th><th>روش</th><th>مبلغ (ریال)</th><th>واریزکننده</th><th>شرح</th></tr></thead><tbody className="divide-y divide-[#30323E]">
                 {payrollSlipPayments.map((payment) => <tr key={payment.id}><td className="py-2">{toPersianDigits(payment.paidAtJalali)}</td><td>{payment.method}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td><td>{payment.paidBy}</td><td>{payment.note || '—'}</td></tr>)}
