@@ -111,7 +111,7 @@ test('document printing requires patient access and permission for the selected 
   };
   const appointmentReceptionist: Pick<User, 'role' | 'permissions'> = {
     role: 'receptionist',
-    permissions: ['print_documents', 'view_patients', 'view_appointments'],
+    permissions: ['print_documents', 'print_appointments', 'view_patients', 'view_appointments'],
   };
   const treatmentPrinterWithoutFinance: Pick<User, 'role' | 'permissions'> = {
     role: 'receptionist',
