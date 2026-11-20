@@ -2351,6 +2351,15 @@ test('insurance workflow readers see insurer names but not internal contract dat
   }));
   assert.equal(fullViewer[0].contractNumber, 'SECRET-CONTRACT');
   assert.equal(fullViewer[0].capAmount, 5000000);
+
+  const accountingOnly = JSON.parse(sanitizeInsurerList(records, {
+    role: 'accountant', permissions: ['view_accounting'],
+  }));
+  assert.equal(accountingOnly[0].name, 'Insurer One');
+  assert.equal(accountingOnly[0].contractNumber, '');
+  assert.equal(accountingOnly[0].validityJalali, '');
+  assert.equal(accountingOnly[0].capAmount, undefined);
+  assert.equal(accountingOnly[0].notes, undefined);
 });
 
 
