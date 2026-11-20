@@ -2587,6 +2587,12 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
     throw new Error('نام ثبت‌کننده گردش انبار باید از حساب احراز هویت‌شده استخراج شود.');
   }
 
+  for (const id of beforeItems.keys()) {
+    if (!afterItems.has(id)) {
+      throw new Error('حذف فیزیکی قلم انبار مجاز نیست؛ کالا را غیرفعال کنید تا سوابق آن حفظ شود.');
+    }
+  }
+
   for (const [id, next] of afterItems) {
     const previous = beforeItems.get(id);
     if (!next || typeof next !== 'object' || Array.isArray(next) ||
