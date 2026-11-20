@@ -116,8 +116,9 @@ export const DocumentsPage: React.FC = () => {
     const first = groupClaims[0];
     const patient = patients.find((item) => item.fileNumber === first.fileNumber);
     const insurer = insurers.find((item) => item.id === first.insurerId);
-    const referral = patient?.referralLetters?.find((item) => item.id === first.referralLetterId) ||
-      patient?.referralLetters?.[patient.referralLetters.length - 1];
+    const referralLetters = patient?.referralLetters || [];
+    const referral = referralLetters.find((item) => item.id === first.referralLetterId) ||
+      referralLetters[referralLetters.length - 1];
     const rows = groupClaims.map((claim) => {
       const treatment = treatments.find((item) => item.id === claim.treatmentId);
       const grossAmount = Number.isFinite(treatment?.grossAmount) ? Math.max(0, treatment!.grossAmount) : Math.max(0, claim.claimedAmount || 0);
@@ -183,7 +184,7 @@ export const DocumentsPage: React.FC = () => {
 
         <button
           onClick={() => printElement('.print-surface')}
-          disabled={!canPrintSelectedTemplate}
+          disabled={!canPrintSelectedTemplate || (selectedTemplate === 'insurance_list' && submittedInsuranceReportGroups.length === 0)}
           className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
@@ -205,7 +206,7 @@ export const DocumentsPage: React.FC = () => {
                     : 'bg-[#343644] text-[#B9B8C8]'
                 }`}
               >
-                فرم رسمی بیمه (رازی / سرمد)
+                فرم رسمی بیمه (معرفی‌نامه)
               </button>
             )}
             {canPrintInsurance && (
