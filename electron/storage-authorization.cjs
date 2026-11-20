@@ -12,6 +12,16 @@ function stable(value) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])]));
   return value;
 }
+
+function sumSafeIntegerAmounts(values) {
+  let total = 0;
+  for (const value of values) {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    total += value;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
 function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -1399,7 +1409,9 @@ function sanitizeStaffList(raw, session) {
   return JSON.stringify(staff.map(member => ({
     ...member,
     nationalId: canViewNationalId ? member.nationalId : '',
-    phone: canViewStaffContact ? member.phone : '',
+    ...(Object.prototype.hasOwnProperty.call(member, 'phone')
+      ? { phone: canViewStaffContact ? member.phone : '' }
+      : {}),
     notes: canManageStaff ? member.notes : undefined,
     payModel: canViewPayroll ? member.payModel : 'fixed',
     baseRate: canViewPayroll ? member.baseRate : 0,
@@ -1652,7 +1664,7 @@ function validateReferralInsuranceCapTreatmentUpdates(existingTreatmentsRaw, inc
     const grossAmount = treatment.grossAmount;
     const insuranceBaseAmount = treatment.insuranceClaimBaseAmount;
     const franchisePercent = referral.franchisePercent;
-    if (!Number.isSafeInteger(capAmount) || capAmount < 0 ||
+    if (!Number.isSafeInteger(capAmount) || capAmount < 0 || capAmount === Number.MAX_SAFE_INTEGER ||
         !Number.isSafeInteger(grossAmount) || grossAmount <= 0 ||
         !Number.isSafeInteger(insuranceBaseAmount) || insuranceBaseAmount <= 0 ||
         insuranceBaseAmount > grossAmount ||
@@ -2852,6 +2864,9 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
         throw new Error('تغییر موجودی باید دقیقاً با گردش ورود یا خروج متناظر ثبت شود.');
       }
     } else if (movementDeltas.has(id) && movementDeltas.get(id) !== 0) {
+      if (next.isActive === false || previous.isActive === false) {
+        throw new Error('گردش انبار به قلم معتبر متصل نیست یا با موجودی نهایی آن مطابقت ندارد.');
+      }
       throw new Error('مقدار گردش ثبت‌شده با موجودی نهایی کالا مطابقت ندارد.');
     }
     if (changed.has('lastRestockedJalali')) {

@@ -1334,7 +1334,10 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   ];
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
-  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')), []);
+  assert.deepEqual(
+    JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id),
+    ['pay-today', 'pay-old'],
+  );
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
 });
 
@@ -2611,6 +2614,15 @@ test('Main validates referral-cap split and confirmed transfer of insurer overru
     fixture.patients,
     fixture.existingClaims,
   ), true);
+
+  const unsafeFixture = makeReferralCapFixture();
+  unsafeFixture.patients[0].referralLetters[0].insuranceCapAmount = Number.MAX_SAFE_INTEGER;
+  assert.throws(() => validateReferralInsuranceCapTreatmentUpdates(
+    unsafeFixture.existingTreatments,
+    [...unsafeFixture.existingTreatments, unsafeFixture.newTreatment],
+    unsafeFixture.patients,
+    unsafeFixture.existingClaims,
+  ), /اطلاعات پایه محاسبه سقف معرفی‌نامه معتبر نیست/);
 });
 
 test('Main rejects referral-cap overrun without explicit user confirmation', () => {

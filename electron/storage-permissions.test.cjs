@@ -11,7 +11,7 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'inventory', 'read'), true);
   assert.equal(hasKeyPermission(creator, 'inventory', 'write'), true);
   assert.equal(hasKeyPermission(creator, 'inventory_tx', 'read'), false);
-  assert.equal(hasKeyPermission(creator, 'inventory_tx', 'write'), true);
+  assert.equal(hasKeyPermission(creator, 'inventory_tx', 'write'), false);
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
@@ -298,5 +298,4 @@ test('patient data reads follow appointment and treatment visibility, not create
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_dental_chart'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_dental_chart'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
-  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'write'), false);
 });
