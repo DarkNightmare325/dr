@@ -795,27 +795,34 @@ function sanitizeInsuranceReceiptList(raw, session) {
   const receipts = parseRecordArray(raw, 'دریافت‌های بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewFullReceipts = manager || [
-    'view_insurance', 'manage_tariffs', 'receive_insurance_payments',
-    'view_accounting',
-  ].some(permission => permissions.has(permission));
-  if (canViewFullReceipts) return JSON.stringify(receipts);
+  const hasAny = items => manager || items.some(permission => permissions.has(permission));
+  const canViewInsuranceReceipts = hasAny([
+    'view_insurance', 'manage_tariffs', 'receive_insurance_payments', 'approve_insurance',
+  ]);
+  if (canViewInsuranceReceipts) return JSON.stringify(receipts);
 
-  const canViewPayroll = permissions.has('view_payroll') || permissions.has('settle_doctors') ||
-    permissions.has('manage_payroll_adjustments') ||
-    permissions.has('create_payroll_payments') ||
-    permissions.has('edit_payroll') ||
-    permissions.has('approve_payroll');
-  if (!canViewPayroll) return JSON.stringify([]);
+  const canViewAccountingReceipts = hasAny(['view_accounting']);
+  const canViewPayroll = hasAny([
+    'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
+    'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ]);
+  if (!canViewAccountingReceipts && !canViewPayroll) return JSON.stringify([]);
 
-  // Payroll calculations use doctor/month insurer receipts only. No patient,
-  // referral, insurer, claim or payment-method data is exposed by this view.
+  // Accounting and payroll readers only need amounts, dates, insurer/doctor
+  // references and reconciliation metadata. Patient names, file numbers and
+  // free-text notes never cross the IPC boundary for these scopes.
   return JSON.stringify(receipts.map(receipt => ({
     id: receipt.id,
+    claimId: receipt.claimId,
     doctorId: receipt.doctorId,
     doctorName: receipt.doctorName,
+    insurerId: canViewAccountingReceipts ? receipt.insurerId : undefined,
+    insurerName: canViewAccountingReceipts ? receipt.insurerName : undefined,
     amount: receipt.amount,
     dateJalali: receipt.dateJalali,
+    method: canViewAccountingReceipts ? receipt.method : undefined,
+    trackingNumber: canViewAccountingReceipts ? receipt.trackingNumber : undefined,
+    createdBy: canViewAccountingReceipts ? receipt.createdBy : undefined,
   })));
 }
 
