@@ -48,7 +48,15 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const canManageInsurance = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs'));
+  const canManageInsurance = hasPermission(currentUser, 'manage_tariffs');
+  const canCreateInsurers = canManageInsurance || hasPermission(currentUser, 'create_insurance');
+  const canEditInsurers = canManageInsurance || hasPermission(currentUser, 'edit_insurance');
+  const canDeleteInsurers = canManageInsurance || hasPermission(currentUser, 'delete_insurance');
+  const canApproveInsurers = canManageInsurance || hasPermission(currentUser, 'approve_insurance');
+  const canCreateTariffs = canManageInsurance || hasPermission(currentUser, 'create_tariffs');
+  const canEditTariffs = canManageInsurance || hasPermission(currentUser, 'edit_tariffs');
+  const canDeleteTariffs = canManageInsurance || hasPermission(currentUser, 'delete_tariffs');
+  const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs');
   const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
   const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
   const canViewInsuranceDetails = currentUser?.role === 'manager' || Boolean(
@@ -233,18 +241,18 @@ export const InsurancePage: React.FC = () => {
 
   // Insurer Modal Open/Save
   const handleOpenAddInsurer = () => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canCreateInsurers) { alert('مجوز ایجاد شرکت بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(null);
     setInsurerName('');
     setInsurerContractNo('');
     setInsurerValidity(getCurrentJalaliDate());
     setInsurerCapAmount('');
-    setInsurerIsActive(true);
+    setInsurerIsActive(canApproveInsurers);
     setIsInsurerModalOpen(true);
   };
 
   const handleOpenEditInsurer = (ins: InsuranceCompany) => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (!canEditInsurers) { alert('مجوز ویرایش شرکت بیمه برای این حساب فعال نیست.'); return; }
     setEditingInsurerId(ins.id);
     setInsurerName(ins.name);
     setInsurerContractNo(ins.contractNumber);
@@ -255,7 +263,18 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleSaveInsurer = (e: React.FormEvent) => {
-    if (!canManageInsurance) { alert('مجوز مدیریت شرکت‌های بیمه برای این حساب فعال نیست.'); return; }
+    if (editingInsurerId ? !canEditInsurers : !canCreateInsurers) {
+      alert('مجوز ایجاد یا ویرایش شرکت بیمه برای این حساب فعال نیست.');
+      return;
+    }
+    const previousInsurer = editingInsurerId ? insurers.find(item => item.id === editingInsurerId) : undefined;
+    const activeStatusChanged = Boolean(previousInsurer) && previousInsurer!.isActive !== insurerIsActive;
+    if ((insurerIsActive && !previousInsurer && !canApproveInsurers) ||
+        (activeStatusChanged && insurerIsActive && !canApproveInsurers) ||
+        (activeStatusChanged && !insurerIsActive && !canDeleteInsurers)) {
+      alert('تغییر وضعیت فعال‌بودن شرکت بیمه به مجوز تأیید یا غیرفعال‌سازی مستقل نیاز دارد.');
+      return;
+    }
     e.preventDefault();
     if (!insurerName.trim()) {
       alert('نام شرکت بیمه الزامی است.');
@@ -297,7 +316,7 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleOpenEditTariff = (tariff: TariffItem) => {
-    if (!canManageInsurance) return;
+    if (!canEditTariffs) return;
     setEditingTariffId(tariff.id);
     const resolvedTariffType = tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
     setTariffType(resolvedTariffType);
@@ -310,8 +329,17 @@ export const InsurancePage: React.FC = () => {
     setIsTariffModalOpen(true);
   };
 
-  const handleAddTariffSubmit = (e: React.FormEvent) => {    e.preventDefault();
-    if (!canManageInsurance) { alert('مجوز مدیریت تعرفه‌ها برای این حساب فعال نیست.'); return; }
+  const handleAddTariffSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingTariffId ? !canEditTariffs : !canCreateTariffs) {
+      alert('مجوز ایجاد یا ویرایش تعرفه برای این حساب فعال نیست.');
+      return;
+    }
+    const existingForEdit = editingTariffId ? tariffs.find(item => item.id === editingTariffId) : undefined;
+    if (!editingTariffId && canApproveTariffs === false && tariffType && !canCreateTariffs) return;
+    if (existingForEdit?.isActive === false && canApproveTariffs === false) {
+      // Editing an inactive version must never reactivate it without approval.
+    }
     if ((tariffType === 'insurance' && !selectedInsurerIdForTariff) || !serviceName.trim() || !tariffVersion.trim()) {
       alert(tariffType === 'insurance'
         ? 'لطفاً شرکت بیمه، عنوان خدمت و نسخه تعرفه را مشخص کنید.'
@@ -338,7 +366,7 @@ export const InsurancePage: React.FC = () => {
       patientShare: keepLegacySplit ? existingTariff!.patientShare : 0,
       version: tariffVersion.trim(),
       validFromJalali: existingTariff?.validFromJalali || getCurrentJalaliDate(),
-      isActive: existingTariff?.isActive !== false,
+      isActive: existingTariff ? existingTariff.isActive !== false : canApproveTariffs,
     };
     if (tariffType === 'free' && (!Number.isSafeInteger(free) || free <= 0)) {
       alert('مبلغ تعرفه آزاد باید عدد صحیح و بزرگ‌تر از صفر باشد.');
@@ -395,7 +423,7 @@ export const InsurancePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {canManageInsurance && (
+          {canCreateInsurers && (
           <button
             onClick={handleOpenAddInsurer}
             className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050] cursor-pointer"
@@ -404,7 +432,7 @@ export const InsurancePage: React.FC = () => {
             <span>افزودن شرکت بیمه جدید</span>
           </button>
           )}
-          {canManageInsurance && (
+          {canCreateTariffs && (
           <button
             onClick={() => { setEditingTariffId(null); setTariffType('insurance'); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
             className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
@@ -780,13 +808,14 @@ export const InsurancePage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 text-center">
-                      <button
+                      {canEditInsurers && <button
+                        type="button"
                         onClick={() => handleOpenEditInsurer(ins)}
                         className="p-1.5 rounded-lg bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-[#F4F3F8] transition-colors cursor-pointer"
                         title="ویرایش بیمه"
                       >
                         <Edit2 size={14} />
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
@@ -831,8 +860,8 @@ export const InsurancePage: React.FC = () => {
                       <td className="py-3">
                         <div className="flex items-center gap-2">
                           <span className={t.isActive === false ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}>{t.isActive === false ? 'غیرفعال' : 'فعال'}</span>
-                          {canManageInsurance && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
-                          {canManageInsurance && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) deactivateTariff(t.id); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">حذف</button>}
+                          {canEditTariffs && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
+                          {canDeleteTariffs && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) deactivateTariff(t.id); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">غیرفعال‌سازی</button>}
                         </div>
                       </td>
                     </tr>
@@ -968,8 +997,13 @@ export const InsurancePage: React.FC = () => {
                   type="checkbox"
                   id="insurer_active_toggle"
                   checked={insurerIsActive}
-                  onChange={(e) => setInsurerIsActive(e.target.checked)}
-                  className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer"
+                  disabled={insurerIsActive ? !canDeleteInsurers : !canApproveInsurers}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    if ((next && !canApproveInsurers) || (!next && !canDeleteInsurers)) return;
+                    setInsurerIsActive(next);
+                  }}
+                  className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 />
                 <label htmlFor="insurer_active_toggle" className="text-xs text-[#F4F3F8] font-medium cursor-pointer">
                   قرارداد این بیمه فعال و در دسترس باشد
