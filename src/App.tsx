@@ -238,7 +238,7 @@ const AppContent: React.FC = () => {
       : activeModule === 'dashboard'
       ? elevated || currentUser.permissions?.includes('view_dashboard')
       : activeModule === 'settings'
-        ? elevated || currentUser.permissions?.includes('manage_settings') || currentUser.permissions?.includes('view_settings')
+        ? elevated || currentUser.permissions?.includes('manage_settings') || currentUser.permissions?.includes('view_settings') || currentUser.permissions?.includes('view_audit')
         : activeModule === 'documents'
           ? elevated || canAccessDocumentsModule(currentUser)
           : activeModule === 'staff'
