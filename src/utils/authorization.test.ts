@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -611,4 +611,32 @@ test('operational personnel selectors are least-privilege and separate from the 
   ), []);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['create_appointments'] }), true);
   assert.equal(canReadStaffCollection({ role: 'receptionist', permissions: ['view_payments'] }), false);
+});
+
+
+test('payroll-only shift visibility includes calculation inputs but hides shift-management details', () => {
+  const shift = {
+    id: 'shift-1', staffId: 'staff-1', staffName: 'پرسنل یک', dateJalali: '1405/01/02',
+    startTime: '08:00', endTime: '16:00', doctorIds: ['doctor-1'], doctorNames: ['پزشک یک'],
+    shiftUnits: 2, presence: 'present', overtimeHours: 1.5, createdBy: 'مدیر',
+    notes: 'یادداشت محرمانه',
+  } as import('../types').StaffShift;
+
+  const payrollUser = { role: 'accountant', permissions: ['view_payroll'] } as const;
+  assert.equal(canReadPayrollShiftData(payrollUser), true);
+  const payrollShift = redactShiftForPayroll(payrollUser, shift);
+  assert.equal(payrollShift.staffId, 'staff-1');
+  assert.equal(payrollShift.startTime, '08:00');
+  assert.equal(payrollShift.endTime, '16:00');
+  assert.equal(payrollShift.shiftUnits, 2);
+  assert.equal(payrollShift.presence, 'present');
+  assert.equal(payrollShift.overtimeHours, 1.5);
+  assert.deepEqual(payrollShift.doctorIds, []);
+  assert.deepEqual(payrollShift.doctorNames, []);
+  assert.equal(payrollShift.createdBy, '');
+  assert.equal(payrollShift.notes, undefined);
+
+  const shiftViewer = { role: 'assistant', permissions: ['view_shifts'] } as const;
+  assert.equal(canReadPayrollShiftData(shiftViewer), false);
+  assert.deepEqual(redactShiftForPayroll(shiftViewer, shift), shift);
 });
