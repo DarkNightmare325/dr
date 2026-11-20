@@ -296,6 +296,11 @@ test('patient lookup reads support authorized clinical and payment workflows wit
 
   assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(treatmentViewer, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_hidden_treatments'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['manage_hidden_treatments'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_national_id'] }, 'patients', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_appointments'] }, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(appointmentCreator, 'patients', 'read'), true);
