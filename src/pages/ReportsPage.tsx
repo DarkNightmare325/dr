@@ -65,10 +65,20 @@ export const ReportsPage: React.FC = () => {
     return { value: `${adjustedYear}/${String(month).padStart(2, '0')}`, label: `${JALALI_MONTH_NAMES[month - 1]} ${toPersianDigits(adjustedYear)}` };
   });
 
-  // Permissions check
-  // Technical administration alone must never expose clinic financial records.
-  const canViewExpenses = currentUser?.role === 'manager' || currentUser?.permissions.includes('view_accounting') || currentUser?.permissions.includes('manage_expenses');
+  // Reports are a composition of separately authorized data sources. The
+  // report grant opens the workspace; each source remains filtered by Context
+  // and Main-process permissions before it reaches this page.
+  const canViewExpenses = hasPermission(currentUser, 'view_accounting') ||
+    hasPermission(currentUser, 'manage_expenses') ||
+    hasPermission(currentUser, 'view_expenses');
   const canViewOrganizationInstallmentDues = canViewAllInstallments(currentUser);
+  const canViewAnyReportSource = [
+    'view_accounting', 'view_appointments', 'view_treatments', 'view_all_treatments',
+    'view_payments', 'view_all_payments', 'view_financial_balance',
+    'view_expenses', 'manage_expenses', 'view_insurance', 'manage_tariffs',
+    'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
+    'view_payroll', 'settle_doctors',
+  ].some(permission => hasPermission(currentUser, permission)) || canViewOrganizationInstallmentDues;
 
   // 1. Daily Data
   const normalizeDate = normalizeJalaliDateKey;
@@ -227,10 +237,17 @@ export const ReportsPage: React.FC = () => {
     downloadReportCsv(headers, rows);
   };
 
-  if (!hasPermission(currentUser, 'view_accounting')) {
+  if (!hasPermission(currentUser, 'view_reports')) {
     return (
       <div role="alert" className="rounded-2xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-6 text-sm text-[#F4B3BA]">
-        برای مشاهده گزارش‌های مالی، مجوز «مشاهده حسابداری» لازم است.
+        برای ورود به مرکز گزارش‌ها، مجوز «مشاهده گزارش‌ها» لازم است.
+      </div>
+    );
+  }
+  if (!canViewAnyReportSource) {
+    return (
+      <div role="alert" className="rounded-2xl border border-[#F5B544]/40 bg-[#F5B544]/10 p-6 text-sm leading-7 text-[#F5D58C]">
+        مجوز ورود به مرکز گزارش‌ها فعال است؛ اما برای نمایش اطلاعات، دست‌کم یک مجوز مشاهدهٔ منبع داده مانند نوبت‌ها، درمان‌ها، پرداخت‌ها، هزینه‌ها یا بیمه نیز لازم است.
       </div>
     );
   }
