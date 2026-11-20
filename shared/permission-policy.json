@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -17,7 +17,10 @@
     "create_insurance_services",
     "edit_insurance_services",
     "delete_insurance_services",
-    "approve_insurance_services"
+    "approve_insurance_services",
+    "edit_expenses",
+    "delete_expenses",
+    "approve_expenses"
   ],
   "systemOnly": [
     "record_audit_events"
