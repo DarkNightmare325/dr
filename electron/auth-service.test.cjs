@@ -204,7 +204,7 @@ test('secure account creation cannot create another manager or a software suppor
   }
 });
 
-test('secure account creation rejects manager-only and unavailable permissions', async () => {
+test('secure account creation rejects manager-only, unavailable and system-only permissions', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
   await service.setupFirstManager({
