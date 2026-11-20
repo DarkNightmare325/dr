@@ -742,7 +742,7 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
 function sanitizeInstallmentPlanList(raw, session) {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewAll = session?.role === 'manager' || permissions.has('view_all_installments') || permissions.has('manage_installments');
+  const canViewAll = session?.role === 'manager' || permissions.has('view_installments') || permissions.has('view_all_installments') || permissions.has('manage_installments');
   // A restricted payment grant is not a clinic-wide read grant. Patient-scoped
   // reads must use a dedicated Main-process operation; never return every plan.
   return JSON.stringify(canViewAll ? plans : []);
@@ -1128,6 +1128,7 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
 function getPatientInstallmentAccess(session) {
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
+    permissions.has('view_installments') ||
     permissions.has('view_all_installments') ||
     permissions.has('manage_installments');
   const canViewPatient = session?.role === 'manager' ||
