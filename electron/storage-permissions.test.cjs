@@ -280,9 +280,13 @@ test('patient storage writes never authorize patient deletion, including legacy 
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'patients', 'write'), true);
 });
 
-test('create_treatments grants only the patient read needed to use the dental chart', () => {
-  const creator = { role: 'doctor', permissions: ['create_treatments'] };
-  assert.equal(hasKeyPermission(creator, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(creator, 'treatments', 'read'), false);
-  assert.equal(hasKeyPermission(creator, 'patients', 'write'), false);
+test('patient data reads follow appointment and treatment visibility, not create permission alone', () => {
+  const creatorOnly = { role: 'doctor', permissions: ['create_treatments'] };
+  const treatmentViewer = { role: 'doctor', permissions: ['view_treatments', 'create_treatments'] };
+  const appointmentViewer = { role: 'receptionist', permissions: ['view_appointments'] };
+  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(treatmentViewer, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(appointmentViewer, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
+  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'write'), false);
 });
