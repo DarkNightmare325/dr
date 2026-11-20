@@ -119,7 +119,7 @@ export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
 }
 
 export function canViewAllInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_all_installments');
+  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_installments') || hasPermission(user, 'view_all_installments');
 }
 
 /** Restricted payment entry receives only the balances required to record a payment. */
