@@ -133,3 +133,18 @@ test('legacy manage_tariffs retains read access to insurance worklists without n
     assert.equal(hasKeyPermission(legacy, key, 'read'), true);
   }
 });
+
+
+test('treatment deletion and insurance-only edits pass the storage gate only with their exact grants', () => {
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['delete_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_insurance_only_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_treatments'] }, 'treatments', 'write'), false);
+});
+
+test('payment edits require the explicit edit_payments grant at the storage gate', () => {
+  assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'write'), true);
+});
