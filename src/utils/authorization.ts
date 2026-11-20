@@ -1,4 +1,4 @@
-import type { InstallmentPlan, Permission, Patient, Staff, StaffShift, TreatmentRecord, User } from '../types';
+import type { InstallmentPlan, PaymentRecord, Permission, Patient, Staff, StaffShift, TreatmentRecord, User } from '../types';
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
@@ -396,6 +396,46 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
   return sessionReady ? records : [];
 }
 
+
+/** Payroll readers receive only employee/doctor discount deductions, never patient receipts. */
+export function filterPayrollDiscountPayments(user: PermissionSubject, payments: PaymentRecord[]): PaymentRecord[] {
+  if (user?.role === 'manager') return payments;
+
+  const canViewStaffPayroll = [
+    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ].some(permission => hasPermission(user, permission));
+  const canSettleDoctors = hasPermission(user, 'settle_doctors');
+  if (!canViewStaffPayroll && !canSettleDoctors) return [];
+
+  return payments
+    .filter(payment => payment.discount > 0 && (
+      canViewStaffPayroll
+        ? (payment.discountCategory === 'employee' || payment.discountCategory === 'doctor' || !payment.discountCategory)
+        : (payment.discountCategory === 'doctor' || !payment.discountCategory)
+    ))
+    .map(payment => ({
+      id: payment.id,
+      receiptNumber: 0,
+      fileNumber: 0,
+      patientName: '',
+      grossAmount: 0,
+      discount: payment.discount,
+      discountReason: undefined,
+      discountCategory: payment.discountCategory,
+      discountDoctorId: payment.discountDoctorId,
+      discountEmployeeId: canViewStaffPayroll ? payment.discountEmployeeId : undefined,
+      discountEmployeeName: undefined,
+      discountDeductFromSalary: canViewStaffPayroll ? payment.discountDeductFromSalary : undefined,
+      netAmount: 0,
+      cashAmount: 0,
+      cardAmount: 0,
+      paymentMethod: '',
+      trackingNumber: undefined,
+      dateJalali: payment.dateJalali,
+      time: '',
+      notes: undefined,
+    }));
+}
 
 /** Hide treatment amounts from users who can see clinical care but not financial balances. */
 export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
