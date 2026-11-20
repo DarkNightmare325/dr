@@ -725,6 +725,11 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
       safe.discountReason = undefined;
       safe.netPayable = 0;
       safe.isFullySettled = undefined;
+      for (const field of [
+        'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
+        'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',
+        'referralCapExcessToPatient', 'referralCapOverrunConfirmed',
+      ]) delete safe[field];
     }
     return safe;
   }));
@@ -752,6 +757,8 @@ const TREATMENT_FINANCIAL_FIELDS = Object.freeze([
   'amount', 'grossAmount', 'finalAmount', 'finalPrice', 'discountAmount', 'insuranceAmount', 'patientAmount', 'insuranceShare', 'patientShare', 'discount', 'discountReason',
   'netPayable', 'isFullySettled', 'isFullDiscount', 'franchisePercent',
   'franchiseAmount', 'insuranceCapAmount', 'insuranceClaimBaseAmount', 'insuranceClaimTariffVersion',
+  'referralInsuranceCapAmount', 'referralInsuranceUsedBefore', 'referralInsuranceRemainingBefore',
+  'insuranceShareBeforeCap', 'referralCapExcessToPatient', 'referralCapOverrunConfirmed',
   'performedTariffId', 'tariffVersion', 'isInsuranceOnly', 'isFreeByZeroFranchise', 'serviceRole',
 ]);
 
@@ -763,7 +770,8 @@ const TREATMENT_NONNEGATIVE_AMOUNT_FIELDS = Object.freeze([
   'amount', 'grossAmount', 'finalAmount', 'finalPrice', 'discountAmount',
   'insuranceAmount', 'patientAmount', 'insuranceShare', 'patientShare',
   'discount', 'netPayable', 'franchiseAmount', 'insuranceCapAmount',
-  'insuranceClaimBaseAmount',
+  'insuranceClaimBaseAmount', 'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
+  'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap', 'referralCapExcessToPatient',
 ]);
 function validateTreatmentFinancialValues(treatment, changedFields = null) {
   const shouldValidate = field => !changedFields || changedFields.has(field);
@@ -785,7 +793,7 @@ function validateTreatmentFinancialValues(treatment, changedFields = null) {
       (typeof treatment.discountReason !== 'string' || treatment.discountReason.length > 500)) {
     throw new Error('علت تخفیف درمان معتبر نیست.');
   }
-  for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly', 'isFreeByZeroFranchise']) {
+  for (const field of ['isFullySettled', 'isFullDiscount', 'isInsuranceOnly', 'isFreeByZeroFranchise', 'referralCapOverrunConfirmed']) {
     if (!shouldValidate(field)) continue;
     if (treatment[field] !== undefined && typeof treatment[field] !== 'boolean') {
       throw new Error('وضعیت مالی درمان معتبر نیست: ' + field);
