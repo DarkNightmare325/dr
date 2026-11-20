@@ -484,6 +484,7 @@ export const AppointmentsPage: React.FC = () => {
                             className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
                             placeholder="علت مراجعه"
                           />
+                          <span className="hidden print-only text-black text-[9px]">{reasonDrafts[apt.id] ?? apt.reason ?? '—'}</span>
                         </td>
                         <td className="py-2 px-1">
                           <select
@@ -511,6 +512,7 @@ export const AppointmentsPage: React.FC = () => {
                             <option value="done">انجام شد</option>
                             <option value="cancelled">لغو شده</option>
                           </select>
+                          <span className="hidden print-only text-black text-[9px]">{{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}</span>
                         </td>
                         <td className="py-2 px-1">
                           <select
@@ -528,6 +530,7 @@ export const AppointmentsPage: React.FC = () => {
                               <option key={opt.id} value={opt.label}>{opt.label}</option>
                             ))}
                           </select>
+                          <span className="hidden print-only text-black text-[9px]">{apt.followUp || '—'}</span>
                         </td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.followUpBy || '—'}>{apt.followUpBy || '—'}</div></td>
