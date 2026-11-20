@@ -131,6 +131,10 @@ export const PatientsPage: React.FC = () => {
   const maritalOptions = getOptionsFor('maritalStatus');
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
+  // Suggestions are derived only from patient records already authorized for this account.
+  const organizationSuggestions = Array.from(new Set(
+    patients.map((patient) => patient.organizationName?.trim() || '').filter(Boolean),
+  )).sort((left, right) => left.localeCompare(right, 'fa'));
 
   const clearReferralLetterDrafts = (letterId: string) => {
     setReferralFranchiseDrafts((previous) => {
@@ -1266,7 +1270,10 @@ export const PatientsPage: React.FC = () => {
             <div className="grid grid-cols-1 gap-4 text-xs">
               <div>
                 <label className="block text-[#B9B8C8] mb-1 font-medium">سازمان بالادستی</label>
-                <input type="text" value={formData.organizationName} onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })} placeholder="مثلاً: وزارت آموزش و پرورش" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                <input type="text" list="clinic-organization-suggestions" value={formData.organizationName} onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })} placeholder="مثلاً: وزارت آموزش و پرورش" className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]" />
+                <datalist id="clinic-organization-suggestions">
+                  {organizationSuggestions.map((organization) => <option key={organization} value={organization} />)}
+                </datalist>
               </div>
             </div>
           </div>
