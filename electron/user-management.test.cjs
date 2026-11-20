@@ -65,8 +65,11 @@ test('manager full permission set is accepted unchanged while ordinary accounts 
 
 test('user persistence rejects manager-only, unavailable and system-only grants even when the allowlist contains them', () => {
   const users = fixture();
-  const forbidden = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable]
-    .filter(permission => ALL_PERMISSION_IDS.includes(permission));
+  const forbidden = [
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ].filter(permission => ALL_PERMISSION_IDS.includes(permission));
   for (const permission of forbidden) {
     const incoming = structuredClone(users);
     incoming[1].permissions = ['view_accounting', permission];
