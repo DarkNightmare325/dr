@@ -1370,7 +1370,8 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
     if (changed.has('isInsuranceOnly') && (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
-        !next.insuranceClaimServiceCode?.trim() || next.discount !== 0 || next.netPayable !== 0 || next.isFreeByZeroFranchise)) {
+        !next.insuranceClaimServiceCode?.trim() || next.isFreeByZeroFranchise ||
+        (next.isInsuranceOnly === true && (next.discount !== 0 || next.netPayable !== 0)))) {
       throw new Error('تغییر وضعیت خدمت صرفاً بیمه‌ای فقط برای درمان بیمه‌ای معتبر و بدون دریافت از بیمار مجاز است.');
     }
     if (changed.has('isInsuranceOnly') && !manager &&
