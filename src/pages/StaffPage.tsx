@@ -952,13 +952,15 @@ export const StaffPage: React.FC = () => {
                 تعیین نقش، وضعیت فعال/غیرفعال، و تخصیص دقیق مجوزها با چک‌باکس‌های اختصاصی
               </p>
             </div>
-            <button
-              onClick={handleOpenAddStaff}
-              className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-            >
-              <UserPlus size={14} />
-              <span>تعریف کاربر جدید</span>
-            </button>
+            {isManager && (
+              <button
+                onClick={handleOpenAddStaff}
+                className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+              >
+                <UserPlus size={14} />
+                <span>تعریف کاربر جدید</span>
+              </button>
+            )}
           </div>
 
           <div className="overflow-x-auto text-xs">
@@ -989,31 +991,45 @@ export const StaffPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3">
-                      <button
-                        onClick={() => handleToggleUserActive(usr)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${
-                          usr.isActive
-                            ? 'bg-[#2EC4A6]/20 text-[#2EC4A6] hover:bg-[#2EC4A6]/30'
-                            : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
-                        }`}
-                      >
-                        <Power size={12} />
-                        <span>{usr.isActive ? 'حساب فعال' : 'غیرفعال'}</span>
-                      </button>
+                      {isManager ? (
+                        <button
+                          onClick={() => handleToggleUserActive(usr)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors flex items-center gap-1 ${
+                            usr.isActive
+                              ? 'bg-[#2EC4A6]/20 text-[#2EC4A6] hover:bg-[#2EC4A6]/30'
+                              : 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
+                          }`}
+                        >
+                          <Power size={12} />
+                          <span>{usr.isActive ? 'حساب فعال' : 'غیرفعال'}</span>
+                        </button>
+                      ) : (
+                        <span className={usr.isActive ? 'text-[#2EC4A6]' : 'text-red-300'}>
+                          {usr.isActive ? 'حساب فعال' : 'غیرفعال'}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 text-center">
-                      <div className="flex items-center justify-center gap-2">
-                      {usr.role !== 'manager' && usr.id !== currentUser?.id && <button type="button" onClick={() => void handleResetUserPassword(usr)} className="px-2 py-1.5 rounded-lg bg-[#343644] text-[#F5B544] border border-[#3D4050]">بازنشانی رمز</button>}
-                      <button
-                        disabled={usr.role === 'manager' || usr.id === currentUser?.id}
-                        title={usr.role === 'manager' ? 'مجوزهای حساب مدیر قابل تغییر نیستند' : usr.id === currentUser?.id ? 'امکان ویرایش مجوزهای حساب جاری وجود ندارد' : 'ویرایش مجوزها'}
-                        onClick={() => handleOpenPermissionsModal(usr)}
-                        className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] disabled:opacity-40 disabled:cursor-not-allowed text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
-                      >
-                        <Shield size={13} className="text-[#8B5CF6]" />
-                        <span>{usr.role === 'manager' || usr.id === currentUser?.id ? 'غیرقابل ویرایش' : 'ویرایش مجوزها (چک‌باکس‌ها)'}</span>
-                      </button>
-                      </div>
+                      {isManager ? (
+                        <div className="flex items-center justify-center gap-2">
+                          {usr.role !== 'manager' && usr.id !== currentUser?.id && (
+                            <button type="button" onClick={() => void handleResetUserPassword(usr)} className="px-2 py-1.5 rounded-lg bg-[#343644] text-[#F5B544] border border-[#3D4050]">
+                              بازنشانی رمز
+                            </button>
+                          )}
+                          <button
+                            disabled={usr.role === 'manager' || usr.id === currentUser?.id}
+                            title={usr.role === 'manager' ? 'مجوزهای حساب مدیر قابل تغییر نیستند' : usr.id === currentUser?.id ? 'امکان ویرایش مجوزهای حساب جاری وجود ندارد' : 'ویرایش مجوزها'}
+                            onClick={() => handleOpenPermissionsModal(usr)}
+                            className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] disabled:opacity-40 disabled:cursor-not-allowed text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
+                          >
+                            <Shield size={13} className="text-[#8B5CF6]" />
+                            <span>{usr.role === 'manager' || usr.id === currentUser?.id ? 'غیرقابل ویرایش' : 'ویرایش مجوزها (چک‌باکس‌ها)'}</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-[#85869A]">فقط مشاهده</span>
+                      )}
                     </td>
                   </tr>
                 ))}
