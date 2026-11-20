@@ -2,7 +2,7 @@ import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, 
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
-type PermissionSubject = Pick<User, 'role' | 'permissions'> | null | undefined;
+type PermissionSubject = (Pick<User, 'role'> & { permissions: readonly Permission[] }) | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
@@ -416,9 +416,9 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 /** Schedule-only projection for appointment creation; existing patient identity stays private. */
 export function projectAppointmentsForPermission(user: PermissionSubject, appointments: Appointment[]): Appointment[] {
   if (user?.role === 'manager') return appointments;
-  const canReadPatientAppointments = [
+  const canReadPatientAppointments = ([
     'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
-  ].some(permission => hasPermission(user, permission));
+  ] as const).some(permission => hasPermission(user, permission));
   if (canReadPatientAppointments) return appointments;
 
   if (!hasPermission(user, 'create_appointments')) return [];
@@ -440,9 +440,9 @@ export function projectAppointmentsForPermission(user: PermissionSubject, appoin
 export function filterPayrollDiscountPayments(user: PermissionSubject, payments: PaymentRecord[]): PaymentRecord[] {
   if (user?.role === 'manager') return payments;
 
-  const canViewStaffPayroll = [
+  const canViewStaffPayroll = ([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
-  ].some(permission => hasPermission(user, permission));
+  ] as const).some(permission => hasPermission(user, permission));
   const canSettleDoctors = hasPermission(user, 'settle_doctors');
   if (!canViewStaffPayroll && !canSettleDoctors) return [];
 
@@ -645,17 +645,17 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
  
 /** Payroll calculations need shift hours and attendance, not the clinical roster details. */
 export function canReadPayrollShiftData(user: PermissionSubject): boolean {
-  return [
+  return ([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
     'edit_payroll', 'approve_payroll',
-  ].some(permission => hasPermission(user, permission));
+  ] as const).some(permission => hasPermission(user, permission));
 }
 
 /** Redact doctor assignment and HR notes when shifts are read only for payroll calculations. */
 export function redactShiftForPayroll(user: PermissionSubject, shift: StaffShift): StaffShift {
-  if (user?.role === 'manager' || [
+  if (user?.role === 'manager' || ([
     'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
-  ].some(permission => hasPermission(user, permission))) return shift;
+  ] as const).some(permission => hasPermission(user, permission))) return shift;
   return {
     ...shift,
     doctorIds: [],
