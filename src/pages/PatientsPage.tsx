@@ -97,7 +97,6 @@ export const PatientsPage: React.FC = () => {
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canPrintPatientFile = hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
-  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
@@ -108,6 +107,7 @@ export const PatientsPage: React.FC = () => {
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
+  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
 
   const maskNationalId = (nid: string) =>
