@@ -63,13 +63,13 @@ const AppContent: React.FC = () => {
 
   // A rejected/temporary write must stop further edits until the renderer reloads
   // from the last committed database snapshot, but it must not trigger backup recovery.
-  if (storageOperationError) {
+  if (storageOperationError && !storageWarning) {
     return (
       <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto flex items-center justify-center p-6">
           <section role="alert" className="w-full max-w-2xl rounded-3xl border border-amber-400/30 bg-[#242631] p-8 space-y-5 shadow-2xl">
-            <h1 className="text-xl font-black text-white">ذخیره تغییرات انجام نشد</h1>
+            <h1 className="text-xl font-black text-white">{storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}</h1>
             <p className="text-sm leading-7 text-[#D0CFDA]">
               درخواست ذخیره‌سازی رد شد یا سرویس ذخیره‌سازی موقتاً در دسترس نبود. این پیام به‌تنهایی به معنی خراب شدن پایگاه داده نیست؛ اطلاعات این تغییر در دیتابیس ثبت نشده است.
             </p>
