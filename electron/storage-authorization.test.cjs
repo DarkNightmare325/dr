@@ -3194,7 +3194,7 @@ test('Main validates patient creation national ID uniqueness, sequential file nu
   }];
   const existing = [patient({
     id: 'existing-1', fileNumber: 10, nationalId: '1000000001',
-    firstName: 'Existing', lastName: 'Patient',
+    firstName: 'Existing', lastName: 'Patient', primaryDoctorName: 'Existing Doctor',
   })];
   const makeCandidate = overrides => ({
     id: 'new-patient', fileNumber: 11, nationalId: '1000000011',
@@ -3233,4 +3233,46 @@ test('Main validates patient creation national ID uniqueness, sequential file nu
     existing, [existing[0], makeCandidate({ primaryDoctorId: 'inactive-doctor' })],
     creator, new Map(), new Map(), activeDoctors,
   ), /پزشک معالج باید یک پزشک فعال/);
+});
+
+
+test('create-only patient projection can be round-tripped without erasing existing patient data', () => {
+  const original = patient({
+    id: 'p-hidden', fileNumber: 21, nationalId: '1000000001',
+    firstName: 'Existing', lastName: 'Patient', gender: 'زن',
+    phone: '02111111111', mobile: '09121111111', address: 'Private address',
+    primaryDoctorId: 'doctor-1', primaryDoctorName: 'Doctor One',
+    balance: 250000, insuranceNumber: 'SECRET-POLICY',
+  });
+  const limitedRendererRecord = {
+    id: original.id,
+    fileNumber: original.fileNumber,
+    isActive: true,
+  };
+  const saved = JSON.parse(mergePatientUpdates(
+    [original], [limitedRendererRecord],
+    { role: 'receptionist', permissions: ['create_patients'] },
+    new Map(), new Map(), [{ id: 'doctor-1', fullName: 'Doctor One', role: 'doctor', status: 'active' }],
+  ));
+  assert.deepEqual(saved[0], original);
+});
+
+test('edit-patient readers receive demographics but not national ID without its explicit grant', () => {
+  const source = patient({
+    id: 'p-editor', fileNumber: 12, nationalId: '1000000001',
+    firstName: 'Editable', lastName: 'Patient', fatherName: 'Father',
+    birthDateJalali: '1400/01/01', gender: 'زن', phone: '02122222222',
+    mobile: '09122222222', address: 'Address',
+  });
+  const [editor] = JSON.parse(sanitizePatientList([source], {
+    role: 'receptionist', permissions: ['edit_patients'],
+  }));
+  assert.equal(editor.firstName, 'Editable');
+  assert.equal(editor.fatherName, 'Father');
+  assert.equal(editor.birthDateJalali, '1400/01/01');
+  assert.equal(editor.gender, 'زن');
+  assert.equal(editor.phone, '02122222222');
+  assert.equal(editor.mobile, '09122222222');
+  assert.equal(editor.address, 'Address');
+  assert.equal(editor.nationalId, '');
 });
