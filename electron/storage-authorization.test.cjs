@@ -1398,6 +1398,7 @@ test('restricted installment-payment permission never receives clinic-wide insta
   ];
   assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'receptionist', permissions: ['manage_installments_restricted'] })), []);
   assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'accountant', permissions: ['view_all_installments'] })), plans);
+  assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'accountant', permissions: ['view_installments'] })), plans);
 });
 
 test('financial audit events are Main-generated with actor, treatment, timestamp and exact changed values', () => {
