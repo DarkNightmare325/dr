@@ -2231,7 +2231,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Insurance
   const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
+    if (!requireAnyPermission(['create_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
     const name = typeof insData.name === 'string' ? insData.name.trim() : '';
     const contractNumber = typeof insData.contractNumber === 'string' ? insData.contractNumber.trim() : '';
     const validity = toEnglishDigits(String(insData.validityJalali || '')).trim();
@@ -2257,7 +2257,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return false;
+    if (!requireAnyPermission(['edit_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return false;
     const existing = insurers.find((item) => item.id === id);
     if (!existing) return false;
     const name = typeof updates.name === 'string' ? updates.name.trim() : existing.name;
@@ -2289,7 +2289,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    if (!requireAnyPermission(['create_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
     const resolvedTariffType = tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const);
     const normalized = {
       ...tData,
@@ -2334,7 +2334,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateTariff = (id: string, updates: Partial<TariffItem>): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
+    if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
     const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
@@ -2393,7 +2393,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateTariff = (id: string): boolean => {
-    if (!requirePermission('manage_tariffs', 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    if (!requireAnyPermission(['delete_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
     setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, isActive: false } : item));
