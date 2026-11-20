@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "managerOnly": [
+    "create_users",
+    "edit_users",
+    "deactivate_users",
+    "reset_user_passwords",
+    "view_permissions",
+    "manage_permissions",
+    "create_backup",
+    "restore_backup"
+  ],
+  "unavailable": [
+    "manage_accounting",
+    "manage_document_templates"
+  ]
+}
