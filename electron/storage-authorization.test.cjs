@@ -893,6 +893,20 @@ test('insurance submission and review use separate Main-process permissions', ()
   assert.throws(() => mergeClaims(original, [], {
     role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
   }, [], users), /حذف فیزیکی/);
+
+  const submittedClaim = submitted;
+  const closed = JSON.parse(mergeClaims([submittedClaim], [{
+    ...submittedClaim, isClosed: true, closedAtJalali: '1405/08/29', closedBy: 'spoof',
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['approve_insurance'],
+  }, [], users))[0];
+  assert.equal(closed.isClosed, true);
+  assert.equal(closed.closedBy, 'Insurance Operator');
+  assert.throws(() => mergeClaims([submittedClaim], [{
+    ...submittedClaim, isClosed: true, closedAtJalali: '1405/08/29',
+  }], {
+    role: 'insurance_manager', userId: 'u-1', permissions: ['receive_insurance_payments'],
+  }, [], users), /تأیید مستقل/);
 });
 
 test('referral photo checklist updates do not require patient demographic editing', () => {
@@ -928,7 +942,7 @@ test('insurance receipts must match a claim, billing treatment, insurer and cumu
   const claim = {
     id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
     treatmentId: 't-billing', serviceName: 'Service', claimedAmount: 1000, expectedInsuranceAmount: 800,
-    acceptedAmount: 700, rejectedAmount: 100, managerDecision: 'remain_receivable',
+    acceptedAmount: 700, rejectedAmount: 100, managerDecision: 'remain_receivable', submissionStatus: 'submitted',
   };
   const receipt = {
     id: 'receipt-1', claimId: 'claim-1', treatmentId: 't-billing', doctorId: 'd-1', doctorName: 'Doctor',
@@ -951,7 +965,7 @@ test('insurance receipts are immutable, append-only and stamped by the authentic
   const claim = {
     id: 'claim-1', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
     treatmentId: 't-billing', serviceName: 'Service', claimedAmount: 1000, expectedInsuranceAmount: 1000,
-    acceptedAmount: 1000, rejectedAmount: 0, managerDecision: 'discount',
+    acceptedAmount: 1000, rejectedAmount: 0, managerDecision: 'discount', submissionStatus: 'submitted',
   };
   const treatment = {
     id: 't-billing', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
@@ -978,8 +992,11 @@ test('insurance receipts are immutable, append-only and stamped by the authentic
     normalized, normalized, session, [closedClaim], [treatment], users,
   )).map(item => item.id), ['receipt-1']);
   assert.throws(() => mergeInsuranceReceipts(
+    [], [first], session, [{ ...claim, submissionStatus: 'unsubmitted' }], [treatment], users,
+  ), /ارسال‌شده/);
+  assert.throws(() => mergeInsuranceReceipts(
     [], [first], session, [closedClaim], [treatment], users,
-  ), /بسته‌شده/);
+  ), /ارسال‌شده و باز/);
 
   const second = { ...first, id: 'receipt-2', amount: 200 };
   const appended = JSON.parse(mergeInsuranceReceipts(
