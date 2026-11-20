@@ -297,6 +297,14 @@ function calculatePatientBalanceDeltas(
     }
     if (nextAmount !== previousAmount) add(next.fileNumber, nextAmount - previousAmount);
   }
+  for (const [id, previous] of oldTreatmentMap) {
+    if (newTreatmentMap.has(id) || previous.serviceRole === 'insurance_claim') continue;
+    const removedAmount = previous.netPayable ?? previous.patientShare ?? 0;
+    if (!Number.isSafeInteger(removedAmount) || removedAmount < 0) {
+      throw new Error('مبلغ درمان حذف‌شده برای محاسبه مانده بیمار معتبر نیست.');
+    }
+    add(previous.fileNumber, -removedAmount);
+  }
 
   const oldPlans = parseRecordArray(existingPlansRaw, 'طرح‌های اقساط ذخیره‌شده');
   const newPlans = parseRecordArray(nextPlansRaw, 'طرح‌های اقساط ارسالی');

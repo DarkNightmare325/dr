@@ -290,6 +290,14 @@ test('insurance-only and hidden treatment flags require both view and create/man
   assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
 });
 
+test('removing an authorized ordinary treatment reverses its patient-balance contribution', () => {
+  const treatment = { id: 't-delete-balance', fileNumber: 101, serviceRole: 'performed', netPayable: 750, patientShare: 750 };
+  const deltas = calculatePatientBalanceDeltas([treatment], [], [], [], [], [], [], []);
+  assert.equal(deltas.get(101), -750);
+  const claimLine = { ...treatment, id: 't-claim-line', serviceRole: 'insurance_claim', netPayable: 0 };
+  assert.equal(calculatePatientBalanceDeltas([claimLine], [], [], [], [], [], [], []).size, 0);
+});
+
 test('payment edits require explicit permission, preserve receipt identity and remain auditable', () => {
   const today = getCurrentJalaliDateTehran();
   const original = [{
