@@ -318,7 +318,8 @@ export const SettingsPage: React.FC = () => {
   const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
   for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
     if (existingPermissionKeys.has(key as Permission)) continue;
-    const groupTitle = permissionModuleGroups[definition.module] || 'مدیریت و امنیت';
+    const moduleKey = 'module' in definition ? definition.module : 'permissions';
+    const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
     let group = permissionGroups.find(item => item.title === groupTitle);
     if (!group) {
       group = { title: groupTitle, items: [] };
@@ -330,7 +331,7 @@ export const SettingsPage: React.FC = () => {
       : key.startsWith('create_insurance_only_') ? 'create_insurance_only'
       : key.split('_')[0];
     const label = specialPermissionLabels[key as Permission] ||
-      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[definition.module] || definition.module));
+      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[moduleKey] || moduleKey));
     group.items.push({ key: key as Permission, label });
     existingPermissionKeys.add(key as Permission);
   }

@@ -72,13 +72,13 @@ export const ReportsPage: React.FC = () => {
     hasPermission(currentUser, 'manage_expenses') ||
     hasPermission(currentUser, 'view_expenses');
   const canViewOrganizationInstallmentDues = canViewAllInstallments(currentUser);
-  const canViewAnyReportSource = [
+  const canViewAnyReportSource = ([
     'view_accounting', 'view_appointments', 'view_treatments', 'view_all_treatments',
     'view_payments', 'view_all_payments', 'view_financial_balance',
     'view_expenses', 'manage_expenses', 'view_insurance', 'manage_tariffs',
     'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
     'view_payroll', 'settle_doctors',
-  ].some(permission => hasPermission(currentUser, permission)) || canViewOrganizationInstallmentDues;
+  ] as const).some(permission => hasPermission(currentUser, permission)) || canViewOrganizationInstallmentDues;
 
   // 1. Daily Data
   const normalizeDate = normalizeJalaliDateKey;

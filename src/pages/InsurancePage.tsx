@@ -1266,7 +1266,6 @@ export const InsurancePage: React.FC = () => {
                     checked={claimDecision === 'transfer_to_patient'}
                     onChange={() => setClaimDecision('transfer_to_patient')}
                     disabled={!canApproveInsuranceClaims || Boolean(activeClaim?.isInsuranceOnly)}
-                    disabled={Boolean(activeClaim?.isInsuranceOnly)}
                     className="accent-[#8B5CF6]"
                   />
                   <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>
