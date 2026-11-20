@@ -81,7 +81,7 @@ test('non-manager permissions are normalized to unique known IDs without gaining
   assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
-test('non-manager migration strips manager-only and unimplemented permissions', () => {
+test('non-manager migration strips manager-only, unavailable and system-only permissions', () => {
   const rejected = [...permissionPolicy.managerOnly, ...permissionPolicy.unavailable, ...(permissionPolicy.systemOnly || [])];
   const store = makeStore([{
     id: 'assistant-1',
@@ -95,6 +95,7 @@ test('non-manager migration strips manager-only and unimplemented permissions', 
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, ['view_treatments', 'view_dental_chart']);
   assert.equal(store.users()[0].permissions.some(permission => rejected.includes(permission)), false);
+  assert.equal(store.users()[0].permissions.includes('record_audit_events'), false);
 });
 
 test('the legacy hidden-treatment compatibility grant is applied only before schema version one', () => {
