@@ -774,3 +774,88 @@
     display: none !important;
   }
 }
+
+
+/* Isolated clinic document printing: only the explicitly selected surface is rendered. */
+@media print {
+  @page { size: A4 portrait; margin: 9mm; }
+  html, body, #root {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  [data-print-active="true"],
+  [data-print-active="true"] * {
+    visibility: visible !important;
+  }
+  [data-print-active="true"] {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    transform: none !important;
+  }
+  [data-print-active="true"] * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  [data-print-active="true"] .no-print,
+  [data-print-active="true"] button,
+  [data-print-active="true"] input,
+  [data-print-active="true"] select,
+  [data-print-active="true"] textarea {
+    display: none !important;
+  }
+  [data-print-active="true"] .print-only {
+    display: block !important;
+  }
+  [data-print-active="true"] .overflow-x-auto,
+  [data-print-active="true"] .overflow-y-auto {
+    overflow: visible !important;
+  }
+  [data-print-active="true"] table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+  }
+  [data-print-active="true"] thead {
+    display: table-header-group !important;
+  }
+  [data-print-active="true"] tfoot {
+    display: table-footer-group !important;
+  }
+  [data-print-active="true"] tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  [data-print-active="true"] th,
+  [data-print-active="true"] td {
+    color: #000 !important;
+    border-color: #777 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  [data-print-active="true"] .appointment-list-print-surface table,
+  .appointment-list-print-surface[data-print-active="true"] table {
+    font-size: 8pt !important;
+  }
+  .appointment-list-print-surface[data-print-active="true"] {
+    width: 100% !important;
+  }
+}
