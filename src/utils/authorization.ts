@@ -357,6 +357,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
 
   const canViewPatients = hasPermission(user, 'view_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
+  const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
@@ -381,7 +382,20 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     ...(canViewInsurance && patient.insuranceNumber !== undefined ? { insuranceNumber: patient.insuranceNumber } : {}),
     ...((canViewInsurance || hasPermission(user, 'submit_insurance_claims')) && patient.referralLetters !== undefined
       ? { referralLetters: patient.referralLetters }
-      : {}),
+      : canViewTreatmentReferralLimits && patient.referralLetters !== undefined
+        ? {
+            referralLetters: patient.referralLetters.map(letter => ({
+              id: letter.id,
+              insurerId: letter.insurerId,
+              insurerName: letter.insurerName,
+              number: letter.number,
+              dateJalali: letter.dateJalali,
+              franchisePercent: letter.franchisePercent,
+              insuranceCapAmount: letter.insuranceCapAmount,
+              createdAtJalali: letter.createdAtJalali,
+            })),
+          }
+        : {}),
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
     drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
