@@ -2257,9 +2257,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateInsuranceCompany = (id: string, updates: Partial<InsuranceCompany>): boolean => {
-    if (!requireAnyPermission(['edit_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) return false;
     const existing = insurers.find((item) => item.id === id);
     if (!existing) return false;
+    const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
+    if (statusOnlyUpdate) {
+      const permission = updates.isActive === true ? 'approve_insurance' : 'delete_insurance';
+      if (!requireAnyPermission([permission, 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی شرکت بیمه' : 'غیرفعال‌سازی شرکت بیمه')) return false;
+    } else if (!requireAnyPermission(['edit_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) {
+      return false;
+    }
     const name = typeof updates.name === 'string' ? updates.name.trim() : existing.name;
     const contractNumber = typeof updates.contractNumber === 'string' ? updates.contractNumber.trim() : existing.contractNumber;
     const validity = toEnglishDigits(String(updates.validityJalali ?? existing.validityJalali)).trim();
