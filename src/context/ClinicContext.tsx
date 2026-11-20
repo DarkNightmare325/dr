@@ -38,7 +38,7 @@ import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay
 import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
+import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
@@ -127,6 +127,7 @@ interface ClinicContextType {
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
+  updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception'>>) => boolean;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
@@ -1491,6 +1492,90 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     logAuditEvent('ثبت درمان', 'ثبت درمان دندانپزشکی', 'درمان برای پرونده ثبت شد', `شناسه درمان ${newTreatment.id}`);
     return redactTreatmentForPermission(currentUser, newTreatment);
+  };
+
+  const updateTreatment = (treatmentId: string, updates: Partial<Pick<TreatmentRecord,
+    'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
+    'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
+    'notes' | 'isHiddenFromReception'>>): boolean => {
+    if (!requirePermission('edit_treatments', 'ثبت درمان', 'ویرایش درمان ثبت‌شده')) return false;
+    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    if (!existing || existing.serviceRole === 'insurance_claim') return false;
+    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    if (!patient) return false;
+
+    const changed = Object.keys(updates).filter((key) =>
+      JSON.stringify((existing as any)[key]) !== JSON.stringify((updates as any)[key]));
+    if (!changed.length) return true;
+    const financialFields = new Set(['grossAmount', 'discount', 'discountReason']);
+    const financialChanged = changed.some((field) => financialFields.has(field));
+    const insuranceBacked = Boolean(existing.insurerId || existing.isFreeByZeroFranchise ||
+      existing.isInsuranceOnly || existing.insuranceClaimBaseAmount);
+    if (financialChanged && insuranceBacked) {
+      logAuditEvent('ثبت درمان', 'رد ویرایش مالی درمان بیمه‌ای', 'اصلاح مبالغ درمان بیمه‌ای تا زمان همگام‌سازی کامل اسناد مطالبه از این مسیر مسدود است.', treatmentId, 'failure');
+      return false;
+    }
+    if (financialChanged && (!hasPermission(currentUser, 'edit_treatment_financials') ||
+        !hasPermission(currentUser, 'view_financial_balance'))) return false;
+    if (changed.includes('isHiddenFromReception') && !canManageHiddenTreatments(currentUser)) return false;
+    if ((changed.includes('discount') || changed.includes('discountReason')) && existing.discount > 0 &&
+        !hasPermission(currentUser, 'manage_discounts')) return false;
+
+    const doctorId = updates.doctorId ?? existing.doctorId;
+    const doctor = staffList.find((member) => member.id === doctorId && member.role === 'doctor' && member.status === 'active');
+    if (!doctor) return false;
+    const assistantId = updates.assistantId === undefined ? existing.assistantId : updates.assistantId;
+    const assistant = assistantId
+      ? staffList.find((member) => member.id === assistantId && member.role === 'assistant' && member.status === 'active')
+      : undefined;
+    if (assistantId && !assistant) return false;
+
+    const grossAmount = updates.grossAmount ?? existing.grossAmount;
+    const discount = updates.discount ?? existing.discount;
+    const patientShare = grossAmount - existing.insuranceShare;
+    const next: TreatmentRecord = {
+      ...existing,
+      ...updates,
+      doctorId: doctor.id,
+      doctorName: doctor.fullName,
+      assistantId: assistant?.id,
+      assistantName: assistant?.fullName,
+      grossAmount,
+      patientShare,
+      discount,
+      netPayable: existing.isInsuranceOnly ? 0 : patientShare - discount,
+      isFullDiscount: patientShare > 0 && discount === patientShare,
+      discountReason: discount > 0 ? (updates.discountReason ?? existing.discountReason ?? '').trim() : undefined,
+    };
+
+    if (!next.serviceCode.trim() || !next.serviceName.trim() ||
+        !isValidJalaliDate(next.dateJalali) ||
+        !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(toEnglishDigits(next.time)) ||
+        !isValidFdiToothNumber(next.toothNumber) ||
+        (next.notes !== undefined && (typeof next.notes !== 'string' || next.notes.length > 1000)) ||
+        (discount > 0 && !next.discountReason)) {
+      logAuditEvent('ثبت درمان', 'رد ویرایش درمان نامعتبر', 'شرح خدمت، تاریخ، ساعت، دندان یا دلیل تخفیف معتبر نیست.', treatmentId, 'failure');
+      return false;
+    }
+    if (financialChanged) {
+      const validationError = validateTreatmentAmounts(next);
+      if (validationError) {
+        logAuditEvent('ثبت درمان', 'رد ویرایش مبلغ درمان نامعتبر', validationError, treatmentId, 'failure');
+        return false;
+      }
+    }
+
+    const balanceDelta = next.netPayable - existing.netPayable;
+    if (!Number.isSafeInteger(patient.balance + balanceDelta)) return false;
+    setTreatments((previous) => previous.map((treatment) => treatment.id === treatmentId ? next : treatment));
+    if (balanceDelta !== 0) {
+      setPatients((previous) => previous.map((item) => item.id === patient.id
+        ? { ...item, balance: item.balance + balanceDelta } : item));
+      setActivePatient((previous) => previous?.id === patient.id
+        ? { ...previous, balance: previous.balance + balanceDelta } : previous);
+    }
+    logAuditEvent('ثبت درمان', 'ویرایش درمان ثبت‌شده', 'اطلاعات مجاز درمان اصلاح شد؛ مبالغ در صورت تغییر با مانده بیمار تطبیق داده شدند.', treatmentId);
+    return true;
   };
 
   // Payments (Section 4.7 & 14.7)
@@ -3311,6 +3396,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteAppointment,
         treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canViewHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
         addTreatment,
+        updateTreatment,
         payments: exposeRecordsToClient(canExposeClinicData && canViewPayments, payments),
         addPayment,
         updatePayment,
