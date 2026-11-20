@@ -241,7 +241,9 @@ const AppContent: React.FC = () => {
         ? elevated || currentUser.permissions?.includes('manage_settings') || currentUser.permissions?.includes('view_settings')
         : activeModule === 'documents'
           ? elevated || canAccessDocumentsModule(currentUser)
-          : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
+          : activeModule === 'staff'
+            ? elevated || Boolean(currentUser.permissions?.includes('view_staff') || currentUser.permissions?.includes('view_users'))
+            : elevated || Boolean(modulePermissions[activeModule] && currentUser.permissions?.includes(modulePermissions[activeModule]));
   const lockedModule = Boolean(moduleFeatures[activeModule] && isFeatureLocked(moduleFeatures[activeModule]));
 
   // Active module view routing
