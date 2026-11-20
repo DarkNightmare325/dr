@@ -656,13 +656,16 @@
       "legacy": false
     },
     "export_inventory": {
-      "label": "خروجی اطلاعات انبار"
+      "label": "خروجی اطلاعات انبار",
+      "module": "inventory"
     },
     "view_inventory_transactions": {
-      "label": "مشاهده تاریخچه گردش انبار"
+      "label": "مشاهده تاریخچه گردش انبار",
+      "module": "inventory"
     },
     "print_payroll": {
-      "label": "چاپ فیش و گزارش حقوق"
+      "label": "چاپ فیش و گزارش حقوق",
+      "module": "payroll"
     }
   },
   "legacyPermissionIds": [
