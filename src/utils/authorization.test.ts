@@ -411,7 +411,11 @@ test('patient context selection requires access through a patient-related module
   assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_treatments'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_dental_chart'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['edit_dental_chart'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['create_treatments'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['create_treatments'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_appointments'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_payments'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_installment_plans'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_staff'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
 });
