@@ -673,6 +673,16 @@
     background: #e5e7eb !important;
   }
 
+  .insurance-report-batch .insurance-report-paper {
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .insurance-report-batch .insurance-report-paper:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
   .appointment-card-print-surface {
     left: calc(50% - 52.5mm) !important;
     right: auto !important;
