@@ -473,7 +473,7 @@ export const AccountingPage: React.FC = () => {
             </span>
           </div>
 
-          {canViewExpenses ? <div className="overflow-x-auto text-xs">
+          <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
                 <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -533,12 +533,13 @@ export const AccountingPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto text-xs">
-            <table className="w-full text-right">
-              <thead>
-                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                  <th className="py-2.5">تاریخ</th>
-                  <th className="py-2.5">سرفصل و دسته هزینه</th>
+          {canViewExpenses ? (
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-right">
+                <thead>
+                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+                    <th className="py-2.5">تاریخ</th>
+                    <th className="py-2.5">سرفصل و دسته هزینه</th>
                   <th className="py-2.5">شرح و جزئیات</th>
                   <th className="py-2.5">روش پرداخت</th>
                   <th className="py-2.5">مبلغ (ریال)</th>
@@ -558,7 +559,8 @@ export const AccountingPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
-          </div> : <p className="rounded-xl border border-dashed border-[#3D4050] p-4 text-xs leading-6 text-[#85869A]">این حساب فقط مجوز ثبت هزینه دارد؛ فهرست و سوابق هزینه‌های قبلی برای آن قابل مشاهده نیست.</p>}
+            </div>
+          ) : <p className="rounded-xl border border-dashed border-[#3D4050] p-4 text-xs leading-6 text-[#85869A]">این حساب فقط مجوز ثبت هزینه دارد؛ فهرست و سوابق هزینه‌های قبلی برای آن قابل مشاهده نیست.</p>}
         </div>
       )}
 
