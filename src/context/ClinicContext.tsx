@@ -1526,6 +1526,37 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
       ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
+    const referralInsuranceUsed = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
+      ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber)
+      : null;
+    const referralCapAdjustment = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null &&
+        referralInsuranceUsed !== null && insuranceSettlement
+      ? applyReferralInsuranceCap(
+          tData.grossAmount,
+          insuranceSettlement.insuranceShare,
+          latestReferralLetter.insuranceCapAmount,
+          referralInsuranceUsed,
+        )
+      : null;
+    const hasReferralInsuranceCap = Boolean(tData.insurerId && latestReferralLetter?.insuranceCapAmount != null);
+    const expectedInsuranceShare = referralCapAdjustment?.insuranceShare ?? insuranceSettlement?.insuranceShare;
+    const expectedPatientShare = referralCapAdjustment?.patientShare ?? insuranceSettlement?.patientShare;
+    const invalidReferralCapMetadata = hasReferralInsuranceCap
+      ? !referralCapAdjustment ||
+        tData.referralInsuranceCapAmount !== latestReferralLetter?.insuranceCapAmount ||
+        tData.referralInsuranceUsedBefore !== referralCapAdjustment?.usedBefore ||
+        tData.referralInsuranceRemainingBefore !== referralCapAdjustment?.remainingBefore ||
+        tData.insuranceShareBeforeCap !== referralCapAdjustment?.insuranceShareBeforeCap ||
+        tData.referralCapExcessToPatient !== referralCapAdjustment?.excessToPatient ||
+        (referralCapAdjustment?.excessToPatient
+          ? tData.referralCapOverrunConfirmed !== true || tData.isInsuranceOnly === true
+          : tData.referralCapOverrunConfirmed === true)
+      : tData.referralInsuranceCapAmount !== undefined ||
+        tData.referralInsuranceUsedBefore !== undefined ||
+        tData.referralInsuranceRemainingBefore !== undefined ||
+        tData.insuranceShareBeforeCap !== undefined ||
+        tData.referralCapExcessToPatient !== undefined ||
+        tData.referralCapOverrunConfirmed !== undefined;
     const invalidInsuranceMetadata = Boolean(tData.insurerId) && (
       !insuranceSettlement ||
       !referralLetterIsCurrent ||
@@ -1533,8 +1564,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       !tData.insuranceClaimServiceName?.trim() ||
       !tData.insuranceClaimServiceCode?.trim() ||
       tData.franchiseAmount !== insuranceSettlement?.franchiseAmount ||
-      tData.insuranceShare !== insuranceSettlement?.insuranceShare ||
-      tData.patientShare !== insuranceSettlement?.patientShare ||
+      tData.insuranceShare !== expectedInsuranceShare ||
+      tData.patientShare !== expectedPatientShare ||
+      invalidReferralCapMetadata ||
       (tData.isInsuranceOnly && (tData.discount !== 0 || tData.netPayable !== 0))
     );
     const invalidFreeByZeroFranchise = Boolean(tData.isFreeByZeroFranchise) && (
@@ -1548,15 +1580,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       Boolean(tData.insuranceClaimServiceName) ||
       Boolean(tData.isInsuranceOnly)
     );
-    if (tData.insurerId && latestReferralLetter?.insuranceCapAmount != null) {
-      const usedInsuranceShare = getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber);
-      const nextInsuranceShare = usedInsuranceShare === null ? null : usedInsuranceShare + tData.insuranceShare;
-      if (usedInsuranceShare === null || nextInsuranceShare === null || !Number.isSafeInteger(nextInsuranceShare) || nextInsuranceShare > latestReferralLetter.insuranceCapAmount) {
-        logAuditEvent('ثبت درمان', 'رد ثبت خدمت به علت تکمیل سقف معرفی‌نامه',
-          'مجموع سهم بیمه این معرفی‌نامه با ثبت این خدمت از سقف تعهد آن بیشتر می‌شود.',
-          'معرفی‌نامه ' + latestReferralLetter.number, 'failure');
-        return null;
-      }
+    if (hasReferralInsuranceCap && (!referralCapAdjustment ||
+        (referralCapAdjustment.excessToPatient > 0 &&
+          (tData.referralCapOverrunConfirmed !== true || tData.isInsuranceOnly === true)))) {
+      logAuditEvent('ثبت درمان', 'رد محاسبه سقف معرفی‌نامه',
+        'اطلاعات مصرف قبلی، مانده سقف یا تأیید انتقال مازاد به سهم آزاد با محاسبه معتبر مطابقت ندارد.',
+        'معرفی‌نامه ' + (latestReferralLetter?.number || ''), 'failure');
+      return null;
     }
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
