@@ -2457,8 +2457,13 @@ function workDayAllowsNewExpense(workdayRaw, today) {
 }
 
 function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
-  if (session.role !== 'manager' && !session.permissions.includes('manage_expenses') && !session.permissions.includes('create_expenses')) {
-    throw new Error('برای ثبت هزینه مجوز مستقل لازم را ندارید.');
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canCreateExpense = manager || permissions.has('manage_expenses') || permissions.has('create_expenses');
+  const canCreatePayrollPayment = manager || permissions.has('create_payroll_payments');
+  const canSettleDoctors = manager || permissions.has('settle_doctors');
+  if (!canCreateExpense && !canCreatePayrollPayment && !canSettleDoctors) {
+    throw new Error('برای ثبت هزینه یا سند حقوق مجوز مستقل لازم را ندارید.');
   }
   const existing = parseRecordArray(existingRaw, 'هزینه‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'هزینه‌های ارسالی');
@@ -2480,15 +2485,36 @@ function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, 
   const actor = users.find(user => user.id === session.userId && user.isActive);
   if (!actor) throw new Error('حساب ثبت‌کننده هزینه معتبر نیست.');
   for (const expense of additions) {
+    const payrollExpenseRules = [
+      {
+        category: 'پرداخت حقوق پرسنل',
+        allowed: canCreatePayrollPayment,
+        description: /^واریز حقوق .+ برای دوره \d{4}\/\d{2}(?: - .+)?$/,
+      },
+      {
+        category: 'پرداخت حقوق و کارانه پزشکان',
+        allowed: canSettleDoctors,
+        description: /^پرداخت به .+ بابت فیش \d{4}\/\d{2} · .+$/,
+      },
+      {
+        category: 'تسویه کارانه پزشکان',
+        allowed: canSettleDoctors,
+        description: /^پرداخت کارانه .+ برای دوره (?:\d{4}\/\d{2}|\d{4}-Q[1-4]) \((?:ماهانه|فصلی)\)(?: - .+)?$/,
+      },
+    ];
+    const payrollRule = payrollExpenseRules.find(rule => rule.category === expense.category);
+    const isAuthorizedPayrollExpense = Boolean(payrollRule?.allowed && payrollRule.description.test(expense.description || ''));
+    const isOrdinaryExpense = canCreateExpense && !payrollRule;
     if (Object.keys(expense).some(field => !['id', 'dateJalali', 'category', 'amount', 'method', 'description', 'createdBy'].includes(field)) ||
         !Number.isSafeInteger(expense.amount) || expense.amount <= 0 ||
         normalizeJalaliDate(expense.dateJalali) !== today ||
         typeof expense.category !== 'string' || !expense.category.trim() || expense.category.length > 120 ||
-        !categories.has(expense.category) ||
+        (!isAuthorizedPayrollExpense && !(isOrdinaryExpense && categories.has(expense.category))) ||
         typeof expense.method !== 'string' || !expense.method.trim() || expense.method.length > 120 ||
         !methods.has(expense.method) ||
-        typeof expense.description !== 'string' || expense.description.length > 2000) {
-      throw new Error('مبلغ، تاریخ، سرفصل، روش پرداخت یا شرح هزینه معتبر و فعال نیست.');
+        typeof expense.description !== 'string' || expense.description.length > 2000 ||
+        (!isAuthorizedPayrollExpense && !isOrdinaryExpense)) {
+      throw new Error('مبلغ، تاریخ، سرفصل، روش پرداخت یا شرح هزینه معتبر نیست یا مجوز مستقل آن وجود ندارد.');
     }
     expense.createdBy = actor.fullName;
   }
