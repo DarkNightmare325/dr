@@ -1185,3 +1185,10 @@
 :root[data-theme] [class~="bg-[#EF5B6B]"] { background-color: #B42336 !important; }
 :root[data-theme] [class~="bg-[#EF5B6B]/90"] { background-color: color-mix(in srgb, #B42336 90%, var(--surface-1)) !important; }
 :root[data-theme] [class~="hover:bg-[#EF5B6B]"]:hover { background-color: #B42336 !important; }
+
+
+/* Visible keyboard focus for non-form interactive controls in every appearance. */
+:root[data-theme] :is(button,a,[role="button"]):focus-visible {
+  outline: 2px solid var(--primary-text) !important;
+  outline-offset: 2px;
+}
