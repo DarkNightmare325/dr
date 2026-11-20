@@ -985,7 +985,7 @@
   [class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],
   [class~="text-[#E7E6EE]"],[class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],
   [class~="text-[#C7C6D2]"],[class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],
-  [class~="text-[#C4C5D1]"],[class~="text-[#D2D0DD]"],[class~="text-[#E5EDFF]"],
+  [class~="text-[#C4C5D1]"],[class~="text-[#D2D0DD]"],[class~="text-[#D2D1DC]"],[class~="text-[#E7E2F3]"],[class~="text-[#E5EDFF]"],
   [class~="text-[#DCEBFF]"]
 ):not(button):not(button *) {
   color: var(--text-secondary) !important;
@@ -1008,7 +1008,7 @@
   color: #176B55 !important;
 }
 :root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
-:is([class~="text-[#F5B544]"],[class*="text-amber-"],[class*="text-yellow-"],[class*="text-orange-"]):not(button):not(button *) {
+:is([class~="text-[#F5B544]"],[class~="text-[#F5D58C]"],[class~="text-[#F7CA72]"],[class*="text-amber-"],[class*="text-yellow-"],[class*="text-orange-"]):not(button):not(button *) {
   color: #855600 !important;
 }
 :root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
@@ -1037,7 +1037,7 @@
   [class~="text-[#9B9BAA]"],[class~="text-[#A9A8B8]"],[class~="text-[#777789]"],
   [class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],[class~="text-[#E7E6EE]"],
   [class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],[class~="text-[#C7C6D2]"],
-  [class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],[class~="text-[#C4C5D1]"]
+  [class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],[class~="text-[#C4C5D1]"],[class~="text-[#D2D1DC]"],[class~="text-[#E7E2F3]"]
 ):not(button):not(button *) {
   color: var(--text-secondary) !important;
 }
