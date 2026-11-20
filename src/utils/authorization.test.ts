@@ -354,6 +354,18 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(doctor.drugAllergies, 'حساسیت');
   assert.equal(doctor.balance, 0);
 
+  const treatmentCreator = redactPatientForPermission(
+    { role: 'doctor', permissions: ['create_treatments'] },
+    basePatient,
+  );
+  assert.equal(treatmentCreator.drugAllergies, 'حساسیت');
+  assert.equal(treatmentCreator.chronicDiseases, 'بیماری');
+  assert.equal(treatmentCreator.currentMedications, 'دارو');
+  assert.equal(treatmentCreator.imagingHandedToReception, true);
+  assert.equal(treatmentCreator.notes, undefined);
+  assert.equal(treatmentCreator.balance, 0);
+  assert.equal(treatmentCreator.insuranceExpiry, undefined);
+
   const manager = redactPatientForPermission({ role: 'manager', permissions: [] }, basePatient);
   assert.deepEqual(manager, basePatient);
 });
