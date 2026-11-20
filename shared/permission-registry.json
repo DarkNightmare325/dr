@@ -708,7 +708,9 @@
       "view_payments",
       "create_payments",
       "print_documents",
-      "print_appointments"
+      "print_appointments",
+      "view_treatments",
+      "pay_installments"
     ],
     "doctor": [
       "view_dashboard",
