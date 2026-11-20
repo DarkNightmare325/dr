@@ -97,6 +97,7 @@ export const PatientsPage: React.FC = () => {
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canPrintPatientFile = hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
+  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
@@ -1119,7 +1120,13 @@ export const PatientsPage: React.FC = () => {
 
           {/* TAB 3: TREATMENTS */}
           {activeTab === 'treatments' && canViewTreatments && (
-            <div className="overflow-x-auto">
+            <div className="space-y-3">
+              <div className="no-print flex justify-end">
+                {canPrintPatientTreatments && <button type="button" onClick={() => printElement('.patient-treatment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D8C8FF] hover:bg-[#343644] flex items-center gap-1.5">
+                  <Printer size={13} /> چاپ سوابق درمان
+                </button>}
+              </div>
+              <div className="print-surface patient-treatment-history-print-surface overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -1172,6 +1179,7 @@ export const PatientsPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 
