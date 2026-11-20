@@ -511,7 +511,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {featureFlags.map(flag => (
               <div key={flag.key} className="flex items-center justify-between gap-2 rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 text-xs">
-                <span className="text-[#D8D7E1]">{flag.label}</span>
+                <span className="text-[#D8D7E1]">{flag.name}</span>
                 <span className={flag.isLocked ? 'text-rose-300' : 'text-emerald-300'}>{flag.isLocked ? 'قفل' : 'آزاد'}</span>
               </div>
             ))}
