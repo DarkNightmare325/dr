@@ -25,7 +25,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
-import { hasPermission } from '../utils/authorization';
+import { hasPermission, canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
@@ -1013,7 +1013,8 @@ export const SettingsPage: React.FC = () => {
         <div className="space-y-4">
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
             <h3 className="text-sm font-bold text-[#F4F3F8]">مدیریت کاربران و سطح دسترسی</h3>
-            <p className="text-xs text-[#85869A] mt-1">حساب ورود فقط هنگام ثبت پرسنل ساخته می‌شود. در این بخش می‌توانید حساب‌های موجود را مدیریت، غیرفعال و مجوزهای آن‌ها را ویرایش کنید.</p>
+            <p className="text-xs text-[#85869A] mt-1">حساب ورود فقط هنگام ثبت پرسنل ساخته می‌شود. در این بخش می‌توانید حساب‌های موجود را مدیریت، غیرفعال و مجوزهای قابل واگذاری آن‌ها را ویرایش کنید.</p>
+            <p className="mt-3 rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-2 text-[11px] leading-6 text-violet-100">حساب مدیر به‌صورت سیستمی تمام {Object.keys(permissionRegistry.permissions).length} مجوز ثبت‌شده را دارد و قابل محدودسازی نیست. عملیات مدیریت کاربران، مجوزها و پشتیبان‌گیری فقط برای مدیر باقی می‌ماند.</p>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -1050,21 +1051,28 @@ export const SettingsPage: React.FC = () => {
                         <div key={group.title}>
                           <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {group.items.map((item) => (
-                              <label key={item.key} className="flex items-center gap-2 text-[11px] text-[#D2D0DD]">
-                                <input type="checkbox" checked={(user.permissions || []).includes(item.key)} onChange={(event) => {
-                                  const next = event.target.checked
-                                    ? [...(user.permissions || []), item.key]
-                                    : (user.permissions || []).filter((permission) => permission !== item.key);
-                                  updateUserPermissions(user.id, next);
-                                }} className="accent-[#8B5CF6]" />
-                                {item.label}
-                              </label>
-                            ))}
+                            {group.items.map((item) => {
+                              const restriction = getPermissionAssignmentRestriction(item.key);
+                              return (
+                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : undefined}
+                                  className={`flex items-center gap-2 text-[11px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D0DD] cursor-pointer'}`}>
+                                  <input type="checkbox" checked={(user.permissions || []).includes(item.key)} disabled={Boolean(restriction)} onChange={(event) => {
+                                    if (!canAssignPermission(item.key)) return;
+                                    const next = event.target.checked
+                                      ? [...(user.permissions || []), item.key]
+                                      : (user.permissions || []).filter((permission) => permission !== item.key);
+                                    updateUserPermissions(user.id, next.filter(canAssignPermission));
+                                  }} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
+                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : ''}</span>
+                                </label>
+                              );
+                            })}
                           </div>
                         </div>
                       ))}
                     </div>
+                  ) : user.role === 'manager' ? (
+                    <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-3 text-xs font-bold text-violet-100">دسترسی کامل مدیریتی · {Object.keys(permissionRegistry.permissions).length} از {Object.keys(permissionRegistry.permissions).length} مجوز</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(user.permissions || []).map((permission) => {
