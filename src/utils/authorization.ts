@@ -135,7 +135,7 @@ export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan)
 }
 
 
-export type DocumentTemplate = 'treatment_sheet' | 'insurance_list' | 'appointment_card';
+export type DocumentTemplate = 'treatment_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card';
 
 const DOCUMENT_TEMPLATE_PERMISSION: Record<DocumentTemplate, Permission> = {
   treatment_sheet: 'print_treatments',
