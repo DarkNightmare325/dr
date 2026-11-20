@@ -366,8 +366,8 @@ test('patient creation grants only limited patient collection reads', () => {
 });
 
 
-test('payroll approval permission can persist the salary-deduction decision flag', () => {
+test('only payroll approvers can persist salary-deduction decisions in payment records', () => {
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['approve_payroll'] }, 'payments', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['manage_payroll_adjustments'] }, 'payments', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_payroll_payments'] }, 'payments', 'write'), false);
 });
