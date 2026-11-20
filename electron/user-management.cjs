@@ -4,6 +4,7 @@ const permissionPolicy = require('../shared/permission-policy.json');
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
   ...permissionPolicy.unavailable,
+  ...(permissionPolicy.systemOnly || []),
 ]);
 
 function parseUsers(raw) {
