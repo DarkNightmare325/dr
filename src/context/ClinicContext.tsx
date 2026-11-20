@@ -1550,7 +1550,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (!next.serviceCode.trim() || !next.serviceName.trim() ||
         !isValidJalaliDate(next.dateJalali) ||
-        !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(toEnglishDigits(next.time)) ||
+        !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(toEnglishDigits(next.time)) ||
         !isValidFdiToothNumber(next.toothNumber) ||
         (next.notes !== undefined && (typeof next.notes !== 'string' || next.notes.length > 1000)) ||
         (discount > 0 && !next.discountReason)) {

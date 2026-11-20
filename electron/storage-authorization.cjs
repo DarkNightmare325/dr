@@ -1443,6 +1443,13 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
         nextPayment.installmentPaymentKind || nextPayment.installmentPlanId || nextPayment.installmentId) {
       throw new Error('رسیدهای مرتبط با اقساط یا پیش‌پرداخت طرح، پس از ثبت قابل ویرایش نیستند.');
     }
+    if (!canViewAll && normalizeJalaliDate(nextPayment.dateJalali) !== today) {
+      throw new Error('کاربر محدود فقط می‌تواند رسیدهای همان روز را ویرایش کند.');
+    }
+    if (!isValidMainJalaliDate(nextPayment.dateJalali) ||
+        !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(normalizeJalaliDate(nextPayment.time))) {
+      throw new Error('تاریخ یا ساعت رسید ویرایش‌شده معتبر نیست.');
+    }
     if (previous.fileNumber !== nextPayment.fileNumber ||
         previous.receiptNumber !== nextPayment.receiptNumber ||
         previous.createdBy !== nextPayment.createdBy ||
