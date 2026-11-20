@@ -2153,3 +2153,24 @@ test('staff creation, profile editing, deactivation, and deletion use separate g
     role: 'receptionist', permissions: ['edit_staff'],
   }), /حذف پرسنل/);
 });
+
+
+test('edit_payroll and approve_payroll are independently enforced for payroll adjustments', () => {
+  const original = [staffMember()];
+  const pending = [staffMember({ payrollAdjustments: [payrollDeduction()] })];
+  const created = JSON.parse(mergeStaffUpdates(original, pending, {
+    role: 'accountant', userId: 'payroll-editor', permissions: ['edit_payroll'],
+  }));
+  assert.equal(created[0].payrollAdjustments.length, 1);
+  const approved = [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true })] })];
+  const saved = JSON.parse(mergeStaffUpdates(pending, approved, {
+    role: 'accountant', userId: 'payroll-approver', permissions: ['approve_payroll'],
+  }));
+  assert.equal(saved[0].payrollAdjustments[0].deductFromSalary, true);
+  assert.throws(() => mergeStaffUpdates(original, pending, {
+    role: 'accountant', permissions: ['approve_payroll'],
+  }), /ویرایش حقوق/);
+  assert.throws(() => mergeStaffUpdates(pending, approved, {
+    role: 'accountant', permissions: ['edit_payroll'],
+  }), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
+});

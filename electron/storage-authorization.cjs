@@ -1236,7 +1236,7 @@ function sanitizeStaffList(raw, session) {
   const staff = parseRecordArray(raw, 'فهرست پرسنل ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPayroll = manager || permissions.has('view_payroll') || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments') || permissions.has('create_payroll_payments') || permissions.has('edit_payroll');
+  const canViewPayroll = manager || permissions.has('view_payroll') || permissions.has('manage_staff') || permissions.has('settle_doctors') || permissions.has('manage_payroll_adjustments') || permissions.has('create_payroll_payments') || permissions.has('edit_payroll') || permissions.has('approve_payroll');
   const canViewBankInfo = manager || permissions.has('manage_staff') || permissions.has('settle_doctors');
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canManageStaff = manager || permissions.has('manage_staff');
@@ -1614,6 +1614,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const canEditStaff = canManageStaff || session.permissions.includes('edit_staff');
   const canDeleteStaff = canManageStaff || session.permissions.includes('delete_staff');
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('edit_payroll');
+  const canApprovePayroll = isManager || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('approve_payroll');
   const canCreatePayrollPayments = isManager || canManageStaff || session.permissions.includes('create_payroll_payments');
   const canViewPayroll = isManager || session.permissions.includes('view_payroll') || canManageStaff || session.permissions.includes('settle_doctors') || session.permissions.includes('manage_payroll_adjustments') || session.permissions.includes('create_payroll_payments') || session.permissions.includes('edit_payroll');
   const canViewBankInfo = isManager || session.permissions.includes('manage_staff') || session.permissions.includes('settle_doctors');
@@ -1707,7 +1708,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     const previousPayroll = Array.isArray(previous.payrollAdjustments) ? previous.payrollAdjustments : [];
     const explicitlySubmittedPayroll = Object.prototype.hasOwnProperty.call(incomingRaw, 'payrollAdjustments') &&
       incomingRaw.payrollAdjustments !== undefined;
-    if (!canManagePayroll && explicitlySubmittedPayroll &&
+    if (!canManagePayroll && !canApprovePayroll && explicitlySubmittedPayroll &&
         JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(next.payrollAdjustments))) {
       throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
     }
@@ -1723,7 +1724,6 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     const nextPayroll = Array.isArray(next.payrollAdjustments) ? next.payrollAdjustments : [];
     const payrollChanged = JSON.stringify(stable(previousPayroll)) !== JSON.stringify(stable(nextPayroll));
     if (payrollChanged) {
-      if (!canManagePayroll) throw new Error('برای ثبت یا تصمیم‌گیری درباره اقلام فیش حقوقی مجوز لازم را ندارید.');
       const previousById = recordMap(previousPayroll, 'قلم فیش حقوقی');
       const nextById = recordMap(nextPayroll, 'قلم فیش حقوقی');
       for (const [adjustmentId, oldAdjustment] of previousById) {
@@ -1733,12 +1733,13 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
         const changedKeys = new Set([...Object.keys(oldAdjustment), ...Object.keys(changedAdjustment)].filter(key =>
           JSON.stringify(stable(oldAdjustment[key])) !== JSON.stringify(stable(changedAdjustment[key]))
         ));
-        if (oldAdjustment.direction !== 'deduction' || changedKeys.size !== 1 ||
+        if (!canApprovePayroll || oldAdjustment.direction !== 'deduction' || changedKeys.size !== 1 ||
             !changedKeys.has('deductFromSalary') || typeof changedAdjustment.deductFromSalary !== 'boolean') {
           throw new Error('قلم فیش حقوقی پس از ثبت قابل ویرایش نیست؛ فقط تصمیم کسر از حقوق قابل تغییر است.');
         }
       }
       const addedAdjustments = [...nextById].filter(([adjustmentId]) => !previousById.has(adjustmentId));
+      if (addedAdjustments.length && !canManagePayroll) throw new Error('برای ثبت قلم جدید فیش حقوقی مجوز ویرایش حقوق لازم است.');
       for (const [, newAdjustment] of addedAdjustments) {
         if (!validNewAdjustment(newAdjustment)) {
           throw new Error('قلم جدید فیش حقوقی نامعتبر است؛ کسورات جدید باید ابتدا در انتظار تصمیم بمانند.');
