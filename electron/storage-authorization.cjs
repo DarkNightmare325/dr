@@ -1779,7 +1779,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
     );
     const statusOnlyDeactivation = changedProfileKeys.length === 1 && changedProfileKeys[0] === 'status' &&
       previous.status !== 'inactive' && next.status === 'inactive';
-    if (statusOnlyDeactivation && !canDeleteStaff) throw new Error('برای غیرفعال‌سازی پرسنل مجوز مستقل لازم است.');
+    if (previous.status !== 'inactive' && next.status === 'inactive' && !canDeleteStaff) throw new Error('برای غیرفعال‌سازی پرسنل مجوز مستقل لازم است.');
     if (profileChanged && !canEditStaff && !statusOnlyDeactivation) throw new Error('برای ویرایش مشخصات پرسنل مجوز مستقل لازم است.');
     after.set(id, next);
   }

@@ -2120,3 +2120,36 @@ test('dental chart edits require their own permission and do not require general
   assert.deepEqual(saved.dentalChart, updated.dentalChart);
   assert.equal(saved.firstName, original[0].firstName);
 });
+
+
+test('staff creation, profile editing, deactivation, and deletion use separate grants', () => {
+  const original = [staffMember({ id: 's-granular' })];
+  const added = staffMember({ id: 's-new', fullName: 'New Staff' });
+  assert.equal(JSON.parse(mergeStaffUpdates([], [added], {
+    role: 'receptionist', permissions: ['create_staff'],
+  })).length, 1);
+  assert.throws(() => mergeStaffUpdates([], [added], {
+    role: 'receptionist', permissions: ['edit_staff'],
+  }), /افزودن پرسنل/);
+
+  const edited = JSON.parse(mergeStaffUpdates(original, [{
+    ...original[0], phone: '09121111111',
+  }], { role: 'receptionist', permissions: ['edit_staff'] }));
+  assert.equal(edited[0].phone, '09121111111');
+  assert.throws(() => mergeStaffUpdates(original, [{
+    ...original[0], phone: '09122222222',
+  }], { role: 'receptionist', permissions: ['create_staff'] }), /ویرایش مشخصات پرسنل/);
+
+  assert.equal(JSON.parse(mergeStaffUpdates(original, [{
+    ...original[0], status: 'inactive',
+  }], { role: 'receptionist', permissions: ['delete_staff'] }))[0].status, 'inactive');
+  assert.throws(() => mergeStaffUpdates(original, [{
+    ...original[0], status: 'inactive',
+  }], { role: 'receptionist', permissions: ['edit_staff'] }), /غیرفعال‌سازی پرسنل/);
+  assert.deepEqual(JSON.parse(mergeStaffUpdates(original, [], {
+    role: 'receptionist', permissions: ['delete_staff'],
+  })), []);
+  assert.throws(() => mergeStaffUpdates(original, [], {
+    role: 'receptionist', permissions: ['edit_staff'],
+  }), /حذف پرسنل/);
+});
