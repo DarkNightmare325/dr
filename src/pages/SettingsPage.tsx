@@ -54,7 +54,7 @@ export const SettingsPage: React.FC = () => {
   type AppearanceTheme = 'midnight-lavender' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
     { id: 'midnight-lavender', name: 'سرمه‌ای و یاسی سلطنتی', description: 'ظریف، حرفه‌ای و چشم‌نواز برای استفاده طولانی', colors: ['#E9E8F7', '#FCFBFF', '#6D54D9', '#DCD9F0'], sidebarColor: '#171D3B', topbarColor: '#24264B' },
-    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
+    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور با کنتراست بهتر', colors: ['#171821', '#242631', '#7449C8', '#A5A7B9'] },
     { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
     { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#477FAF', '#C9D5DF'] },
     { id: 'sage', name: 'سبز مریم‌گلی', description: 'طبیعی، ملایم و متعادل', colors: ['#EEF1EA', '#FAFCF7', '#71866C', '#CFD8C9'] },
