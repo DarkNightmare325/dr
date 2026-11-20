@@ -773,7 +773,7 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
       discountCategory: payment.discountCategory,
       discountEmployeeId: payment.discountEmployeeId,
       discountDoctorId: payment.discountDoctorId,
-      discountReason: payment.discountReason,
+      discountDeductFromSalary: payment.discountDeductFromSalary,
     })));
 }
 
