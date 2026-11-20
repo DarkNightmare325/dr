@@ -679,17 +679,21 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
     (canViewHidden || !treatment.isHiddenFromReception) &&
     (canViewInsuranceOnly || (!treatment.isInsuranceOnly && treatment.serviceRole !== 'insurance_claim'))
   );
-  if (canViewFinancials) return JSON.stringify(visibleTreatments);
-  return JSON.stringify(visibleTreatments.map(treatment => ({
-    ...treatment,
-    grossAmount: 0,
-    insuranceShare: 0,
-    patientShare: 0,
-    discount: 0,
-    discountReason: undefined,
-    netPayable: 0,
-    isFullySettled: undefined,
-  })));
+  return JSON.stringify(visibleTreatments.map(treatment => {
+    const safe = { ...treatment };
+    if (!canViewHidden) delete safe.isHiddenFromReception;
+    if (!canViewInsuranceOnly) delete safe.isInsuranceOnly;
+    if (!canViewFinancials) {
+      safe.grossAmount = 0;
+      safe.insuranceShare = 0;
+      safe.patientShare = 0;
+      safe.discount = 0;
+      safe.discountReason = undefined;
+      safe.netPayable = 0;
+      safe.isFullySettled = undefined;
+    }
+    return safe;
+  }));
 }
 function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');

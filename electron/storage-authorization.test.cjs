@@ -520,6 +520,8 @@ test('treatment list hides financial amounts unless the user has financial visib
     discountReason: 'approved',
     netPayable: 700000,
     isFullySettled: true,
+    isHiddenFromReception: false,
+    isInsuranceOnly: false,
     serviceName: 'Treatment',
   };
   const [restricted] = JSON.parse(sanitizeTreatmentList([treatment], {
@@ -527,6 +529,8 @@ test('treatment list hides financial amounts unless the user has financial visib
     permissions: ['view_treatments'],
   }));
   assert.equal(restricted.grossAmount, 0);
+  assert.equal(Object.hasOwn(restricted, 'isHiddenFromReception'), false);
+  assert.equal(Object.hasOwn(restricted, 'isInsuranceOnly'), false);
   assert.equal(restricted.insuranceShare, 0);
   assert.equal(restricted.patientShare, 0);
   assert.equal(restricted.discount, 0);
