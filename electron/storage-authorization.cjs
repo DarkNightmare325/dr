@@ -860,7 +860,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const manager = session?.role === 'manager';
   const canViewAll = manager || permissions.has('view_all_treatments');
   const canViewToday = canViewAll || [
-    'view_treatments', 'view_accounting', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
+    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
     'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments',
   ].some(permission => permissions.has(permission));
   if (!canViewToday) return JSON.stringify([]);

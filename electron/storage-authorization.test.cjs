@@ -637,7 +637,7 @@ test('patient creators submit the required national ID but cannot change existin
 });
 
 
-test('treatment list hides financial amounts unless the user has financial visibility', () => {
+test('treatment list hides financial amounts and accounting-only access does not expose treatment records', () => {
   const treatment = {
     id: 't-1',
     dateJalali: getCurrentJalaliDateTehran(),
@@ -667,15 +667,12 @@ test('treatment list hides financial amounts unless the user has financial visib
   assert.equal(restricted.isFullySettled, undefined);
   assert.equal(restricted.serviceName, 'Treatment');
 
-  const [accountingHistory] = JSON.parse(sanitizeTreatmentList([treatment], {
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_accounting'],
-  }));
-  assert.equal(accountingHistory.id, 't-1');
-  const [accountingOnly] = JSON.parse(sanitizeTreatmentList([treatment], {
+  })), []);
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList([treatment], {
     role: 'accountant', permissions: ['view_treatments', 'view_accounting'],
-  }));
-  assert.equal(accountingOnly.grossAmount, 0);
-  assert.equal(accountingOnly.netPayable, 0);
+  })), []);
 
   const historicalTreatments = [
     { ...treatment, id: 't-today', dateJalali: '1405/08/29' },
