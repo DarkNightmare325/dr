@@ -129,6 +129,7 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
 const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
   'view_all_patients',
+  'edit_patients',
   'view_financial_balance',
   'view_appointments',
   'create_appointments',
@@ -138,6 +139,9 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'approve_appointments',
   'view_treatments',
   'view_all_treatments',
+  'view_hidden_treatments',
+  'manage_hidden_treatments',
+  'view_insurance_only_treatments',
   'create_treatments',
   'edit_treatments',
   'delete_treatments',
