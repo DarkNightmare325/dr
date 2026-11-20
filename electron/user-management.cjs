@@ -46,11 +46,14 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
         new Set(candidate.permissions).size !== candidate.permissions.length ||
         candidate.permissions.some(permission =>
           !allowedPermissions.includes(permission) ||
-          NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+          (current.role !== 'manager' && NON_DELEGABLE_PERMISSION_IDS.has(permission)))) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
     }
     if (current.role === 'software_support') throw new Error('حساب پشتیبان از مسیر مدیریت کاربران قابل تغییر نیست.');
     const currentPermissions = Array.isArray(current.permissions) ? current.permissions : [];
+    // The manager owns every registered system capability, including grants
+    // that are intentionally non-delegable. Accept that exact immutable list,
+    // but never allow those grants to appear on ordinary staff accounts.
     if (current.role === 'manager' && JSON.stringify(candidate.permissions) !== JSON.stringify(currentPermissions)) {
       throw new Error('مجوزهای حساب مدیر از این مسیر قابل تغییر نیست.');
     }
