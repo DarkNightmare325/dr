@@ -1002,6 +1002,17 @@
   color: var(--primary-text) !important;
 }
 
+
+/* Additional neutral/error labels used by setup, recovery and staff screens. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#A7A8B8]"],[class~="text-[#D0CFDA]"],[class~="text-[#AFAEBB]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#F1BEC3]"]):not(button):not(button *) {
+  color: #B42336 !important;
+}
+
 /* Semantic status labels retain their meaning and remain legible on pale cards. */
 :root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
 :is([class~="text-[#2EC4A6]"],[class~="text-[#25b094]"],[class*="text-emerald-"],[class*="text-green-"]):not(button):not(button *) {
@@ -1166,3 +1177,11 @@
 /* Dark charcoal license gradient follows the safer charcoal action colors. */
 :root[data-theme='dark'] [class~="from-[#7652C8]"] { --tw-gradient-from: var(--primary) !important; }
 :root[data-theme='dark'] [class~="to-[#9B7AE8]"] { --tw-gradient-to: var(--primary-hover) !important; }
+
+
+/* Opaque success/danger controls need a darker fill so white labels stay legible. */
+:root[data-theme] [class~="bg-[#2EC4A6]"] { background-color: #176B55 !important; }
+:root[data-theme] [class~="bg-[#25b094]"] { background-color: #176B55 !important; }
+:root[data-theme] [class~="bg-[#EF5B6B]"] { background-color: #B42336 !important; }
+:root[data-theme] [class~="bg-[#EF5B6B]/90"] { background-color: color-mix(in srgb, #B42336 90%, var(--surface-1)) !important; }
+:root[data-theme] [class~="hover:bg-[#EF5B6B]"]:hover { background-color: #B42336 !important; }
