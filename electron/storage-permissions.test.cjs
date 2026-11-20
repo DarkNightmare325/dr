@@ -321,3 +321,17 @@ test('payroll permissions request only the redacted deduction projection, not pa
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'doctor_commission_payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_accounting'] }, 'payments', 'read'), true);
 });
+
+
+test('accounting summary does not implicitly grant treatment administration, tariff management or inventory access', () => {
+  const accounting = { role: 'accountant', permissions: ['view_accounting'] };
+  assert.equal(hasKeyPermission(accounting, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'expenses', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'insurance_receipts', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'treatments', 'read'), false);
+  assert.equal(hasKeyPermission(accounting, 'tariffs', 'read'), false);
+  assert.equal(hasKeyPermission(accounting, 'inventory', 'read'), false);
+  assert.equal(hasKeyPermission(accounting, 'inventory_tx', 'read'), false);
+});
