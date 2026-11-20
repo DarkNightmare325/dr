@@ -1233,7 +1233,7 @@ function getPatientInstallmentAccess(session) {
   // renderer: these grants can select a patient, but do not grant clinic-wide
   // installment visibility by themselves.
   const canViewPatient = session?.role === 'manager' || [
-    'view_patients', 'view_all_patients', 'view_financial_balance',
+    'view_patients', 'view_all_patients', 'edit_patients', 'view_financial_balance',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments',
