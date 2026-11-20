@@ -820,6 +820,23 @@ export const StaffPage: React.FC = () => {
 
       </div>
 
+      {!canViewShifts && !canViewStaffDirectory && !canViewPayroll && !canViewUsers && canCreateStaff && (
+        <div className="rounded-2xl border border-dashed border-[#3D4050] bg-[#242631]/70 px-5 py-8 text-center">
+          <UserPlus size={24} className="mx-auto text-[#2EC4A6]" />
+          <h3 className="mt-3 text-sm font-bold text-[#F4F3F8]">دسترسی ایجاد پرسنل</h3>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-6 text-[#A6A5B5]">
+            این حساب فقط مجوز ایجاد پرسنل دارد و به فهرست سایر کارکنان، شیفت‌ها، حقوق یا حساب‌های کاربری دسترسی ندارد.
+          </p>
+          <button
+            type="button"
+            onClick={handleOpenAddStaff}
+            className="mt-4 h-10 rounded-xl bg-[#2EC4A6] px-4 text-xs font-bold text-[#171821] transition hover:bg-[#25b094]"
+          >
+            تعریف پرسنل جدید
+          </button>
+        </div>
+      )}
+
       {/* TAB 1: SHIFTS */}
       {activeTab === 'shifts' && canViewShifts && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
