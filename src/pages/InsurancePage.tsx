@@ -349,6 +349,18 @@ export const InsurancePage: React.FC = () => {
     setIsTariffModalOpen(true);
   };
 
+  const handleSetTariffActive = (tariff: TariffItem, nextActive: boolean) => {
+    if (nextActive ? !canApproveTariffs : !canDeleteTariffs) {
+      alert(nextActive ? 'مجوز تأیید و فعال‌سازی نسخه تعرفه برای این حساب فعال نیست.' : 'مجوز غیرفعال‌سازی نسخه تعرفه برای این حساب فعال نیست.');
+      return;
+    }
+    if (!updateTariff(tariff.id, { isActive: nextActive })) {
+      alert('تغییر وضعیت نسخه تعرفه انجام نشد؛ مجوز یا سوابق نسخه را بررسی کنید.');
+      return;
+    }
+    alert(nextActive ? 'نسخه تعرفه تأیید و فعال شد.' : 'نسخه تعرفه غیرفعال شد؛ سوابق درمان قبلی حفظ شدند.');
+  };
+
   const handleAddTariffSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (editingTariffId ? !canEditTariffs : !canCreateTariffs) {
@@ -915,7 +927,8 @@ export const InsurancePage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <span className={t.isActive === false ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}>{t.isActive === false ? 'غیرفعال' : 'فعال'}</span>
                           {canEditTariffs && <button type="button" onClick={() => handleOpenEditTariff(t)} className="px-2 py-1 rounded bg-[#343644] text-[#B9B8C8]">ویرایش</button>}
-                          {canDeleteTariffs && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) deactivateTariff(t.id); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">غیرفعال‌سازی</button>}
+                          {canDeleteTariffs && t.isActive !== false && <button type="button" onClick={() => { if (confirm('این نسخه فقط از انتخاب‌های ثبت درمان حذف می‌شود و سوابق قبلی حفظ خواهند شد. ادامه می‌دهید؟')) handleSetTariffActive(t, false); }} className="px-2 py-1 rounded bg-[#343644] text-[#EF8B96]">غیرفعال‌سازی</button>}
+                          {canApproveTariffs && t.isActive === false && <button type="button" onClick={() => handleSetTariffActive(t, true)} className="px-2 py-1 rounded bg-[#343644] text-[#2EC4A6]">تأیید و فعال‌سازی</button>}
                         </div>
                       </td>
                     </tr>
