@@ -660,8 +660,8 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments') || permissions.has('view_accounting');
-  const canViewToday = canViewAll || permissions.has('view_treatments') || permissions.has('view_accounting');
+  const canViewAll = manager || permissions.has('view_all_treatments');
+  const canViewToday = canViewAll || permissions.has('view_treatments');
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('view_accounting');
@@ -686,8 +686,8 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
 function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewAll = session?.role === 'manager' || permissions.has('view_all_payments') || permissions.has('view_accounting');
-  const canViewToday = canViewAll || permissions.has('view_payments') || permissions.has('view_accounting');
+  const canViewAll = session?.role === 'manager' || permissions.has('view_all_payments');
+  const canViewToday = canViewAll || permissions.has('view_payments');
   if (canViewAll) return JSON.stringify(payments);
   if (!canViewToday) return JSON.stringify([]);
   return JSON.stringify(payments.filter(payment => normalizeJalaliDate(payment.dateJalali) === today));
@@ -1332,10 +1332,10 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
         throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
-          !manager && !session.permissions.includes('create_insurance_only_treatments')) {
+          !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
         throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
       }
-      if (next.isHiddenFromReception && !manager && !session.permissions.includes('manage_hidden_treatments')) {
+      if (next.isHiddenFromReception && !manager && (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
         throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
       }
       if (usersRaw !== undefined && !actor) throw new Error('حساب ثبت‌کننده درمان معتبر نیست.');

@@ -1314,11 +1314,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
     if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
-    if (tData.isInsuranceOnly && !hasPermission(currentUser, 'create_insurance_only_treatments')) {
+    if (tData.isInsuranceOnly && (!hasPermission(currentUser, 'view_insurance_only_treatments') || !hasPermission(currentUser, 'create_insurance_only_treatments'))) {
       logAuditEvent('ثبت درمان', 'رد ثبت خدمت صرفاً بیمه‌ای فاقد مجوز', 'مجوز مستقل ثبت خدمت صرفاً بیمه‌ای برای این حساب فعال نیست.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
-    if (tData.isHiddenFromReception && !canManageHiddenTreatments(currentUser)) {
+    if (tData.isHiddenFromReception && (!hasPermission(currentUser, 'view_hidden_treatments') || !canManageHiddenTreatments(currentUser))) {
       logAuditEvent('ثبت درمان', 'رد ثبت خدمت مخفی فاقد مجوز', 'مجوز مستقل مدیریت درمان مخفی برای این حساب فعال نیست.', `پرونده ${tData.fileNumber}`, 'failure');
       return null;
     }
@@ -3313,8 +3313,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));
   const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
-  const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments') || hasPermission(currentUser, 'view_hidden_treatments') || hasPermission(currentUser, 'manage_hidden_treatments') || hasPermission(currentUser, 'view_accounting');
-  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+  const canViewTreatments = hasPermission(currentUser, 'view_treatments') || hasPermission(currentUser, 'view_all_treatments');
+  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'view_all_payments');
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
   const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_accounting');
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);

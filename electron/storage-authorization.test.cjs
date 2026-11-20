@@ -283,6 +283,13 @@ test('treatments cannot be created or edited with unrelated permissions or delet
   assert.throws(() => mergeTreatments([{ ...original[0], insurerId: 'ins-1', insuranceShare: 10 }], [], { role: 'manager', permissions: [] }, undefined, today), /درمان بیمه‌ای/);
   assert.throws(() => mergeTreatments([{ ...original[0], insuranceName: 'بیمه رازی' }], [], { role: 'manager', permissions: [] }, undefined, today), /درمان بیمه‌ای/);
 });
+test('insurance-only and hidden treatment flags require both view and create/manage grants', () => {
+  const today = getCurrentJalaliDateTehran();
+  const record = [{ id: 't-flag', dateJalali: today, serviceRole: 'performed', isInsuranceOnly: true, grossAmount: 100, insuranceShare: 0, patientShare: 100, discount: 0, netPayable: 100 }];
+  assert.throws(() => mergeTreatments([], record, { role: 'assistant', permissions: ['create_treatments', 'create_insurance_only_treatments'] }, undefined, today), /ثبت خدمات صرفاً بیمه‌ای/);
+  assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
+});
+
 test('payment edits require explicit permission, preserve receipt identity and remain auditable', () => {
   const today = getCurrentJalaliDateTehran();
   const original = [{
