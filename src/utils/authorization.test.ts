@@ -642,6 +642,15 @@ test('operational personnel selectors are least-privilege and separate from the 
   assert.deepEqual(discountOnly.map(item => item.id), ['assistant-1', 'receptionist-1']);
   assert.equal(discountOnly.some(item => item.role === 'doctor'), false);
 
+  const doctorSettlement = filterStaffListForPermission(
+    { role: 'accountant', permissions: ['settle_doctors'] }, roster,
+  );
+  assert.deepEqual(doctorSettlement.map(item => item.id), ['doctor-1']);
+  assert.equal(doctorSettlement[0].baseRate, 900000);
+  assert.equal(doctorSettlement[0].bankInfo, 'doctor-bank');
+  assert.equal(doctorSettlement[0].phone, '');
+  assert.equal(doctorSettlement[0].notes, undefined);
+
   const directory = filterStaffListForPermission(
     { role: 'receptionist', permissions: ['view_staff'] }, roster,
   );
