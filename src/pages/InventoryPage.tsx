@@ -32,11 +32,17 @@ export const InventoryPage: React.FC = () => {
   const canEditInventory = canManageInventory || hasPermission(currentUser, 'edit_inventory_items');
   const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
   const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
-  const canExportInventory = hasPermission(currentUser, 'export_inventory');
+  const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') || canManageInventory ||
+    hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') ||
+    hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
+  const canExportInventory = hasPermission(currentUser, 'export_inventory') && canReadInventoryCatalogue;
   const canViewInventoryTransactions = canManageInventory ||
     hasPermission(currentUser, 'view_inventory_transactions') ||
+    hasPermission(currentUser, 'adjust_inventory') ||
     hasPermission(currentUser, 'view_accounting');
-  const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>(() =>
+    !canReadInventoryCatalogue && canViewInventoryTransactions ? 'transactions' : 'all'
+  );
   const [itemSearch, setItemSearch] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState<InventoryCategoryFilter>('all');
   const [transactionSearch, setTransactionSearch] = useState('');
