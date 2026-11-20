@@ -793,3 +793,29 @@ test('payment projection combines today receipts with historical payroll-only de
   );
   assert.deepEqual(allHistory, rows);
 });
+
+
+test('treatment creation can read referral cap inputs without revealing policy identity or patient balance', () => {
+  const patient = {
+    id: 'p-treatment', fileNumber: 15, nationalId: '1234567890', firstName: 'A', lastName: 'B',
+    gender: '', mobile: '', primaryDoctorId: '', primaryDoctorName: '',
+    imagingHandedToReception: false, registrationDateJalali: '1405/08/29',
+    lastVisitJalali: '', balance: 900000, isActive: true,
+    insuranceNumber: 'SECRET-POLICY', insuranceExpiry: '1406/01/01',
+    referralLetters: [{
+      id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One', number: 'R-10',
+      dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
+      preOpPhotoReceived: true, createdAtJalali: '1405/08/29',
+    }],
+  } as unknown as import('../types').Patient;
+
+  const scoped = redactPatientForPermission({ role: 'doctor', permissions: ['create_treatments'] }, patient);
+  assert.equal(scoped.insuranceNumber, undefined);
+  assert.equal(scoped.insuranceExpiry, undefined);
+  assert.equal(scoped.balance, 0);
+  assert.deepEqual(scoped.referralLetters, [{
+    id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One', number: 'R-10',
+    dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
+    createdAtJalali: '1405/08/29',
+  }]);
+});
