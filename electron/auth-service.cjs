@@ -326,11 +326,11 @@ class ClinicAuthService {
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
     const allowedRoles = new Set(Object.keys(permissionRegistry.roleTemplates));
+    if (input.role === 'manager' || input.role === 'software_support') {
+      throw new Error('ساخت حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
+    }
     if (!allowedRoles.has(input.role)) {
       throw new Error('اطلاعات حساب کاربری معتبر نیست.');
-    }
-    if (input.role === 'manager' || input.role === 'software_support') {
-      throw new Error('اطلاعات حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
     }
     const permissions = Array.isArray(input.permissions)
       ? [...input.permissions]
