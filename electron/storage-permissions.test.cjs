@@ -160,6 +160,18 @@ test('insurance manager permission template includes submission and payment work
 });
 
 
+test('insurance reviewers can read claim and prior receipt data but cannot write receipt records', () => {
+  const reviewer = { role: 'insurance_manager', permissions: ['approve_insurance'] };
+  const receiver = { role: 'insurance_manager', permissions: ['receive_insurance_payments'] };
+  assert.equal(hasKeyPermission(reviewer, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(reviewer, 'insurance_receipts', 'read'), true);
+  assert.equal(hasKeyPermission(reviewer, 'claims', 'write'), true);
+  assert.equal(hasKeyPermission(reviewer, 'insurance_receipts', 'write'), false);
+  assert.equal(hasKeyPermission(receiver, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'read'), true);
+  assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'write'), true);
+});
+
 test('insurance submission and receipt worklists can read insurer identities but not tariffs', () => {
   const submitter = { role: 'insurance_manager', permissions: ['submit_insurance_claims'] };
   const receiver = { role: 'insurance_manager', permissions: ['receive_insurance_payments'] };
@@ -177,7 +189,8 @@ test('granular insurer and tariff operators can read only the directories they m
     const user = { role: 'insurance_manager', permissions: [permission] };
     assert.equal(hasKeyPermission(user, 'insurers', 'read'), true, permission + ' should read insurer directory');
     assert.equal(hasKeyPermission(user, 'tariffs', 'read'), false, permission + ' should not read tariff directory');
-    assert.equal(hasKeyPermission(user, 'claims', 'read'), false, permission + ' should not read patient claim worklists');
+    assert.equal(hasKeyPermission(user, 'claims', 'read'), permission === 'approve_insurance',
+      permission + ' should read claim review data only when authorized to approve claims');
   }
   for (const permission of ['create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs']) {
     const user = { role: 'insurance_manager', permissions: [permission] };
