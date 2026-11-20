@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission } from './authorization';
 import type { InstallmentPlan, User } from '../types';
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -412,6 +412,25 @@ test('claim submitters get referral patient context without insurance receipt ac
   assert.equal(canViewInsuranceWorklist(submitter), true);
   assert.equal(canViewInsuranceReferralPatients(submitter), true);
   assert.equal(canViewInsuranceReceipts(submitter), false);
+});
+
+test('insurance approvers can read claim decisions and receipt totals without referral-patient access', () => {
+  const approver: Pick<User, 'role' | 'permissions'> = {
+    role: 'insurance_manager', permissions: ['approve_insurance'],
+  };
+  assert.equal(canViewInsuranceWorklist(approver), true);
+  assert.equal(canViewInsuranceReceipts(approver), true);
+  assert.equal(canViewInsuranceReferralPatients(approver), false);
+  assert.equal(canAccessPatientRecords(approver), false);
+});
+
+test('view_reports opens the report workspace independently of accounting and does not grant report sources', () => {
+  const reportViewer: Pick<User, 'role' | 'permissions'> = {
+    role: 'assistant', permissions: ['view_reports'],
+  };
+  assert.equal(canAccessClinicModule(reportViewer, 'reports'), true);
+  assert.equal(hasPermission(reportViewer, 'view_accounting'), false);
+  assert.equal(hasPermission(reportViewer, 'view_patients'), false);
 });
 
 test('insurance payment receivers get claim and receipt worklists without referral patient context', () => {
