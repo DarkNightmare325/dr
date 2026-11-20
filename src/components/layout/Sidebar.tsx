@@ -138,9 +138,12 @@ export const Sidebar: React.FC = () => {
     }
 
     if (item.id === 'staff') {
-      return currentUser?.role === 'manager' ||
-        currentUser?.permissions?.includes('view_staff') ||
-        currentUser?.permissions?.includes('view_users');
+      return currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.some(permission =>
+        ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
+          'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts',
+          'view_payroll', 'manage_payroll_adjustments', 'settle_doctors',
+          'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)
+      ));
     }
 
     // A print permission alone must not expose patient, treatment, appointment or insurance data.
