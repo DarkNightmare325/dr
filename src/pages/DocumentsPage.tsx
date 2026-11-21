@@ -283,7 +283,7 @@ export const DocumentsPage: React.FC = () => {
             />
             <button
               onClick={handleSearch}
-              className="h-9 px-3.5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0"
+              className="h-9 px-3.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl shrink-0"
             >
               بارگذاری
             </button>
@@ -301,7 +301,7 @@ export const DocumentsPage: React.FC = () => {
       <div className="bg-[#171821] p-6 rounded-2xl flex justify-center">
         {canViewAnyPatientDocument && selectedTemplate !== 'insurance_list' && !activePatient ? (
           <div className="w-full max-w-3xl rounded-2xl border border-dashed border-[#55586A] bg-[#242631] p-10 text-center space-y-3">
-            <FileText size={32} className="mx-auto text-[#8B5CF6]" />
+            <FileText size={32} className="mx-auto text-[#59A7F5]" />
             <h3 className="text-sm font-bold text-[#F4F3F8]">ابتدا پرونده بیمار را انتخاب کنید</h3>
             <p className="text-xs text-[#B9B8C8]">برای جلوگیری از نمایش اطلاعات نمونه یا بیمار اشتباه، پیش‌نمایش اسناد درمان و کارت نوبت فقط پس از انتخاب پرونده نمایش داده می‌شود.</p>
           </div>
