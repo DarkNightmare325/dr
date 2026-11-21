@@ -357,10 +357,10 @@ class ClinicAuthService {
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
         !allowedRoles.has(input.role) || input.role === 'manager' || input.role === 'software_support' ||
         typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
-        input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
+        input.roleTitle.length > 60 || !permissions || permissions.length === 0 || new Set(permissions).size !== permissions.length ||
         permissions.some(permission => typeof permission !== 'string' ||
           !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
-      throw new Error('اطلاعات حساب کاربری یا فهرست مجوزها معتبر نیست.');
+      throw new Error('اطلاعات حساب کاربری معتبر نیست؛ فهرست مجوزها نیز باید معتبر باشد.');
     }
     const users = this.readUsers();
     if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');

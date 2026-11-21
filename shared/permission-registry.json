@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -770,7 +770,6 @@
       "select_doctors",
       "view_referral_letters",
       "create_referral_letters",
-      "view_all_patients",
       "print_patients",
       "select_assistants"
     ],

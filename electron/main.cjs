@@ -4,7 +4,7 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
-const { hasKeyPermission } = require('./storage-permissions.cjs');
+const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
 const { createClinicStorageSetManyIpcHandler } = require('./storage-write-handler.cjs');
 const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate, createWorkDaySnapshotFromRecords } = require('./storage-authorization.cjs');
 
@@ -618,7 +618,8 @@ ipcMain.on('clinic-storage:get', (event, key) => {
       return;
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
-    if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
+    const limitedTreatmentTariffRead = key === 'tariffs' && canReadTreatmentTariffCatalog(activeSession);
+    if (!hasKeyPermission(activeSession, key, 'read') && !limitedTreatmentTariffRead) { event.returnValue = { ok: true, value: null }; return; }
     event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });

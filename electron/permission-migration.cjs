@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 14;
+const PERMISSION_SCHEMA_VERSION = 15;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -66,9 +66,10 @@ function normalizePermissions(user) {
   // Keep older receptionist accounts aligned with the current directory workflow.
   // Schema 10 removed dashboard access and historically granted national-ID visibility;
   // schema 11 enabled patient-directory reads; schema 12 added scoped ledger visibility;
-  // schema 13 enabled full patient-directory, printing and assistant selection;
-  // schema 14 removes the former default national-ID grant. Managers may still
-  // explicitly reassign it after migration when a specific receptionist needs it.
+  // schema 13 added the historical clinic-wide patient grant, patient printing
+  // and assistant selection; schema 14 removed default national-ID visibility;
+  // schema 15 removes the legacy clinic-wide history grant. Explicit grants made
+  // after schema 15 are retained on subsequent migrations.
   if (user.role === 'receptionist') {
     const receptionistPermissions = [...permissions];
     if ((user.permissionSchemaVersion ?? 0) < 10) {
@@ -96,6 +97,10 @@ function normalizePermissions(user) {
     if ((user.permissionSchemaVersion ?? 0) < 14) {
       const nationalIdIndex = receptionistPermissions.indexOf('view_national_id');
       if (nationalIdIndex >= 0) receptionistPermissions.splice(nationalIdIndex, 1);
+    }
+    if ((user.permissionSchemaVersion ?? 0) < 15) {
+      const clinicWideHistoryIndex = receptionistPermissions.indexOf('view_all_patients');
+      if (clinicWideHistoryIndex >= 0) receptionistPermissions.splice(clinicWideHistoryIndex, 1);
     }
     return receptionistPermissions;
   }

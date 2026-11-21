@@ -778,12 +778,13 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
 
-    // The Renderer may receive zeroed balances when it lacks a balance-view grant.
-    // Derive valid ledger changes from Main-validated financial records and preserve
-    // the stored ledger for unrelated edits instead of trusting a redacted snapshot.
+    // Balance values are redacted to zero when the Renderer lacks ledger visibility.
+    // Accept that explicit placeholder, but reject every other unverified change.
+    // A zero-based Renderer may also send only the exact Main-derived delta.
     if (session.role !== 'manager') {
       const canViewPatientLedgerBalances = session.permissions.includes('view_financial_balance') ||
         session.permissions.includes('view_patient_payment_balance');
+      const hasIncomingBalance = Object.prototype.hasOwnProperty.call(patient, 'balance');
       const patientBalanceDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
       const previousBalance = previous.balance ?? 0;
       const expectedBalance = patientBalanceDelta === undefined
@@ -791,9 +792,14 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
         throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
-      // When the Renderer has no ledger-view grant its value is a redacted
-      // placeholder, not an authorization request. Ignore it and apply only
-      // the Main-derived delta; otherwise preserve the stored balance.
+      const redactedBalancePlaceholder = !canViewPatientLedgerBalances && hasIncomingBalance &&
+        (patient.balance === 0 || (patientBalanceDelta !== undefined && patient.balance === patientBalanceDelta));
+      const unchangedBalanceWithoutDelta = patientBalanceDelta === undefined &&
+        hasIncomingBalance && patient.balance === previousBalance;
+      if (hasIncomingBalance && patient.balance !== expectedBalance &&
+          !redactedBalancePlaceholder && !unchangedBalanceWithoutDelta) {
+        throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
+      }
       if (patientBalanceDelta !== undefined) {
         candidate.balance = expectedBalance;
       } else if (!canViewPatientLedgerBalances) {
@@ -801,6 +807,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         else delete candidate.balance;
       }
 
+      const hasIncomingInstallmentBalance = Object.prototype.hasOwnProperty.call(patient, 'installmentBalance');
       const installmentBalanceDelta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber);
       const previousInstallmentBalance = previous.installmentBalance ?? 0;
       const expectedInstallmentBalance = installmentBalanceDelta === undefined
@@ -808,8 +815,14 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousInstallmentBalance) || !Number.isSafeInteger(expectedInstallmentBalance)) {
         throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
-      // As with debt balances, an installment balance omitted or zeroed in a
-      // restricted projection cannot be used to edit the authoritative ledger.
+      const redactedInstallmentPlaceholder = !canViewPatientLedgerBalances &&
+        hasIncomingInstallmentBalance && patient.installmentBalance === 0;
+      const unchangedInstallmentWithoutDelta = installmentBalanceDelta === undefined &&
+        hasIncomingInstallmentBalance && patient.installmentBalance === previousInstallmentBalance;
+      if (hasIncomingInstallmentBalance && patient.installmentBalance !== expectedInstallmentBalance &&
+          !redactedInstallmentPlaceholder && !unchangedInstallmentWithoutDelta) {
+        throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده و با تغییر دقیق محاسبه‌شده مجاز است.');
+      }
       if (installmentBalanceDelta !== undefined) {
         candidate.installmentBalance = expectedInstallmentBalance;
       } else if (!canViewPatientLedgerBalances) {

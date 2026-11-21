@@ -566,7 +566,7 @@ test('insurance manager staff can be linked to an insurance_manager account', as
 });
 
 
-test('new login accounts cannot be created with retired clinic roles', async () => {
+test('new login accounts cannot be created without a delegable permission grant', async () => {
   const staff = [
     { id: 'legacy-accountant', fullName: 'Legacy Accountant', role: 'accountant', status: 'active' },
     { id: 'legacy-tech', fullName: 'Legacy Technical Manager', role: 'tech_admin', status: 'active' },
@@ -638,10 +638,10 @@ test('receptionist template enables daily reception tasks without broad clinic-w
     'view_patients', 'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'view_payments', 'create_payments', 'view_patient_payment_balance',
-    'view_referral_letters', 'create_referral_letters', 'view_patient_installments', 'pay_installments',
+    'view_referral_letters', 'create_referral_letters', 'pay_installments',
   ]) assert.ok(permissions.has(required), 'receptionist workflow missing ' + required);
   for (const notGranted of [
-    'view_all_patients', 'view_national_id', 'view_financial_balance',
+    'view_all_patients', 'view_patient_installments', 'view_national_id', 'view_financial_balance',
     'view_all_payments', 'manage_tariffs', 'manage_installments', 'delete_payments',
     'manage_staff', 'manage_features', 'view_audit',
   ]) assert.ok(!permissions.has(notGranted), 'receptionist preset is too broad: ' + notGranted);

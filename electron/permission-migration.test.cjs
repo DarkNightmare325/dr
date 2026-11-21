@@ -42,7 +42,7 @@ test('predefined role templates contain only known delegable permission IDs', ()
   }
   assert.equal(registry.roleTemplates.receptionist.includes('view_dashboard'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_national_id'), false);
-  assert.equal(registry.roleTemplates.receptionist.includes('view_all_patients'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_all_patients'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('print_patients'), true);
   assert.equal(registry.roleTemplates.receptionist.includes('select_assistants'), true);
   assert.equal(registry.roleTemplates.receptionist.includes('view_patient_installments'), false);
@@ -293,13 +293,13 @@ test('new staff selector permissions survive migration without granting staff di
   assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
   assert.deepEqual(store.users()[0].permissions, [
     'select_doctors', 'view_patients', 'view_patient_payment_balance',
-    'view_all_patients', 'print_patients', 'select_assistants',
+    'print_patients', 'select_assistants',
   ]);
   assert.equal(store.users()[0].permissions.includes('view_staff'), false);
 });
 
 
-test('schema 14 removes the old default national ID grant while preserving the receptionist workflow', () => {
+test('schema 15 removes legacy national-ID and clinic-wide patient grants', () => {
   const store = makeStore([{
     id: 'receptionist-legacy',
     username: 'reception',
@@ -312,12 +312,12 @@ test('schema 14 removes the old default national ID grant while preserving the r
 
   const result = migratePermissionSchema(store);
   const user = store.users()[0];
-  assert.equal(result.version, 14);
+  assert.equal(result.version, 15);
   assert.equal(user.permissions.includes('view_dashboard'), false);
   assert.equal(user.permissions.includes('view_national_id'), false);
   assert.equal(user.permissions.includes('view_patients'), true);
   assert.equal(user.permissions.includes('view_patient_payment_balance'), true);
-  assert.equal(user.permissions.includes('view_all_patients'), true);
+  assert.equal(user.permissions.includes('view_all_patients'), false);
   assert.equal(user.permissions.includes('print_patients'), true);
   assert.equal(user.permissions.includes('select_assistants'), true);
   assert.equal(user.permissions.includes('view_financial_balance'), false);
@@ -325,10 +325,10 @@ test('schema 14 removes the old default national ID grant while preserving the r
   assert.equal(user.permissions.includes('view_all_installments'), false);
   assert.equal(user.permissions.includes('view_patient_installments'), false);
   assert.equal(user.passwordHash, 'unchanged-hash');
-  assert.equal(user.permissionSchemaVersion, 14);
+  assert.equal(user.permissionSchemaVersion, 15);
 });
 
-test('schema 14 keeps directory, print and assistant selection without granting national ID or accounting', () => {
+test('schema 15 keeps directory, print and assistant selection without broad history or accounting access', () => {
   const store = makeStore([{
     id: 'receptionist-directory', username: 'reception-directory', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
@@ -345,14 +345,14 @@ test('schema 14 keeps directory, print and assistant selection without granting 
   assert.equal(user.permissions.includes('view_financial_balance'), false);
   assert.equal(user.permissions.includes('edit_patients'), false);
   assert.equal(user.permissions.includes('view_dashboard'), false);
-  assert.equal(user.permissions.includes('view_all_patients'), true);
+  assert.equal(user.permissions.includes('view_all_patients'), false);
   assert.equal(user.permissions.includes('print_patients'), true);
   assert.equal(user.permissions.includes('select_assistants'), true);
-  assert.equal(user.permissionSchemaVersion, 14);
+  assert.equal(user.permissionSchemaVersion, 15);
   assert.equal(user.passwordHash, 'unchanged-hash');
 });
 
-test('schema 14 does not re-grant manually revoked receptionist permissions after migration', () => {
+test('schema 15 does not re-grant manually revoked receptionist permissions after migration', () => {
   const store = makeStore([{
     id: 'receptionist-current', username: 'reception-current', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
@@ -362,15 +362,34 @@ test('schema 14 does not re-grant manually revoked receptionist permissions afte
   migratePermissionSchema(store);
   const user = store.users()[0];
   assert.deepEqual(user.permissions, ['view_patients']);
-  assert.equal(user.permissionSchemaVersion, 14);
+  assert.equal(user.permissionSchemaVersion, 15);
 });
 
 
-test('schema 14 retains national-ID visibility only when explicitly granted after migration', () => {
+
+test('schema 15 removes the legacy clinic-wide patient grant but preserves later explicit grants', () => {
+  const legacyStore = makeStore([{
+    id: 'receptionist-legacy-wide', username: 'reception-wide', role: 'receptionist',
+    isActive: true, passwordHash: 'unchanged-hash',
+    permissions: ['view_patients', 'view_all_patients'], permissionSchemaVersion: 14,
+  }]);
+  migratePermissionSchema(legacyStore);
+  assert.deepEqual(legacyStore.users()[0].permissions, ['view_patients']);
+
+  const explicitlyGrantedStore = makeStore([{
+    id: 'receptionist-explicit-wide', username: 'reception-explicit-wide', role: 'receptionist',
+    isActive: true, passwordHash: 'unchanged-hash',
+    permissions: ['view_patients', 'view_all_patients'], permissionSchemaVersion: 15,
+  }]);
+  migratePermissionSchema(explicitlyGrantedStore);
+  assert.deepEqual(explicitlyGrantedStore.users()[0].permissions, ['view_patients', 'view_all_patients']);
+});
+
+test('schema 15 retains national-ID visibility only when explicitly granted after migration', () => {
   const store = makeStore([{
     id: 'receptionist-explicit-id', username: 'reception-explicit-id', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
-    permissions: ['view_patients', 'view_national_id'], permissionSchemaVersion: 14,
+    permissions: ['view_patients', 'view_national_id'], permissionSchemaVersion: 15,
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, ['view_patients', 'view_national_id']);
