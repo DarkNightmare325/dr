@@ -45,6 +45,7 @@ test('predefined role templates contain only known delegable permission IDs', ()
   assert.equal(registry.roleTemplates.receptionist.includes('view_all_patients'), true);
   assert.equal(registry.roleTemplates.receptionist.includes('print_patients'), true);
   assert.equal(registry.roleTemplates.receptionist.includes('select_assistants'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_patient_installments'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_financial_balance'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_accounting'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_patient_payment_balance'), true);
@@ -305,7 +306,7 @@ test('schema 13 updates existing receptionist grants for the full recommended wo
     role: 'receptionist',
     isActive: true,
     passwordHash: 'unchanged-hash',
-    permissions: ['view_dashboard', 'view_patients', 'create_appointments'],
+    permissions: ['view_dashboard', 'view_patients', 'view_patient_installments', 'create_appointments'],
     permissionSchemaVersion: 9,
   }]);
 
@@ -322,6 +323,7 @@ test('schema 13 updates existing receptionist grants for the full recommended wo
   assert.equal(user.permissions.includes('view_financial_balance'), false);
   assert.equal(user.permissions.includes('view_accounting'), false);
   assert.equal(user.permissions.includes('view_all_installments'), false);
+  assert.equal(user.permissions.includes('view_patient_installments'), false);
   assert.equal(user.passwordHash, 'unchanged-hash');
   assert.equal(user.permissionSchemaVersion, 13);
 });
@@ -341,7 +343,6 @@ test('schema 13 adds directory, print and assistant selection without granting a
   assert.ok(user.permissions.includes('create_treatments'));
   assert.ok(user.permissions.includes('create_appointments'));
   assert.equal(user.permissions.includes('view_financial_balance'), false);
-  assert.equal(user.permissions.includes('view_all_patients'), false);
   assert.equal(user.permissions.includes('edit_patients'), false);
   assert.equal(user.permissions.includes('view_dashboard'), false);
   assert.equal(user.permissions.includes('view_all_patients'), true);

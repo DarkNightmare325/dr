@@ -87,6 +87,10 @@ function normalizePermissions(user) {
       for (const permission of ['view_all_patients', 'print_patients', 'select_assistants']) {
         if (!receptionistPermissions.includes(permission)) receptionistPermissions.push(permission);
       }
+      // Receptionists may register/pay the selected patient's installments, but
+      // the detailed plan/status view remains a separately granted capability.
+      const installmentDetailsIndex = receptionistPermissions.indexOf('view_patient_installments');
+      if (installmentDetailsIndex >= 0) receptionistPermissions.splice(installmentDetailsIndex, 1);
     }
     return receptionistPermissions;
   }

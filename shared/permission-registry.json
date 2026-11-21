@@ -765,7 +765,6 @@
       "create_zero_discount_receipts",
       "print_payments",
       "view_patient_payment_balance",
-      "view_patient_installments",
       "create_installment_plans",
       "pay_installments",
       "print_documents",
