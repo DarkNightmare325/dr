@@ -441,7 +441,7 @@
 }
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#B9B8C8]"],
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#85869A]"] { color: #B9BFDE !important; }
-:root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#8B5CF6]"] { color: #C4B8FF !important; }
+:root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#8B5CF6]"] { color: #9CCBFA !important; }
 :root[data-theme='midnight-lavender'] .app-footer {
   background: linear-gradient(100deg, #1B202A 0%, #252E3A 100%) !important;
   border-color: #3D4654 !important;
@@ -552,7 +552,7 @@
 :root[data-theme='midnight-lavender'] [class~="border-[#8B5CF6]/60"] { border-color: rgba(109,84,217,.60) !important; }
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-track { background: #E7E6F4; }
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb { background: #C5C0E4; border-radius: 999px; }
-:root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+:root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb:hover { background: var(--info); }
 :root[data-theme='midnight-lavender'] ::selection { background: #D6E6F8; color: #24364B; }
 
 
