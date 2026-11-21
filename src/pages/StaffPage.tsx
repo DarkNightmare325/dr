@@ -45,7 +45,21 @@ const getSuggestedRolePermissions = (role: UserRole | ''): Permission[] => {
 };
 
 // Permission groups for easy toggling
-const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
+type PermissionTreeNode = {
+  label: string;
+  permission: Permission;
+  children?: PermissionTreeNode[];
+};
+type PermissionOption = { key: Permission; label: string; depth: number };
+const flattenPermissionTree = (node: PermissionTreeNode, depth = 0): PermissionOption[] => [
+  { key: node.permission, label: node.label, depth },
+  ...(node.children || []).flatMap(child => flattenPermissionTree(child, depth + 1)),
+];
+const PATIENT_PERMISSION_OPTIONS = flattenPermissionTree(
+  permissionRegistry.permissionTree.patients as PermissionTreeNode,
+);
+
+const PERMISSION_GROUPS: { groupName: string; permissions: PermissionOption[] }[] = [
   {
     groupName: 'داشبورد و گزارش‌ها',
     permissions: [
@@ -55,18 +69,8 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     ],
   },
   {
-    groupName: 'پرونده بیماران',
-    permissions: [
-      { key: 'view_patients', label: 'مشاهده پرونده بیماران' },
-      { key: 'view_all_patients', label: 'مشاهده کل لیست بیماران (بدون جستجو)' },
-      { key: 'view_national_id', label: 'مشاهده کد ملی کامل بیماران' },
-      { key: 'create_patients', label: 'تشکیل پرونده بیمار جدید' },
-      { key: 'edit_patients', label: 'ویرایش مشخصات پرونده' },
-      { key: 'view_referral_letters', label: 'مشاهده معرفی‌نامه‌های بیمار' },
-      { key: 'create_referral_letters', label: 'ثبت معرفی‌نامه جدید' },
-      { key: 'edit_referral_letters', label: 'ویرایش معرفی‌نامه ثبت‌شده' },
-      { key: 'view_financial_balance', label: 'مشاهده مانده‌حساب و بدهی در پرونده' },
-    ],
+    groupName: 'پرونده بیماران · ساختار شاخه‌ای',
+    permissions: PATIENT_PERMISSION_OPTIONS,
   },
   {
     groupName: 'نوبت‌دهی',
@@ -1454,6 +1458,7 @@ export const StaffPage: React.FC = () => {
                             return (
                               <label
                                 key={p.key}
+                                style={{ marginRight: p.depth * 10 }}
                                 title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
                                 className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
@@ -1581,6 +1586,7 @@ export const StaffPage: React.FC = () => {
                       return (
                         <label
                           key={perm.key}
+                          style={{ marginRight: perm.depth * 12 }}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                             isChecked
                               ? 'bg-[#367DC3] border-[#59A7F5]/60 text-white'

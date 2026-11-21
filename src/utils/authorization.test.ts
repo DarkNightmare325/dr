@@ -53,13 +53,27 @@ test('insurance report preview and print require patient, insurance, treatment a
   assert.equal(canPrintDocumentTemplate(printer, 'insurance_report_form'), true);
 });
 
-test('treatment action grants open the patient-record workflow while modifiers do not grant standalone access', () => {
+test('patient page entry requires its dedicated menu permission, independently from data operations', () => {
+  const pageAccess: TestPermissionSubject = { role: 'doctor', permissions: ['access_patients_page'] };
+  assert.equal(canAccessClinicModule(pageAccess, 'patients'), true);
+
+  for (const permission of ([
+    'view_patients', 'view_all_patients', 'create_patients', 'edit_patients',
+    'view_treatments', 'create_treatments', 'edit_treatments',
+  ] as const)) {
+    const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
+    assert.equal(canAccessClinicModule(user, 'patients'), false, permission);
+  }
+
   for (const permission of (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const)) {
     const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
-    assert.equal(canAccessClinicModule(user, 'patients'), true, permission);
     assert.equal(canAccessClinicModule(user, 'treatments'), true, permission);
     assert.equal(canAccessPatientRecords(user), true, permission);
   }
+  assert.equal(hasPermission({ role: 'doctor', permissions: ['view_patient_search'] }, 'view_patient_search'), true);
+  assert.equal(hasPermission({ role: 'doctor', permissions: ['view_patient_list'] }, 'view_patient_list'), true);
+  assert.equal(hasPermission({ role: 'doctor', permissions: ['open_patient_record'] }, 'open_patient_record'), true);
+
   for (const permission of (['view_hidden_treatments', 'view_insurance_only_treatments', 'manage_hidden_treatments'] as const)) {
     const user = { role: 'doctor', permissions: [permission] };
     assert.equal(canAccessClinicModule(user, 'patients'), false, permission);

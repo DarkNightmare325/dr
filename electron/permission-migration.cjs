@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 15;
+const PERMISSION_SCHEMA_VERSION = 16;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -102,8 +102,42 @@ function normalizePermissions(user) {
       const clinicWideHistoryIndex = receptionistPermissions.indexOf('view_all_patients');
       if (clinicWideHistoryIndex >= 0) receptionistPermissions.splice(clinicWideHistoryIndex, 1);
     }
-    return receptionistPermissions;
+    // Continue through the shared schema migration below.
+    permissions.splice(0, permissions.length, ...receptionistPermissions);
   }
+
+  if ((user.permissionSchemaVersion ?? 0) < 16) {
+    // The new menu permission preserves only access that previously opened the
+    // patient page. It does not grant new patient-data, search, list or edit rights.
+    const legacyPatientPageAccess = [
+      'view_patients', 'view_all_patients', 'create_patients', 'edit_patients',
+      'view_financial_balance', 'view_referral_letters', 'create_referral_letters',
+      'edit_referral_letters',
+    ];
+    if (legacyPatientPageAccess.some(permission => permissions.includes(permission)) &&
+        !permissions.includes('access_patients_page')) {
+      permissions.push('access_patients_page');
+    }
+
+    const addIfMissing = permission => {
+      if (KNOWN_PERMISSION_IDS.has(permission) && !permissions.includes(permission)) permissions.push(permission);
+    };
+    const hadPatientRead = permissions.includes('view_patients') || permissions.includes('view_all_patients');
+    const hadPatientSearchContext = hadPatientRead || [
+      'edit_patients', 'view_financial_balance', 'view_referral_letters',
+      'create_referral_letters', 'edit_referral_letters',
+    ].some(permission => permissions.includes(permission));
+
+    if (legacyPatientPageAccess.some(permission => permissions.includes(permission))) {
+      addIfMissing('view_patient_page_header');
+    }
+    if (hadPatientSearchContext) {
+      addIfMissing('view_patient_search');
+      addIfMissing('open_patient_record');
+    }
+    if (hadPatientRead) addIfMissing('view_patient_list');
+  }
+
   return permissions;
 }
 

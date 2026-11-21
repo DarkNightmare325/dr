@@ -44,9 +44,9 @@ export function canViewPatientAccountBalances(user: PermissionSubject): boolean 
 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   dashboard: ['view_dashboard'],
-  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'view_treatments', 'view_all_treatments',
-    'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'],
+  // Entering the patient page is an explicit navigation grant. Search, directory
+  // visibility and record opening are separately controlled inside PatientsPage.
+  patients: ['access_patients_page'],
   appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
   treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],

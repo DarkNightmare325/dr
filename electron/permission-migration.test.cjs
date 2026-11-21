@@ -25,6 +25,46 @@ function makeStore(users, staff = []) {
   };
 }
 
+test('schema 16 separates patient-page entry, header, search, list and record opening', () => {
+  const store = makeStore([{
+    id: 'legacy-receptionist', username: 'reception', role: 'receptionist',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['view_patients', 'view_appointments', 'view_treatments', 'create_patients'],
+    permissionSchemaVersion: 15,
+  }]);
+  migratePermissionSchema(store);
+  const permissions = store.users()[0].permissions;
+  for (const permission of [
+    'access_patients_page',
+    'view_patient_page_header',
+    'view_patient_search',
+    'view_patient_list',
+    'open_patient_record',
+  ]) {
+    assert.ok(permissions.includes(permission), 'legacy patient workflow must retain ' + permission);
+  }
+  assert.ok(permissions.includes('view_patients'));
+  assert.ok(permissions.includes('create_patients'));
+  assert.equal(store.users()[0].permissionSchemaVersion, 16);
+});
+
+test('schema 16 does not invent search or directory access for create-only patient accounts', () => {
+  const store = makeStore([{
+    id: 'create-only', username: 'creator', role: 'receptionist',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['create_patients'],
+    permissionSchemaVersion: 15,
+  }]);
+  migratePermissionSchema(store);
+  const permissions = store.users()[0].permissions;
+  assert.ok(permissions.includes('access_patients_page'));
+  assert.ok(permissions.includes('view_patient_page_header'));
+  assert.ok(permissions.includes('create_patients'));
+  assert.equal(permissions.includes('view_patient_search'), false);
+  assert.equal(permissions.includes('view_patient_list'), false);
+  assert.equal(permissions.includes('open_patient_record'), false);
+});
+
 test('predefined role templates contain only known delegable permission IDs', () => {
   const registry = require('../shared/permission-registry.json');
   const protectedIds = new Set([

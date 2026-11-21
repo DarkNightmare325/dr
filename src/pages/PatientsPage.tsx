@@ -106,6 +106,10 @@ export const PatientsPage: React.FC = () => {
   }, [activePatient?.id]);
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
+  const canViewPatientPageHeader = hasPermission(currentUser, 'view_patient_page_header');
+  const canUsePatientSearch = hasPermission(currentUser, 'view_patient_search');
+  const canViewPatientList = hasPermission(currentUser, 'view_patient_list');
+  const canOpenPatientRecord = hasPermission(currentUser, 'open_patient_record');
   const canCreatePatients = hasPermission(currentUser, 'create_patients');
   const canEditPatients = hasPermission(currentUser, 'edit_patients');
   const canPrintPatientFile = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
@@ -270,6 +274,7 @@ export const PatientsPage: React.FC = () => {
 
   // Search handler (Section 12.2 & 14.2)
   const handleSearch = () => {
+    if (!canUsePatientSearch) return;
     setSearchError('');
     setIsCreatingNew(false);
     setShowAllPatients(false);
@@ -282,7 +287,14 @@ export const PatientsPage: React.FC = () => {
 
     const result = searchPatients(searchInput);
     if (result.found && result.patients.length === 1) {
-      // Exactly 1 patient: load into active view
+      // Search may find a patient without granting permission to open the record.
+      if (!canOpenPatientRecord) {
+        setSearchResults(result.patients);
+        setActivePatient(null);
+        setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+        return;
+      }
+      // Exactly 1 patient: load into active view.
       setActivePatient(result.patients[0]);
       setActiveTab('summary');
       populateForm(result.patients[0]);
@@ -522,56 +534,65 @@ export const PatientsPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* ===================== TOP LOOKUP BAR (Section 12.2) ===================== */}
+      {(canViewPatientPageHeader || canUsePatientSearch || canViewPatientList || canCreatePatients) && (
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center">
-              <User size={20} />
+          {canViewPatientPageHeader && (
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center">
+                <User size={20} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#F4F3F8]">پرونده بیماران</h2>
+                <p className="text-xs text-[#B9B8C8]">
+                  جستجو، تشکیل پرونده جدید و مشاهده سوابق درمانی و مالی بیمار
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-[#F4F3F8]">پرونده بیماران</h2>
-              <p className="text-xs text-[#B9B8C8]">
-                جستجو، تشکیل پرونده جدید و مشاهده سوابق درمانی و مالی بیمار
-              </p>
-            </div>
-          </div>
+          )}
 
-          {/* Search Input 320px width per spec */}
           <div className="flex items-center gap-2">
-            <div className="relative w-full sm:w-[320px]">
-              <input
-                type="text"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                placeholder="کد ملی یا شماره پرونده را وارد کنید..."
-                className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#59A7F5] transition-colors"
-              />
-              <Search size={16} className="absolute left-3 top-3 text-[#85869A]" />
-            </div>
+            {canUsePatientSearch && (
+              <>
+                {/* Search Input 320px width per spec */}
+                <div className="relative w-full sm:w-[320px]">
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                    placeholder="کد ملی یا شماره پرونده را وارد کنید..."
+                    className="w-full h-11 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs text-[#F4F3F8] placeholder-[#85869A] focus:outline-none focus:border-[#59A7F5] transition-colors"
+                  />
+                  <Search size={16} className="absolute left-3 top-3 text-[#85869A]" />
+                </div>
 
-            <button
-              onClick={handleSearch}
-              className="h-11 px-5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-semibold rounded-xl border border-[#3D4050] transition-colors cursor-pointer shrink-0"
-            >
-              جستجو
-            </button>
+                <button
+                  onClick={handleSearch}
+                  className="h-11 px-5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-semibold rounded-xl border border-[#3D4050] transition-colors cursor-pointer shrink-0"
+                >
+                  جستجو
+                </button>
+              </>
+            )}
 
-            <button
-              onClick={() => {
-                setShowAllPatients((prev) => !prev);
-                setSearchResults(null);
-                setSearchError('');
-              }}
-              className={`h-11 px-4 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                showAllPatients
-                  ? 'bg-[#59A7F5] text-white border-[#59A7F5]'
-                  : 'bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] border-[#3D4050]'
-              }`}
-            >
-              <FileText size={15} />
-              <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
-            </button>
+            {canViewPatientList && (
+              <button
+                onClick={() => {
+                  setShowAllPatients((prev) => !prev);
+                  setSearchResults(null);
+                  setSearchError('');
+                }}
+                className={`h-11 px-4 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                  showAllPatients
+                    ? 'bg-[#59A7F5] text-white border-[#59A7F5]'
+                    : 'bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] border-[#3D4050]'
+                }`}
+              >
+                <FileText size={15} />
+                <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
+              </button>
+            )}
 
             {canCreatePatients && <button
               onClick={handleStartNewPatient}
@@ -599,9 +620,10 @@ export const PatientsPage: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* ===================== MULTI-RESULT SEARCH TABLE (Section 14.2) ===================== */}
-      {searchResults && searchResults.length > 0 && !activePatient && (
+      {canUsePatientSearch && searchResults && searchResults.length > 0 && !activePatient && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div className="flex items-center gap-2">
@@ -648,17 +670,19 @@ export const PatientsPage: React.FC = () => {
                       </td>
                     )}
                     <td className="py-3 text-center">
-                      <button
-                        onClick={() => {
-                          setActivePatient(p);
-                          populateForm(p);
-                          setActiveTab('summary');
-                          setSearchResults(null);
-                        }}
-                        className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
-                      >
-                        مشاهده پرونده
-                      </button>
+                      {canOpenPatientRecord && (
+                        <button
+                          onClick={() => {
+                            setActivePatient(p);
+                            populateForm(p);
+                            setActiveTab('summary');
+                            setSearchResults(null);
+                          }}
+                          className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
+                        >
+                          مشاهده پرونده
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -669,7 +693,7 @@ export const PatientsPage: React.FC = () => {
       )}
 
       {/* ===================== ALL PATIENTS TABLE WITH PAGINATION (Section 14.2) ===================== */}
-      {showAllPatients && !activePatient && !isCreatingNew && (
+      {canViewPatientList && showAllPatients && !activePatient && !isCreatingNew && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#30323E]">
             <div className="flex items-center gap-2">
@@ -760,17 +784,19 @@ export const PatientsPage: React.FC = () => {
                           )}
                           <td className="py-3 text-center">
                             {p.isActive ? (
-                              <button
-                                onClick={() => {
-                                  setActivePatient(p);
-                                  populateForm(p);
-                                  setActiveTab('summary');
-                                  setShowAllPatients(false);
-                                }}
-                                className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
-                              >
-                                مشاهده پرونده
-                              </button>
+                              {canOpenPatientRecord && (
+                                <button
+                                  onClick={() => {
+                                    setActivePatient(p);
+                                    populateForm(p);
+                                    setActiveTab('summary');
+                                    setShowAllPatients(false);
+                                  }}
+                                  className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
+                                >
+                                  مشاهده پرونده
+                                </button>
+                              )}
                             ) : (
                               <span className="text-[#85869A]">پرونده غیرفعال</span>
                             )}
@@ -822,7 +848,7 @@ export const PatientsPage: React.FC = () => {
       )}
 
       {/* ===================== EMPTY STATE (Rule 12.1) ===================== */}
-      {!activePatient && !isCreatingNew && !searchResults && !showAllPatients && (
+      {canUsePatientSearch && !activePatient && !isCreatingNew && !searchResults && !showAllPatients && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-12 text-center text-xs text-[#85869A] space-y-3">
           <div className="w-16 h-16 rounded-2xl bg-[#2B2D39] border border-[#3D4050] mx-auto flex items-center justify-center text-[#59A7F5]">
             <Search size={28} />
@@ -835,7 +861,7 @@ export const PatientsPage: React.FC = () => {
       )}
 
       {/* ===================== ACTIVE PATIENT SUMMARY BAR (Rule 12.3) ===================== */}
-      {activePatient && (
+      {activePatient && canOpenPatientRecord && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-center justify-center text-lg font-bold text-[#59A7F5]">
@@ -895,7 +921,7 @@ export const PatientsPage: React.FC = () => {
       )}
 
       {/* ===================== PATIENT TABS (If patient loaded) ===================== */}
-      {activePatient && !isCreatingNew && (
+      {activePatient && canOpenPatientRecord && !isCreatingNew && (
         <div className="print-surface patient-file-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
           {/* Tab Navigation */}
           <div className="no-print flex items-center gap-2 border-b border-[#30323E] pb-3 mb-4 text-xs font-medium">

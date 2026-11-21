@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -701,6 +701,31 @@
       "module": "payments",
       "label": "ثبت رسید صفر با دلیل تخفیف",
       "legacy": false
+    },
+    "access_patients_page": {
+      "module": "patients",
+      "label": "دسترسی به منوی پرونده بیماران",
+      "legacy": false
+    },
+    "view_patient_page_header": {
+      "module": "patients",
+      "label": "مشاهده سربرگ و عنوان صفحه پرونده",
+      "legacy": false
+    },
+    "view_patient_search": {
+      "module": "patients",
+      "label": "استفاده از جستجوی پرونده بیماران",
+      "legacy": false
+    },
+    "view_patient_list": {
+      "module": "patients",
+      "label": "مشاهده فهرست پرونده‌های بیماران",
+      "legacy": false
+    },
+    "open_patient_record": {
+      "module": "patients",
+      "label": "انتخاب و بازکردن پرونده بیمار",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -771,7 +796,12 @@
       "view_referral_letters",
       "create_referral_letters",
       "print_patients",
-      "select_assistants"
+      "select_assistants",
+      "access_patients_page",
+      "view_patient_page_header",
+      "view_patient_search",
+      "view_patient_list",
+      "open_patient_record"
     ],
     "doctor": [
       "view_dashboard",
@@ -780,7 +810,12 @@
       "create_treatments",
       "edit_treatments",
       "view_dental_chart",
-      "edit_dental_chart"
+      "edit_dental_chart",
+      "access_patients_page",
+      "view_patient_page_header",
+      "view_patient_search",
+      "view_patient_list",
+      "open_patient_record"
     ],
     "insurance_manager": [
       "view_dashboard",
@@ -794,7 +829,12 @@
       "print_reports",
       "print_insurance_services",
       "approve_insurance",
-      "view_national_id"
+      "view_national_id",
+      "access_patients_page",
+      "view_patient_page_header",
+      "view_patient_search",
+      "view_patient_list",
+      "open_patient_record"
     ],
     "assistant": [
       "view_dashboard",
@@ -802,7 +842,12 @@
       "view_appointments",
       "view_treatments",
       "view_dental_chart",
-      "edit_dental_chart"
+      "edit_dental_chart",
+      "access_patients_page",
+      "view_patient_page_header",
+      "view_patient_search",
+      "view_patient_list",
+      "open_patient_record"
     ],
     "accountant": [
       "view_dashboard",
@@ -825,5 +870,86 @@
       "manage_features",
       "view_audit"
     ]
+  },
+  "permissionTree": {
+    "patients": {
+      "id": "patients",
+      "label": "پرونده بیماران",
+      "permission": "access_patients_page",
+      "children": [
+        {
+          "id": "header",
+          "label": "سربرگ و عنوان صفحه",
+          "permission": "view_patient_page_header"
+        },
+        {
+          "id": "search",
+          "label": "جستجوی بیمار (کادر و دکمه جستجو)",
+          "permission": "view_patient_search"
+        },
+        {
+          "id": "directory",
+          "label": "فهرست پرونده‌ها و نمایش همه پرونده‌ها",
+          "permission": "view_patient_list"
+        },
+        {
+          "id": "open-record",
+          "label": "انتخاب و بازکردن پرونده",
+          "permission": "open_patient_record"
+        },
+        {
+          "id": "patient-data",
+          "label": "مشاهده اطلاعات پرونده بیمار",
+          "permission": "view_patients"
+        },
+        {
+          "id": "all-patient-history",
+          "label": "مشاهده فهرست کامل و سوابق همه بیماران",
+          "permission": "view_all_patients"
+        },
+        {
+          "id": "create",
+          "label": "ایجاد پرونده جدید",
+          "permission": "create_patients"
+        },
+        {
+          "id": "edit",
+          "label": "ویرایش اطلاعات پرونده",
+          "permission": "edit_patients"
+        },
+        {
+          "id": "national-id",
+          "label": "مشاهده کد ملی کامل",
+          "permission": "view_national_id"
+        },
+        {
+          "id": "financial-balance",
+          "label": "مشاهده مانده حساب و بدهی پرونده",
+          "permission": "view_financial_balance"
+        },
+        {
+          "id": "print",
+          "label": "چاپ پرونده بیمار",
+          "permission": "print_patients"
+        },
+        {
+          "id": "referral-view",
+          "label": "مشاهده معرفی‌نامه‌های بیمه",
+          "permission": "view_referral_letters",
+          "children": [
+            {
+              "id": "referral-create",
+              "label": "ثبت معرفی‌نامه بیمه",
+              "permission": "create_referral_letters"
+            },
+            {
+              "id": "referral-edit",
+              "label": "ویرایش معرفی‌نامه بیمه",
+              "permission": "edit_referral_letters"
+            }
+          ]
+        }
+      ]
+    }
   }
 }

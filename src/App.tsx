@@ -207,8 +207,8 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // Module entry and data access are separate: this gate lets an action-capable
-  // user open the workflow, while Context and Electron IPC enforce view/write grants.
+  // Module entry is a dedicated page-level permission. Context and Electron IPC
+  // continue to enforce data visibility and each write operation independently.
   const moduleFeatures: Record<string, string> = {
     patients: 'module_patients',
     appointments: 'module_appointments',
