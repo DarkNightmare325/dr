@@ -149,12 +149,6 @@ const PERMISSION_GROUPS: { groupName: string; permissions: PermissionOption[] }[
     ],
   },
   {
-    groupName: 'چاپ پرونده بیماران',
-    permissions: [
-      { key: 'print_patients', label: 'چاپ پرونده بیمار' },
-    ],
-  },
-  {
     groupName: 'مدیریت پیشرفته نوبت‌دهی',
     permissions: [
       { key: 'delete_appointments', label: 'حذف نوبت' },
