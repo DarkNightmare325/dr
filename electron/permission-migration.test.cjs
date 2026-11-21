@@ -154,7 +154,7 @@ test('permission schema migration preserves explicit grants and does not auto-gr
   assert.equal(permissions.includes('void_payments'), false);
   assert.equal(permissions.includes('view_referral_letters'), false);
   assert.equal(permissions.includes('create_zero_discount_receipts'), false);
-  assert.equal(store.users()[0].permissionSchemaVersion, 9);
+  assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('legacy patient editors without insurance access do not gain referral-letter permissions', () => {
