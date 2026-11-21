@@ -1,7 +1,64 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+test('workday writes enforce close and reopen grants at the Main-process authorization boundary', () => {
+  const today = '1405/08/29';
+  const snapshot = {
+    appointmentsCount: 2, treatmentsCount: 3, grossRevenue: 9000, insuranceCollected: 1000,
+    cashCollected: 4000, posCollected: 5000, expensesTotal: 500, inventoryChanges: 1,
+  };
+  const emptySnapshot = {
+    appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, insuranceCollected: 0,
+    cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0,
+  };
+  const open = { dateJalali: today, isOpen: true, openedAtJalali: today + ' - 08:00', snapshot: emptySnapshot };
+  const closed = { ...open, isOpen: false, closedAtJalali: today + ' - 18:00', closedBy: 'Operator', snapshot };
+
+  assert.throws(() => authorizeWorkDayUpdate(open, closed, {
+    role: 'receptionist', permissions: ['close_workday'],
+  }, today), /مجوز مستقل بستن روز/);
+  assert.deepEqual(JSON.parse(authorizeWorkDayUpdate(open, closed, {
+    role: 'receptionist', permissions: ['close_workday', 'view_accounting'],
+  }, today)).snapshot, snapshot);
+
+  const reopenAttempt = { ...closed, isOpen: true, closedAtJalali: undefined, reopenReason: 'Correction', reopenedBy: 'Operator' };
+  assert.throws(() => authorizeWorkDayUpdate(closed, reopenAttempt, {
+    role: 'receptionist', permissions: ['close_workday', 'view_accounting'],
+  }, today), /بازگشایی روز کاری/);
+  const reopened = JSON.parse(authorizeWorkDayUpdate(closed, {
+    ...reopenAttempt, reopenReason: 'اصلاح ثبت اشتباه',
+  }, {
+    role: 'receptionist', permissions: ['reopen_workday'],
+  }, today));
+  assert.equal(reopened.isOpen, true);
+  assert.equal(reopened.snapshot.grossRevenue, snapshot.grossRevenue);
+  assert.equal(reopened.reopenReason, 'اصلاح ثبت اشتباه');
+
+  const forgedSnapshot = { ...open, snapshot: { ...emptySnapshot, grossRevenue: 999999 } };
+  assert.deepEqual(JSON.parse(authorizeWorkDayUpdate(open, forgedSnapshot, {
+    role: 'receptionist', permissions: ['close_workday', 'view_accounting'],
+  }, today)).snapshot, emptySnapshot);
+  assert.throws(() => authorizeWorkDayUpdate(open, {
+    ...closed, snapshot: { ...snapshot, cashCollected: -1 },
+  }, { role: 'receptionist', permissions: ['close_workday', 'view_accounting'] }, today), /گزارش مالی/);
+});
+
+test('workday date rollover opens a fresh day without carrying a prior closure snapshot', () => {
+  const today = '1405/08/29';
+  const old = { dateJalali: '1405/08/28', isOpen: false, closedAtJalali: '1405/08/28 - 18:00',
+    closedBy: 'Operator', snapshot: { appointmentsCount: 9, treatmentsCount: 9, grossRevenue: 99,
+      insuranceCollected: 0, cashCollected: 99, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } };
+  const next = { dateJalali: today, isOpen: true, openedAtJalali: today + ' - 08:00', snapshot: old.snapshot };
+  const result = JSON.parse(authorizeWorkDayUpdate(old, next, {
+    role: 'receptionist', permissions: ['close_workday'],
+  }, today));
+  assert.equal(result.isOpen, true);
+  assert.equal(result.dateJalali, today);
+  assert.equal(result.snapshot.grossRevenue, 0);
+  assert.equal(result.closedAtJalali, undefined);
+});
+
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
