@@ -4075,3 +4075,66 @@ test('new insurance receipts and changed treatment links remain strictly validat
     { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
   ), /رسید بیمه باید به مطالبه/);
 });
+
+
+test('unchanged legacy insurance receipt overages do not block unrelated new claims but still block new excess receipts', () => {
+  const oldBilling = {
+    id: 't-billing-legacy-overage', fileNumber: 21, patientName: 'Old Patient', insurerId: 'ins-old',
+    doctorId: 'd-old', doctorName: 'Old Doctor', serviceRole: 'insurance_claim',
+  };
+  const oldClaim = {
+    id: 'claim-legacy-overage', fileNumber: 21, patientName: 'Old Patient', insurerId: 'ins-old',
+    insurerName: 'Old Insurer', treatmentId: oldBilling.id, claimedAmount: 1000,
+    expectedInsuranceAmount: 800, acceptedAmount: 100, rejectedAmount: 0,
+    managerDecision: 'discount', submissionStatus: 'submitted',
+  };
+  const oldReceipt = {
+    id: 'receipt-legacy-overage', claimId: oldClaim.id, treatmentId: oldBilling.id,
+    doctorId: oldBilling.doctorId, doctorName: oldBilling.doctorName,
+    fileNumber: oldClaim.fileNumber, patientName: oldClaim.patientName,
+    insurerId: oldClaim.insurerId, insurerName: oldClaim.insurerName,
+    amount: 150, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    createdBy: 'کاربر نسخه قدیمی',
+  };
+  const newBilling = {
+    id: 't-billing-new-overage-test', fileNumber: 22, patientName: 'New Patient', insurerId: 'ins-new',
+    doctorId: 'd-new', doctorName: 'New Doctor', serviceRole: 'insurance_claim',
+  };
+  const newClaim = {
+    id: 'claim-new-overage-test', fileNumber: 22, patientName: 'New Patient', insurerId: 'ins-new',
+    insurerName: 'New Insurer', treatmentId: newBilling.id, claimedAmount: 500,
+    expectedInsuranceAmount: 400, acceptedAmount: 0, rejectedAmount: 0,
+    submissionStatus: 'unsubmitted',
+  };
+  const previousState = {
+    receiptsRaw: [oldReceipt],
+    claimsRaw: [oldClaim],
+    treatmentsRaw: [oldBilling],
+  };
+
+  // A prior release could leave an unchanged receipt above the approved ceiling.
+  // Creating an unrelated insured treatment must not get blocked by that history.
+  assert.equal(validateInsuranceClaimReceipts(
+    [oldClaim, newClaim], [oldReceipt], [oldBilling, newBilling], previousState,
+  ), true);
+
+  // The same exception must not permit any additional receipt against that overpaid claim.
+  const excessNewReceipt = {
+    ...oldReceipt, id: 'receipt-new-overage-test', amount: 1,
+  };
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [oldClaim, newClaim], [oldReceipt, excessNewReceipt], [oldBilling, newBilling], previousState,
+  ), /بیشتر باشد/);
+
+  // Changing the claim's financial ceiling cannot use the historical exception either.
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [{ ...oldClaim, acceptedAmount: 149 }, newClaim],
+    [oldReceipt], [oldBilling, newBilling], previousState,
+  ), /بیشتر باشد/);
+
+  // A legitimate correction that raises the ceiling to cover the historical receipt is allowed.
+  assert.equal(validateInsuranceClaimReceipts(
+    [{ ...oldClaim, acceptedAmount: 150 }, newClaim],
+    [oldReceipt], [oldBilling, newBilling], previousState,
+  ), true);
+});
