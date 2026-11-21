@@ -105,7 +105,6 @@ export const PatientsPage: React.FC = () => {
     setReferralError('');
   }, [activePatient?.id]);
 
-  const canViewAll = hasPermission(currentUser, 'view_all_patients');
   const canViewPatientPageHeader = hasPermission(currentUser, 'view_patient_page_header');
   const canUsePatientSearch = hasPermission(currentUser, 'view_patient_search');
   const canViewPatientList = hasPermission(currentUser, 'view_patient_list');
@@ -121,14 +120,15 @@ export const PatientsPage: React.FC = () => {
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
   const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials');
-  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'delete_payments');
+  const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
   const canViewPatientMedicalHistory = hasPermission(currentUser, 'view_patient_medical_history');
   const canEditPatientMedicalHistory = hasPermission(currentUser, 'edit_patient_medical_history');
-  const canAccessTreatmentRecords = canViewTreatments || hasPermission(currentUser, 'view_all_treatments') ||
-    (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const).some((permission) => hasPermission(currentUser, permission));
-  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
+  const canAccessTreatmentRecords = canViewTreatments;
+  const canPrintPatientTreatments = canViewTreatments && hasPermission(currentUser, 'print_treatments');
+  const canPrintPatientAppointments = canViewAppointments && hasPermission(currentUser, 'print_appointments');
+  const canPrintPatientPayments = canViewPayments && hasPermission(currentUser, 'print_payments');
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
   const canViewReferralLetters = hasPermission(currentUser, 'view_referral_letters');
   const canCreateReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'create_referral_letters');
@@ -1026,7 +1026,7 @@ export const PatientsPage: React.FC = () => {
               </div>
             </div>
             {canViewReferralLetters && (
-              <section className="patient-referral-letters-print-surface mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
+              <section className="print-surface patient-referral-letters-print-surface mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#2B2D39] px-4 py-4">
                   {canPrintReferralLetters && <button type="button" onClick={() => printElement('.patient-referral-letters-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#242631] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ معرفی‌نامه‌ها</button>}
                   <div className="flex items-center gap-3">
@@ -1044,7 +1044,7 @@ export const PatientsPage: React.FC = () => {
                 </div>
 
                 {canCreateReferralLetters && (
-                  <div className="border-b border-[#3D4050] p-4">
+                  <div className="no-print border-b border-[#3D4050] p-4">
                     <div className="mb-3 flex items-center gap-2">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#9CCBFA]" />
                       <span className="text-xs font-bold text-[#E7E2F3]">ثبت معرفی‌نامه جدید</span>
@@ -1101,7 +1101,7 @@ export const PatientsPage: React.FC = () => {
                     const capDraftAmount = capDraft.trim() ? parseCurrencyNumber(capDraft) : undefined;
                     const capChanged = hasUnsavedCap && capDraftAmount !== letter.insuranceCapAmount;
                     return (
-                      <div key={letter.id} className={`patient-referral-letter-print-${index} grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
+                      <div key={letter.id} className={`print-surface patient-referral-letter-print-${index} grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
                           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#59A7F5]/15 text-[#59A7F5]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
                             <FileText size={16} />
@@ -1126,7 +1126,7 @@ export const PatientsPage: React.FC = () => {
                         </div>
 
                         {canEditReferralLetters && (
-                          <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[#171821]/70 p-2.5">
+                          <div className="no-print flex flex-wrap items-end gap-2 rounded-xl bg-[#171821]/70 p-2.5">
                             <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
                               درصد فرانشیز این معرفی‌نامه
                               <div className="relative mt-1">
@@ -1187,7 +1187,7 @@ export const PatientsPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
                 <div className="flex items-center gap-2">
-                  {hasPermission(currentUser, 'print_appointments') && <button type="button" onClick={() => printElement('.patient-appointments-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ نوبت‌ها</button>}
+                  {canPrintPatientAppointments && <button type="button" onClick={() => printElement('.patient-appointments-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ نوبت‌ها</button>}
                   <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
                 </div>
               </div>
@@ -1298,7 +1298,7 @@ export const PatientsPage: React.FC = () => {
           {/* TAB 4: PAYMENTS */}
           {activeTab === 'payments' && canViewPayments && (
             <div className="space-y-3">
-              {hasPermission(currentUser, 'print_payments') && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
+              {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
               <div className="print-surface patient-payment-history-print-surface overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>

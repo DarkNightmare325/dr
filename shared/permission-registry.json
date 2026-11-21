@@ -907,11 +907,6 @@
               "permission": "edit_patients"
             },
             {
-              "id": "all-patient-history",
-              "label": "مشاهده سوابق و فهرست کامل بیماران",
-              "permission": "view_all_patients"
-            },
-            {
               "id": "national-id",
               "label": "مشاهده کد ملی کامل",
               "permission": "view_national_id"
@@ -951,31 +946,6 @@
           "permission": "view_appointments",
           "children": [
             {
-              "id": "appointments-create",
-              "label": "ثبت نوبت",
-              "permission": "create_appointments"
-            },
-            {
-              "id": "appointments-edit",
-              "label": "ویرایش نوبت",
-              "permission": "edit_appointments"
-            },
-            {
-              "id": "appointments-cancel",
-              "label": "لغو نوبت",
-              "permission": "cancel_appointments"
-            },
-            {
-              "id": "appointments-delete",
-              "label": "حذف نوبت",
-              "permission": "delete_appointments"
-            },
-            {
-              "id": "appointments-approve",
-              "label": "تأیید نوبت",
-              "permission": "approve_appointments"
-            },
-            {
               "id": "appointments-print",
               "label": "چاپ نوبت",
               "permission": "print_appointments"
@@ -991,11 +961,6 @@
               "id": "treatments-all",
               "label": "مشاهده همه سوابق درمان",
               "permission": "view_all_treatments"
-            },
-            {
-              "id": "treatments-create",
-              "label": "ثبت درمان",
-              "permission": "create_treatments"
             },
             {
               "id": "treatments-edit",
@@ -1018,16 +983,6 @@
               "permission": "print_treatments"
             },
             {
-              "id": "dental-chart-view",
-              "label": "مشاهده نمودار دندان",
-              "permission": "view_dental_chart"
-            },
-            {
-              "id": "dental-chart-edit",
-              "label": "ویرایش نمودار دندان",
-              "permission": "edit_dental_chart"
-            },
-            {
               "id": "hidden-treatments-view",
               "label": "مشاهده درمان‌های مخفی",
               "permission": "view_hidden_treatments"
@@ -1043,11 +998,6 @@
               "permission": "view_insurance_only_treatments"
             },
             {
-              "id": "insurance-treatments-create",
-              "label": "ثبت درمان اختصاصی بیمه",
-              "permission": "create_insurance_only_treatments"
-            },
-            {
               "id": "insurance-treatments-edit",
               "label": "ویرایش درمان اختصاصی بیمه",
               "permission": "edit_insurance_only_treatments"
@@ -1060,11 +1010,6 @@
           "permission": "view_payments",
           "children": [
             {
-              "id": "payments-create",
-              "label": "ثبت پرداخت",
-              "permission": "create_payments"
-            },
-            {
               "id": "payments-edit",
               "label": "ویرایش رسید پرداخت",
               "permission": "edit_payments"
@@ -1073,11 +1018,6 @@
               "id": "payments-delete",
               "label": "حذف رسید پرداخت",
               "permission": "delete_payments"
-            },
-            {
-              "id": "payments-approve",
-              "label": "تأیید پرداخت",
-              "permission": "approve_payments"
             },
             {
               "id": "payments-print",

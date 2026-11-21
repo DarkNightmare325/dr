@@ -3722,9 +3722,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientUsers = canExposeClinicData && canViewUserDirectory
     ? users.map((user) => sanitizeUserForClient(user, canInspectUserPermissions))
     : [];
-  const canViewAllPatientRows = hasPermission(currentUser, 'view_all_patients');
+  const canViewPatientDirectory = hasPermission(currentUser, 'view_patient_list') &&
+    hasPermission(currentUser, 'view_patients');
   const canViewPatientBalances = hasPatientBalanceVisibility(currentUser);
-  const visiblePatientRows = canViewAllPatientRows ? patients : canViewPatientBalances
+  const visiblePatientRows = canViewPatientDirectory ? patients : canViewPatientBalances
     ? patients.filter((patient) => (patient.balance || 0) !== 0 || (patient.installmentBalance || 0) !== 0)
     : [];
   const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));

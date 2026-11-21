@@ -334,12 +334,28 @@ test('referral-letter permissions unlock patient records and only the required i
   assert.equal(hasKeyPermission(viewer, 'insurers', 'read'), false);
 });
 
-test('every registered permission is available in the manager permission editor', () => {
+test('only active permission-tree nodes are assignable from the manager permission editor', () => {
   const registry = require('../shared/permission-registry.json');
   const staffPage = fs.readFileSync(path.join(__dirname, '../src/pages/StaffPage.tsx'), 'utf8');
-  const exposed = new Set([...staffPage.matchAll(/key:\s*'([^']+)'/g)].map(match => match[1]));
-  const missing = Object.keys(registry.permissions).filter(permission => !exposed.has(permission));
-  assert.deepEqual(missing, []);
+  const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
+  const flattened = [];
+  const visit = node => {
+    flattened.push(node.permission);
+    (node.children || []).forEach(visit);
+  };
+  Object.values(registry.permissionTree).forEach(visit);
+  assert.deepEqual(ACTIVE_PERMISSION_IDS, [...new Set(flattened)]);
+  for (const permission of ACTIVE_PERMISSION_IDS) {
+    assert.ok(registry.permissions[permission], 'missing permission definition: ' + permission);
+  }
+  for (const [role, permissions] of Object.entries(registry.roleTemplates)) {
+    for (const permission of permissions) {
+      assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), role + ' has an inactive grant');
+    }
+  }
+  assert.match(staffPage, /Object\.values\(permissionRegistry\.permissionTree\)/);
+  assert.match(staffPage, /flattenPermissionTree\(node\)/);
+  assert.ok(ACTIVE_PERMISSION_IDS.length < Object.keys(registry.permissions).length);
 });
 
 

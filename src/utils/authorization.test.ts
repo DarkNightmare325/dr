@@ -37,6 +37,9 @@ test('view_documents grants read-only previews only when the source data is also
 
   const printer: TestPermissionSubject = { role: 'receptionist', permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'] };
   assert.equal(canAccessDocumentsModule(printer), false);
+  assert.equal(canAccessDocumentsModule({ role: 'assistant', permissions: ['access_documents_page'] }), true);
+  assert.equal(canAccessClinicModule({ role: 'assistant', permissions: ['access_settings_page'] }, 'settings'), true);
+  assert.equal(canAccessClinicModule({ role: 'assistant', permissions: ['manage_settings'] }, 'settings'), false);
   assert.equal(canViewDocumentTemplate(printer, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(printer, 'treatment_sheet'), true);
 });
