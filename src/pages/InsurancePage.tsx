@@ -621,13 +621,13 @@ export const InsurancePage: React.FC = () => {
                 >
                   انتخاب همه ارسال‌نشده‌ها
                 </button>
-                <span className="text-[#85869A]">
+                <span className="text-[#B9B8C8]">
                   {toPersianDigits(selectedClaimIds.length)} پرونده برای ارسال انتخاب شده است
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-[#85869A]">شناسه دسته (Batch):</span>
+                <span className="text-[#B9B8C8]">شناسه دسته (Batch):</span>
                 <input
                   type="text"
                   value={batchNumberInput}
@@ -659,22 +659,22 @@ export const InsurancePage: React.FC = () => {
           {/* Claims Table */}
           <div className="print-surface insurance-claims-list-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3 shadow-sm">
             <div className="overflow-x-auto rounded-xl border border-[#3D4050] text-xs">
-              <table className="w-full min-w-[1080px] text-right">
+              <table className="w-full min-w-[1380px] text-right">
                 <thead className="bg-[#2B2D39]">
                   <tr className="text-[#D2D3DE] border-b border-[#3D4050] pb-2">
-                    {canSubmitInsuranceClaims && <th className="no-print py-2.5 w-8 text-center">انتخاب</th>}
-                    <th className="py-2.5">شماره پرونده</th>
-                    <th className="py-2.5">نام بیمار</th>
-                    <th className="py-2.5">نوع بیمه</th>
-                    <th className="py-2.5">شماره معرفی‌نامه</th>
-                    <th className="py-2.5">تاریخ معرفی‌نامه</th>
-                    <th className="py-2.5">خدمت انجام‌شده</th>
-                    <th className="py-2.5 text-center">عکس قبل از درمان</th>
-                    <th className="py-2.5 text-center">عکس پایان کار</th>
-                    <th className="py-2.5 text-center">عکس CBCT</th>
-                    <th className="py-2.5">وضعیت ارسال</th>
-                    <th className="py-2.5">هشدار ۲۰ روزه</th>
-                    <th className="no-print py-2.5">گزارش</th>
+                    {canSubmitInsuranceClaims && <th className="no-print px-3 py-3 w-8 text-center">انتخاب</th>}
+                    <th className="px-3 py-3">شماره پرونده</th>
+                    <th className="px-3 py-3">نام بیمار</th>
+                    <th className="px-3 py-3">نوع بیمه</th>
+                    <th className="px-3 py-3">شماره معرفی‌نامه</th>
+                    <th className="px-3 py-3">تاریخ معرفی‌نامه</th>
+                    <th className="px-3 py-3">خدمت انجام‌شده</th>
+                    <th className="px-3 py-3 text-center">عکس قبل از درمان</th>
+                    <th className="px-3 py-3 text-center">عکس پایان کار</th>
+                    <th className="px-3 py-3 text-center">عکس CBCT</th>
+                    <th className="px-3 py-3">وضعیت ارسال</th>
+                    <th className="px-3 py-3">هشدار ۲۰ روزه</th>
+                    <th className="no-print px-3 py-3">گزارش</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -690,7 +690,7 @@ export const InsurancePage: React.FC = () => {
                       }
                     };
                     return (
-                      <tr key={row.key} className="bg-[#242631] hover:bg-[#2B2D39] transition-colors">
+                      <tr key={row.key} className="bg-[#242631] even:bg-[#272A35] hover:bg-[#303440] transition-colors">
                         {canSubmitInsuranceClaims && (
                           <td className="no-print py-3 text-center">
                             <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#59A7F5] rounded cursor-pointer disabled:opacity-30" />
@@ -704,41 +704,41 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3 px-2 font-medium leading-6 text-[#FFFFFF]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[11px] leading-5 text-[#B9B8C8]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
                           {canSubmitInsuranceClaims ? (
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#2B2D39] px-2.5 py-1 rounded-lg border border-[#3D4050]">
                               <input type="checkbox" checked={row.preOpReceived} onChange={(e) => saveMaterial('preOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                              <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                              <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#B9B8C8]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
                             </label>
-                          ) : <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
+                          ) : <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#B9B8C8]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3 text-center">
                           {canSubmitInsuranceClaims ? (
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#2B2D39] px-2.5 py-1 rounded-lg border border-[#3D4050]">
                               <input type="checkbox" checked={row.postOpReceived} onChange={(e) => saveMaterial('postOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
-                              <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                              <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#B9B8C8]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
                             </label>
-                          ) : <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
+                          ) : <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#B9B8C8]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3 text-center">
                           {canSubmitInsuranceClaims ? (
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#2B2D39] px-2.5 py-1 rounded-lg border border-[#3D4050]">
                               <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                              <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                              <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#B9B8C8]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
                             </label>
-                          ) : <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>}
+                          ) : <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#B9B8C8]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3">
                           {row.isSubmitted ? (
-                            <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[10px]">همه ارسال شده</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#2EC4A6]/20 text-[#2EC4A6] font-bold text-[11px]">همه ارسال شده</span>
                           ) : row.pendingClaims.length > 0 ? (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">{row.claims.some((claim) => claim.submissionStatus === 'submitted') ? 'ارسال بخشی' : 'ارسال نشده'}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[11px]">{row.claims.some((claim) => claim.submissionStatus === 'submitted') ? 'ارسال بخشی' : 'ارسال نشده'}</span>
                           ) : row.claims.length === 0 ? (
-                            <span className="text-[10px] text-[#85869A]">بدون خدمت</span>
+                            <span className="text-[11px] text-[#B9B8C8]">بدون خدمت</span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[10px]">ارسال بخشی / بسته‌شده</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F5B544]/20 text-[#F5B544] font-semibold text-[11px]">ارسال بخشی / بسته‌شده</span>
                           )}
                         </td>
                         <td className="py-3">
-                          {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
+                          {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[11px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
                           {canPrintInsuranceServices && <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-semibold text-[#FFFFFF] hover:bg-[#343644]">
@@ -750,7 +750,7 @@ export const InsurancePage: React.FC = () => {
                   })}
                   {displayedPatientClaims.length === 0 && (
                     <tr>
-                      <td colSpan={canSubmitInsuranceClaims ? 13 : 12} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={canSubmitInsuranceClaims ? 13 : 12} className="py-12 text-center text-[#B9B8C8]">
                         معرفی‌نامه‌ای برای این شرکت بیمه یافت نشد.
                       </td>
                     </tr>
@@ -777,14 +777,14 @@ export const InsurancePage: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-bold text-[#F4F3F8]">{batch.batchNo}</span>
-                    <span className="rounded-full bg-[#2EC4A6]/10 px-2 py-0.5 text-[10px] font-semibold text-[#2EC4A6]">ارسال‌شده</span>
+                    <span className="rounded-full bg-[#2EC4A6]/10 px-2 py-0.5 text-[11px] font-semibold text-[#2EC4A6]">ارسال‌شده</span>
                   </div>
                   <p className="text-[11px] text-[#A6A5B5]">{batch.insurerName} · تاریخ ارسال: {toPersianDigits(batch.date)} · ثبت‌کننده: {batch.submittedBy}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
                   <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatToman(batch.totalExpected)} ریال</span>
-                  <button type="button" disabled title="قالب چاپ پس از دریافت فایل نمونه شما اضافه می‌شود" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#41404E] bg-[#30313D] px-3 text-[10px] font-semibold text-[#85869A] opacity-70 cursor-not-allowed">
+                  <button type="button" disabled title="قالب چاپ پس از دریافت فایل نمونه شما اضافه می‌شود" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#41404E] bg-[#30313D] px-3 text-[11px] font-semibold text-[#B9B8C8] opacity-70 cursor-not-allowed">
                     <Printer size={13} /> قالب فرم و چاپ
                   </button>
                 </div>
@@ -792,7 +792,7 @@ export const InsurancePage: React.FC = () => {
               <div className="overflow-x-auto p-3">
                 <table className="w-full text-right text-[11px]">
                   <thead>
-                    <tr className="border-b border-[#3D4050] text-[#85869A]">
+                    <tr className="border-b border-[#3D4050] text-[#B9B8C8]">
                       <th className="px-2 py-2">شماره پرونده</th>
                       <th className="px-2 py-2">نام بیمار</th>
                       <th className="px-2 py-2">شماره معرفی‌نامه</th>
@@ -826,9 +826,9 @@ export const InsurancePage: React.FC = () => {
           ))}
           {submissionHistory.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#41404E] bg-[#20212B] px-4 py-12 text-center">
-              <Clock size={24} className="mx-auto mb-2 text-[#85869A]" />
+              <Clock size={24} className="mx-auto mb-2 text-[#B9B8C8]" />
               <p className="text-xs font-semibold text-[#D4D2DE]">هنوز دسته‌ای به بیمه ارسال نشده است</p>
-              <p className="mt-1 text-[10px] text-[#85869A]">پس از اولین ارسال دسته‌ای، تاریخچه آن در همین قسمت باقی می‌ماند.</p>
+              <p className="mt-1 text-[11px] text-[#B9B8C8]">پس از اولین ارسال دسته‌ای، تاریخچه آن در همین قسمت باقی می‌ماند.</p>
             </div>
           )}
         </div>
@@ -840,7 +840,7 @@ export const InsurancePage: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div>
               <h3 className="text-sm font-bold text-[#F4F3F8]">شرکت‌های بیمه طرف قرارداد و سقف تعهد کلینیک</h3>
-              <p className="text-xs text-[#85869A] mt-0.5">
+              <p className="text-xs text-[#B9B8C8] mt-0.5">
                 طبق بند ۱۴.۱۲: تعیین سقف تعهد کلینیک اختیاری است و مقدار خالی به معنی «سقف تعیین نشده» می‌باشد (نه صفر).
               </p>
             </div>
@@ -849,13 +849,13 @@ export const InsurancePage: React.FC = () => {
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
-                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                  <th className="py-2.5">نام شرکت / صندوق بیمه</th>
-                  <th className="py-2.5">شماره قرارداد</th>
-                  <th className="py-2.5">اعتبار قرارداد</th>
-                  <th className="py-2.5">سقف کلی کلینیک</th>
-                  <th className="py-2.5">وضعیت</th>
-                  <th className="py-2.5 text-center">عملیات</th>
+                <tr className="text-[#B9B8C8] border-b border-[#30323E] pb-2">
+                  <th className="px-3 py-3">نام شرکت / صندوق بیمه</th>
+                  <th className="px-3 py-3">شماره قرارداد</th>
+                  <th className="px-3 py-3">اعتبار قرارداد</th>
+                  <th className="px-3 py-3">سقف کلی کلینیک</th>
+                  <th className="px-3 py-3">وضعیت</th>
+                  <th className="px-3 py-3 text-center">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -868,11 +868,11 @@ export const InsurancePage: React.FC = () => {
                       {ins.capAmount ? (
                         <span className="text-[#2EC4A6]">{formatToman(ins.capAmount)} ریال</span>
                       ) : (
-                        <span className="text-[#85869A] font-normal">سقف تعیین نشده (نامحدود)</span>
+                        <span className="text-[#B9B8C8] font-normal">سقف تعیین نشده (نامحدود)</span>
                       )}
                     </td>
-                    <td className="py-3">                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
-                        ins.isActive ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#85869A]/20 text-[#85869A]'
+                    <td className="py-3">                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
+                        ins.isActive ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#B9B8C8]/20 text-[#B9B8C8]'
                       }`}>
                         {ins.isActive ? 'قرارداد فعال' : 'غیرفعال'}
                       </span>
@@ -889,8 +889,8 @@ export const InsurancePage: React.FC = () => {
                         </button>}
                         {ins.isActive && canDeleteInsurers && <button type="button" onClick={() => {
                           if (window.confirm('شرکت بیمه غیرفعال شود؟ سوابق و اسناد قبلی حفظ می‌شوند.')) handleSetInsurerActive(ins, false);
-                        }} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#EF8B96]" title="غیرفعال‌سازی">غیرفعال‌سازی</button>}
-                        {!ins.isActive && canApproveInsurers && <button type="button" onClick={() => handleSetInsurerActive(ins, true)} className="rounded-lg bg-[#343644] px-2 py-1 text-[10px] text-[#2EC4A6]" title="فعال‌سازی">فعال‌سازی</button>}
+                        }} className="rounded-lg bg-[#343644] px-2 py-1 text-[11px] text-[#EF8B96]" title="غیرفعال‌سازی">غیرفعال‌سازی</button>}
+                        {!ins.isActive && canApproveInsurers && <button type="button" onClick={() => handleSetInsurerActive(ins, true)} className="rounded-lg bg-[#343644] px-2 py-1 text-[11px] text-[#2EC4A6]" title="فعال‌سازی">فعال‌سازی</button>}
                       </div>
                     </td>
                   </tr>
@@ -907,14 +907,14 @@ export const InsurancePage: React.FC = () => {
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
-                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                  <th className="py-2.5">کد خدمت</th>
-                  <th className="py-2.5">عنوان خدمت دندان‌پزشکی</th>
-                  <th className="py-2.5">شرکت بیمه</th>
-                  <th className="py-2.5">تعرفه آزاد</th>
-                  <th className="py-2.5">تعرفه قرارداد</th>
-                  <th className="py-2.5">نسخه تعرفه</th>
-                  <th className="py-2.5">وضعیت و عملیات</th>
+                <tr className="text-[#B9B8C8] border-b border-[#30323E] pb-2">
+                  <th className="px-3 py-3">کد خدمت</th>
+                  <th className="px-3 py-3">عنوان خدمت دندان‌پزشکی</th>
+                  <th className="px-3 py-3">شرکت بیمه</th>
+                  <th className="px-3 py-3">تعرفه آزاد</th>
+                  <th className="px-3 py-3">تعرفه قرارداد</th>
+                  <th className="px-3 py-3">نسخه تعرفه</th>
+                  <th className="px-3 py-3">وضعیت و عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -926,10 +926,10 @@ export const InsurancePage: React.FC = () => {
                       <td className="py-3 font-mono text-[#9CCBFA] font-bold">{t.serviceCode}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-3 text-[#B9B8C8]">{isFreeTariff ? 'تعرفه آزاد' : (ins?.name || 'بیمه غیرفعال/نامشخص')}</td>
-                      <td className="py-3 tabular-nums text-[#85869A]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
+                      <td className="py-3 tabular-nums text-[#B9B8C8]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
                       <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatToman(t.contractPrice)} ریال`}</td>
                       <td className="py-3">
-                        <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#9CCBFA] font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#9CCBFA] font-bold text-[11px]">
                           {t.version}
                         </span>
                       </td>
@@ -955,23 +955,23 @@ export const InsurancePage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">اسناد ارسالی به بیمه و رسیدگی به کسورات</h3>
-            <span className="text-xs text-[#85869A]">تصمیم مدیر درباره مبالغ رد شده نیاز به ممیزی دارد</span>
+            <span className="text-xs text-[#B9B8C8]">تصمیم مدیر درباره مبالغ رد شده نیاز به ممیزی دارد</span>
           </div>
 
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-right">
               <thead>
-                <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                  <th className="py-2.5">پرونده</th>
-                  <th className="py-2.5">نام بیمار</th>
-                  <th className="py-2.5">بیمه</th>
-                  <th className="py-2.5">خدمت</th>
-                  <th className="py-2.5">مبلغ کل</th>
-                  <th className="py-2.5">مبلغ قابل پرداخت</th>
-                  <th className="py-2.5">مبلغ تأییدشده</th>
-                  <th className="py-2.5">کسری</th>
-                  <th className="py-2.5">وضعیت</th>
-                  <th className="py-2.5 text-center">عملیات</th>
+                <tr className="text-[#B9B8C8] border-b border-[#30323E] pb-2">
+                  <th className="px-3 py-3">پرونده</th>
+                  <th className="px-3 py-3">نام بیمار</th>
+                  <th className="px-3 py-3">بیمه</th>
+                  <th className="px-3 py-3">خدمت</th>
+                  <th className="px-3 py-3">مبلغ کل</th>
+                  <th className="px-3 py-3">مبلغ قابل پرداخت</th>
+                  <th className="px-3 py-3">مبلغ تأییدشده</th>
+                  <th className="px-3 py-3">کسری</th>
+                  <th className="px-3 py-3">وضعیت</th>
+                  <th className="px-3 py-3 text-center">عملیات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -986,7 +986,7 @@ export const InsurancePage: React.FC = () => {
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
                     <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ریال</td>
                     <td className="py-3">
-                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${
+                      <span className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
                         c.status === 'accepted' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#59A7F5]/20 text-[#59A7F5]'
                       }`}>
                         {c.status === 'accepted' ? 'تأیید بیمه' : 'در حال بررسی'}
@@ -1014,7 +1014,7 @@ export const InsurancePage: React.FC = () => {
               <h3 className="text-sm font-bold text-[#F4F3F8]">
                 {editingInsurerId ? 'ویرایش مشخصات شرکت بیمه' : 'افزودن شرکت بیمه جدید'}
               </h3>
-              <button onClick={() => setIsInsurerModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
+              <button onClick={() => setIsInsurerModalOpen(false)} className="text-[#B9B8C8] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
             </div>
@@ -1064,7 +1064,7 @@ export const InsurancePage: React.FC = () => {
                   placeholder="در صورت عدم وجود سقف، خالی بگذارید"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
                 />
-                <span className="text-[10px] text-[#85869A] mt-1 block">
+                <span className="text-[11px] text-[#B9B8C8] mt-1 block">
                   نکته: خالی گذاشتن این فیلد به معنای «سقف تعیین نشده» است و با سقف صفر متفاوت می‌باشد.
                 </span>
               </div>
@@ -1113,7 +1113,7 @@ export const InsurancePage: React.FC = () => {
           <div className="w-full max-w-lg bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
               <h3 className="text-sm font-bold text-[#F4F3F8]">{editingTariffId ? 'ویرایش نسخه تعرفه خدمات' : 'افزودن نسخه جدید به تعرفه خدمات'}</h3>
-              <button onClick={() => setIsTariffModalOpen(false)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
+              <button onClick={() => setIsTariffModalOpen(false)} className="text-[#B9B8C8] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
             </div>
@@ -1197,7 +1197,7 @@ export const InsurancePage: React.FC = () => {
                 </div>
                 )}
               </div>
-              {tariffType === 'insurance' && <p className="text-[10px] leading-5 text-[#85869A]">این مبلغ فقط مبنای ثبت خدمت در اسناد ارسالی به بیمه است. سهم نهایی بیمه و بیمار هنگام ثبت درمان و بر اساس درصد فرانشیز محاسبه می‌شود.</p>}
+              {tariffType === 'insurance' && <p className="text-[11px] leading-5 text-[#B9B8C8]">این مبلغ فقط مبنای ثبت خدمت در اسناد ارسالی به بیمه است. سهم نهایی بیمه و بیمار هنگام ثبت درمان و بر اساس درصد فرانشیز محاسبه می‌شود.</p>}
 
               <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
                 <button
@@ -1225,13 +1225,13 @@ export const InsurancePage: React.FC = () => {
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
               <h3 className="text-sm font-bold text-[#F4F3F8]">{canApproveInsuranceClaims ? 'تصمیم‌گیری درباره کسورات بیمه' : 'ثبت وصول واقعی از بیمه'}</h3>
-              <button onClick={() => setActiveClaimId(null)} className="text-[#85869A] hover:text-[#F4F3F8] cursor-pointer">
+              <button onClick={() => setActiveClaimId(null)} className="text-[#B9B8C8] hover:text-[#F4F3F8] cursor-pointer">
                 <X size={18} />
               </button>
             </div>
 
             <div className="space-y-3">
-              {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#85869A]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatToman(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#85869A]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatToman(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
+              {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#B9B8C8]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatToman(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#B9B8C8]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatToman(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
@@ -1242,29 +1242,29 @@ export const InsurancePage: React.FC = () => {
                   <input type="text" inputMode="numeric" value={claimRejectedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                 </div>
               </div>
-              <p className="text-[10px] text-[#85869A]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
+              <p className="text-[11px] text-[#B9B8C8]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
-                  <span className="text-[10px] text-[#85869A]">وصول قبلی: {formatToman(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
+                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {formatToman(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-[10px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
+                  <label className="text-[11px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
                     <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
                   </label>
-                  <label className="text-[10px] text-[#B9B8C8]">تاریخ وصول (شمسی)
+                  <label className="text-[11px] text-[#B9B8C8]">تاریخ وصول (شمسی)
                     <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
-                  <label className="text-[10px] text-[#B9B8C8]">روش وصول
+                  <label className="text-[11px] text-[#B9B8C8]">روش وصول
                     <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
                       <option value="انتقال بانکی">انتقال بانکی</option><option value="چک">چک</option><option value="نقدی">نقدی</option><option value="سایر">سایر</option>
                     </select>
                   </label>
-                  <label className="text-[10px] text-[#B9B8C8]">شناسه/شماره پیگیری
+                  <label className="text-[11px] text-[#B9B8C8]">شناسه/شماره پیگیری
                     <input type="text" value={claimReceiptTracking} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptTracking(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
                 </div>
-                <p className="text-[10px] text-[#85869A]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
+                <p className="text-[11px] text-[#B9B8C8]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
               </div>
               <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
