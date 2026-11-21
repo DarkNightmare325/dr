@@ -706,8 +706,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       // A creator must submit a valid national ID, but does not gain permission
       // to read other patients' national IDs after the record is stored.
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
-        for (const field of ['insuranceNumber', 'insuranceExpiry', 'referralLetters']) delete candidate[field];
+        for (const field of ['insuranceNumber', 'insuranceExpiry']) delete candidate[field];
       }
+      // A new patient record is not an alternate route for creating referral letters.
+      // Letters must be added through the dedicated, validated referral workflow after
+      // the patient exists, regardless of a caller's insurer-view permission.
+      if (session.role !== 'manager') delete candidate.referralLetters;
       if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
         for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) delete candidate[field];
       }
@@ -798,7 +802,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
               typeof letter.id !== 'string' || !letter.id.trim() || previousLetters.some(item => item.id === letter.id) ||
               typeof letter.insurerId !== 'string' || !letter.insurerId.trim() ||
               typeof letter.insurerName !== 'string' || !letter.insurerName.trim() ||
-              (insurerRows && (!selectedInsurer || selectedInsurer.name?.trim() !== letter.insurerName.trim())) ||
+              (!selectedInsurer || selectedInsurer.name?.trim() !== letter.insurerName.trim()) ||
               typeof letter.number !== 'string' || !letter.number.trim() || !isValidMainJalaliDate(letter.dateJalali) ||
               typeof letter.franchisePercent !== 'number' || !Number.isFinite(letter.franchisePercent) || letter.franchisePercent < 0 || letter.franchisePercent > 100 ||
               !Number.isSafeInteger(letter.insuranceCapAmount) || letter.insuranceCapAmount <= 0 ||
