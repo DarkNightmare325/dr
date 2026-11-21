@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -873,188 +873,190 @@
       "children": [
         {
           "id": "header",
-          "label": "سربرگ و عنوان صفحه",
+          "label": "نمایش سربرگ و عنوان صفحه",
           "permission": "view_patient_page_header"
         },
         {
-          "id": "search",
-          "label": "جستجوی بیمار (کادر و دکمه جستجو)",
-          "permission": "view_patient_search"
-        },
-        {
-          "id": "directory",
-          "label": "فهرست پرونده‌ها و نمایش همه پرونده‌ها",
-          "permission": "view_patient_list"
-        },
-        {
-          "id": "open-record",
-          "label": "انتخاب و بازکردن پرونده",
-          "permission": "open_patient_record"
+          "id": "create",
+          "label": "ایجاد پرونده جدید",
+          "permission": "create_patients"
         },
         {
           "id": "patient-data",
-          "label": "مشاهده اطلاعات اصلی پرونده",
+          "label": "دسترسی به اطلاعات پرونده بیمار",
           "permission": "view_patients",
           "children": [
             {
-              "id": "create",
-              "label": "ایجاد پرونده جدید",
-              "permission": "create_patients"
+              "id": "search",
+              "label": "نمایش ابزار جستجوی بیمار",
+              "permission": "view_patient_search"
             },
             {
-              "id": "edit",
-              "label": "ویرایش اطلاعات اصلی پرونده",
-              "permission": "edit_patients"
+              "id": "directory",
+              "label": "نمایش فهرست پرونده‌ها",
+              "permission": "view_patient_list"
             },
             {
-              "id": "national-id",
-              "label": "مشاهده کد ملی کامل",
-              "permission": "view_national_id"
-            },
-            {
-              "id": "patient-balance",
-              "label": "مشاهده مانده حساب و بدهی پرونده",
-              "permission": "view_financial_balance"
-            },
-            {
-              "id": "patient-payment-balance",
-              "label": "مشاهده مانده پرداخت و اقساط",
-              "permission": "view_patient_payment_balance"
-            },
-            {
-              "id": "print",
-              "label": "چاپ پرونده بیمار",
-              "permission": "print_patients"
-            }
-          ]
-        },
-        {
-          "id": "medical-history",
-          "label": "سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
-          "permission": "view_patient_medical_history",
-          "children": [
-            {
-              "id": "medical-history-edit",
-              "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
-              "permission": "edit_patient_medical_history"
-            }
-          ]
-        },
-        {
-          "id": "appointments",
-          "label": "بخش نوبت‌های پرونده",
-          "permission": "view_appointments",
-          "children": [
-            {
-              "id": "appointments-print",
-              "label": "چاپ نوبت",
-              "permission": "print_appointments"
-            }
-          ]
-        },
-        {
-          "id": "treatments",
-          "label": "بخش سوابق درمان پرونده",
-          "permission": "view_treatments",
-          "children": [
-            {
-              "id": "treatments-all",
-              "label": "مشاهده همه سوابق درمان",
-              "permission": "view_all_treatments"
-            },
-            {
-              "id": "treatments-edit",
-              "label": "ویرایش درمان",
-              "permission": "edit_treatments"
-            },
-            {
-              "id": "treatments-delete",
-              "label": "حذف درمان",
-              "permission": "delete_treatments"
-            },
-            {
-              "id": "treatments-financial-edit",
-              "label": "ویرایش مبالغ و اطلاعات مالی درمان",
-              "permission": "edit_treatment_financials"
-            },
-            {
-              "id": "treatments-print",
-              "label": "چاپ سوابق درمان",
-              "permission": "print_treatments"
-            },
-            {
-              "id": "hidden-treatments-view",
-              "label": "مشاهده درمان‌های مخفی",
-              "permission": "view_hidden_treatments"
-            },
-            {
-              "id": "hidden-treatments-manage",
-              "label": "مدیریت درمان‌های مخفی",
-              "permission": "manage_hidden_treatments"
-            },
-            {
-              "id": "insurance-treatments-view",
-              "label": "مشاهده درمان‌های اختصاصی بیمه",
-              "permission": "view_insurance_only_treatments"
-            },
-            {
-              "id": "insurance-treatments-edit",
-              "label": "ویرایش درمان اختصاصی بیمه",
-              "permission": "edit_insurance_only_treatments"
-            }
-          ]
-        },
-        {
-          "id": "payments",
-          "label": "بخش پرداخت‌های پرونده",
-          "permission": "view_payments",
-          "children": [
-            {
-              "id": "payments-edit",
-              "label": "ویرایش رسید پرداخت",
-              "permission": "edit_payments"
-            },
-            {
-              "id": "payments-delete",
-              "label": "حذف رسید پرداخت",
-              "permission": "delete_payments"
-            },
-            {
-              "id": "payments-print",
-              "label": "چاپ سوابق پرداخت",
-              "permission": "print_payments"
-            }
-          ]
-        },
-        {
-          "id": "referral-letters",
-          "label": "معرفی‌نامه‌های بیمه",
-          "permission": "view_referral_letters",
-          "children": [
-            {
-              "id": "referral-create",
-              "label": "ثبت معرفی‌نامه بیمه",
-              "permission": "create_referral_letters"
-            },
-            {
-              "id": "referral-edit",
-              "label": "ویرایش اطلاعات معرفی‌نامه بیمه",
-              "permission": "edit_referral_letters"
-            },
-            {
-              "id": "referral-delete",
-              "label": "حذف معرفی‌نامه بیمه",
-              "permission": "delete_referral_letters"
-            },
-            {
-              "id": "referral-print",
-              "label": "چاپ معرفی‌نامه بیمه",
-              "permission": "print_referral_letters"
+              "id": "open-record",
+              "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
+              "permission": "open_patient_record",
+              "children": [
+                {
+                  "id": "edit",
+                  "label": "ویرایش اطلاعات اصلی پرونده",
+                  "permission": "edit_patients"
+                },
+                {
+                  "id": "national-id",
+                  "label": "مشاهده کد ملی کامل",
+                  "permission": "view_national_id"
+                },
+                {
+                  "id": "patient-balance",
+                  "label": "مشاهده مانده حساب و بدهی پرونده",
+                  "permission": "view_financial_balance"
+                },
+                {
+                  "id": "patient-payment-balance",
+                  "label": "مشاهده مانده پرداخت و اقساط",
+                  "permission": "view_patient_payment_balance"
+                },
+                {
+                  "id": "print",
+                  "label": "چاپ پرونده بیمار",
+                  "permission": "print_patients"
+                },
+                {
+                  "id": "medical-history",
+                  "label": "مشاهده سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
+                  "permission": "view_patient_medical_history",
+                  "children": [
+                    {
+                      "id": "medical-history-edit",
+                      "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
+                      "permission": "edit_patient_medical_history"
+                    }
+                  ]
+                },
+                {
+                  "id": "appointments",
+                  "label": "مشاهده بخش نوبت‌های پرونده",
+                  "permission": "view_appointments",
+                  "children": [
+                    {
+                      "id": "appointments-print",
+                      "label": "چاپ نوبت‌ها",
+                      "permission": "print_appointments"
+                    }
+                  ]
+                },
+                {
+                  "id": "treatments",
+                  "label": "مشاهده بخش سوابق درمان پرونده",
+                  "permission": "view_treatments",
+                  "children": [
+                    {
+                      "id": "treatments-all",
+                      "label": "مشاهده همه سوابق درمان",
+                      "permission": "view_all_treatments"
+                    },
+                    {
+                      "id": "treatments-edit",
+                      "label": "ویرایش درمان",
+                      "permission": "edit_treatments"
+                    },
+                    {
+                      "id": "treatments-delete",
+                      "label": "حذف درمان",
+                      "permission": "delete_treatments"
+                    },
+                    {
+                      "id": "treatments-financial-edit",
+                      "label": "ویرایش مبالغ و اطلاعات مالی درمان",
+                      "permission": "edit_treatment_financials"
+                    },
+                    {
+                      "id": "treatments-print",
+                      "label": "چاپ سوابق درمان",
+                      "permission": "print_treatments"
+                    },
+                    {
+                      "id": "hidden-treatments-view",
+                      "label": "مشاهده درمان‌های مخفی",
+                      "permission": "view_hidden_treatments"
+                    },
+                    {
+                      "id": "hidden-treatments-manage",
+                      "label": "مدیریت درمان‌های مخفی",
+                      "permission": "manage_hidden_treatments"
+                    },
+                    {
+                      "id": "insurance-treatments-view",
+                      "label": "مشاهده درمان‌های اختصاصی بیمه",
+                      "permission": "view_insurance_only_treatments"
+                    },
+                    {
+                      "id": "insurance-treatments-edit",
+                      "label": "ویرایش درمان‌های اختصاصی بیمه",
+                      "permission": "edit_insurance_only_treatments"
+                    }
+                  ]
+                },
+                {
+                  "id": "payments",
+                  "label": "مشاهده بخش پرداخت‌های پرونده",
+                  "permission": "view_payments",
+                  "children": [
+                    {
+                      "id": "payments-edit",
+                      "label": "ویرایش رسید پرداخت",
+                      "permission": "edit_payments"
+                    },
+                    {
+                      "id": "payments-delete",
+                      "label": "حذف رسید پرداخت",
+                      "permission": "delete_payments"
+                    },
+                    {
+                      "id": "payments-print",
+                      "label": "چاپ سوابق پرداخت",
+                      "permission": "print_payments"
+                    }
+                  ]
+                },
+                {
+                  "id": "referral-letters",
+                  "label": "مشاهده معرفی‌نامه‌های بیمه",
+                  "permission": "view_referral_letters",
+                  "children": [
+                    {
+                      "id": "referral-create",
+                      "label": "ثبت معرفی‌نامه بیمه",
+                      "permission": "create_referral_letters"
+                    },
+                    {
+                      "id": "referral-edit",
+                      "label": "ویرایش معرفی‌نامه بیمه",
+                      "permission": "edit_referral_letters"
+                    },
+                    {
+                      "id": "referral-delete",
+                      "label": "حذف معرفی‌نامه بیمه",
+                      "permission": "delete_referral_letters"
+                    },
+                    {
+                      "id": "referral-print",
+                      "label": "چاپ معرفی‌نامه بیمه",
+                      "permission": "print_referral_letters"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
       ]
     }
   },
-  "permissionSchemaVersion": 17
+  "permissionSchemaVersion": 18
 }

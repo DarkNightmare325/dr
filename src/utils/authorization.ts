@@ -17,11 +17,53 @@ const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
   node.permission,
   ...(node.children || []).flatMap(collectActivePermissionIds),
 ];
-const ACTIVE_PERMISSION_IDS = new Set<string>(
-  Object.values(permissionRegistry.permissionTree).flatMap(node =>
-    collectActivePermissionIds(node as PermissionTreeNode)
-  )
+const ACTIVE_PERMISSION_ORDER = Object.values(permissionRegistry.permissionTree).flatMap(node =>
+  collectActivePermissionIds(node as PermissionTreeNode)
 );
+const ACTIVE_PERMISSION_IDS = new Set<string>(ACTIVE_PERMISSION_ORDER);
+const PERMISSION_TREE_ROOTS = Object.values(permissionRegistry.permissionTree) as PermissionTreeNode[];
+
+function findPermissionPath(nodes: PermissionTreeNode[], permission: string, parents: string[] = []): string[] | null {
+  for (const node of nodes) {
+    const path = [...parents, node.permission];
+    if (node.permission === permission) return path;
+    const nested = node.children ? findPermissionPath(node.children, permission, path) : null;
+    if (nested) return nested;
+  }
+  return null;
+}
+function findPermissionNode(nodes: PermissionTreeNode[], permission: string): PermissionTreeNode | null {
+  for (const node of nodes) {
+    if (node.permission === permission) return node;
+    const nested = node.children ? findPermissionNode(node.children, permission) : null;
+    if (nested) return nested;
+  }
+  return null;
+}
+function collectPermissionSubtree(node: PermissionTreeNode): string[] {
+  return [node.permission, ...(node.children || []).flatMap(collectPermissionSubtree)];
+}
+export function normalizePermissionTreeSelection(permissions: readonly string[]): Permission[] {
+  const selected = new Set<string>();
+  for (const permission of permissions) findPermissionPath(PERMISSION_TREE_ROOTS, permission)?.forEach(item => selected.add(item));
+  return ACTIVE_PERMISSION_ORDER.filter(permission => selected.has(permission)) as Permission[];
+}
+export function hasCompletePermissionTreeSelection(permissions: readonly string[]): boolean {
+  const selected = new Set(permissions);
+  if (permissions.some(permission => !ACTIVE_PERMISSION_IDS.has(permission))) return false;
+  for (const permission of selected) {
+    const path = findPermissionPath(PERMISSION_TREE_ROOTS, permission);
+    if (!path || !path.slice(0, -1).every(parent => selected.has(parent))) return false;
+  }
+  return true;
+}
+export function togglePermissionTreeSelection(current: readonly Permission[], permission: Permission): Permission[] {
+  const node = findPermissionNode(PERMISSION_TREE_ROOTS, permission);
+  if (!node) return normalizePermissionTreeSelection(current);
+  if (!current.includes(permission)) return normalizePermissionTreeSelection([...current, permission]);
+  const removed = new Set(collectPermissionSubtree(node));
+  return normalizePermissionTreeSelection(current.filter(item => !removed.has(item)));
+}
 
 /** Only permissions backed by an implemented, delegable workflow may be assigned to non-manager accounts. */
 export function canAssignPermission(permission: string, targetRole?: string): permission is Permission {

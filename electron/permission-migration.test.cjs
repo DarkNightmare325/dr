@@ -32,9 +32,9 @@ test('schema 17 clears every previous page grant from existing employee accounts
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 17);
+  assert.equal(result.version, 18);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 17);
+  assert.equal(store.users()[0].permissionSchemaVersion, 18);
 });
 
 test('schema 17 preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -71,10 +71,11 @@ test('schema 17 retains only current-tree permissions if an account is already m
     permissionSchemaVersion: 17,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, [
+  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection([
     'access_patients_page', 'view_patient_page_header', 'view_patient_search',
     'view_patient_list', 'open_patient_record', 'view_patients', 'view_treatments',
-  ]);
+  ]));
+  assert.equal(hasCompletePermissionTree(store.users()[0].permissions), true);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -151,4 +152,19 @@ test('invalid future schema versions are rejected without rewriting users', () =
   const before = JSON.stringify(store.users());
   assert.throws(() => migratePermissionSchema(store), /نسخه ساختار مجوز/);
   assert.equal(JSON.stringify(store.users()), before);
+});
+
+test('schema 18 migrates legacy permission selections while adding required ancestors', () => {
+  const store = makeStore([{
+    id: 'nested-user', username: 'nested', role: 'doctor', isActive: true, passwordHash: 'hash',
+    permissions: ['edit_referral_letters'], permissionSchemaVersion: 17,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(['edit_referral_letters']));
+  assert.equal(hasCompletePermissionTree(store.users()[0].permissions), true);
+});
+
+test('schema 18 rejects incomplete permission selections at the backend boundary', () => {
+  assert.equal(hasCompletePermissionTree(['edit_referral_letters']), false);
+  assert.equal(hasCompletePermissionTree(normalizePermissionSelection(['edit_referral_letters'])), true);
 });

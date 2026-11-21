@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, normalizePermissionTreeSelection, togglePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
 import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
@@ -1120,4 +1120,27 @@ test('referral letters require their own view permission and separate operation 
   assert.equal(redactPatientForPermission(viewer, referralPatient).referralLetters?.length, 1);
   assert.equal(filterPatientUpdatesByPermission(viewer, { referralLetters: [] }).referralLetters, undefined);
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }).referralLetters, []);
+});
+
+test('hierarchical permission selection adds ancestors and removing a parent clears descendants', () => {
+  const nested = normalizePermissionTreeSelection(['edit_referral_letters']);
+  assert.equal(hasCompletePermissionTreeSelection(nested), true);
+  assert.deepEqual(nested, [
+    'access_patients_page', 'view_patients', 'view_patient_search', 'view_patient_list',
+    'open_patient_record', 'view_patient_page_header', 'create_patients',
+    'view_patient_medical_history', 'edit_patient_medical_history',
+    'view_appointments', 'print_appointments', 'view_treatments',
+    'view_all_treatments', 'edit_treatments', 'delete_treatments',
+    'edit_treatment_financials', 'print_treatments', 'view_hidden_treatments',
+    'manage_hidden_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments',
+    'view_payments', 'edit_payments', 'delete_payments', 'print_payments',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
+    'delete_referral_letters', 'print_referral_letters'
+  ].filter(permission => nested.includes(permission)));
+  assert.ok(nested.includes('open_patient_record'));
+  assert.ok(nested.includes('view_referral_letters'));
+  assert.ok(nested.includes('edit_referral_letters'));
+  const withoutRecord = togglePermissionTreeSelection(nested, 'open_patient_record');
+  assert.deepEqual(withoutRecord, ['access_patients_page', 'view_patient_page_header', 'create_patients', 'view_patients']);
+  assert.equal(hasCompletePermissionTreeSelection(['edit_referral_letters']), false);
 });

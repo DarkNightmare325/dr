@@ -44,7 +44,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, canViewPatientAccountBalances as hasPatientBalanceVisibility, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, canViewPatientAccountBalances as hasPatientBalanceVisibility, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
@@ -554,11 +554,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? Object.keys(permissionRegistry.permissions) as Permission[]
       : user.role === 'software_support'
         ? []
-        : storedSchemaVersion < CURRENT_PERMISSION_SCHEMA_VERSION
-          ? user.role === 'tech_admin' && storedPermissions.includes('manage_features')
+        : storedSchemaVersion < 17
+          ? user.role === 'tech_admin' && storedPermissions.includes('manage_features') && permissionAllowedForRole('manage_features', user.role)
             ? ['manage_features' as Permission]
             : []
-          : storedPermissions.filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role));
+          : normalizePermissionTreeSelection(storedPermissions.filter(permission => canAssignPermission(permission, user.role)));
 
     const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
@@ -998,6 +998,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const allowedRoles = ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin'];
     if (!allowedRoles.includes(userData.role) || !linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
         !Array.isArray(userData.permissions) || userData.permissions.some((permission) => !canAssignPermission(permission, userData.role)) ||
+        !hasCompletePermissionTreeSelection(userData.permissions) ||
         new Set(userData.permissions).size !== userData.permissions.length ||
         users.some((user) => user.staffId === userData.staffId) ||
         !/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
@@ -1090,11 +1091,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
-    if (!Array.isArray(permissions) || permissions.some((permission) => !canAssignPermission(permission, target.role))) {
+    if (!Array.isArray(permissions) || permissions.some((permission) => !canAssignPermission(permission, target.role)) ||
+        !hasCompletePermissionTreeSelection(permissions)) {
       logAuditEvent('مدیریت کاربران', 'رد فهرست مجوز نامعتبر', 'فهرست مجوزها شامل شناسه ناشناخته، غیرقابل واگذاری یا غیرفعال در این نسخه بود.', userId, 'failure');
       return false;
     }
-    const uniquePermissions = [...new Set(permissions)];
+    const uniquePermissions = normalizePermissionTreeSelection([...new Set(permissions)]);
     setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, permissions: uniquePermissions, permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION } : user));
     logAuditEvent('مدیریت کاربران', 'ویرایش مجوزها', 'مجوزهای حساب کاربری تغییر کرد.', userId);
     return true;

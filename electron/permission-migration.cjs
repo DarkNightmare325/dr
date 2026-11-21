@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 17;
+const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 18;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 
 function collectPermissionIds(node) {
@@ -16,6 +16,36 @@ const ACTIVE_PERMISSION_IDS = Object.freeze([...new Set(
   Object.values(permissionRegistry.permissionTree || {}).flatMap(collectPermissionIds)
 )]);
 const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
+const PERMISSION_PARENT_IDS = new Map();
+
+function collectPermissionParents(node, parents = []) {
+  if (!node || typeof node !== 'object' || typeof node.permission !== 'string') return;
+  PERMISSION_PARENT_IDS.set(node.permission, [...parents]);
+  for (const child of Array.isArray(node.children) ? node.children : []) {
+    collectPermissionParents(child, [...parents, node.permission]);
+  }
+}
+Object.values(permissionRegistry.permissionTree || {}).forEach(node => collectPermissionParents(node));
+
+function normalizePermissionSelection(permissions) {
+  const selected = new Set();
+  for (const permission of Array.isArray(permissions) ? permissions : []) {
+    if (!ACTIVE_PERMISSION_ID_SET.has(permission)) continue;
+    selected.add(permission);
+    for (const parent of PERMISSION_PARENT_IDS.get(permission) || []) selected.add(parent);
+  }
+  return ACTIVE_PERMISSION_IDS.filter(permission => selected.has(permission));
+}
+
+function hasCompletePermissionTree(permissions) {
+  if (!Array.isArray(permissions)) return false;
+  const selected = new Set(permissions);
+  if (permissions.some(permission => !ACTIVE_PERMISSION_ID_SET.has(permission))) return false;
+  for (const permission of selected) {
+    if (!(PERMISSION_PARENT_IDS.get(permission) || []).every(parent => selected.has(parent))) return false;
+  }
+  return true;
+}
 const permissionPolicy = require('../shared/permission-policy.json');
 const MANAGER_ONLY_PERMISSION_IDS = new Set(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSION_IDS = new Set(permissionPolicy.unavailable);
@@ -47,7 +77,7 @@ function parseUsers(raw) {
 }
 
 /**
- * Permission reset v17:
+ * Permission reset v18:
  * - Managers keep system ownership and are not governed by delegated grants.
  * - Software support remains isolated.
  * - Existing non-manager accounts lose all old page grants.
@@ -69,13 +99,17 @@ function normalizePermissions(user) {
       ? ['manage_features']
       : [];
   }
-  return [...new Set(source)].filter(permission =>
-    ACTIVE_PERMISSION_ID_SET.has(permission) &&
+  if (schemaVersion < 17) {
+    return user.role === 'tech_admin' && source.includes('manage_features')
+      ? ['manage_features']
+      : [];
+  }
+  return normalizePermissionSelection(source.filter(permission =>
     permissionAllowedForRole(permission, user.role) &&
     !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&
     !UNAVAILABLE_PERMISSION_IDS.has(permission) &&
     !SYSTEM_ONLY_PERMISSION_IDS.has(permission)
-  );
+  ));
 }
 
 function migratePermissionSchema(store) {
@@ -109,6 +143,8 @@ module.exports = {
   ALL_PERMISSION_IDS,
   ACTIVE_PERMISSION_IDS,
   permissionAllowedForRole,
+  normalizePermissionSelection,
+  hasCompletePermissionTree,
   normalizePermissions,
   migratePermissionSchema,
 };

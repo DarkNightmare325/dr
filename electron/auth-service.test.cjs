@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { ClinicAuthService, hashPassword, verifyPassword, publicUser, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { PERMISSION_SCHEMA_VERSION } = require('./permission-migration.cjs');
+const { PERMISSION_SCHEMA_VERSION, normalizePermissionSelection } = require('./permission-migration.cjs');
 
 const TEST_BOOTSTRAP_PASSWORD = 'TestBootstrap!2026';
 const TEST_CHANGED_PASSWORD = 'ChangedBootstrap!2026';
@@ -656,7 +656,7 @@ test('legacy permissions on a stored employee are filtered before creating an au
   const service = new ClinicAuthService({ store });
   const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 991);
   assert.ok(loggedIn);
-  assert.deepEqual(loggedIn.permissions, ['access_patients_page', 'view_patient_search', 'view_patients']);
+  assert.deepEqual(loggedIn.permissions, normalizePermissionSelection(['access_patients_page', 'view_patient_search', 'view_patients']));
   assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
 });
 

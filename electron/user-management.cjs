@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionPolicy = require('../shared/permission-policy.json');
-const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
+const { ACTIVE_PERMISSION_IDS, hasCompletePermissionTree } = require('./permission-migration.cjs');
 const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
@@ -62,11 +62,12 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
       if (JSON.stringify(candidate.permissions) !== JSON.stringify(currentPermissions)) {
         throw new Error('مجوزهای حساب مدیر از این مسیر قابل تغییر نیست.');
       }
-    } else if (candidate.permissions.some(permission =>
-      !allowedPermissions.includes(permission) ||
-      !ACTIVE_PERMISSION_ID_SET.has(permission) ||
-      !permissionAllowedForRole(permission, current.role) ||
-      NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+    } else if (!hasCompletePermissionTree(candidate.permissions) ||
+      candidate.permissions.some(permission =>
+        !allowedPermissions.includes(permission) ||
+        !ACTIVE_PERMISSION_ID_SET.has(permission) ||
+        !permissionAllowedForRole(permission, current.role) ||
+        NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
     }
     if (candidate.id === session.userId && candidate.isActive !== current.isActive) {

@@ -29,7 +29,7 @@ import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
-import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission } from '../utils/authorization';
+import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
 
 function parseStaffRate(value: string): number {
@@ -415,7 +415,7 @@ export const StaffPage: React.FC = () => {
 
     let loginUsername = '';
     const loginPassword = newUserPassword;
-    const assignableNewPermissions = selectedNewPermissions.filter(canAssignPermission);
+    const assignableNewPermissions = selectedNewPermissions.filter(permission => canAssignPermission(permission, selectedRole));
     if (createLoginUser) {
       if (selectedRole === 'manager') { alert('ساخت حساب مدیر از این مسیر مجاز نیست؛ مدیر اولیه باید در راه‌اندازی ساخته شود.'); return; }
       if (assignableNewPermissions.length === 0) { alert('برای حساب جدید، حداقل یک مجوز قابل واگذاری را صریحاً انتخاب کنید.'); return; }
@@ -521,16 +521,12 @@ export const StaffPage: React.FC = () => {
 
   const handleTogglePermission = (permKey: Permission) => {
     if (!editingUser || !canAssignPermission(permKey, editingUser.role)) return;
-    setEditPermissions((previous) => previous.includes(permKey)
-      ? previous.filter((permission) => permission !== permKey)
-      : [...previous, permKey]);
+    setEditPermissions((previous) => togglePermissionTreeSelection(previous, permKey));
   };
 
   const handleToggleNewPermission = (permKey: Permission) => {
     if (!staffRole || !canAssignPermission(permKey, staffRole)) return;
-    setSelectedNewPermissions((previous) => previous.includes(permKey)
-      ? previous.filter((permission) => permission !== permKey)
-      : [...previous, permKey]);
+    setSelectedNewPermissions((previous) => togglePermissionTreeSelection(previous, permKey));
   };
 
   const handleToggleUserActive = (user: User) => {
@@ -1220,7 +1216,7 @@ export const StaffPage: React.FC = () => {
                       </div>
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                          <label className="block text-[#B9B8C8] font-medium">انتخاب اولیه مجوزها ({toPersianDigits(selectedNewPermissions.filter(canAssignPermission).length)} مورد):</label>
+                          <label className="block text-[#B9B8C8] font-medium">انتخاب اولیه مجوزها ({toPersianDigits(selectedNewPermissions.filter(permission => canAssignPermission(permission, staffRole)).length)} مورد):</label>
                           <button type="button" onClick={() => setSelectedNewPermissions(getSuggestedRolePermissions(staffRole))} disabled={!staffRole || staffRole === 'manager'} className="rounded-lg border border-[#59A7F5]/40 px-2.5 py-1 text-[10px] text-[#8FC5FA] disabled:opacity-40">اعمال الگوی پیشنهادی نقش</button>
                         </div>
                         <p className="text-[10px] leading-5 text-[#85869A] mb-2">فقط مجوزهای موجود در شاخه‌های فعال فعلی قابل واگذاری هستند؛ با تکمیل هر صفحه، شاخه همان صفحه به این فهرست اضافه می‌شود.</p>

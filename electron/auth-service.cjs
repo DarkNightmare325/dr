@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const permissionRegistry = require('../shared/permission-registry.json');
 const permissionPolicy = require('../shared/permission-policy.json');
-const { PERMISSION_SCHEMA_VERSION, ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
+const { PERMISSION_SCHEMA_VERSION, ACTIVE_PERMISSION_IDS, normalizePermissionSelection, hasCompletePermissionTree } = require('./permission-migration.cjs');
 const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
@@ -81,7 +81,8 @@ function effectiveUserPermissions(user) {
   if (user?.role === 'manager') return Array.from(ALL_PERMISSION_IDS);
   if (user?.role === 'software_support') return [];
   return Array.isArray(user?.permissions)
-    ? [...new Set(user.permissions)].filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role))
+    ? normalizePermissionSelection(user.permissions.filter(permission =>
+        ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role)))
     : [];
 }
 
@@ -351,6 +352,7 @@ class ClinicAuthService {
       ? [...(permissionRegistry.roleTemplates[input.role] || [])]
       : [...input.permissions];
     if (new Set(permissions).size !== permissions.length ||
+        !hasCompletePermissionTree(permissions) ||
         permissions.some(permission => typeof permission !== 'string' ||
           !ACTIVE_PERMISSION_ID_SET.has(permission) || !permissionAllowedForRole(permission, input.role) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزها معتبر نیست.');
@@ -375,8 +377,9 @@ class ClinicAuthService {
         !allowedRoles.has(input.role) || input.role === 'manager' || input.role === 'software_support' ||
         typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
         input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
+        !hasCompletePermissionTree(permissions) ||
         permissions.some(permission => typeof permission !== 'string' ||
-          !ACTIVE_PERMISSION_ID_SET.has(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+          !ACTIVE_PERMISSION_ID_SET.has(permission) || !permissionAllowedForRole(permission, input.role) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
     const users = this.readUsers();
