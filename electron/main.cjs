@@ -6,7 +6,7 @@ const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
 const { createClinicStorageSetManyIpcHandler } = require('./storage-write-handler.cjs');
-const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -423,11 +423,7 @@ function safeWorkDay(store, session) {
 }
 
 function preserveWorkDaySnapshot(store, incoming, session) {
-  if (session.role === 'manager' || session.permissions.includes('view_accounting')) return JSON.stringify(incoming);
-  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('اطلاعات روز کاری معتبر نیست.');
-  let existing = null;
-  try { existing = JSON.parse(store.getItem('workday') || 'null'); } catch { throw new Error('اطلاعات روز کاری ذخیره‌شده معتبر نیست.'); }
-  return JSON.stringify({ ...incoming, ...(existing && Object.prototype.hasOwnProperty.call(existing, 'snapshot') ? { snapshot: existing.snapshot } : {}) });
+  return authorizeWorkDayUpdate(store.getItem('workday'), incoming, session);
 }
 
 function safeUserList(store, session) {
