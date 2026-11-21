@@ -501,10 +501,11 @@ test('inventory IPC rejects a caller without any inventory write grant and leave
 });
 
 
-test('receptionist can create an insured treatment without being blocked by an unrelated legacy claim overage', () => {
+test('receptionist can persist a complete insured treatment with only create_treatments despite an unrelated legacy claim overage', () => {
   const oldClaim = {
     id: 'claim-old-overpaid', fileNumber: 21, patientName: 'Old Patient',
     insurerId: 'ins-old', insurerName: 'Old Insurer', treatmentId: 'billing-old',
+    referralLetterId: 'ref-old', serviceName: 'Old insured service',
     claimedAmount: 1000, expectedInsuranceAmount: 800,
     acceptedAmount: 100, rejectedAmount: 0, managerDecision: 'discount',
     submissionStatus: 'submitted', status: 'submitted',
@@ -516,13 +517,37 @@ test('receptionist can create an insured treatment without being blocked by an u
     amount: 150, dateJalali: '1405/08/29', method: 'انتقال بانکی',
     createdBy: 'کاربر نسخه قدیمی',
   };
+  const oldParent = {
+    id: 'parent-old', fileNumber: 21, patientName: 'Old Patient',
+    serviceRole: 'performed', insurerId: 'ins-old', referralLetterId: 'ref-old',
+    insuranceClaimServiceCode: 'INS-OLD', insuranceClaimServiceName: 'Old insured service',
+    insuranceClaimBaseAmount: 1000, insuranceShare: 800,
+    grossAmount: 1000, patientShare: 200, discount: 0, netPayable: 200,
+    doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    dateJalali: '1405/08/20', time: '10:00', serviceCode: 'S-OLD', serviceName: 'Old treatment',
+    isInsuranceOnly: false, isHiddenFromReception: false,
+  };
+  const oldBilling = {
+    id: 'billing-old', fileNumber: 21, patientName: 'Old Patient',
+    serviceRole: 'insurance_claim', parentTreatmentId: oldParent.id,
+    insurerId: 'ins-old', referralLetterId: 'ref-old',
+    serviceCode: 'INS-OLD', serviceName: 'Old insured service',
+    insuranceClaimBaseAmount: 1000,
+    grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+    doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    dateJalali: '1405/08/20', time: '10:00',
+  };
   const newParent = {
     id: 'treatment-parent-new', fileNumber: 22, patientName: 'New Patient',
     serviceRole: 'performed', insurerId: 'ins-new', referralLetterId: 'ref-new',
+    insuranceClaimServiceCode: 'INS-500',
     insuranceClaimServiceName: 'New insured service',
     insuranceClaimBaseAmount: 500, insuranceShare: 400,
-    grossAmount: 500, patientShare: 0, discount: 0, netPayable: 0,
+    grossAmount: 500, patientShare: 100, discount: 0, netPayable: 100,
     doctorId: 'doctor-new', doctorName: 'New Doctor',
+    dateJalali: '1405/08/29', time: '11:00', serviceCode: 'S-NEW', serviceName: 'New treatment',
+    franchisePercent: 20, franchiseAmount: 100,
+    isInsuranceOnly: false, isHiddenFromReception: false,
   };
   const newBilling = {
     id: 'treatment-billing-new', fileNumber: 22, patientName: 'New Patient',
@@ -532,24 +557,54 @@ test('receptionist can create an insured treatment without being blocked by an u
     insuranceClaimBaseAmount: 500,
     grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
     doctorId: 'doctor-new', doctorName: 'New Doctor',
+    dateJalali: '1405/08/29', time: '11:00',
   };
   const newClaim = {
     id: 'claim-new-treatment', fileNumber: 22, patientName: 'New Patient',
     insurerId: 'ins-new', insurerName: 'New Insurer', referralLetterId: 'ref-new',
+    letterOfIntroNumber: 'R-NEW', letterOfIntroDateJalali: '1405/08/29',
     treatmentId: newBilling.id, serviceName: newBilling.serviceName,
     claimedAmount: 500, expectedInsuranceAmount: 400,
     acceptedAmount: 0, rejectedAmount: 0,
     submissionStatus: 'unsubmitted', status: 'submitted',
     isInsuranceOnly: false,
   };
-  const receptionist = [{
+  const oldPatient = {
+    id: 'patient-old', fileNumber: 21, firstName: 'Old', lastName: 'Patient',
+    nationalId: '1234567890', balance: 0, installmentBalance: 0,
+    lastVisitJalali: '', isActive: true,
+    referralLetters: [{
+      id: 'ref-old', insurerId: 'ins-old', insurerName: 'Old Insurer',
+      number: 'R-OLD', dateJalali: '1405/08/01', franchisePercent: 20,
+    }],
+  };
+  const newPatient = {
+    id: 'patient-new', fileNumber: 22, firstName: 'New', lastName: 'Patient',
+    nationalId: '9876543210', primaryDoctorId: 'doctor-new',
+    primaryDoctorName: 'New Doctor', balance: 0, installmentBalance: 0,
+    lastVisitJalali: '', isActive: true,
+    referralLetters: [{
+      id: 'ref-new', insurerId: 'ins-new', insurerName: 'New Insurer',
+      number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 20,
+    }],
+  };
+  const users = [{
     id: 'u-reception', fullName: 'Reception User', isActive: true,
+    role: 'receptionist',
   }];
   const store = createFakeStore({
-    treatments: [newParent, newBilling],
+    patients: [oldPatient, newPatient],
+    staff: [{
+      id: 'doctor-new', fullName: 'New Doctor', role: 'doctor', status: 'active',
+    }],
+    insurers: [
+      { id: 'ins-old', name: 'Old Insurer', isActive: true },
+      { id: 'ins-new', name: 'New Insurer', isActive: true },
+    ],
+    treatments: [oldParent, oldBilling],
     claims: [oldClaim],
     insurance_receipts: [oldReceipt],
-    users: receptionist,
+    users,
     audit: [],
   });
   const handler = createHandler({
@@ -560,13 +615,33 @@ test('receptionist can create an insured treatment without being blocked by an u
       permissions: ['create_treatments'],
     },
   });
+  const oldClaimProjection = {
+    id: oldClaim.id,
+    fileNumber: oldClaim.fileNumber,
+    insurerId: oldClaim.insurerId,
+    referralLetterId: oldClaim.referralLetterId,
+    letterOfIntroNumber: oldClaim.letterOfIntroNumber,
+    letterOfIntroDateJalali: oldClaim.letterOfIntroDateJalali,
+    treatmentId: oldClaim.treatmentId,
+    claimedAmount: oldClaim.claimedAmount,
+    expectedInsuranceAmount: oldClaim.expectedInsuranceAmount,
+  };
 
   assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {
-    claims: [newClaim],
+    treatments: [newParent, newBilling],
+    claims: [newClaim, oldClaimProjection],
+    patients: [
+      oldPatient,
+      { ...newPatient, balance: 100, lastVisitJalali: '1405/08/29' },
+    ],
   }));
   assert.equal(store.writeCount, 1);
   const persistedClaims = store.read('claims');
   assert.equal(persistedClaims.length, 2);
   assert.equal(persistedClaims.find(claim => claim.id === oldClaim.id).acceptedAmount, 100);
+  assert.equal(persistedClaims.find(claim => claim.id === newClaim.id).expectedInsuranceAmount, 400);
   assert.equal(store.read('insurance_receipts')[0].amount, 150);
+  assert.equal(store.read('treatments').some(treatment => treatment.id === newParent.id), true);
+  assert.equal(store.read('treatments').some(treatment => treatment.id === newBilling.id), true);
+  assert.equal(store.read('patients').find(patient => patient.fileNumber === 22).balance, 100);
 });
