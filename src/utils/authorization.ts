@@ -303,8 +303,16 @@ export function canViewDocumentTemplate(user: PermissionSubject, template: Docum
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  return (['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const)
-    .some((template) => canViewDocumentTemplate(user, template));
+  const templates = ['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const;
+  const hasDocumentSourceAccess = (
+    ['view_patients', 'view_treatments', 'view_financial_balance', 'view_appointments', 'view_insurance'] as const
+  ).some((permission) => hasPermission(user, permission));
+
+  // view_documents alone opens the read-only documents workspace, but it never
+  // exposes a preview. Once the user has source-data permissions, at least one
+  // complete template-specific data authorization is required.
+  if (hasPermission(user, 'view_documents') && !hasDocumentSourceAccess) return true;
+  return templates.some((template) => canViewDocumentTemplate(user, template));
 }
 
 
