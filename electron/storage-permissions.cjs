@@ -31,21 +31,22 @@ const KEY_PERMISSIONS = Object.freeze({
 function hasPatientReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
+  if (!permissions.has('access_patients_page')) return false;
   if (permissions.has('create_patients')) return true;
-  return permissions.has('access_patients_page') && permissions.has('view_patients') &&
+  return permissions.has('view_patients') &&
     ['view_patient_search', 'view_patient_list', 'open_patient_record'].some(permission => permissions.has(permission));
 }
 
 function hasPatientWritePermission(session) {
   if (session?.role === 'manager') return true;
   const p = new Set(session?.permissions || []);
+  if (!p.has('access_patients_page')) return false;
   return p.has('create_patients') ||
     (p.has('view_patients') && p.has('edit_patients')) ||
     (p.has('view_patient_medical_history') && p.has('edit_patient_medical_history')) ||
     (p.has('view_treatments') && ['edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments', 'edit_insurance_only_treatments'].some(id => p.has(id))) ||
     (p.has('view_payments') && ['edit_payments', 'delete_payments'].some(id => p.has(id))) ||
-    (p.has('view_referral_letters') && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(id => p.has(id))) ||
-    p.has('manage_tariffs') || p.has('submit_insurance_claims');
+    (p.has('view_referral_letters') && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(id => p.has(id)));
 }
 
 function canReadTreatmentTariffCatalog(session) {
