@@ -11,6 +11,11 @@ const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.unavailable,
   ...(permissionPolicy.systemOnly || []),
 ]);
+const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
+function permissionAllowedForRole(permission, role) {
+  const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
+  return !Array.isArray(roles) || roles.includes(role);
+}
 const pbkdf2 = promisify(crypto.pbkdf2);
 
 const HASH_SCHEME = 'pbkdf2';
@@ -76,7 +81,7 @@ function effectiveUserPermissions(user) {
   if (user?.role === 'manager') return Array.from(ALL_PERMISSION_IDS);
   if (user?.role === 'software_support') return [];
   return Array.isArray(user?.permissions)
-    ? [...new Set(user.permissions)].filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission))
+    ? [...new Set(user.permissions)].filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role))
     : [];
 }
 
@@ -347,7 +352,7 @@ class ClinicAuthService {
       : [...input.permissions];
     if (new Set(permissions).size !== permissions.length ||
         permissions.some(permission => typeof permission !== 'string' ||
-          !ACTIVE_PERMISSION_ID_SET.has(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+          !ACTIVE_PERMISSION_ID_SET.has(permission) || !permissionAllowedForRole(permission, input.role) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزها معتبر نیست.');
     }
     const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
@@ -446,4 +451,5 @@ module.exports = {
   ALL_PERMISSION_IDS,
   MIN_PASSWORD_LENGTH,
   MAX_PASSWORD_LENGTH,
+  permissionAllowedForRole,
 };

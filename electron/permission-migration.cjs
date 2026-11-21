@@ -20,6 +20,11 @@ const permissionPolicy = require('../shared/permission-policy.json');
 const MANAGER_ONLY_PERMISSION_IDS = new Set(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSION_IDS = new Set(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSION_IDS = new Set(permissionPolicy.systemOnly || []);
+const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
+function permissionAllowedForRole(permission, role) {
+  const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
+  return !Array.isArray(roles) || roles.includes(role);
+}
 
 function parseUsers(raw) {
   let users;
@@ -66,6 +71,7 @@ function normalizePermissions(user) {
   }
   return [...new Set(source)].filter(permission =>
     ACTIVE_PERMISSION_ID_SET.has(permission) &&
+    permissionAllowedForRole(permission, user.role) &&
     !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&
     !UNAVAILABLE_PERMISSION_IDS.has(permission) &&
     !SYSTEM_ONLY_PERMISSION_IDS.has(permission)
@@ -102,6 +108,7 @@ module.exports = {
   PERMISSION_SCHEMA_VERSION,
   ALL_PERMISSION_IDS,
   ACTIVE_PERMISSION_IDS,
+  permissionAllowedForRole,
   normalizePermissions,
   migratePermissionSchema,
 };

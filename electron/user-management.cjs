@@ -8,6 +8,11 @@ const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.unavailable,
   ...(permissionPolicy.systemOnly || []),
 ]);
+const ROLE_RESTRICTED_PERMISSION_IDS = permissionPolicy.roleRestricted || {};
+function permissionAllowedForRole(permission, role) {
+  const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
+  return !Array.isArray(roles) || roles.includes(role);
+}
 
 function parseUsers(raw) {
   let users;
@@ -60,6 +65,7 @@ function mergeSafeUserUpdates(existingRaw, incoming, session, allowedPermissions
     } else if (candidate.permissions.some(permission =>
       !allowedPermissions.includes(permission) ||
       !ACTIVE_PERMISSION_ID_SET.has(permission) ||
+      !permissionAllowedForRole(permission, current.role) ||
       NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزهای حساب کاربری معتبر نیست.');
     }

@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -20,5 +20,10 @@
   ],
   "systemOnly": [
     "record_audit_events"
-  ]
+  ],
+  "roleRestricted": {
+    "manage_features": [
+      "tech_admin"
+    ]
+  }
 }
