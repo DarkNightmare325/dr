@@ -72,6 +72,14 @@ export const PatientsPage: React.FC = () => {
   const [allPatientsPage, setAllPatientsPage] = useState(1);
   const [tableFilter, setTableFilter] = useState('');
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+
+  useEffect(() => {
+    if (currentUser?.role !== 'receptionist') return;
+    setActivePatient(null);
+    setSearchResults(null);
+    setSearchError('');
+    setShowAllPatients(true);
+  }, [currentUser?.id, currentUser?.role, setActivePatient]);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
