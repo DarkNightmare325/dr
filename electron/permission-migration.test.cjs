@@ -348,7 +348,7 @@ test('schema 14 keeps directory, print and assistant selection without granting 
   assert.equal(user.permissions.includes('view_all_patients'), true);
   assert.equal(user.permissions.includes('print_patients'), true);
   assert.equal(user.permissions.includes('select_assistants'), true);
-  assert.equal(user.permissionSchemaVersion, 13);
+  assert.equal(user.permissionSchemaVersion, 14);
   assert.equal(user.passwordHash, 'unchanged-hash');
 });
 
