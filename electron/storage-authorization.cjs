@@ -2885,6 +2885,43 @@ function isValidMainJalaliDate(value) {
   return day <= maxDay;
 }
 
+function createWorkDaySnapshotFromRecords(records, today = getCurrentJalaliDateTehran()) {
+  const dateKey = normalizeJalaliDate(today);
+  if (!isValidMainJalaliDate(dateKey)) throw new Error('تاریخ محاسبه گزارش روز کاری معتبر نیست.');
+  const readRows = (key, label) => parseRecordArray(records?.[key], label);
+  const isToday = record => normalizeJalaliDate(record?.dateJalali) === dateKey;
+  const appointments = readRows('appointments', 'نوبت‌ها برای گزارش روز کاری')
+    .filter(record => record.isDeleted !== true && isToday(record));
+  const treatments = readRows('treatments', 'درمان‌ها برای گزارش روز کاری')
+    .filter(record => record.serviceRole !== 'insurance_claim' && isToday(record));
+  const payments = readRows('payments', 'پرداخت‌ها برای گزارش روز کاری').filter(isToday);
+  const insuranceReceipts = readRows('insurance_receipts', 'دریافت‌های بیمه برای گزارش روز کاری').filter(isToday);
+  const expenses = readRows('expenses', 'هزینه‌ها برای گزارش روز کاری').filter(isToday);
+  const inventoryTransactions = readRows('inventory_tx', 'گردش انبار برای گزارش روز کاری').filter(isToday);
+
+  const cashCollected = sumSafeIntegerAmounts(payments.map(record => record.cashAmount));
+  const posCollected = sumSafeIntegerAmounts(payments.map(record => record.cardAmount));
+  const paymentRevenue = sumSafeIntegerAmounts(payments.map(record => record.netAmount));
+  const insuranceCollected = sumSafeIntegerAmounts(insuranceReceipts.map(record => record.amount));
+  const expensesTotal = sumSafeIntegerAmounts(expenses.map(record => record.amount));
+  const grossRevenue = paymentRevenue === null || insuranceCollected === null
+    ? null : sumSafeIntegerAmounts([paymentRevenue, insuranceCollected]);
+  if ([cashCollected, posCollected, paymentRevenue, insuranceCollected, expensesTotal, grossRevenue]
+    .some(value => value === null)) {
+    throw new Error('گزارش روز کاری به علت وجود مبلغ نامعتبر یا خارج از محدوده امن قابل بستن نیست.');
+  }
+  return {
+    appointmentsCount: appointments.length,
+    treatmentsCount: treatments.length,
+    grossRevenue,
+    insuranceCollected,
+    cashCollected,
+    posCollected,
+    expensesTotal,
+    inventoryChanges: inventoryTransactions.length,
+  };
+}
+
 function authorizeWorkDayUpdate(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran()) {
   let existing = null;
   try {
@@ -3570,4 +3607,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
