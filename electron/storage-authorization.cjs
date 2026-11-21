@@ -938,7 +938,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewStandard = manager || [
+  const canViewStandard = manager || permissions.has('view_all_treatments') || [
     'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
   ].some(permission => permissions.has(permission));
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
@@ -1519,7 +1519,6 @@ function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '', i
           id: item.id, installmentIndex: item.installmentIndex, dueDateJalali: item.dueDateJalali,
           amount: item.amount, paidAmount: item.paidAmount,
           status: item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid',
-          ...(item.paidDateJalali ? { paidDateJalali: item.paidDateJalali } : {}),
         })),
       createdBy: '', createdAtJalali: '',
     })));
@@ -1625,7 +1624,7 @@ function assertSingleInstallmentWriteAllowed() {
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
   const canPay = session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments');
   const canDeleteReceipts = session.permissions.includes('delete_payments') && deletedInstallmentReceiptDeltas.size > 0;
-  if (!canPay && !canDeleteReceipts) throw new Error(session.permissions.includes('delete_payments') ? 'مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.' : 'برای تغییر اقساط، مجوز ثبت پرداخت لازم است.');
+  if (!canPay && !canDeleteReceipts) throw new Error(session.permissions.includes('delete_payments') ? 'مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.' : 'برای تغییر اقساط، مجوز محدود اقساط (ثبت پرداخت یا حذف رسید) لازم است.');
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   if (incoming.length === 0) return JSON.stringify(existing);
