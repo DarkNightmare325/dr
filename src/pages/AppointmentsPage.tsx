@@ -415,7 +415,7 @@ export const AppointmentsPage: React.FC = () => {
                     <span>{toPersianDigits(day.dayNumber)}</span>
                     {day.appointmentsCount > 0 && (
                       <span className={`text-[9px] px-1 rounded-full tabular-nums ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#263B52] text-[#4B96E2]'
+                        isSelected ? 'bg-white/20 text-white' : 'bg-[#2B2D39] text-[#59A7F5]'
                       }`}>
                         {toPersianDigits(day.appointmentsCount)}
                       </span>
@@ -447,7 +447,7 @@ export const AppointmentsPage: React.FC = () => {
                   نوبت‌های روز {toPersianDigits(selectedDate)}
                 </h3>
               </div>
-              <span className="text-xs text-[#B9B8C8] bg-[#263B52] px-2.5 py-0.5 rounded-lg border border-[#59A7F5]/30">
+              <span className="text-xs text-[#B9B8C8] bg-[#2B2D39] px-2.5 py-0.5 rounded-lg border border-[#59A7F5]/30">
                 {toPersianDigits(filteredAppointments.length)} نوبت ثبت شده
               </span>
             </div>
@@ -839,7 +839,7 @@ export const AppointmentsPage: React.FC = () => {
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-[#85869A]">{fut.reason || 'ویزیت'}</span>
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#263B52] text-[#4B96E2] font-medium">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#2B2D39] text-[#59A7F5] font-medium">
                               {fut.status === 'registered' ? 'ثبت شده' : fut.status === 'waiting' ? 'در انتظار' : fut.status}
                             </span>
                           </div>
