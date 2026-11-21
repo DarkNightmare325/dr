@@ -22,6 +22,13 @@ test('treatment storage reads require treatment view and distinguish all-history
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'treatments', 'read'), true);
 });
 
+test('treatment creators can use insurer references and create claims without insurer administration write access', () => {
+  const treatmentCreator = { role: 'receptionist', permissions: ['create_treatments'] };
+  assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'write'), true);
+});
+
 test('payment creation does not grant payment-history reads', () => {
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'read'), true);
