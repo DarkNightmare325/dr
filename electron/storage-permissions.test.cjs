@@ -65,11 +65,16 @@ test('patient-scoped installment grants cannot read the entire installment colle
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_installments'] }, 'installment_plans', 'read'), true);
 });
 
-test('treatment financial editing is independent from treatment editing and tariff management', () => {
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_treatments'] }, 'treatments', 'write'), true);
+test('treatment edits require opened patient context, section view and matching action permission', () => {
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record', 'view_treatments'];
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...base, 'edit_treatments'] }, 'treatments', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['manage_tariffs'] }, 'treatments', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_treatment_financials'] }, 'treatments', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_hidden_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...base, 'edit_treatment_financials'] }, 'treatments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...base, 'view_financial_balance', 'edit_treatment_financials'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...base, 'manage_hidden_treatments'] }, 'treatments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...base, 'view_hidden_treatments', 'manage_hidden_treatments'] }, 'treatments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...base, 'edit_insurance_only_treatments'] }, 'treatments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...base, 'view_insurance_only_treatments', 'edit_insurance_only_treatments'] }, 'treatments', 'write'), true);
 });
 
 test('print-only grants never authorize raw clinical, financial or insurance collection reads', () => {

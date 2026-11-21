@@ -539,29 +539,23 @@ test('staff directory access does not reveal payroll or bank details', () => {
 });
 
 
-test('patient context selection requires access through a patient-related module', () => {
+test('patient context requires explicit Patients page entry and basic patient-data visibility', () => {
   assert.equal(canAccessPatientRecords(null), false);
   assert.equal(canAccessPatientRecords({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_appointments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_all_patients'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['edit_patients'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_patients'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_hidden_treatments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['edit_patients'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_national_id'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_treatments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['view_dental_chart'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['edit_dental_chart'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'doctor', permissions: ['create_treatments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_appointments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_payments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_installment_plans'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['delete_payments'] }), true);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_staff'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_patients'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page', 'view_patients'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
+  const unrelatedGrants = [
+    ['view_appointments'], ['view_all_patients'], ['edit_patients'], ['create_patients'],
+    ['view_hidden_treatments'], ['manage_hidden_treatments'], ['view_insurance_only_treatments'],
+    ['view_national_id'], ['view_treatments'], ['view_dental_chart'], ['edit_dental_chart'],
+    ['create_treatments'], ['create_appointments'], ['create_payments'], ['create_installment_plans'],
+    ['delete_payments'], ['view_staff'], ['view_accounting'],
+  ];
+  for (const permissions of unrelatedGrants) {
+    assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions }), false, permissions.join(','));
+  }
 });
 
 test('unknown permissions are denied and manager has every registered permission', async () => {
@@ -577,12 +571,14 @@ test('unknown permissions are denied and manager has every registered permission
  assert.equal(hasPermission(manager,'unknown_permission' as keyof typeof registry.permissions),false);
 });
 
-test('hidden-treatment viewing and management are separate permissions', () => {
+test('hidden-treatment view requires view_treatments and view_hidden_treatments; manage does not reveal records', () => {
   assert.equal(canViewHiddenTreatments({ role: 'manager', permissions: [] }), true);
   assert.equal(canViewHiddenTreatments({ role: 'receptionist', permissions: ['view_treatments'] }), false);
-  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), true);
-  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), false);
-  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
+  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['view_hidden_treatments'] }), false);
+  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), false);
+  assert.equal(canViewHiddenTreatments({ role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }), true);
+  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }), false);
+  assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
 });
 
 
@@ -590,7 +586,7 @@ test('claim submitters get referral patient context without insurance receipt ac
   const submitter: Pick<User, 'role' | 'permissions'> = {
     role: 'insurance_manager', permissions: ['submit_insurance_claims'],
   };
-  assert.equal(canAccessPatientRecords(submitter), true);
+  assert.equal(canAccessPatientRecords(submitter), false);
   assert.equal(canViewInsuranceWorklist(submitter), true);
   assert.equal(canViewInsuranceReferralPatients(submitter), true);
   assert.equal(canViewInsuranceReceipts(submitter), false);

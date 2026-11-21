@@ -3878,7 +3878,11 @@ test('treatment record visibility and mutation permissions remain granular and c
   const rows = [ordinary, hidden, insuranceOnly];
 
   assert.deepEqual(
-    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['edit_treatments'] }, today)).map(row => row.id),
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['edit_treatments'] }, today)),
+    [],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, today)).map(row => row.id),
     ['t-ordinary-scope'],
   );
   assert.deepEqual(
@@ -3899,16 +3903,21 @@ test('treatment record visibility and mutation permissions remain granular and c
   );
 
   const edited = JSON.parse(mergeTreatments([ordinary], [{ ...ordinary, notes: 'updated' }], {
-    role: 'doctor', permissions: ['edit_treatments'],
+    role: 'doctor', permissions: ['view_treatments', 'edit_treatments'],
   }, undefined, today));
   assert.equal(edited[0].notes, 'updated');
 
   assert.deepEqual(JSON.parse(mergeTreatments([ordinary], [], {
-    role: 'doctor', permissions: ['delete_treatments'],
+    role: 'doctor', permissions: ['view_treatments', 'delete_treatments'],
   }, undefined, today)), []);
 
+  const financialActionWithoutView = JSON.parse(mergeTreatments([ordinary], [{ ...ordinary, grossAmount: 1200 }], {
+    role: 'doctor', permissions: ['view_treatments', 'edit_treatment_financials'],
+  }, undefined, today));
+  assert.equal(financialActionWithoutView[0].grossAmount, ordinary.grossAmount);
+
   const financiallyEdited = JSON.parse(mergeTreatments([ordinary], [{ ...ordinary, grossAmount: 1200 }], {
-    role: 'doctor', permissions: ['edit_treatment_financials'],
+    role: 'doctor', permissions: ['view_treatments', 'view_financial_balance', 'edit_treatment_financials'],
   }, undefined, today));
   assert.equal(financiallyEdited[0].grossAmount, 1200);
 
