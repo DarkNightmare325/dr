@@ -786,6 +786,16 @@
       "module": "settings",
       "label": "Access settings page",
       "legacy": false
+    },
+    "view_patient_medical_history": {
+      "module": "patients",
+      "label": "view patient medical history",
+      "legacy": false
+    },
+    "edit_patient_medical_history": {
+      "module": "patients",
+      "label": "edit patient medical history",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -873,42 +883,202 @@
         },
         {
           "id": "patient-data",
-          "label": "مشاهده اطلاعات پرونده بیمار",
-          "permission": "view_patients"
+          "label": "مشاهده اطلاعات اصلی پرونده",
+          "permission": "view_patients",
+          "children": [
+            {
+              "id": "create",
+              "label": "ایجاد پرونده جدید",
+              "permission": "create_patients"
+            },
+            {
+              "id": "edit",
+              "label": "ویرایش اطلاعات اصلی پرونده",
+              "permission": "edit_patients"
+            },
+            {
+              "id": "all-patient-history",
+              "label": "مشاهده سوابق و فهرست کامل بیماران",
+              "permission": "view_all_patients"
+            },
+            {
+              "id": "national-id",
+              "label": "مشاهده کد ملی کامل",
+              "permission": "view_national_id"
+            },
+            {
+              "id": "patient-balance",
+              "label": "مشاهده مانده حساب و بدهی پرونده",
+              "permission": "view_financial_balance"
+            },
+            {
+              "id": "patient-payment-balance",
+              "label": "مشاهده مانده پرداخت و اقساط",
+              "permission": "view_patient_payment_balance"
+            },
+            {
+              "id": "print",
+              "label": "چاپ پرونده بیمار",
+              "permission": "print_patients"
+            }
+          ]
         },
         {
-          "id": "all-patient-history",
-          "label": "مشاهده فهرست کامل و سوابق همه بیماران",
-          "permission": "view_all_patients"
+          "id": "medical-history",
+          "label": "سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
+          "permission": "view_patient_medical_history",
+          "children": [
+            {
+              "id": "medical-history-edit",
+              "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
+              "permission": "edit_patient_medical_history"
+            }
+          ]
         },
         {
-          "id": "create",
-          "label": "ایجاد پرونده جدید",
-          "permission": "create_patients"
+          "id": "appointments",
+          "label": "بخش نوبت‌های پرونده",
+          "permission": "view_appointments",
+          "children": [
+            {
+              "id": "appointments-create",
+              "label": "ثبت نوبت",
+              "permission": "create_appointments"
+            },
+            {
+              "id": "appointments-edit",
+              "label": "ویرایش نوبت",
+              "permission": "edit_appointments"
+            },
+            {
+              "id": "appointments-cancel",
+              "label": "لغو نوبت",
+              "permission": "cancel_appointments"
+            },
+            {
+              "id": "appointments-delete",
+              "label": "حذف نوبت",
+              "permission": "delete_appointments"
+            },
+            {
+              "id": "appointments-approve",
+              "label": "تأیید نوبت",
+              "permission": "approve_appointments"
+            },
+            {
+              "id": "appointments-print",
+              "label": "چاپ نوبت",
+              "permission": "print_appointments"
+            }
+          ]
         },
         {
-          "id": "edit",
-          "label": "ویرایش اطلاعات پرونده",
-          "permission": "edit_patients"
+          "id": "treatments",
+          "label": "بخش سوابق درمان پرونده",
+          "permission": "view_treatments",
+          "children": [
+            {
+              "id": "treatments-all",
+              "label": "مشاهده همه سوابق درمان",
+              "permission": "view_all_treatments"
+            },
+            {
+              "id": "treatments-create",
+              "label": "ثبت درمان",
+              "permission": "create_treatments"
+            },
+            {
+              "id": "treatments-edit",
+              "label": "ویرایش درمان",
+              "permission": "edit_treatments"
+            },
+            {
+              "id": "treatments-delete",
+              "label": "حذف درمان",
+              "permission": "delete_treatments"
+            },
+            {
+              "id": "treatments-financial-edit",
+              "label": "ویرایش مبالغ و اطلاعات مالی درمان",
+              "permission": "edit_treatment_financials"
+            },
+            {
+              "id": "treatments-print",
+              "label": "چاپ سوابق درمان",
+              "permission": "print_treatments"
+            },
+            {
+              "id": "dental-chart-view",
+              "label": "مشاهده نمودار دندان",
+              "permission": "view_dental_chart"
+            },
+            {
+              "id": "dental-chart-edit",
+              "label": "ویرایش نمودار دندان",
+              "permission": "edit_dental_chart"
+            },
+            {
+              "id": "hidden-treatments-view",
+              "label": "مشاهده درمان‌های مخفی",
+              "permission": "view_hidden_treatments"
+            },
+            {
+              "id": "hidden-treatments-manage",
+              "label": "مدیریت درمان‌های مخفی",
+              "permission": "manage_hidden_treatments"
+            },
+            {
+              "id": "insurance-treatments-view",
+              "label": "مشاهده درمان‌های اختصاصی بیمه",
+              "permission": "view_insurance_only_treatments"
+            },
+            {
+              "id": "insurance-treatments-create",
+              "label": "ثبت درمان اختصاصی بیمه",
+              "permission": "create_insurance_only_treatments"
+            },
+            {
+              "id": "insurance-treatments-edit",
+              "label": "ویرایش درمان اختصاصی بیمه",
+              "permission": "edit_insurance_only_treatments"
+            }
+          ]
         },
         {
-          "id": "national-id",
-          "label": "مشاهده کد ملی کامل",
-          "permission": "view_national_id"
+          "id": "payments",
+          "label": "بخش پرداخت‌های پرونده",
+          "permission": "view_payments",
+          "children": [
+            {
+              "id": "payments-create",
+              "label": "ثبت پرداخت",
+              "permission": "create_payments"
+            },
+            {
+              "id": "payments-edit",
+              "label": "ویرایش رسید پرداخت",
+              "permission": "edit_payments"
+            },
+            {
+              "id": "payments-delete",
+              "label": "حذف رسید پرداخت",
+              "permission": "delete_payments"
+            },
+            {
+              "id": "payments-approve",
+              "label": "تأیید پرداخت",
+              "permission": "approve_payments"
+            },
+            {
+              "id": "payments-print",
+              "label": "چاپ سوابق پرداخت",
+              "permission": "print_payments"
+            }
+          ]
         },
         {
-          "id": "financial-balance",
-          "label": "مشاهده مانده حساب و بدهی پرونده",
-          "permission": "view_financial_balance"
-        },
-        {
-          "id": "print",
-          "label": "چاپ پرونده بیمار",
-          "permission": "print_patients"
-        },
-        {
-          "id": "referral-view",
-          "label": "مشاهده معرفی‌نامه‌های بیمه",
+          "id": "referral-letters",
+          "label": "معرفی‌نامه‌های بیمه",
           "permission": "view_referral_letters",
           "children": [
             {
@@ -918,7 +1088,7 @@
             },
             {
               "id": "referral-edit",
-              "label": "ویرایش معرفی‌نامه بیمه",
+              "label": "ویرایش اطلاعات معرفی‌نامه بیمه",
               "permission": "edit_referral_letters"
             }
           ]

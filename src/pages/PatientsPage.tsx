@@ -124,6 +124,8 @@ export const PatientsPage: React.FC = () => {
   const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'delete_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
+  const canViewPatientMedicalHistory = hasPermission(currentUser, 'view_patient_medical_history');
+  const canEditPatientMedicalHistory = hasPermission(currentUser, 'edit_patient_medical_history');
   const canAccessTreatmentRecords = canViewTreatments || hasPermission(currentUser, 'view_all_treatments') ||
     (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const).some((permission) => hasPermission(currentUser, permission));
   const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
@@ -980,7 +982,7 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Medical Warnings Card */}
-              {canViewTreatments && (
+              {canViewPatientMedicalHistory && (
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F5B544]">
                   <AlertTriangle size={16} />
@@ -1165,9 +1167,12 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
-                <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                <div className="flex items-center gap-2">
+                  {hasPermission(currentUser, 'print_appointments') && <button type="button" onClick={() => printElement('.patient-appointments-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ نوبت‌ها</button>}
+                  <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                </div>
               </div>
-              <div className="overflow-x-auto"><table className="w-full text-right text-xs">
+              <div className="print-surface patient-appointments-print-surface overflow-x-auto"><table className="w-full text-right text-xs">
                 <thead><tr className="text-[#85869A] border-b border-[#30323E] pb-2">
                   <th className="py-2">تاریخ</th><th className="py-2">ساعت</th><th className="py-2">پزشک</th><th className="py-2">علت مراجعه</th><th className="py-2">پیگیری</th><th className="py-2">وضعیت</th>
                 </tr></thead>
@@ -1273,7 +1278,9 @@ export const PatientsPage: React.FC = () => {
 
           {/* TAB 4: PAYMENTS */}
           {activeTab === 'payments' && canViewPayments && (
-            <div className="overflow-x-auto">
+            <div className="space-y-3">
+              {hasPermission(currentUser, 'print_payments') && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
+              <div className="print-surface patient-payment-history-print-surface overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -1314,6 +1321,7 @@ export const PatientsPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 
@@ -1604,7 +1612,7 @@ export const PatientsPage: React.FC = () => {
           </div>
 
           {/* Section 5: Medical History */}
-          {canViewTreatments && (
+          {(canViewPatientMedicalHistory || canEditPatientMedicalHistory) && (
           <div>
             <h4 className="text-xs font-bold text-[#59A7F5] mb-3">۵. سوابق پزشکی و حساسیت‌ها</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -1613,6 +1621,7 @@ export const PatientsPage: React.FC = () => {
                 <input
                   type="text"
                   value={formData.drugAllergies}
+                  disabled={!canEditPatientMedicalHistory}
                   onChange={(e) => setFormData({ ...formData, drugAllergies: e.target.value })}
                   placeholder="مثلاً: پنی‌سیلین، آسپرین"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -1624,6 +1633,7 @@ export const PatientsPage: React.FC = () => {
                 <input
                   type="text"
                   value={formData.chronicDiseases}
+                  disabled={!canEditPatientMedicalHistory}
                   onChange={(e) => setFormData({ ...formData, chronicDiseases: e.target.value })}
                   placeholder="مثلاً: فشار خون، دیابت"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -1635,6 +1645,7 @@ export const PatientsPage: React.FC = () => {
                 <input
                   type="text"
                   value={formData.currentMedications}
+                  disabled={!canEditPatientMedicalHistory}
                   onChange={(e) => setFormData({ ...formData, currentMedications: e.target.value })}
                   placeholder="مثلاً: متفورمین، وارفارین"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -1647,6 +1658,7 @@ export const PatientsPage: React.FC = () => {
                 type="checkbox"
                 id="imagingCheck"
                 checked={formData.imagingHandedToReception}
+                disabled={!canEditPatientMedicalHistory}
                 onChange={(e) => setFormData({ ...formData, imagingHandedToReception: e.target.checked })}
                 className="w-4 h-4 rounded text-[#59A7F5] focus:ring-0"
               />

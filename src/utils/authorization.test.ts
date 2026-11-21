@@ -1077,3 +1077,25 @@ test('receptionists with the new role grant can see full patient national IDs', 
 
   assert.equal(redactPatientForPermission(receptionist, patient).nationalId, '0012345678');
 });
+
+test('patient medical history visibility and editing are separate from treatment history permissions', () => {
+  const patient = {
+    id: 'medical-1', fileNumber: 12, nationalId: '0012345678', firstName: 'نمونه', lastName: 'بیمار',
+    gender: 'زن', mobile: '09120000000', primaryDoctorId: 'doc-1', primaryDoctorName: 'پزشک',
+    registrationDateJalali: '1405/01/01', lastVisitJalali: '1405/01/01', balance: 0, isActive: true,
+    drugAllergies: 'پنی‌سیلین', chronicDiseases: 'دیابت', currentMedications: 'دارو',
+    imagingHandedToReception: true,
+  } as unknown as import('../types').Patient;
+  const noMedicalAccess = { role: 'assistant', permissions: ['view_patients'] } as const;
+  const medicalViewer = { role: 'assistant', permissions: ['view_patient_medical_history'] } as const;
+  const medicalEditor = { role: 'assistant', permissions: ['view_patient_medical_history', 'edit_patient_medical_history'] } as const;
+
+  assert.equal(redactPatientForPermission(noMedicalAccess, patient).drugAllergies, undefined);
+  assert.equal(redactPatientForPermission(medicalViewer, patient).drugAllergies, 'پنی‌سیلین');
+  assert.equal(redactPatientForPermission(medicalEditor, patient).chronicDiseases, 'دیابت');
+  const attemptedEdit = { drugAllergies: 'آسپرین', chronicDiseases: 'فشار خون' };
+  assert.deepEqual(filterPatientUpdatesByPermission(medicalViewer, attemptedEdit), {});
+  assert.deepEqual(filterPatientUpdatesByPermission(medicalEditor, attemptedEdit), attemptedEdit);
+  assert.deepEqual(filterPatientCreationFieldsByPermission(medicalViewer, attemptedEdit), {});
+  assert.deepEqual(filterPatientCreationFieldsByPermission(medicalEditor, attemptedEdit), attemptedEdit);
+});

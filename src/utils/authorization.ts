@@ -326,10 +326,10 @@ export function filterPatientUpdatesByPermission(
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
     referralLetters: 'view_insurance',
-    drugAllergies: 'view_treatments',
-    chronicDiseases: 'view_treatments',
-    currentMedications: 'view_treatments',
-    imagingHandedToReception: 'view_treatments',
+    drugAllergies: 'edit_patient_medical_history',
+    chronicDiseases: 'edit_patient_medical_history',
+    currentMedications: 'edit_patient_medical_history',
+    imagingHandedToReception: 'edit_patient_medical_history',
     notes: 'view_treatments',
   };
 
@@ -355,10 +355,10 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
-    drugAllergies: 'view_treatments',
-    chronicDiseases: 'view_treatments',
-    currentMedications: 'view_treatments',
-    imagingHandedToReception: 'view_treatments',
+    drugAllergies: 'edit_patient_medical_history',
+    chronicDiseases: 'edit_patient_medical_history',
+    currentMedications: 'edit_patient_medical_history',
+    imagingHandedToReception: 'edit_patient_medical_history',
     notes: 'view_treatments',
   };
 
@@ -393,7 +393,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     hasPermission(user, 'submit_insurance_claims');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
-  const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
+  const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history') || hasPermission(user, 'edit_patient_medical_history');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
