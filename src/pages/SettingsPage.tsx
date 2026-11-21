@@ -1168,7 +1168,7 @@ export const SettingsPage: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between">
                     <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
-                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#9CCBFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
+                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#59A7F5]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
                     <div className="space-y-3 border-t border-[#30323E] pt-3">
