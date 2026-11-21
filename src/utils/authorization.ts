@@ -34,13 +34,13 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   dashboard: ['view_dashboard'],
-  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance', 'view_patient_payment_balance',
+  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'view_treatments', 'view_all_treatments',
     'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'],
   appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
   treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],
-  payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'view_patient_payment_balance', 'edit_payments', 'delete_payments', 'approve_payments',
+  payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
     'view_installments', 'view_all_installments', 'view_patient_installments', 'create_installment_plans',
     'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
   insurance: ['view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
@@ -137,7 +137,6 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'create_referral_letters',
   'edit_referral_letters',
   'view_financial_balance',
-  'view_patient_payment_balance',
   'view_appointments',
   'create_appointments',
   'edit_appointments',

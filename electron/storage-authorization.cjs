@@ -45,7 +45,7 @@ function sanitizePatientList(raw, session) {
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments', 'delete_payments',
-    'view_financial_balance', 'view_patient_payment_balance',
+    'view_financial_balance',
     'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
@@ -1483,7 +1483,7 @@ function getPatientInstallmentAccess(session) {
   // renderer: these grants can select a patient, but do not grant clinic-wide
   // installment visibility by themselves.
   const canViewPatient = session?.role === 'manager' || [
-    'view_patients', 'view_all_patients', 'edit_patients', 'view_financial_balance', 'view_patient_payment_balance',
+    'view_patients', 'view_all_patients', 'edit_patients', 'view_financial_balance',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'delete_appointments', 'approve_appointments',

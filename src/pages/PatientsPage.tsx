@@ -102,7 +102,6 @@ export const PatientsPage: React.FC = () => {
   const canPrintPatientFile = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
-  const canViewPatientBalances = canViewFinance || hasPermission(currentUser, 'view_patient_payment_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
   const canDeleteTreatments = hasPermission(currentUser, 'delete_treatments');
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
@@ -614,7 +613,7 @@ export const PatientsPage: React.FC = () => {
                   <th className="py-2.5">تلفن همراه</th>
                   <th className="py-2.5">پزشک معالج</th>
                   <th className="py-2.5">آخرین مراجعه</th>
-                  {canViewPatientBalances && <th className="py-2.5">مانده حساب</th>}
+                  {canViewFinance && <th className="py-2.5">مانده حساب</th>}
                   <th className="py-2.5 text-center">عملیات</th>
                 </tr>
               </thead>
@@ -627,7 +626,7 @@ export const PatientsPage: React.FC = () => {
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
                     <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
-                    {canViewPatientBalances && (
+                    {canViewFinance && (
                       <td className="py-3 tabular-nums font-bold">
                         {p.balance > 0 ? (
                           <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
@@ -720,7 +719,7 @@ export const PatientsPage: React.FC = () => {
                         <th className="py-2.5">تلفن همراه</th>
                         <th className="py-2.5">پزشک اصلی</th>
                         <th className="py-2.5">آخرین مراجعه</th>
-                        {canViewPatientBalances && <th className="py-2.5">مانده حساب</th>}
+                        {canViewFinance && <th className="py-2.5">مانده حساب</th>}
                         <th className="py-2.5 text-center">عملیات</th>
                       </tr>
                     </thead>
@@ -733,7 +732,7 @@ export const PatientsPage: React.FC = () => {
                           <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                           <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
                           <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
-                          {canViewPatientBalances && (
+                          {canViewFinance && (
                             <td className="py-3 tabular-nums font-bold">
                               {p.balance > 0 ? (
                                 <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
@@ -842,7 +841,7 @@ export const PatientsPage: React.FC = () => {
                 <span>تلفن همراه: <span className="text-[#F4F3F8] tabular-nums">{toPersianDigits(activePatient.mobile)}</span></span>
                 <span>پزشک معالج: <span className="text-[#F4F3F8]">{activePatient.primaryDoctorName}</span></span>
                 {activePatient.organizationName && <span>سازمان: <span className="text-[#F4F3F8]">{activePatient.organizationName}</span></span>}
-                {canViewPatientBalances && (
+                {canViewFinance && (
                   <>
                     <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                       {formatToman(activePatient.balance)} ریال
