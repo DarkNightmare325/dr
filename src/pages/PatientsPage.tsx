@@ -515,7 +515,7 @@ export const PatientsPage: React.FC = () => {
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#263B52] text-[#59A7F5] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center">
               <User size={20} />
             </div>
             <div>
@@ -555,7 +555,7 @@ export const PatientsPage: React.FC = () => {
               }}
               className={`h-11 px-4 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                 showAllPatients
-                  ? 'bg-[#263B52] text-[#4B96E2] border-[#59A7F5]'
+                  ? 'bg-[#59A7F5] text-white border-[#59A7F5]'
                   : 'bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] border-[#3D4050]'
               }`}
             >
@@ -819,7 +819,7 @@ export const PatientsPage: React.FC = () => {
       {activePatient && (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-[#263B52] border border-[#59A7F5]/40 flex items-center justify-center text-lg font-bold text-[#59A7F5]">
+            <div className="w-12 h-12 rounded-xl bg-[#2B2D39] border border-[#3D4050] flex items-center justify-center text-lg font-bold text-[#59A7F5]">
               {activePatient.firstName.charAt(0)}
             </div>
             <div>
@@ -827,7 +827,7 @@ export const PatientsPage: React.FC = () => {
                 <h3 className="text-base font-bold text-[#F4F3F8]">
                   {activePatient.firstName} {activePatient.lastName}
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#263B52] text-[#4B96E2] text-[11px] font-semibold border border-[#59A7F5]/30">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#2B2D39] text-[#59A7F5] text-[11px] font-semibold border border-[#59A7F5]/30">
                   پرونده موجود — شماره {toPersianDigits(activePatient.fileNumber)}
                 </span>
                 {!activePatient.isActive && (
@@ -858,7 +858,7 @@ export const PatientsPage: React.FC = () => {
           {/* Patient print is restricted independently from patient record visibility. */}
           {canPrintPatientFile && !isCreatingNew && (
             <button type="button" onClick={() => printElement('.patient-file-print-surface')}
-              className="no-print px-3.5 py-2 bg-[#263B52] hover:bg-[#30465E] text-[#D2D3DE] text-xs font-semibold rounded-xl border border-[#59A7F5]/30 transition-colors flex items-center gap-1.5 shrink-0">
+              className="no-print px-3.5 py-2 bg-[#2B2D39] hover:bg-[#343644] text-[#B9B8C8] text-xs font-semibold rounded-xl border border-[#3D4050] transition-colors flex items-center gap-1.5 shrink-0">
               <Printer size={13} />
               <span>چاپ پرونده</span>
             </button>
@@ -967,8 +967,8 @@ export const PatientsPage: React.FC = () => {
               </div>
             </div>
             {canViewReferralLetters && (
-              <section className="mt-5 overflow-hidden rounded-2xl border border-[#454052] bg-[#20212B] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#353442] bg-gradient-to-l from-[#263B52] to-[#242631] px-4 py-4">
+              <section className="mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#2B2D39] px-4 py-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#9CCBFA]/25 bg-[#59A7F5]/15 text-[#9CCBFA]">
                       <Shield size={19} />
@@ -984,7 +984,7 @@ export const PatientsPage: React.FC = () => {
                 </div>
 
                 {canCreateReferralLetters && (
-                  <div className="border-b border-[#353442] p-4">
+                  <div className="border-b border-[#3D4050] p-4">
                     <div className="mb-3 flex items-center gap-2">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#9CCBFA]" />
                       <span className="text-xs font-bold text-[#E7E2F3]">ثبت معرفی‌نامه جدید</span>
@@ -1023,7 +1023,7 @@ export const PatientsPage: React.FC = () => {
                         </button>
                       </div>
                     </div>
-                    <p className="mt-3 rounded-lg bg-[#171821]/70 px-3 py-2 text-[10px] leading-5 text-[#9695A7]">
+                    <p className="mt-3 rounded-lg bg-[#2B2D39]/50 px-3 py-2 text-[11px] leading-6 text-[#B9B8C8]">
                       فرانشیز ثبت‌شده در این قسمت مبنای محاسبه خدمات بیمه‌ای خواهد بود. برای ثبت خدمت با فرانشیز صفر، از بخش ثبت درمان اقدام کنید.
                     </p>
                     {referralError && <p className="mt-3 rounded-lg border border-[#EF5B6B]/20 bg-[#EF5B6B]/5 px-3 py-2 text-[11px] text-[#F28B96]">{referralError}</p>}
@@ -1041,7 +1041,7 @@ export const PatientsPage: React.FC = () => {
                     const capDraftAmount = capDraft.trim() ? parseCurrencyNumber(capDraft) : undefined;
                     const capChanged = hasUnsavedCap && capDraftAmount !== letter.insuranceCapAmount;
                     return (
-                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#263B52]/45' : 'border-[#373845] bg-[#191A23]'}`}>
+                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
                           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#59A7F5]/15 text-[#9CCBFA]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
                             <FileText size={16} />
@@ -1120,7 +1120,7 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
-                <span className="px-3 py-1.5 rounded-lg bg-[#263B52] border border-[#59A7F5]/30 text-[#9CCBFA] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-right text-xs">
                 <thead><tr className="text-[#85869A] border-b border-[#30323E] pb-2">
