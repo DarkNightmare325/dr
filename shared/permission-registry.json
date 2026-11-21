@@ -748,7 +748,6 @@
   "roleTemplates": {
     "receptionist": [
       "view_patients",
-      "view_national_id",
       "create_patients",
       "edit_patients",
       "view_appointments",
