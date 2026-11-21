@@ -362,7 +362,7 @@ test('schema 14 does not re-grant manually revoked receptionist permissions afte
   migratePermissionSchema(store);
   const user = store.users()[0];
   assert.deepEqual(user.permissions, ['view_patients']);
-  assert.equal(user.permissionSchemaVersion, 13);
+  assert.equal(user.permissionSchemaVersion, 14);
 });
 
 
