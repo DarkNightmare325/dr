@@ -1198,6 +1198,7 @@ export const PatientsPage: React.FC = () => {
                             netPayable={t.netPayable || 0}
                           />
                         )}
+                      </td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewInsurance && (
