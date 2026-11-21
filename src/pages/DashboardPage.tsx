@@ -91,24 +91,24 @@ export const DashboardPage: React.FC = () => {
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
-  const monthWeeklyFinancials = Array.from({ length: 4 }, (_, weekIndex) => {
-    const startDay = weekIndex * 7 + 1;
+  const monthPeriodFinancials = Array.from({ length: 4 }, (_, periodIndex) => {
+    const startDay = periodIndex * 7 + 1;
     // The dashboard uses four reporting periods; period four covers day 22 through month-end.
-    const endDay = weekIndex === 3 ? 31 : startDay + 6;
-    const inWeek = (date: string) => {
+    const endDay = periodIndex === 3 ? 31 : startDay + 6;
+    const inPeriod = (date: string) => {
       const normalized = normalizeDate(date);
       if (!normalized.startsWith(monthPrefix)) return false;
       const day = Number(normalized.slice(monthPrefix.length));
       return day >= startDay && day <= endDay;
     };
     return {
-      label: weekIndex === 3 ? 'هفته چهارم (۲۲ تا پایان ماه)' : `هفته ${['اول', 'دوم', 'سوم'][weekIndex]} (${toPersianDigits(startDay)} تا ${toPersianDigits(endDay)})`,
-      income: monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
-        monthInsuranceReceipts.filter((receipt) => inWeek(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
-      expense: monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
+      label: periodIndex === 3 ? 'بازه چهارم (۲۲ تا پایان ماه)' : `بازه ${['اول', 'دوم', 'سوم'][periodIndex]} (${toPersianDigits(startDay)} تا ${toPersianDigits(endDay)})`,
+      income: monthPayments.filter((payment) => inPeriod(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
+        monthInsuranceReceipts.filter((receipt) => inPeriod(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
+      expense: monthExpenses.filter((item) => inPeriod(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
     };
   });
-  const weeklyMaxValue = Math.max(1, ...monthWeeklyFinancials.flatMap((week) => [week.income, week.expense]));
+  const periodMaxValue = Math.max(1, ...monthPeriodFinancials.flatMap((week) => [period.income, period.expense]));
 
   // Next/prev month
   const handlePrevMonth = () => {
@@ -183,7 +183,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#59A7F5] font-medium">درآمد امروز</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {formatToman(todayIncome)} <span className="text-xs font-normal text-[#85869A]">ریال</span>
+              {formatToman(todayIncome)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
             </div>
           </div>
         </div>
@@ -204,7 +204,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">بدهی بیماران</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {formatToman(todayDebt)} <span className="text-xs font-normal text-[#85869A]">ریال</span>
+              {formatToman(todayDebt)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
             </div>
           </div>
         </div>
@@ -253,7 +253,7 @@ export const DashboardPage: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-right text-xs">
                 <thead>
-                  <tr className="text-[#85869A] border-b border-[#30323E]/80 pb-2">
+                  <tr className="text-[#B9B8C8] border-b border-[#30323E]/80 pb-2">
                     <th className="py-2.5 font-medium">ساعت</th>
                     <th className="py-2.5 font-medium">نام بیمار</th>
                     <th className="py-2.5 font-medium">پزشک</th>
@@ -267,12 +267,12 @@ export const DashboardPage: React.FC = () => {
                       done: { label: 'انجام شد', color: 'text-[#2EC4A6]', dot: 'bg-[#2EC4A6]' },
                       visiting: { label: 'در حال مراجعه', color: 'text-[#59A7F5]', dot: 'bg-[#59A7F5]' },
                       registered: { label: 'ثبت شده', color: 'text-[#F5B544]', dot: 'bg-[#F5B544]' },
-                      waiting: { label: 'در انتظار', color: 'text-[#85869A]', dot: 'bg-[#85869A]' },
+                      waiting: { label: 'در انتظار', color: 'text-[#B9B8C8]', dot: 'bg-[#B9B8C8]' },
                       cancelled: { label: 'لغو شده', color: 'text-[#EF5B6B]', dot: 'bg-[#EF5B6B]' },
                     }[apt.status] || {
                       label: apt.status || 'نامشخص',
-                      color: 'text-[#85869A]',
-                      dot: 'bg-[#85869A]',
+                      color: 'text-[#B9B8C8]',
+                      dot: 'bg-[#B9B8C8]',
                     };
 
                     return (
@@ -292,14 +292,14 @@ export const DashboardPage: React.FC = () => {
                           <div className="flex items-center justify-center gap-2">
                             <button
                               onClick={() => setActiveModule('appointments')}
-                              className="text-[#85869A] hover:text-[#59A7F5] transition-colors"
+                              className="text-[#B9B8C8] hover:text-[#59A7F5] transition-colors"
                               title="مشاهده جزئیات"
                             >
                               <Eye size={15} />
                             </button>
                             <button
                               onClick={() => setActiveModule('appointments')}
-                              className="text-[#85869A] hover:text-[#F5B544] transition-colors"
+                              className="text-[#B9B8C8] hover:text-[#F5B544] transition-colors"
                               title="ویرایش"
                             >
                               <Edit2 size={14} />
@@ -310,7 +310,7 @@ export const DashboardPage: React.FC = () => {
                                   cancelAppointment(apt.id, 'لغو توسط منشی در داشبورد');
                                 }
                               }}
-                              className="text-[#85869A] hover:text-[#EF5B6B] transition-colors"
+                              className="text-[#B9B8C8] hover:text-[#EF5B6B] transition-colors"
                               title="لغو نوبت"
                             >
                               <Trash2 size={14} />
@@ -356,7 +356,7 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             {/* Weekdays */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#85869A] mb-2">
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#B9B8C8] mb-2">
               {JALALI_WEEKDAY_NAMES.map((w, idx) => (
                 <div key={idx} className={idx === 6 ? 'text-[#EF5B6B]' : ''}>
                   {w}
@@ -499,46 +499,46 @@ export const DashboardPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-xs text-[#B9B8C8]" htmlFor="dashboard-financial-month">ماه</label>
-                <select id="dashboard-financial-month" value={financialMonth} onChange={(event) => setFinancialMonth(Number(event.target.value))} className="h-9 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2 text-xs font-semibold text-[#FFFFFF] outline-none focus:border-[#59A7F5]">
+                <select id="dashboard-financial-month" value={financialMonth} onChange={(event) => setFinancialMonth(Number(event.target.value))} className="h-10 min-w-[112px] rounded-lg border border-[#414653] bg-[#2B2D39] px-3 text-xs font-semibold text-[#FFFFFF] outline-none transition focus:border-[#59A7F5] focus:ring-2 focus:ring-[#59A7F5]/20">
                   {JALALI_MONTH_NAMES.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
                 </select>
                 <label className="text-xs text-[#B9B8C8]" htmlFor="dashboard-financial-year">سال</label>
-                <select id="dashboard-financial-year" value={financialYear} onChange={(event) => setFinancialYear(Number(event.target.value))} className="h-9 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2 text-xs font-semibold text-[#FFFFFF] outline-none focus:border-[#59A7F5]">
+                <select id="dashboard-financial-year" value={financialYear} onChange={(event) => setFinancialYear(Number(event.target.value))} className="h-10 min-w-[88px] rounded-lg border border-[#414653] bg-[#2B2D39] px-3 text-xs font-semibold text-[#FFFFFF] outline-none transition focus:border-[#59A7F5] focus:ring-2 focus:ring-[#59A7F5]/20">
                   {Array.from({ length: Math.max(1, todayParts[0] - 1390 + 2) }, (_, index) => 1390 + index).map((year) => <option key={year} value={year}>{toPersianDigits(year)}</option>)}
                 </select>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#2EC4A6]/[0.06] px-3 py-2">
-                <span className="block text-[10px] text-[#2EC4A6]">درآمد ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
+                <span className="block text-[11px] text-[#2EC4A6]">درآمد ثبت‌شده</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#EF5B6B]/25 bg-[#EF5B6B]/[0.06] px-3 py-2">
-                <span className="block text-[10px] text-[#EF8B96]">هزینه ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
+                <span className="block text-[11px] text-[#EF8B96]">هزینه ثبت‌شده</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#59A7F5]/25 bg-[#59A7F5]/[0.06] px-3 py-2">
-                <span className="block text-[10px] text-[#9CCBFA]">خالص ماه</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
+                <span className="block text-[11px] text-[#9CCBFA]">خالص ماه</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
             </div>
           </div>
 
-          {/* Actual weekly cash flow; values are calculated from the clinic's saved transactions. */}
-          <div className="relative h-40 w-full pt-2">
+          {/* Actual monthly cash flow by four reporting periods; values are calculated from the clinic's saved transactions. */}
+          <div className="relative h-48 w-full pt-2">
             <div className="h-full grid grid-cols-4 gap-2 items-end px-1">
-              {monthWeeklyFinancials.map((week, weekIndex) => (
-                <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
-                  <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
-                    <div className="w-4 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.income / weeklyMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(week.income) + ' ریال'} />
-                    <div className="w-4 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (week.expense / weeklyMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(week.expense) + ' ریال'} />
+              {monthPeriodFinancials.map((period, periodIndex) => (
+                <div key={periodIndex} className="h-full flex flex-col justify-end items-center gap-2">
+                  <div className="w-full flex items-end justify-center gap-1.5 h-[138px]">
+                    <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.income / periodMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(period.income) + ' ریال'} />
+                    <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.expense / periodMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(period.expense) + ' ریال'} />
                   </div>
-                  <span className="text-[10px] text-[#85869A]">{week.label}</span>
+                  <span className="text-[11px] text-[#B9B8C8]">{period.label}</span>
                 </div>
               ))}
             </div>
           </div>
-          <div className="flex items-center justify-center gap-4 text-[10px] text-[#85869A] pt-2">
+          <div className="flex items-center justify-center gap-4 text-[11px] text-[#B9B8C8] pt-2">
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-[#2EC4A6]" />دریافتی ثبت‌شده</span>
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-[#EF5B6B]" />هزینه ثبت‌شده</span>
           </div>
@@ -574,7 +574,7 @@ export const DashboardPage: React.FC = () => {
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded bg-[#343644] text-[#59A7F5] flex items-center justify-center text-[10px] font-bold">i</span>
+                  <span className="w-3.5 h-3.5 rounded bg-[#343644] text-[#59A7F5] flex items-center justify-center text-[11px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
                 <span className="font-mono text-[11px] text-[#F4F3F8]">{packageJson.version}</span>
