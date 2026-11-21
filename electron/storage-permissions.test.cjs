@@ -26,6 +26,7 @@ test('treatment creators can use insurer references and create claims without in
   const treatmentCreator = { role: 'receptionist', permissions: ['create_treatments'] };
   assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'read'), true);
   assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'write'), true);
 });
 

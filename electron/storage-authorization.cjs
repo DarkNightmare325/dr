@@ -1654,16 +1654,26 @@ function assertSingleInstallmentWriteAllowed() {
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
   const canPay = session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments');
   const canDeleteReceipts = session.permissions.includes('delete_payments') && deletedInstallmentReceiptDeltas.size > 0;
-  if (!canPay && !canDeleteReceipts) throw new Error(session.permissions.includes('delete_payments') ? 'مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.' : 'برای تغییر اقساط، مجوز محدود اقساط (ثبت پرداخت یا حذف رسید) لازم است.');
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
-  if (incoming.length === 0) return JSON.stringify(existing);
+  const before = recordMap(existing, 'طرح قسط');
+  const changedIncoming = incoming.filter(plan => {
+    const previous = before.get(plan.id);
+    if (!previous || !Array.isArray(plan.installments)) return true;
+    const previousItems = recordMap(previous.installments || [], 'قسط');
+    if (plan.installments.length !== previousItems.size) return true;
+    return plan.installments.some(item => {
+      const old = previousItems.get(item.id);
+      return !old || item.paidAmount !== old.paidAmount;
+    });
+  });
+  if (changedIncoming.length === 0) return JSON.stringify(existing);
+  if (!canPay && !canDeleteReceipts) throw new Error(session.permissions.includes('delete_payments') ? 'مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.' : 'برای تغییر اقساط، مجوز محدود اقساط (ثبت پرداخت یا حذف رسید) لازم است.');
   if (!Number.isSafeInteger(selectedFileNumber) || selectedFileNumber <= 0) {
     throw new Error('پرونده انتخاب‌شده برای پرداخت قسط معتبر نیست.');
   }
-  const before = recordMap(existing, 'طرح قسط');
   const updates = new Map();
-  for (const plan of incoming) {
+  for (const plan of changedIncoming) {
     if (plan.fileNumber !== selectedFileNumber) throw new Error('پرداخت قسط خارج از پرونده انتخاب‌شده مجاز نیست.');
     const previous = before.get(plan.id);
     if (!previous || previous.fileNumber !== selectedFileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
@@ -1900,6 +1910,25 @@ function sanitizeClaimList(raw, session) {
   const claims = parseRecordArray(raw, 'فهرست اسناد بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
+  const canViewFullClaims = manager || [
+    'view_insurance', 'submit_insurance_claims', 'approve_insurance',
+    'receive_insurance_payments', 'manage_tariffs', 'view_accounting',
+  ].some(permission => permissions.has(permission));
+  // Treatment entry needs only referral usage totals. Do not expose claim workflow,
+  // patient identity, uploaded documents or settlement decisions to treatment creators.
+  if (!canViewFullClaims && permissions.has('create_treatments')) {
+    return JSON.stringify(claims.map(claim => ({
+      id: claim.id,
+      fileNumber: claim.fileNumber,
+      insurerId: claim.insurerId,
+      referralLetterId: claim.referralLetterId,
+      letterOfIntroNumber: claim.letterOfIntroNumber,
+      letterOfIntroDateJalali: claim.letterOfIntroDateJalali,
+      treatmentId: claim.treatmentId,
+      claimedAmount: claim.claimedAmount,
+      expectedInsuranceAmount: claim.expectedInsuranceAmount,
+    })));
+  }
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
   return JSON.stringify(claims.map(claim => ({
@@ -1992,6 +2021,22 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const normalized = incoming.map(incomingRecord => {
     const previous = before.get(incomingRecord.id);
     const next = previous ? { ...incomingRecord } : incomingRecord;
+    if (session.role === 'receptionist') {
+      for (const field of ['isHiddenFromReception', 'isInsuranceOnly']) {
+        if (!previous) {
+          if (incomingRecord[field] === true) {
+            throw new Error('حساب پذیرش اجازه ثبت درمان با وضعیت مخفی یا مطالبه صرفاً بیمه‌ای را ندارد.');
+          }
+          continue;
+        }
+        if (Object.prototype.hasOwnProperty.call(incomingRecord, field) &&
+            Boolean(incomingRecord[field]) !== Boolean(previous[field])) {
+          throw new Error('حساب پذیرش اجازه تغییر وضعیت مخفی یا مطالبه صرفاً بیمه‌ای درمان را ندارد.');
+        }
+        if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
+        else delete next[field];
+      }
+    }
     // Financial values are redacted to zero for users without read access. Preserve
     // the authoritative stored values during unrelated edits; never accept renderer
     // placeholders or attempted financial changes from a user who cannot view them.
@@ -2738,10 +2783,14 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const canSubmit = manager || session.permissions.includes('submit_insurance_claims') || session.permissions.includes('manage_tariffs');
   const canReview = manager || session.permissions.includes('approve_insurance') || session.permissions.includes('manage_tariffs');
   const canReceive = manager || session.permissions.includes('receive_insurance_payments') || session.permissions.includes('manage_tariffs');
+  const canViewFullClaims = manager || [
+    'view_insurance', 'submit_insurance_claims', 'approve_insurance',
+    'receive_insurance_payments', 'manage_tariffs', 'view_accounting',
+  ].some(permission => session.permissions.includes(permission));
 
   for (const [id, rawNext] of after) {
     const previous = before.get(id);
-    const next = previous ? { ...rawNext } : rawNext;
+    const next = previous ? { ...previous, ...rawNext } : rawNext;
     if (previous && !manager && !session.permissions.includes('view_national_id')) {
       if (Object.prototype.hasOwnProperty.call(previous, 'patientNationalId')) next.patientNationalId = previous.patientNationalId;
       else delete next.patientNationalId;
@@ -2842,9 +2891,18 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   }
 
   for (const id of before.keys()) {
-    if (!after.has(id)) throw new Error('حذف فیزیکی سند بیمه مجاز نیست؛ وضعیت آن باید با سابقه قابل پیگیری اصلاح شود.');
+    if (!after.has(id) && canViewFullClaims) {
+      throw new Error('حذف فیزیکی سند بیمه مجاز نیست؛ وضعیت آن باید با سابقه قابل پیگیری اصلاح شود.');
+    }
   }
-  return JSON.stringify(incoming.map(claim => after.get(claim.id) || claim));
+  if (canViewFullClaims) {
+    return JSON.stringify(incoming.map(claim => after.get(claim.id) || claim));
+  }
+  // Restricted treatment creators do not receive the full claim register. Keep every
+  // omitted claim unchanged and append only newly created treatment-linked claims.
+  const merged = existing.map(claim => after.get(claim.id) || claim);
+  for (const claim of incoming) if (!before.has(claim.id)) merged.push(after.get(claim.id) || claim);
+  return JSON.stringify(merged);
 }
 
 function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw) {

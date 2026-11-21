@@ -44,6 +44,7 @@ function createClinicStorageSetManyHandler({
   for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
   let installmentBalanceDeltas = new Map();
   let restrictedInstallmentPaymentDeltas = new Map();
+  let restrictedInstallmentValidationPayments;
   let installmentPlanNumbers = [];
   const restrictedInstallmentSession = session.role !== 'manager' &&
     !session.permissions.includes('manage_installments') &&
@@ -51,22 +52,66 @@ function createClinicStorageSetManyHandler({
   if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') && restrictedInstallmentSession) {
     const selectedFileNumber = restrictedInstallmentSelectionBySender.get(event.sender.id);
     const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
+    const incomingRows = JSON.parse(incoming);
     const existingPlans = store.getItem('installment_plans');
+    const existingRows = JSON.parse(existingPlans || '[]');
+    const existingPlanIds = new Set(existingRows.map(plan => plan.id));
+    const newPlanRows = incomingRows.filter(plan => !existingPlanIds.has(plan.id));
+    const existingPlanUpdates = incomingRows.filter(plan => existingPlanIds.has(plan.id));
     const existingPayments = store.getItem('payments');
     const incomingPayments = Object.prototype.hasOwnProperty.call(values, 'payments') ? values.payments : existingPayments;
     const deletedInstallmentDeltas = getDeletedInstallmentReceiptDeltas(
       existingPayments, incomingPayments, session, selectedFileNumber, getCurrentJalaliDateTehran(), existingPlans, incoming,
     );
-    const mergedPlans = mergeRestrictedInstallmentPlanUpdates(
-      existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
-    );
-    values = { ...values, installment_plans: mergedPlans };
-    installmentBalanceDeltas = getRestrictedInstallmentBalanceDeltas(
-      existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
-    );
-    restrictedInstallmentPaymentDeltas = getRestrictedInstallmentPaymentDeltas(
-      existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
-    );
+
+    if (newPlanRows.length && session.permissions.includes('create_installment_plans')) {
+      const updatedExistingPlans = mergeRestrictedInstallmentPlanUpdates(
+        existingPlans, JSON.stringify(existingPlanUpdates), session, selectedFileNumber, deletedInstallmentDeltas,
+      );
+      restrictedInstallmentPaymentDeltas = getRestrictedInstallmentPaymentDeltas(
+        existingPlans, JSON.stringify(existingPlanUpdates), session, selectedFileNumber, deletedInstallmentDeltas,
+      );
+      const mergedPlans = mergeInstallmentPlanUpdates(
+        updatedExistingPlans, JSON.stringify(newPlanRows), session, store.getItem('users'),
+        store.getItem('patients'), new Date(), deletedInstallmentDeltas,
+      );
+      const mergedPlanRows = JSON.parse(mergedPlans);
+      installmentPlanNumbers = mergedPlanRows
+        .filter(plan => !existingPlanIds.has(plan.id))
+        .map(plan => ({ id: plan.id, planNumber: plan.planNumber }));
+      const planNumberById = new Map(installmentPlanNumbers.map(item => [item.id, item.planNumber]));
+      if (Object.prototype.hasOwnProperty.call(values, 'payments')) {
+        const payments = typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
+        const assignedPayments = payments.map(payment => {
+          const assignedNumber = payment.installmentPaymentKind === 'downpayment'
+            ? planNumberById.get(payment.installmentPlanId) : undefined;
+          return assignedNumber === undefined ? payment : {
+            ...payment,
+            notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber,
+          };
+        });
+        values = { ...values, payments: assignedPayments };
+        const newPlanIds = new Set(newPlanRows.map(plan => plan.id));
+        restrictedInstallmentValidationPayments = assignedPayments.filter(payment =>
+          !(payment.installmentPaymentKind === 'downpayment' && newPlanIds.has(payment.installmentPlanId))
+        );
+      } else {
+        restrictedInstallmentValidationPayments = incomingPayments;
+      }
+      values = { ...values, installment_plans: mergedPlans };
+      installmentBalanceDeltas = getInstallmentBalanceDeltas(existingPlans, mergedPlans, deletedInstallmentDeltas);
+    } else {
+      const mergedPlans = mergeRestrictedInstallmentPlanUpdates(
+        existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
+      );
+      values = { ...values, installment_plans: mergedPlans };
+      installmentBalanceDeltas = getRestrictedInstallmentBalanceDeltas(
+        existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
+      );
+      restrictedInstallmentPaymentDeltas = getRestrictedInstallmentPaymentDeltas(
+        existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
+      );
+    }
     if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
       throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
     }
@@ -106,7 +151,7 @@ function createClinicStorageSetManyHandler({
   }
   if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments'))) {
     validateRestrictedInstallmentReceipts(
-      store.getItem('payments'), values.payments,
+      store.getItem('payments'), restrictedInstallmentValidationPayments ?? values.payments,
       restrictedInstallmentPaymentDeltas,
     );
   }

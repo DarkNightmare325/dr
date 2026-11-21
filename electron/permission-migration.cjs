@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 10;
+const PERMISSION_SCHEMA_VERSION = 11;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -63,11 +63,20 @@ function normalizePermissions(user) {
     permissions.push('manage_hidden_treatments');
   }
 
-  // Schema 10 aligns existing receptionist accounts with the updated role:
-  // remove dashboard access and grant the specifically requested patient ID view.
-  if (user.role === 'receptionist' && (user.permissionSchemaVersion ?? 0) < 10) {
-    const receptionistPermissions = permissions.filter(permission => permission !== 'view_dashboard');
-    if (!receptionistPermissions.includes('view_national_id')) receptionistPermissions.push('view_national_id');
+  // Keep older receptionist accounts aligned with the current directory workflow.
+  // Schema 10 removed dashboard access and granted explicit national-ID visibility;
+  // schema 11 ensures existing receptionists can read the patient directory.
+  if (user.role === 'receptionist') {
+    const receptionistPermissions = [...permissions];
+    if ((user.permissionSchemaVersion ?? 0) < 10) {
+      const dashboardIndex = receptionistPermissions.indexOf('view_dashboard');
+      if (dashboardIndex >= 0) receptionistPermissions.splice(dashboardIndex, 1);
+      if (!receptionistPermissions.includes('view_national_id')) receptionistPermissions.push('view_national_id');
+    }
+    if ((user.permissionSchemaVersion ?? 0) < 11 &&
+        !receptionistPermissions.includes('view_patients')) {
+      receptionistPermissions.push('view_patients');
+    }
     return receptionistPermissions;
   }
   return permissions;

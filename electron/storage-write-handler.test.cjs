@@ -172,6 +172,31 @@ test('Main commits a new installment plan, its downpayment receipt, both patient
 });
 
 
+test('restricted receptionists can create a new installment plan with its downpayment without an existing plan selection', () => {
+  const store = makeInstallmentStore();
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'receptionist',
+      permissions: ['create_installment_plans', 'create_payments', 'pay_installments'],
+    },
+  });
+  const result = handler({ sender: { id: 83 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.installmentPlanNumbers, [{ id: 'plan-main', planNumber: 201 }]);
+  assert.equal(store.read('installment_plans').length, 1);
+  assert.equal(store.read('payments')[0].installmentPaymentKind, 'downpayment');
+  assert.equal(store.read('payments')[0].notes, 'پیش‌پرداخت طرح اقساط 201');
+});
+
 test('create-only installment users keep hidden plans and receive only the Main-assigned new plan number', () => {
   const hiddenExistingPlan = {
     id: 'another-patient-plan', planNumber: 900, fileNumber: 99,

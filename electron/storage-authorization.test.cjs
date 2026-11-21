@@ -160,6 +160,17 @@ test('patient reads do not expose national identifiers without explicit permissi
   assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] })), []);
 });
 
+test('receptionist patient-directory permission returns all patient files without a search term', () => {
+  const records = [
+    patient({ id: 'p-reception-a', fileNumber: 31 }),
+    patient({ id: 'p-reception-b', fileNumber: 32, firstName: 'Second' }),
+  ];
+  const rows = JSON.parse(sanitizePatientList(records, {
+    role: 'receptionist', permissions: ['view_patients'],
+  }));
+  assert.deepEqual(rows.map(row => row.fileNumber), [31, 32]);
+});
+
 test('insurance approval and receipt permissions do not grant patient-directory or patient-scoped installment access', () => {
   const records = [patient()];
   for (const permission of ['approve_insurance', 'receive_insurance_payments']) {
@@ -558,6 +569,28 @@ test('insurance-only and hidden treatment flags require both view and create/man
   const record = [{ id: 't-flag', dateJalali: today, serviceRole: 'performed', isInsuranceOnly: true, grossAmount: 100, insuranceShare: 0, patientShare: 100, discount: 0, netPayable: 100 }];
   assert.throws(() => mergeTreatments([], record, { role: 'assistant', permissions: ['create_treatments', 'create_insurance_only_treatments'] }, undefined, today), /ثبت خدمت صرفاً بیمه‌ای/);
   assert.throws(() => mergeTreatments([], [{ ...record[0], isInsuranceOnly: false, isHiddenFromReception: true }], { role: 'assistant', permissions: ['create_treatments', 'manage_hidden_treatments'] }, undefined, today), /ثبت درمان مخفی/);
+});
+
+test('receptionists cannot create or alter either protected treatment flag, even with explicit flag grants', () => {
+  const today = getCurrentJalaliDateTehran();
+  const fullFlagPermissions = [
+    'create_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments',
+    'view_hidden_treatments', 'manage_hidden_treatments',
+  ];
+  const flaggedTreatment = {
+    id: 't-reception-flag', fileNumber: 12, dateJalali: today, serviceRole: 'performed',
+    isInsuranceOnly: true, isHiddenFromReception: true,
+    grossAmount: 100, insuranceShare: 0, patientShare: 100, discount: 0, netPayable: 100,
+  };
+  assert.throws(() => mergeTreatments([], [flaggedTreatment], {
+    role: 'receptionist', permissions: fullFlagPermissions,
+  }, undefined, today), /حساب پذیرش اجازه ثبت درمان/);
+  const ordinary = { ...flaggedTreatment, isInsuranceOnly: false, isHiddenFromReception: false };
+  assert.throws(() => mergeTreatments([ordinary], [{
+    ...ordinary, isInsuranceOnly: true,
+  }], {
+    role: 'receptionist', permissions: fullFlagPermissions,
+  }, undefined, today), /حساب پذیرش اجازه تغییر وضعیت/);
 });
 
 test('editing the insurance-only flag requires its dedicated permission and a valid insurer treatment', () => {
@@ -2120,6 +2153,10 @@ test('restricted installment payment merges only selected patient payment amount
   assert.equal(merged[1].patientName, 'Patient B');
   assert.equal(merged[1].installments[0].paidAmount, 0);
   assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, [], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, null)), existing);
+  const unchangedScopedSnapshot = JSON.parse(sanitizeRestrictedInstallmentPlans(existing, 10, 'Patient A', true));
+  assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, unchangedScopedSnapshot, {
+    role: 'receptionist', permissions: ['pay_installments'],
+  }, null)), existing);
   assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming.map(plan => ({ ...plan, installments: [{ ...plan.installments[0], paidAmount: 1000 }] })), { role: 'receptionist', permissions: ['pay_installments'] }, 10))[1], existing[1]);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
     role: 'receptionist', permissions: ['manage_installments_restricted'],
@@ -2679,6 +2716,26 @@ test('claim updates preserve patient contact and national identifiers hidden fro
   assert.equal(updated.patientPhone, '09120000000');
 });
 
+test('treatment-only claim readers receive referral usage fields but no insurance workflow or patient details', () => {
+  const original = [{
+    id: 'claim-limited', fileNumber: 22, patientName: 'Private Patient',
+    patientNationalId: '1234567890', patientPhone: '09120000000',
+    insurerId: 'ins-1', insurerName: 'Private Insurer', treatmentId: 't-limited',
+    referralLetterId: 'ref-22', letterOfIntroNumber: 'R-22', letterOfIntroDateJalali: '1405/08/29',
+    claimedAmount: 900, expectedInsuranceAmount: 800, acceptedAmount: 700, rejectedAmount: 100,
+    submissionStatus: 'submitted', submissionBatchNo: 'SECRET-BATCH',
+    postOpPhotoReceived: true, status: 'accepted',
+  }];
+  const treatmentCreator = { role: 'receptionist', userId: 'u-treatment', permissions: ['create_treatments'] };
+  const [projection] = JSON.parse(sanitizeClaimList(original, treatmentCreator));
+  assert.deepEqual(Object.keys(projection).sort(), [
+    'claimedAmount', 'expectedInsuranceAmount', 'fileNumber', 'id',
+    'insurerId', 'letterOfIntroDateJalali', 'letterOfIntroNumber',
+    'referralLetterId', 'treatmentId',
+  ].sort());
+  const merged = JSON.parse(mergeClaims(original, [projection], treatmentCreator, [], []));
+  assert.deepEqual(merged, original);
+});
 
 test('insurance workflow readers see insurer names but not internal contract data without view_insurance', () => {
   const records = [{
