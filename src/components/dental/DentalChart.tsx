@@ -66,7 +66,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
           isSelected
             ? 'bg-[#59A7F5] text-white shadow-md shadow-[#59A7F5]/50 ring-2 ring-[#9CCBFA]'
             : hasHistory
-            ? 'bg-[#263B52] text-[#4B96E2] border border-[#59A7F5]/50 hover:bg-[#263B52]/80'
+            ? 'bg-[#2B2D39] text-[#59A7F5] border border-[#3D4050] hover:bg-[#343644]'
             : 'bg-[#2B2D39] text-[#B9B8C8] hover:bg-[#343644] hover:text-[#F4F3F8] border border-[#3D4050]'
         }`}
         title={`دندان ${num} · ${notation === 'palmer' ? 'پالمر' : 'FDI'}`}
@@ -103,7 +103,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
             <span>انتخاب شده</span>
           </div>
           <div className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#263B52] border border-[#59A7F5]/50" />
+            <span className="w-2.5 h-2.5 rounded-md bg-[#2B2D39] border border-[#3D4050]" />
             <span>دارای سابقه درمان</span>
           </div>
         </div>
