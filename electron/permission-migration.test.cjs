@@ -19,7 +19,7 @@ function makeStore(users) {
   };
 }
 
-test('schema 17 clears every previous page grant from existing employee accounts', () => {
+test('pre-v17 migration clears every previous page grant from existing employee accounts', () => {
   const store = makeStore([{
     id: 'legacy-receptionist', username: 'reception', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -37,7 +37,7 @@ test('schema 17 clears every previous page grant from existing employee accounts
   assert.equal(store.users()[0].permissionSchemaVersion, 18);
 });
 
-test('schema 17 preserves only an explicitly existing global feature-lock grant for technical managers', () => {
+test('pre-v17 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -48,7 +48,7 @@ test('schema 17 preserves only an explicitly existing global feature-lock grant 
   assert.deepEqual(store.users()[0].permissions, ['manage_features']);
 });
 
-test('schema 17 does not invent feature-lock grants for technical managers', () => {
+test('pre-v17 migration does not invent feature-lock grants for technical managers', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -59,7 +59,7 @@ test('schema 17 does not invent feature-lock grants for technical managers', () 
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 retains only current-tree permissions if an account is already marked migrated', () => {
+test('schema 17 grants are normalized into the schema 18 hierarchy', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',

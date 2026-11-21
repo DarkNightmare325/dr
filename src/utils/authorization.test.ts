@@ -1124,6 +1124,8 @@ test('referral letters require their own view permission and separate operation 
 
 test('hierarchical permission selection adds ancestors and removing a parent clears descendants', () => {
   const nested = normalizePermissionTreeSelection(['edit_referral_letters']);
+  const toggledFromEmpty = togglePermissionTreeSelection([], 'edit_referral_letters');
+  assert.deepEqual(toggledFromEmpty, nested);
   assert.equal(hasCompletePermissionTreeSelection(nested), true);
   assert.deepEqual(nested, [
     'access_patients_page',
