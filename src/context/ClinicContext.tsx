@@ -153,7 +153,7 @@ interface ClinicContextType {
   organizationInstallmentDues: { organizationName: string; dueDateJalali: string; patientCount: number; installmentCount: number; totalDue: number; items: { planId: string; installmentId: string; fileNumber: number; patientName: string; patientNationalId?: string; patientPhone?: string; dueDateJalali: string; installmentIndex: number; amount: number; paidAmount: number; remaining: number }[] }[];
   addInstallmentPlan: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>) => InstallmentPlan | null;
   createInstallmentPlanWithDownpayment: (plan: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>, downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null) => { plan: InstallmentPlan; receipt: PaymentRecord | null } | null;
-  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string) => boolean;
+  payInstallment: (planId: string, installmentId: string, amount: number, method?: 'cash' | 'card', paymentChannel?: string, trackingNumber?: string, onReceipt?: (receipt: PaymentRecord) => void) => boolean;
   voidInstallmentPlan: (planId: string) => boolean;
 
   // Insurance & Tariffs (Section 4.8, 14.9, 14.12)
@@ -2168,7 +2168,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
-  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string, trackingNumber?: string): boolean => {
+  const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string, trackingNumber?: string, onReceipt?: (receipt: PaymentRecord) => void): boolean => {
     if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
@@ -2254,6 +2254,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? { ...prev, installmentBalance: Math.max(0, (prev.installmentBalance || 0) - amount) }
       : prev);
     logAuditEvent('اقساط', 'پرداخت قسط', 'پرداخت قسط ثبت شد', `طرح ${planId} / قسط ${installmentId}`);
+    onReceipt?.(receipt);
     return true;
   };
 
