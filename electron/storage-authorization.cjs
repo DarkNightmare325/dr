@@ -3033,9 +3033,15 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
     const previousClaim = previousClaimMap.get(claim.id);
     const previousReceived = previousReceivedTotals.get(claim.id) || 0;
     const previousDue = previousClaim ? getInsurerDue(previousClaim) : null;
-    const financialSnapshotUnchanged = previousClaim && [
-      'acceptedAmount', 'rejectedAmount', 'managerDecision', 'isInsuranceOnly',
-    ].every(field => JSON.stringify(stable(previousClaim[field])) === JSON.stringify(stable(claim[field])));
+    // Compare the effective financial meaning, not legacy serialization details.
+    // Older records may omit zero-valued amounts or store a nullable decision;
+    // those representations calculate the same ceiling and must not make an
+    // unchanged historical receipt look newly modified during an unrelated write.
+    const financialSnapshotUnchanged = previousClaim &&
+      (previousClaim.acceptedAmount ?? 0) === (claim.acceptedAmount ?? 0) &&
+      (previousClaim.rejectedAmount ?? 0) === (claim.rejectedAmount ?? 0) &&
+      (previousClaim.managerDecision ?? undefined) === (claim.managerDecision ?? undefined) &&
+      Boolean(previousClaim.isInsuranceOnly) === Boolean(claim.isInsuranceOnly);
     const unchangedHistoricalOverage = Boolean(previousClaim) &&
       financialSnapshotUnchanged &&
       Number.isSafeInteger(previousDue) && previousDue === insurerDue &&
