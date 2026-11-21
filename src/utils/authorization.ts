@@ -186,12 +186,6 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
     hasPermission(user, 'view_patients');
 }
 
-/** Patient context can be selected only through a module that grants patient-related access. */
-export function canAccessPatientRecords(user: PermissionSubject): boolean {
-  return PATIENT_RECORD_ACCESS_PERMISSIONS.some((permission) => hasPermission(user, permission));
-}
-
-
 export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||

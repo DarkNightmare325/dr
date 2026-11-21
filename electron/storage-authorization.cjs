@@ -2132,7 +2132,9 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     }
     if (!previous) {
       validateTreatmentFinancialValues(next);
-      if (!manager && !session.permissions.includes('create_treatments')) throw new Error('برای ثبت درمان مجوز لازم را ندارید.');
+      if (!manager && (!canViewStandard || !session.permissions.includes('create_treatments'))) {
+        throw new Error('برای ثبت درمان، مجوز مشاهده سوابق درمان و مجوز ثبت درمان لازم است.');
+      }
       if (next.serviceRole !== undefined && !['performed', 'insurance_claim'].includes(next.serviceRole)) {
         throw new Error('نوع نقش خدمت درمانی معتبر نیست.');
       }

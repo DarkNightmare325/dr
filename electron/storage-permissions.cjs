@@ -44,7 +44,12 @@ function hasPatientWritePermission(session) {
   if (p.has('create_patients')) return true;
   if (!p.has('view_patients') || !p.has('open_patient_record')) return false;
   return (p.has('view_patient_medical_history') && p.has('edit_patient_medical_history')) ||
-    (p.has('view_treatments') && ['edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments', 'edit_insurance_only_treatments'].some(id => p.has(id))) ||
+    (p.has('view_treatments') && (
+      p.has('edit_treatments') || p.has('delete_treatments') ||
+      (p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||
+      (p.has('view_hidden_treatments') && p.has('manage_hidden_treatments')) ||
+      (p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments'))
+    )) ||
     (p.has('view_payments') && ['edit_payments', 'delete_payments'].some(id => p.has(id))) ||
     (p.has('view_referral_letters') && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(id => p.has(id))) ||
     (p.has('view_patients') && p.has('edit_patients'));
