@@ -435,9 +435,11 @@
 
 /* Window chrome and bottom status bar complete the same deep-indigo frame. */
 :root[data-theme='midnight-lavender'] .app-window-frame {
-  background: linear-gradient(105deg, #191F29 0%, #242D39 70%, #303B49 100%) !important;
-  border-color: #3D4654 !important;
-  color: #B6C1D2 !important;
+  background:
+    radial-gradient(ellipse at 88% 0%, rgba(120, 93, 218, .22), transparent 38%),
+    linear-gradient(108deg, #171D3B 0%, #22264D 62%, #2B2659 100%) !important;
+  border-color: #393963 !important;
+  color: #B9BFDE !important;
 }
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#B9B8C8]"],
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#85869A]"] { color: #B9BFDE !important; }
