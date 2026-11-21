@@ -516,7 +516,7 @@ export const PaymentsPage: React.FC = () => {
       {activePatient ? (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-4 text-xs">
-            <div className="w-10 h-10 rounded-xl bg-[#263B52] text-[#59A7F5] font-bold flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] font-bold flex items-center justify-center">
               {toPersianDigits(activePatient.fileNumber)}
             </div>
             <div>
@@ -552,7 +552,7 @@ export const PaymentsPage: React.FC = () => {
                 setInstallmentPaymentMethods({});
                 setIsPlanModalOpen(true);
               }}
-              className="h-9 px-3.5 bg-[#263B52] hover:bg-[#263B52]/80 text-[#4B96E2] text-xs font-semibold rounded-xl border border-[#59A7F5]/40 flex items-center gap-1.5"
+              className="h-9 px-3.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl border border-[#59A7F5] flex items-center gap-1.5"
             >
               <Calendar size={13} />
               <span>ایجاد طرح اقساط</span>
@@ -580,7 +580,7 @@ export const PaymentsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
             ثبت دریافت وجه جدید (صندوق / پوز)
           </h3>
-          <div className="rounded-xl border border-[#59A7F5]/30 bg-[#263B52]/35 px-3 py-2 text-[#D2D3DE] leading-6">
+          <div className="rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-[#B9B8C8] leading-6">
             دریافت وجه می‌تواند بیشتر از بدهی فعلی باشد؛ مبلغ اضافه به‌صورت اعتبار بستانکاری برای بیمار باقی می‌ماند.
           </div>
 
@@ -787,7 +787,7 @@ export const PaymentsPage: React.FC = () => {
                     <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
                     <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(due.totalDue)} ریال</td>
-                    <td className="py-3"><button type="button" onClick={() => setSelectedOrganizationDue(due)} className="rounded-lg bg-[#263B52] px-3 py-1.5 text-[10px] font-semibold text-[#9CCBFA] hover:bg-[#314E6B]">جزئیات و پرداخت</button></td>
+                    <td className="py-3"><button type="button" onClick={() => setSelectedOrganizationDue(due)} className="rounded-lg bg-[#2B2D39] px-3 py-1.5 text-[10px] font-semibold text-[#59A7F5] hover:bg-[#343644]">جزئیات و پرداخت</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -836,7 +836,7 @@ export const PaymentsPage: React.FC = () => {
                   }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2EC4A6] px-3 py-2 text-[10px] font-extrabold text-[#111820] shadow-md hover:brightness-110 transition"><CreditCard size={13} /> پرداخت اقساط این بیمار</button>}
                 </div>
                 <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-[11px]"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#59A7F5]/40 bg-gradient-to-l from-[#314E6B] to-[#263B52] px-3 py-2 text-[10px] font-bold text-[#D2D3DE] shadow-sm hover:border-[#9CCBFA] hover:bg-[#314E6B] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#367DC3] bg-[#367DC3] px-3 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-[#2F66A6] hover:border-[#2F66A6] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
                 </tbody></table></div>
               </div>)}
             </div>
@@ -1213,7 +1213,7 @@ export const PaymentsPage: React.FC = () => {
               </div>
               <button type="button" onClick={() => setEditingPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن"><X size={18} /></button>
             </div>
-            <div className="rounded-xl border border-[#59A7F5]/25 bg-[#263B52]/25 px-3 py-2 text-xs text-[#D2D3DE]">
+            <div className="rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-xs text-[#B9B8C8]">
               تخفیف ثبت‌شده ({formatToman(editingPayment.discount)} ریال) و هویت رسید ثابت هستند. برای اصلاح مبلغ، مبلغ خالص و سهم نقد/کارتخوان را هماهنگ وارد کنید.
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
