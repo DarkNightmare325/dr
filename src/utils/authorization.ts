@@ -11,7 +11,7 @@ export function isKnownPermission(permission: string): permission is Permission 
 const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.systemOnly || []);
-const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || [];
+const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
 type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
 const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
   node.permission,
