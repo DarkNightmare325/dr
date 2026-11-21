@@ -112,7 +112,7 @@ export const PatientsPage: React.FC = () => {
   const canOpenPatientRecord = hasPermission(currentUser, 'open_patient_record');
   const canCreatePatients = hasPermission(currentUser, 'create_patients');
   const canEditPatients = hasPermission(currentUser, 'edit_patients');
-  const canPrintPatientFile = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
+  const canPrintPatientFile = hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canViewPatientBalances = hasPatientBalanceVisibility(currentUser);
@@ -126,7 +126,7 @@ export const PatientsPage: React.FC = () => {
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
   const canAccessTreatmentRecords = canViewTreatments || hasPermission(currentUser, 'view_all_treatments') ||
     (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const).some((permission) => hasPermission(currentUser, permission));
-  const canPrintPatientTreatments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_treatments') && canViewTreatments;
+  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
   const canViewReferralLetters = canViewInsurance || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_referral_letters') ||
     hasPermission(currentUser, 'create_referral_letters') || hasPermission(currentUser, 'edit_referral_letters') ||
