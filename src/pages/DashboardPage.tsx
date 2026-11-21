@@ -511,15 +511,15 @@ export const DashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#2EC4A6]/[0.06] px-3 py-2">
                 <span className="block text-[11px] text-[#2EC4A6]">درآمد ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#EF5B6B]/25 bg-[#EF5B6B]/[0.06] px-3 py-2">
                 <span className="block text-[11px] text-[#EF8B96]">هزینه ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#59A7F5]/25 bg-[#59A7F5]/[0.06] px-3 py-2">
-                <span className="block text-[11px] text-[#9CCBFA]">خالص ماه</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[10px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <span className="block text-[11px] text-[#59A7F5]">خالص ماه</span>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
             </div>
           </div>
