@@ -970,7 +970,7 @@ export const PatientsPage: React.FC = () => {
               <section className="mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#2B2D39] px-4 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#9CCBFA]/25 bg-[#59A7F5]/15 text-[#9CCBFA]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#9CCBFA]/25 bg-[#59A7F5]/15 text-[#59A7F5]">
                       <Shield size={19} />
                     </div>
                     <div>
@@ -978,7 +978,7 @@ export const PatientsPage: React.FC = () => {
                       <p className="mt-1 text-[11px] text-[#A6A5B5]">درصد فرانشیز برای هر معرفی‌نامه جداگانه ذخیره می‌شود.</p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-[#9CCBFA]/25 bg-[#59A7F5]/10 px-3 py-1.5 text-[11px] font-semibold text-[#9CCBFA]">
+                  <span className="rounded-full border border-[#9CCBFA]/25 bg-[#59A7F5]/10 px-3 py-1.5 text-[11px] font-semibold text-[#59A7F5]">
                     {toPersianDigits((activePatient.referralLetters ?? []).length)} معرفی‌نامه
                   </span>
                 </div>
@@ -1043,13 +1043,13 @@ export const PatientsPage: React.FC = () => {
                     return (
                       <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
-                          <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#59A7F5]/15 text-[#9CCBFA]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
+                          <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#59A7F5]/15 text-[#59A7F5]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
                             <FileText size={16} />
                           </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-bold text-[#F4F3F8]">{letter.insurerName}</span>
-                              {isLatest && <span className="rounded-full border border-[#59A7F5]/25 bg-[#59A7F5]/10 px-2 py-0.5 text-[9px] font-semibold text-[#9CCBFA]">فعال برای خدمات جدید</span>}
+                              {isLatest && <span className="rounded-full border border-[#59A7F5]/25 bg-[#59A7F5]/10 px-2 py-0.5 text-[9px] font-semibold text-[#59A7F5]">فعال برای خدمات جدید</span>}
                             </div>
                             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#A6A5B5]">
                               <span>شماره: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.number)}</strong></span>
@@ -1211,7 +1211,7 @@ export const PatientsPage: React.FC = () => {
                       {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.insuranceShare)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.netPayable)} ریال`}</td>}
                       {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatToman(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
-                      {(canEditTreatments || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatments && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#9CCBFA] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && (!isProtectedTreatment || currentUser?.role === 'manager') && t.serviceRole !== 'insurance_claim' && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
+                      {(canEditTreatments || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatments && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#59A7F5] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && (!isProtectedTreatment || currentUser?.role === 'manager') && t.serviceRole !== 'insurance_claim' && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
                     </tr>
                     );
                   })}
@@ -1258,7 +1258,7 @@ export const PatientsPage: React.FC = () => {
                           ? <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید قسط"><Trash2 size={14} /></button>
                           : <span className="text-[10px] text-[#85869A]">رسید قسط</span>;
                         if (isLinked) return <span className="text-[10px] text-[#85869A]">پیش‌پرداخت / رسید محدود</span>;
-                        return <div className="inline-flex items-center gap-1">{canEditPayments && <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#9CCBFA] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}{canDeletePayments && <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید پرداخت"><Trash2 size={14} /></button>}</div>;
+                        return <div className="inline-flex items-center gap-1">{canEditPayments && <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#59A7F5] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}{canDeletePayments && <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید پرداخت"><Trash2 size={14} /></button>}</div>;
                       })()}</td>}
                     </tr>
                   ))}
