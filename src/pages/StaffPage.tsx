@@ -30,12 +30,19 @@ import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission }
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
 import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission } from '../utils/authorization';
+import permissionRegistry from '../../shared/permission-registry.json';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
   const amount = Number(digits);
   return Number.isSafeInteger(amount) ? amount : 0;
 }
+
+const ROLE_PERMISSION_TEMPLATES = permissionRegistry.roleTemplates as Partial<Record<UserRole, Permission[]>>;
+const getSuggestedRolePermissions = (role: Staff['role'] | ''): Permission[] => {
+  if (!role || role === 'manager') return [];
+  return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(canAssignPermission);
+};
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -1318,7 +1325,11 @@ export const StaffPage: React.FC = () => {
                   <select
                     value={staffRole}
                     disabled={Boolean(editingStaffId && !canEditStaff)}
-                    onChange={(e) => setStaffRole(e.target.value as Staff['role'] | '')}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as Staff['role'] | '';
+                      setStaffRole(nextRole);
+                      if (createLoginUser) setSelectedNewPermissions(getSuggestedRolePermissions(nextRole));
+                    }}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
                     <option value="">-- انتخاب نقش --</option>
@@ -1327,12 +1338,8 @@ export const StaffPage: React.FC = () => {
                     <option value="doctor">دندان‌پزشک</option>
                     <option value="insurance_manager">مسئول بیمه</option>
                     <option value="manager">مدیر کلینیک</option>
-                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'accountant' && (
-                      <option value="accountant">حسابدار (نقش قدیمی)</option>
-                    )}
-                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'tech_admin' && (
-                      <option value="tech_admin">مسئول فنی (نقش قدیمی)</option>
-                    )}
+                    <option value="accountant">حسابدار</option>
+                    <option value="tech_admin">مسئول فنی</option>
                   </select>
                 </div>
 
@@ -1401,7 +1408,12 @@ export const StaffPage: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={createLoginUser}
-                      onChange={(e) => { const enabled = e.target.checked; setCreateLoginUser(enabled); if (!enabled) { setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm(''); setSelectedNewPermissions([]); } }}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        setCreateLoginUser(enabled);
+                        if (enabled) setSelectedNewPermissions(getSuggestedRolePermissions(staffRole));
+                        else { setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm(''); setSelectedNewPermissions([]); }
+                      }}
                       className="w-4 h-4 rounded text-[#59A7F5]"
                     />
                     <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
@@ -1429,7 +1441,11 @@ export const StaffPage: React.FC = () => {
                         </label>
                       </div>
                       <div>
-                        <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <label className="block text-[#B9B8C8] font-medium">انتخاب اولیه مجوزها ({toPersianDigits(selectedNewPermissions.filter(canAssignPermission).length)} مورد):</label>
+                          <button type="button" onClick={() => setSelectedNewPermissions(getSuggestedRolePermissions(staffRole))} disabled={!staffRole || staffRole === 'manager'} className="rounded-lg border border-[#59A7F5]/40 px-2.5 py-1 text-[10px] text-[#8FC5FA] disabled:opacity-40">اعمال الگوی پیشنهادی نقش</button>
+                        </div>
+                        <p className="text-[10px] leading-5 text-[#85869A] mb-2">الگوی نقش فقط نقطه شروع است؛ می‌توانید هر مجوز مستقل و قابل واگذاری را تغییر دهید. مجوزهای مدیریتی و غیرفعال قابل واگذاری نیستند.</p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
                           {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
                             const isChecked = selectedNewPermissions.includes(p.key);

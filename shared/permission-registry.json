@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -22,12 +22,12 @@
       "kind": "standard"
     },
     "accountant": {
-      "label": "حسابدار (قدیمی)",
-      "kind": "legacy"
+      "label": "حسابدار",
+      "kind": "standard"
     },
     "tech_admin": {
-      "label": "مسئول فنی (قدیمی)",
-      "kind": "legacy"
+      "label": "مسئول فنی",
+      "kind": "standard"
     },
     "software_support": {
       "label": "پشتیبان نرم‌افزار",
@@ -744,17 +744,23 @@
     "receptionist": [
       "view_dashboard",
       "view_patients",
+      "create_patients",
+      "edit_patients",
       "view_appointments",
       "create_appointments",
       "edit_appointments",
-      "view_payments",
-      "create_payments",
-      "print_documents",
+      "cancel_appointments",
       "print_appointments",
       "view_treatments",
-      "pay_installments",
+      "view_payments",
+      "create_payments",
       "view_patient_payment_balance",
-      "select_doctors"
+      "view_patient_installments",
+      "pay_installments",
+      "print_documents",
+      "select_doctors",
+      "view_referral_letters",
+      "create_referral_letters"
     ],
     "doctor": [
       "view_dashboard",
@@ -786,6 +792,27 @@
       "view_treatments",
       "view_dental_chart",
       "edit_dental_chart"
+    ],
+    "accountant": [
+      "view_dashboard",
+      "view_payments",
+      "view_all_payments",
+      "view_accounting",
+      "view_expenses",
+      "create_expenses",
+      "manage_expenses",
+      "settle_doctors",
+      "view_payroll",
+      "view_all_installments",
+      "view_reports",
+      "print_documents",
+      "print_reports",
+      "print_expenses"
+    ],
+    "tech_admin": [
+      "view_dashboard",
+      "manage_features",
+      "view_audit"
     ]
   }
 }

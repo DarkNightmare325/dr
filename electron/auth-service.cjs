@@ -326,7 +326,9 @@ class ClinicAuthService {
     this.requireManager(webContentsId);
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
-    const allowedRoles = new Set(Object.keys(permissionRegistry.roleTemplates));
+    const allowedRoles = new Set(Object.entries(permissionRegistry.roles)
+      .filter(([role, definition]) => role !== 'manager' && role !== 'software_support' && definition?.kind !== 'internal')
+      .map(([role]) => role));
     if (input.role === 'manager' || input.role === 'software_support') {
       throw new Error('ساخت حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
     }
