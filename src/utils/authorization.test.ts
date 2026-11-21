@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission } from './authorization';
-import type { InstallmentPlan, User } from '../types';
+import type { InstallmentPlan, Permission, User } from '../types';
+type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
 test('inventory export permission opens catalogue access without granting inventory mutations', () => {
-  const exporter = { role: 'accountant', permissions: ['export_inventory'] };
+  const exporter: TestPermissionSubject = { role: 'accountant', permissions: ['export_inventory'] };
   assert.equal(canAccessClinicModule(exporter, 'inventory'), true);
   assert.equal(canAssignPermission('export_inventory'), true);
   assert.equal(canViewDocumentTemplate(exporter, 'treatment_sheet'), false);
@@ -18,43 +19,43 @@ test('insurance service permissions open the insurance workflow independently', 
 });
 
 test('view_documents grants read-only previews only when the source data is also authorized', () => {
-  const documentOnly = { role: 'receptionist', permissions: ['view_documents'] };
+  const documentOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents'] };
   assert.equal(canAccessDocumentsModule(documentOnly), true);
   assert.equal(canViewDocumentTemplate(documentOnly, 'treatment_sheet'), false);
   assert.equal(canPrintDocumentTemplate(documentOnly, 'treatment_sheet'), false);
 
-  const previewOnly = { role: 'receptionist', permissions: ['view_documents', 'view_patients', 'view_treatments', 'view_financial_balance'] };
+  const previewOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents', 'view_patients', 'view_treatments', 'view_financial_balance'] };
   assert.equal(canAccessDocumentsModule(previewOnly), true);
   assert.equal(canViewDocumentTemplate(previewOnly, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(previewOnly, 'treatment_sheet'), false);
   assert.equal(canViewDocumentTemplate(previewOnly, 'appointment_card'), false);
 
-  const printer = { role: 'receptionist', permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'] };
+  const printer: TestPermissionSubject = { role: 'receptionist', permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'] };
   assert.equal(canViewDocumentTemplate(printer, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(printer, 'treatment_sheet'), true);
 });
 
 test('insurance report preview and print require patient, insurance, treatment and financial access', () => {
-  const insuranceOnly = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_documents', 'print_documents', 'print_insurance_services'] };
+  const insuranceOnly: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_documents', 'print_documents', 'print_insurance_services'] };
   assert.equal(canViewDocumentTemplate(insuranceOnly, 'insurance_report_form'), false);
   assert.equal(canPrintDocumentTemplate(insuranceOnly, 'insurance_report_form'), false);
 
-  const missingFinance = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_documents', 'print_documents', 'print_insurance_services'] };
+  const missingFinance: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_documents', 'print_documents', 'print_insurance_services'] };
   assert.equal(canViewDocumentTemplate(missingFinance, 'insurance_report_form'), false);
   assert.equal(canPrintDocumentTemplate(missingFinance, 'insurance_report_form'), false);
 
-  const previewOnly = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'view_documents'] };
+  const previewOnly: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'view_documents'] };
   assert.equal(canViewDocumentTemplate(previewOnly, 'insurance_report_form'), true);
   assert.equal(canPrintDocumentTemplate(previewOnly, 'insurance_report_form'), false);
 
-  const printer = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'print_documents', 'print_insurance_services'] };
+  const printer: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'print_documents', 'print_insurance_services'] };
   assert.equal(canViewDocumentTemplate(printer, 'insurance_report_form'), true);
   assert.equal(canPrintDocumentTemplate(printer, 'insurance_report_form'), true);
 });
 
 test('treatment action grants open the patient-record workflow while modifiers do not grant standalone access', () => {
   for (const permission of ['edit_treatments', 'delete_treatments', 'edit_treatment_financials']) {
-    const user = { role: 'doctor', permissions: [permission] };
+    const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
     assert.equal(canAccessClinicModule(user, 'patients'), true, permission);
     assert.equal(canAccessClinicModule(user, 'treatments'), true, permission);
     assert.equal(canAccessPatientRecords(user), true, permission);
