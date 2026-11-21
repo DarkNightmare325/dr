@@ -791,13 +791,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
         throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
-      const rendererBalanceAfterAuthorizedDelta = patientBalanceDelta === undefined
-        ? null : Math.max(0, patientBalanceDelta);
-      if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'balance') &&
-          patient.balance !== 0 && patient.balance !== expectedBalance &&
-          patient.balance !== rendererBalanceAfterAuthorizedDelta) {
-        throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
-      }
+      // When the Renderer has no ledger-view grant its value is a redacted
+      // placeholder, not an authorization request. Ignore it and apply only
+      // the Main-derived delta; otherwise preserve the stored balance.
       if (patientBalanceDelta !== undefined) {
         candidate.balance = expectedBalance;
       } else if (!canViewPatientLedgerBalances) {
@@ -812,13 +808,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousInstallmentBalance) || !Number.isSafeInteger(expectedInstallmentBalance)) {
         throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
-      const rendererInstallmentBalanceAfterAuthorizedDelta = installmentBalanceDelta === undefined
-        ? null : Math.max(0, -installmentBalanceDelta);
-      if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'installmentBalance') &&
-          patient.installmentBalance !== 0 && patient.installmentBalance !== expectedInstallmentBalance &&
-          patient.installmentBalance !== rendererInstallmentBalanceAfterAuthorizedDelta) {
-        throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده مجاز است.');
-      }
+      // As with debt balances, an installment balance omitted or zeroed in a
+      // restricted projection cannot be used to edit the authoritative ledger.
       if (installmentBalanceDelta !== undefined) {
         candidate.installmentBalance = expectedInstallmentBalance;
       } else if (!canViewPatientLedgerBalances) {
@@ -2075,32 +2066,22 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const previous = before.get(incomingRecord.id);
     const next = previous ? { ...incomingRecord } : incomingRecord;
     if (session.role === 'receptionist') {
+      // Receptionists may register ordinary insured treatments, but protected
+      // hidden/insurance-only modes remain unavailable even if a legacy or
+      // manually-added flag grant exists on the account.
       for (const field of ['isHiddenFromReception', 'isInsuranceOnly']) {
-        const canManageFlag = field === 'isHiddenFromReception'
-          ? permissions.has('view_hidden_treatments') && permissions.has('manage_hidden_treatments')
-          : permissions.has('view_insurance_only_treatments') &&
-            (previous
-              ? permissions.has('edit_insurance_only_treatments')
-              : permissions.has('create_insurance_only_treatments'));
         if (!previous) {
-          if (incomingRecord[field] === true && !canManageFlag) {
-            throw new Error(field === 'isHiddenFromReception'
-              ? 'برای ثبت درمان مخفی مجوز مستقل لازم است.'
-              : 'برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+          if (incomingRecord[field] === true) {
+            throw new Error('حساب پذیرش اجازه ثبت درمان با وضعیت مخفی یا مطالبه صرفاً بیمه‌ای را ندارد.');
           }
           continue;
         }
-        const changedFlag = Object.prototype.hasOwnProperty.call(incomingRecord, field) &&
-          Boolean(incomingRecord[field]) !== Boolean(previous[field]);
-        if (changedFlag && !canManageFlag) {
-          throw new Error(field === 'isHiddenFromReception'
-            ? 'برای تغییر وضعیت مخفی درمان مجوز مستقل لازم است.'
-            : 'برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
+        if (Object.prototype.hasOwnProperty.call(incomingRecord, field) &&
+            Boolean(incomingRecord[field]) !== Boolean(previous[field])) {
+          throw new Error('حساب پذیرش اجازه تغییر وضعیت مخفی یا مطالبه صرفاً بیمه‌ای درمان را ندارد.');
         }
-        if (!Object.prototype.hasOwnProperty.call(incomingRecord, field)) {
-          if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
-          else delete next[field];
-        }
+        if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
+        else delete next[field];
       }
     }
     // Financial values are redacted to zero for users without read access. Preserve
