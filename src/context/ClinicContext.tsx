@@ -14,6 +14,7 @@ import {
   TreatmentRecord,
   PaymentRecord,
   InstallmentPlan,
+  InstallmentItem,
   InsuranceCompany,
   TariffItem,
   InsuranceClaim,
