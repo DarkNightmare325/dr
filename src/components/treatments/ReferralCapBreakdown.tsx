@@ -38,17 +38,17 @@ export const ReferralCapBreakdown: React.FC<ReferralCapBreakdownProps> = ({
       <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${compact ? 'px-3 pb-3' : 'px-4 pb-4'}`}>
         <div className="rounded-lg border border-[#59A7F5]/30 bg-[#59A7F5]/[0.07] p-3">
           <div className="flex items-center gap-2 text-xs font-bold leading-6 text-[#9CCBFA]"><ShieldCheck size={15} /> سهم بیمه</div>
-          <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-6"><span className="text-[#C4C6D2]">قبل از اعمال سقف</span><strong className="tabular-nums text-[#FFFFFF]">{amount(insuranceShareBeforeCap)}</strong></div>
-          <div className="mt-1 flex items-center justify-between gap-3 text-xs leading-6"><span className="text-[#C4C6D2]">پرداخت نهایی بیمه</span><strong className="tabular-nums text-[#9CCBFA]">{amount(insuranceShare)}</strong></div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-7"><span className="text-[#D2D3DE]">قبل از اعمال سقف</span><strong className="tabular-nums text-sm font-bold text-[#FFFFFF]">{amount(insuranceShareBeforeCap)}</strong></div>
+          <div className="mt-1 flex items-center justify-between gap-3 text-xs leading-7"><span className="text-[#D2D3DE]">پرداخت نهایی بیمه</span><strong className="tabular-nums text-sm font-bold text-[#9CCBFA]">{amount(insuranceShare)}</strong></div>
         </div>
         <div className="rounded-lg border border-[#F5B544]/30 bg-[#F5B544]/[0.06] p-3">
           <div className="flex items-center gap-2 text-xs font-bold leading-6 text-[#FFD27A]"><ArrowLeftRight size={15} /> انتقال به سهم بیمار</div>
-          <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-6"><span className="text-[#C4C6D2]">سهم بیمار قبل از سقف</span><strong className="tabular-nums text-[#FFFFFF]">{amount(patientShareBeforeCap)}</strong></div>
-          <div className="mt-1 flex items-center justify-between gap-3 text-xs leading-6"><span className="text-[#C4C6D2]">سهم بیمار بعد از سقف</span><strong className="tabular-nums text-[#FFD27A]">{amount(patientShare)}</strong></div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-xs leading-7"><span className="text-[#D2D3DE]">سهم بیمار قبل از سقف</span><strong className="tabular-nums text-sm font-bold text-[#FFFFFF]">{amount(patientShareBeforeCap)}</strong></div>
+          <div className="mt-1 flex items-center justify-between gap-3 text-xs leading-7"><span className="text-[#D2D3DE]">سهم بیمار بعد از سقف</span><strong className="tabular-nums text-sm font-bold text-[#FFD27A]">{amount(patientShare)}</strong></div>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#3D4050] bg-[#2B2D39] px-4 py-3">
-        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs leading-7 text-[#D2D3DE]"><span>تخفیف: <strong className="tabular-nums text-[#FFFFFF]">{amount(discount)}</strong></span><span>مازاد منتقل‌شده: <strong className="tabular-nums text-[#FFD27A]">{amount(excessToPatient)}</strong></span></div>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs leading-7 text-[#D2D3DE]"><span>تخفیف: <strong className="tabular-nums text-sm font-bold text-[#FFFFFF]">{amount(discount)}</strong></span><span>مازاد منتقل‌شده: <strong className="tabular-nums text-sm font-bold text-[#FFD27A]">{amount(excessToPatient)}</strong></span></div>
         <div className="text-right"><span className="block text-xs leading-7 text-[#D2D3DE]">مبلغ افزایش بدهی پس از ثبت/تأیید</span><strong className="mt-1 block text-base font-black leading-6 tabular-nums text-[#6EE7B7]">{amount(netPayable)}</strong></div>
       </div>
     </section>
