@@ -60,6 +60,8 @@ export const DashboardPage: React.FC = () => {
   const [currentYear, setCurrentYear] = useState(todayParts[0]);
   const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
   const [selectedDay, setSelectedDay] = useState(todayParts[2]);
+  const [financialYear, setFinancialYear] = useState(todayParts[0]);
+  const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
 
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
@@ -71,7 +73,7 @@ export const DashboardPage: React.FC = () => {
 
   // Live Tehran-local metrics replace the demo values previously shown here.
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
-  const monthPrefix = String(todayParts[0]) + '/' + String(todayParts[1]).padStart(2, '0') + '/';
+  const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const todayTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
   const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
@@ -89,9 +91,10 @@ export const DashboardPage: React.FC = () => {
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
   const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
-  const monthWeeklyFinancials = Array.from({ length: 5 }, (_, weekIndex) => {
+  const monthWeeklyFinancials = Array.from({ length: 4 }, (_, weekIndex) => {
     const startDay = weekIndex * 7 + 1;
-    const endDay = Math.min(31, startDay + 6);
+    // The dashboard uses four reporting periods; period four covers day 22 through month-end.
+    const endDay = weekIndex === 3 ? 31 : startDay + 6;
     const inWeek = (date: string) => {
       const normalized = normalizeDate(date);
       if (!normalized.startsWith(monthPrefix)) return false;
@@ -99,7 +102,7 @@ export const DashboardPage: React.FC = () => {
       return day >= startDay && day <= endDay;
     };
     return {
-      label: ['هفته اول', 'هفته دوم', 'هفته سوم', 'هفته چهارم', 'هفته پنجم'][weekIndex],
+      label: weekIndex === 3 ? 'هفته چهارم (۲۲ تا پایان ماه)' : `هفته ${['اول', 'دوم', 'سوم'][weekIndex]} (${toPersianDigits(startDay)} تا ${toPersianDigits(endDay)})`,
       income: monthPayments.filter((payment) => inWeek(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
         monthInsuranceReceipts.filter((receipt) => inWeek(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
       expense: monthExpenses.filter((item) => inWeek(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
@@ -153,7 +156,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => setActiveModule('treatments')}
           className="bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer transition-colors"
         >
-          <div className="w-12 h-12 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 flex items-center justify-center text-[#9B70FA] shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#59A7F5]/15 border border-[#59A7F5]/30 flex items-center justify-center text-[#9CCBFA] shrink-0">
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
               <path d="M9 7c1 1 2 1 3 0" />
@@ -214,7 +217,7 @@ export const DashboardPage: React.FC = () => {
           onClick={() => setActiveModule('inventory')}
           className="bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] rounded-2xl p-4 flex items-center gap-3.5 cursor-pointer transition-colors"
         >
-          <div className="w-12 h-12 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 flex items-center justify-center text-[#9B70FA] shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#59A7F5]/15 border border-[#59A7F5]/30 flex items-center justify-center text-[#9CCBFA] shrink-0">
             <Package size={22} />
           </div>
           <div>
@@ -234,12 +237,12 @@ export const DashboardPage: React.FC = () => {
             {/* Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2.5">
-                <CalendarIcon size={18} className="text-[#8B5CF6]" />
+                <CalendarIcon size={18} className="text-[#59A7F5]" />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">نوبت‌های {toPersianDigits(selectedDateKey)}</h3>
               </div>
               <button
                 onClick={() => setActiveModule('appointments')}
-                className="text-xs text-[#9B70FA] hover:text-[#B79AFF] font-medium flex items-center gap-1 transition-colors"
+                className="text-xs text-[#9CCBFA] hover:text-[#9CCBFA] font-medium flex items-center gap-1 transition-colors"
               >
                 <span>مشاهده همه</span>
                 <ArrowLeft size={13} />
@@ -329,7 +332,7 @@ export const DashboardPage: React.FC = () => {
             {/* Calendar Month Header */}
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
-                <div className="w-3.5 h-3.5 rounded bg-[#8B5CF6]/30 flex items-center justify-center text-[#9B70FA]">
+                <div className="w-3.5 h-3.5 rounded bg-[#59A7F5]/30 flex items-center justify-center text-[#9CCBFA]">
                   <CalendarIcon size={12} />
                 </div>
                 <span className="text-sm font-bold text-[#F4F3F8]">{JALALI_MONTH_NAMES[currentMonth - 1]} {toPersianDigits(currentYear)}</span>
@@ -376,9 +379,9 @@ export const DashboardPage: React.FC = () => {
                       !day.isCurrentMonth
                         ? 'opacity-20 cursor-default'
                         : isSelected
-                        ? 'bg-[#8B5CF6] text-white font-bold shadow-md shadow-[#8B5CF6]/40'
+                        ? 'bg-[#59A7F5] text-white font-bold shadow-md shadow-[#59A7F5]/40'
                         : day.isToday
-                        ? 'border border-[#8B5CF6] text-[#F4F3F8]'
+                        ? 'border border-[#59A7F5] text-[#F4F3F8]'
                         : isFri
                         ? 'text-[#EF5B6B] hover:bg-[#2B2D39]'
                         : 'text-[#F4F3F8] hover:bg-[#2B2D39]'
@@ -395,7 +398,7 @@ export const DashboardPage: React.FC = () => {
           {/* Calendar Legend matching screenshot */}
           <div className="flex items-center justify-center gap-5 pt-3 border-t border-[#30323E] text-[11px] text-[#B9B8C8] mt-3">
             <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#8B5CF6]" />
+              <span className="w-2 h-2 rounded-full bg-[#59A7F5]" />
               <span>روز کاری</span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -415,7 +418,7 @@ export const DashboardPage: React.FC = () => {
         {/* Quick Actions (Zap) */}
         <div className="md:col-span-3 bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col justify-between">
           <div className="flex items-center gap-2 pb-3 border-b border-[#30323E] mb-3">
-            <Zap size={16} className="text-[#8B5CF6]" />
+            <Zap size={16} className="text-[#59A7F5]" />
             <h3 className="text-xs font-bold text-[#F4F3F8]">عملیات سریع</h3>
           </div>
 
@@ -424,7 +427,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => setActiveModule('patients')}
               className="p-2.5 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-[#F4F3F8] flex flex-col items-center justify-center gap-1.5 transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#352746] text-[#8B5CF6] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#343644] text-[#59A7F5] flex items-center justify-center">
                 <UserPlus size={16} />
               </div>
               <span className="text-[11px] font-medium">پرونده جدید</span>
@@ -444,7 +447,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => setActiveModule('treatments')}
               className="p-2.5 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-[#F4F3F8] flex flex-col items-center justify-center gap-1.5 transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#8B5CF6]/15 text-[#8B5CF6] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#59A7F5]/15 text-[#59A7F5] flex items-center justify-center">
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
                 </svg>
@@ -476,7 +479,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => setActiveModule('reports')}
               className="p-2.5 rounded-xl bg-[#2B2D39] hover:bg-[#343644] border border-[#3D4050] text-[#F4F3F8] flex flex-col items-center justify-center gap-1.5 transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#8B5CF6]/15 text-[#9B70FA] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-lg bg-[#59A7F5]/15 text-[#9CCBFA] flex items-center justify-center">
                 <TrendingUp size={16} />
               </div>
               <span className="text-[11px] font-medium">گزارش روزانه</span>
@@ -489,12 +492,21 @@ export const DashboardPage: React.FC = () => {
         {/* Center: Financial Month Summary Chart (Area/Line) */}
         <div className="md:col-span-6 bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col justify-between">
           <div className="pb-3 border-b border-[#30323E] mb-3 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <TrendingUp size={16} className="text-[#8B5CF6]" />
-                <h3 className="text-xs font-bold text-[#F4F3F8]">خلاصه مالی ماه جاری</h3>
+                <TrendingUp size={16} className="text-[#59A7F5]" />
+                <h3 className="text-sm font-bold text-[#F4F3F8]">خلاصه مالی ماه انتخاب‌شده</h3>
               </div>
-              <span className="text-[10px] text-[#85869A] tabular-nums">{toPersianDigits(monthPrefix.slice(0, 7))}</span>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-[#B9B8C8]" htmlFor="dashboard-financial-month">ماه</label>
+                <select id="dashboard-financial-month" value={financialMonth} onChange={(event) => setFinancialMonth(Number(event.target.value))} className="h-9 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2 text-xs font-semibold text-[#FFFFFF] outline-none focus:border-[#59A7F5]">
+                  {JALALI_MONTH_NAMES.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}
+                </select>
+                <label className="text-xs text-[#B9B8C8]" htmlFor="dashboard-financial-year">سال</label>
+                <select id="dashboard-financial-year" value={financialYear} onChange={(event) => setFinancialYear(Number(event.target.value))} className="h-9 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2 text-xs font-semibold text-[#FFFFFF] outline-none focus:border-[#59A7F5]">
+                  {Array.from({ length: Math.max(1, todayParts[0] - 1390 + 2) }, (_, index) => 1390 + index).map((year) => <option key={year} value={year}>{toPersianDigits(year)}</option>)}
+                </select>
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#2EC4A6]/[0.06] px-3 py-2">
@@ -505,8 +517,8 @@ export const DashboardPage: React.FC = () => {
                 <span className="block text-[10px] text-[#EF8B96]">هزینه ثبت‌شده</span>
                 <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
               </div>
-              <div className="rounded-xl border border-[#8B5CF6]/25 bg-[#8B5CF6]/[0.06] px-3 py-2">
-                <span className="block text-[10px] text-[#B79AFF]">خالص ماه</span>
+              <div className="rounded-xl border border-[#59A7F5]/25 bg-[#59A7F5]/[0.06] px-3 py-2">
+                <span className="block text-[10px] text-[#9CCBFA]">خالص ماه</span>
                 <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[9px] font-normal text-[#85869A]">ریال</small></strong>
               </div>
             </div>
@@ -514,7 +526,7 @@ export const DashboardPage: React.FC = () => {
 
           {/* Actual weekly cash flow; values are calculated from the clinic's saved transactions. */}
           <div className="relative h-40 w-full pt-2">
-            <div className="h-full grid grid-cols-5 gap-2 items-end px-1">
+            <div className="h-full grid grid-cols-4 gap-2 items-end px-1">
               {monthWeeklyFinancials.map((week, weekIndex) => (
                 <div key={weekIndex} className="h-full flex flex-col justify-end items-center gap-2">
                   <div className="w-full flex items-end justify-center gap-1.5 h-[115px]">
@@ -562,7 +574,7 @@ export const DashboardPage: React.FC = () => {
 
               <div className="flex items-center justify-between text-[#B9B8C8]">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-3.5 h-3.5 rounded bg-[#352746] text-[#8B5CF6] flex items-center justify-center text-[10px] font-bold">i</span>
+                  <span className="w-3.5 h-3.5 rounded bg-[#343644] text-[#59A7F5] flex items-center justify-center text-[10px] font-bold">i</span>
                   <span>نسخه نرم‌افزار:</span>
                 </div>
                 <span className="font-mono text-[11px] text-[#F4F3F8]">{packageJson.version}</span>
@@ -572,10 +584,10 @@ export const DashboardPage: React.FC = () => {
 
           {/* Clinic logo replaces the decorative dental illustration. */}
           <div className="relative py-3 flex items-center justify-center">
-            <div className="w-24 h-24 rounded-2xl border border-[#8B5CF6]/25 bg-[#352746]/20 p-3 flex items-center justify-center overflow-hidden">
+            <div className="w-24 h-24 rounded-2xl border border-[#59A7F5]/25 bg-[#343644]/20 p-3 flex items-center justify-center overflow-hidden">
               {clinicIdentity.logoDataUrl
                 ? <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain" />
-                : <span className="text-3xl font-bold text-[#9B70FA]">{clinicIdentity.name.trim().slice(0, 1) || 'م'}</span>}
+                : <span className="text-3xl font-bold text-[#9CCBFA]">{clinicIdentity.name.trim().slice(0, 1) || 'م'}</span>}
             </div>
           </div>
         </div>
