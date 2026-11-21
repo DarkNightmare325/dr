@@ -67,7 +67,8 @@ export const PatientsPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [searchError, setSearchError] = useState('');
   const [searchResults, setSearchResults] = useState<Patient[] | null>(null);
-  const [showAllPatients, setShowAllPatients] = useState(false);
+  // Receptionists land directly on the active patient-file list; no search is required.
+  const [showAllPatients, setShowAllPatients] = useState(() => currentUser?.role === 'receptionist');
   const [allPatientsPage, setAllPatientsPage] = useState(1);
   const [tableFilter, setTableFilter] = useState('');
   const [isCreatingNew, setIsCreatingNew] = useState(false);
