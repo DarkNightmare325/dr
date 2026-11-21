@@ -151,15 +151,24 @@ test('legacy accounting grants retain accounting reads without treatment or inve
 });
 
 
-test('atomic patient writes are permitted for the linked financial workflow permissions', () => {
-  for (const permission of [
-    'create_payments', 'edit_payments', 'create_treatments', 'delete_treatments', 'edit_treatment_financials',
-    'manage_tariffs', 'create_installment_plans', 'manage_installments',
-    'manage_installments_restricted', 'pay_installments', 'void_installment_plans',
-  ]) {
-    assert.equal(hasKeyPermission({ role: 'accountant', permissions: [permission] }, 'patients', 'write'), true);
+test('patient section writes require page entry, patient record opening, section view and action grants', () => {
+  const record = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  const cases = [
+    [['access_patients_page', 'create_patients'], true],
+    [[...record, 'edit_patients'], true],
+    [[...record, 'view_patient_medical_history', 'edit_patient_medical_history'], true],
+    [[...record, 'view_treatments', 'delete_treatments'], true],
+    [[...record, 'view_payments', 'edit_payments'], true],
+    [[...record, 'view_referral_letters', 'delete_referral_letters'], true],
+    [['edit_payments'], false],
+    [['view_treatments', 'delete_treatments'], false],
+    [['view_referral_letters', 'create_referral_letters'], false],
+    [['submit_insurance_claims'], false],
+    [['manage_tariffs'], false],
+  ];
+  for (const [permissions, expected] of cases) {
+    assert.equal(hasKeyPermission({ role: 'assistant', permissions }, 'patients', 'write'), expected, permissions.join(','));
   }
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['create_installment_plans'] }, 'installment_plans', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['void_installment_plans'] }, 'installment_plans', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['void_installment_plans'] }, 'installment_plans', 'read'), false);
@@ -180,29 +189,27 @@ test('insurance claim submission and insurer receipt writes use independent perm
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['receive_insurance_payments'] }, 'insurance_receipts', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'insurance_receipts', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance'] }, 'claims', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['submit_insurance_claims'] }, 'patients', 'write'), false);
 });
 
 
-test('insurance workflow grants provide only the patient and worklist reads required by each task', () => {
+test('legacy insurance workflow grants do not bypass the rebuilt patient page controls', () => {
   const submitter = { role: 'insurance_manager', permissions: ['submit_insurance_claims'] };
   const receiver = { role: 'insurance_manager', permissions: ['receive_insurance_payments'] };
   const viewInsurance = { role: 'insurance_manager', permissions: ['view_insurance'] };
 
-  assert.equal(hasKeyPermission(submitter, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(submitter, 'patients', 'write'), true);
+  for (const user of [submitter, receiver, viewInsurance]) {
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), false);
+    assert.equal(hasKeyPermission(user, 'patients', 'write'), false);
+  }
   assert.equal(hasKeyPermission(submitter, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(submitter, 'claims', 'write'), true);
   assert.equal(hasKeyPermission(submitter, 'insurance_receipts', 'read'), false);
   assert.equal(hasKeyPermission(submitter, 'insurance_receipts', 'write'), false);
-
   assert.equal(hasKeyPermission(receiver, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(receiver, 'claims', 'write'), true);
   assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'read'), true);
   assert.equal(hasKeyPermission(receiver, 'insurance_receipts', 'write'), true);
-  assert.equal(hasKeyPermission(receiver, 'tariffs', 'write'), false);
-
-  assert.equal(hasKeyPermission(viewInsurance, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(viewInsurance, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(viewInsurance, 'insurance_receipts', 'read'), true);
   assert.equal(hasKeyPermission(viewInsurance, 'claims', 'write'), false);
@@ -313,19 +320,21 @@ test('payment edits require the explicit edit_payments grant at the storage gate
 });
 
 
-test('atomic patient-ledger writes permit only the matching edit and delete grants', () => {
-  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['delete_treatments'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_payments'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['delete_treatments'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
+test('patient-ledger edits require opened patient context, section view and matching action', () => {
+  const patientRecord = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: [...patientRecord, 'view_payments', 'edit_payments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: [...patientRecord, 'view_treatments', 'delete_treatments'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_payments'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['delete_treatments'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...patientRecord, 'view_payments'] }, 'patients', 'write'), false);
 });
 
 
-test('referral-letter permissions unlock patient records and only the required insurer lookup', () => {
-  const creator = { role: 'receptionist', permissions: ['create_referral_letters'] };
-  const editor = { role: 'receptionist', permissions: ['edit_referral_letters'] };
-  const viewer = { role: 'receptionist', permissions: ['view_referral_letters'] };
+test('referral actions work only inside an opened patient record and require their own grants', () => {
+  const record = ['access_patients_page', 'view_patients', 'open_patient_record', 'view_referral_letters'];
+  const creator = { role: 'receptionist', permissions: [...record, 'create_referral_letters'] };
+  const editor = { role: 'receptionist', permissions: [...record, 'edit_referral_letters'] };
+  const viewer = { role: 'receptionist', permissions: [...record] };
 
   for (const user of [creator, editor, viewer]) {
     assert.equal(hasKeyPermission(user, 'patients', 'read'), true);
