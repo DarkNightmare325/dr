@@ -455,22 +455,19 @@ test('staff selector grants allow read-only staff identity projections without d
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'write'), false);
 });
 
-test('registered receptionist profile grants daily workflow storage without broad finance or insurer access', () => {
+test('receptionist template has no storage access until its modules are rebuilt', () => {
   const receptionist = {
     role: 'receptionist',
     permissions: permissionRegistry.roleTemplates.receptionist,
   };
+  assert.deepEqual(receptionist.permissions, []);
   for (const [key, operation] of [
     ['patients', 'read'], ['patients', 'write'],
     ['appointments', 'read'], ['appointments', 'write'],
     ['payments', 'read'], ['payments', 'write'],
     ['treatments', 'read'], ['installment_plans', 'write'], ['insurers', 'read'],
-  ]) assert.equal(hasKeyPermission(receptionist, key, operation), true, key + '.' + operation);
+    ['claims', 'read'], ['staff', 'read'], ['inventory', 'read'],
+  ]) assert.equal(hasKeyPermission(receptionist, key, operation), false, key + '.' + operation);
 
-  assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
-  assert.equal(hasKeyPermission(receptionist, 'insurers', 'write'), false);
-  assert.equal(canReadTreatmentTariffCatalog(receptionist), true);
-  assert.equal(hasKeyPermission(receptionist, 'tariffs', 'read'), false);
-  assert.equal(hasKeyPermission(receptionist, 'claims', 'read'), true);
-  assert.equal(hasKeyPermission(receptionist, 'audit', 'read'), false);
+  assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });

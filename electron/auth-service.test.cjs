@@ -360,7 +360,7 @@ test('manager-only user creation hashes passwords in the main process and never 
   store.setItem('staff', JSON.stringify([{ id: 'staff-1', status: 'active', role: 'receptionist', fullName: 'Clinic Secretary' }]));
   const created = await service.createUser(10, {
     username: 'secretary', fullName: 'Clinic Secretary', role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-1',
-    permissions: ['view_patients', 'create_appointments'], password: 'SecretaryPass!2026',
+    permissions: [], password: 'SecretaryPass!2026',
   });
   assert.equal(created.username, 'secretary');
   assert.equal(Object.hasOwn(created, 'passwordHash'), false);
@@ -382,7 +382,7 @@ test('manager password reset revokes target sessions and requires a new login', 
   store.setItem('staff', JSON.stringify([{ id: 'doctor-1', status: 'active', role: 'doctor', fullName: 'Clinic Doctor' }]));
   const target = await service.createUser(10, {
     username: 'doctor1', fullName: 'Clinic Doctor', role: 'doctor', roleTitle: 'پزشک',
-    permissions: ['view_patients'], password: 'DoctorPass!2026',
+    permissions: [], password: 'DoctorPass!2026',
   });
   await service.login({ username: 'doctor1', password: 'DoctorPass!2026' }, 11);
   const reset = await service.resetUserPassword(10, target.id, 'ReplacementDoctor!2026');
@@ -515,16 +515,16 @@ test('insurance_manager is a distinct role and new accounts require an active st
  const store=fakeStore();const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
  store.setItem('staff',JSON.stringify([{id:'insurance-staff',status:'active',role:'insurance_manager',fullName:'Insurance Operator'}]));
- const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance'],password:'InsurancePass!2026'});
+ const created=await service.createUser(10,{username:'insurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:[],password:'InsurancePass!2026'});
  assert.equal(created.role,'insurance_manager');assert.equal(created.staffId,'insurance-staff');assert.equal(store.users()[1].permissionSchemaVersion,PERMISSION_SCHEMA_VERSION);
- await assert.rejects(()=>service.createUser(10,{username:'duplicateinsurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:['view_insurance'],password:'AnotherInsurancePass!2026'}),/قبلاً یک حساب کاربری متصل/);
+ await assert.rejects(()=>service.createUser(10,{username:'duplicateinsurer',fullName:'Insurance Operator',role:'insurance_manager',roleTitle:'مسئول بیمه',staffId:'insurance-staff',permissions:[],password:'AnotherInsurancePass!2026'}),/قبلاً یک حساب کاربری متصل/);
  await assert.rejects(()=>service.createUser(10,{username:'missingstaff',fullName:'No Staff',role:'assistant',roleTitle:'دستیار',permissions:[],password:'AssistantPass!2026'}),/پرسنل فعال/);
  await service.logout(10);
  await service.login({username:'insurer',password:'InsurancePass!2026'},11);
- assert.deepEqual(service.getSessionUser(11).permissions,['view_insurance']);
+ assert.deepEqual(service.getSessionUser(11).permissions,[]);
  await service.logout(11);
  await service.login({username:'insurer',password:'InsurancePass!2026'},12);
- assert.deepEqual(service.getSessionUser(12).permissions,['view_insurance']);
+ assert.deepEqual(service.getSessionUser(12).permissions,[]);
 
 });
 test('account creation rejects duplicate and unknown permission IDs',async()=>{
@@ -541,7 +541,7 @@ test('new user links automatically only to one exact active staff member with th
  const service=new ClinicAuthService({store});
  await setupManager(service,store,{username:'admin',fullName:'Clinic Manager',password:'StrongClinicPass!2026'},10);
  store.setItem('staff',JSON.stringify([{id:'doctor-staff',status:'active',role:'doctor',fullName:'Clinic Doctor'}]));
- const created=await service.createUser(10,{username:'doctor',fullName:'Clinic Doctor',role:'doctor',roleTitle:'پزشک',permissions:['view_treatments'],password:'DoctorPass!2026'});
+ const created=await service.createUser(10,{username:'doctor',fullName:'Clinic Doctor',role:'doctor',roleTitle:'پزشک',permissions:[],password:'DoctorPass!2026'});
  assert.equal(created.staffId,'doctor-staff');
 });
 
@@ -558,7 +558,7 @@ test('insurance manager staff can be linked to an insurance_manager account', as
   const created = await service.createUser(10, {
     username: 'insmanager', fullName: 'Insurance Manager', role: 'insurance_manager',
     roleTitle: 'مسئول بیمه', staffId: 'insurance-staff-1',
-    permissions: ['view_insurance', 'view_patient_installments'], password: 'InsurancePass!2026',
+    permissions: [], password: 'InsurancePass!2026',
   });
   assert.equal(created.role, 'insurance_manager');
   assert.equal(created.staffId, 'insurance-staff-1');
