@@ -446,7 +446,7 @@ export const TreatmentsPage: React.FC = () => {
       {activePatient ? (
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex items-center justify-between">
           <div className="flex items-center gap-4 text-xs">
-            <div className="w-10 h-10 rounded-xl bg-[#263B52] text-[#59A7F5] font-bold flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] font-bold flex items-center justify-center">
               {toPersianDigits(activePatient.fileNumber)}
             </div>
             <div>
@@ -518,11 +518,11 @@ export const TreatmentsPage: React.FC = () => {
           {activePatient && latestReferralLetter && activeInsurers.length === 0 && <p className="md:col-span-3 rounded-lg border border-dashed border-[#F5B544]/40 bg-[#F5B544]/5 px-3 py-2 text-[11px] text-[#F5B544]">شرکت بیمه آخرین معرفی‌نامه غیرفعال است؛ برای ثبت خدمت بیمه‌ای، یک معرفی‌نامه جدید با بیمه فعال در پرونده بیمار ثبت کنید.</p>}
 
           {selectedInsurerId && latestReferralLetter && (
-            <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#263B52]/20 px-4 py-3">
+            <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-4 py-3">
               <div className="text-xs text-[#F4F3F8]">
                 <span className="font-semibold">معرفی‌نامه فعال:</span> {latestReferralLetter.insurerName} · شماره {toPersianDigits(latestReferralLetter.number)} · تاریخ {toPersianDigits(latestReferralLetter.dateJalali)}
               </div>
-              <span className="text-[11px] text-[#9CCBFA]">خدمات جدید فقط به این معرفی‌نامه متصل می‌شوند</span>
+              <span className="text-[11px] text-[#59A7F5]">خدمات جدید فقط به این معرفی‌نامه متصل می‌شوند</span>
             </div>
           )}
 
@@ -872,7 +872,7 @@ export const TreatmentsPage: React.FC = () => {
                     {t.patientName} <span className="text-[11px] text-[#B9B8C8]">{toPersianDigits(t.fileNumber)}</span>
                   </td>
                   <td className="py-3">
-                    <span className="px-2 py-0.5 rounded-md bg-[#263B52] text-[#4B96E2] font-bold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-[#2B2D39] text-[#59A7F5] font-bold tabular-nums">
                       <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} />
                     </span>
                   </td>
