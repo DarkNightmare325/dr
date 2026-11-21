@@ -758,7 +758,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
       if (!canManageReferralLetters && !session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
         const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
-        if (attemptedReferralChange && Object.prototype.hasOwnProperty.call(patient, 'referralLetters')) {
+        if (attemptedReferralChange && session.permissions.includes('view_referral_letters') && Object.prototype.hasOwnProperty.call(patient, 'referralLetters')) {
           throw new Error('برای ویرایش پرونده از مسیر معرفی‌نامه، مجوز مستقل ایجاد یا ویرایش معرفی‌نامه لازم است.');
         }
         if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
@@ -1625,7 +1625,7 @@ function assertSingleInstallmentWriteAllowed() {
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
   const canPay = session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments');
   const canDeleteReceipts = session.permissions.includes('delete_payments') && deletedInstallmentReceiptDeltas.size > 0;
-  if (!canPay && !canDeleteReceipts) throw new Error('برای تغییر اقساط، مجوز ثبت پرداخت یا حذف رسید لازم است.');
+  if (!canPay && !canDeleteReceipts) throw new Error(session.permissions.includes('delete_payments') ? 'مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.' : 'برای تغییر اقساط، مجوز ثبت پرداخت لازم است.');
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   if (incoming.length === 0) return JSON.stringify(existing);
@@ -2181,7 +2181,7 @@ function getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, incomingPayment
       const note = String(payment.notes || '');
       if (payment.installmentPaymentKind !== undefined || payment.installmentPlanId !== undefined ||
           payment.installmentId !== undefined || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط')) {
-        throw new Error('حذف رسید اقساط فقط همراه با اصلاح اتمیک همان طرح و قسط مجاز است.');
+        throw new Error('حذف رسیدهای مرتبط با اقساط یا پیش‌پرداخت فقط همراه با اصلاح اتمیک همان طرح و قسط مجاز است.');
       }
     }
     return new Map();
@@ -2199,11 +2199,13 @@ function getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, incomingPayment
     if (payment.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط')) {
       throw new Error('حذف رسید پیش‌پرداخت طرح اقساط از این مسیر مجاز نیست.');
     }
+    if (!Number.isSafeInteger(payment.fileNumber) || payment.fileNumber <= 0 ||
+        (Number.isSafeInteger(selectedFileNumber) && selectedFileNumber !== payment.fileNumber)) {
+      throw new Error('رسید قسط به پرونده انتخاب‌شده متصل نیست.');
+    }
     if (payment.installmentPaymentKind !== 'installment' || !note.includes('پرداخت قسط') ||
         typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() ||
         typeof payment.installmentId !== 'string' || !payment.installmentId.trim() ||
-        !Number.isSafeInteger(payment.fileNumber) || payment.fileNumber <= 0 ||
-        (Number.isSafeInteger(selectedFileNumber) && selectedFileNumber !== payment.fileNumber) ||
         !Number.isSafeInteger(payment.grossAmount) || payment.grossAmount <= 0 ||
         !Number.isSafeInteger(payment.discount) || payment.discount !== 0 ||
         !Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 ||
