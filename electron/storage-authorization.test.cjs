@@ -1,7 +1,45 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
+  const today = '1405/08/29';
+  const snapshot = createWorkDaySnapshotFromRecords({
+    appointments: [
+      { dateJalali: today, isDeleted: false },
+      { dateJalali: today, isDeleted: true },
+      { dateJalali: '1405/08/28', isDeleted: false },
+    ],
+    treatments: [
+      { dateJalali: today, serviceRole: 'performed' },
+      { dateJalali: today, serviceRole: 'insurance_claim' },
+      { dateJalali: '1405/08/28', serviceRole: 'performed' },
+    ],
+    payments: [
+      { dateJalali: today, cashAmount: 100, cardAmount: 200, netAmount: 300 },
+      { dateJalali: '1405/08/28', cashAmount: 900, cardAmount: 900, netAmount: 1800 },
+    ],
+    insurance_receipts: [{ dateJalali: today, amount: 400 }],
+    expenses: [{ dateJalali: today, amount: 50 }],
+    inventory_tx: [{ dateJalali: today }, { dateJalali: today }],
+  }, today);
+  assert.deepEqual(snapshot, {
+    appointmentsCount: 1,
+    treatmentsCount: 1,
+    grossRevenue: 700,
+    insuranceCollected: 400,
+    cashCollected: 100,
+    posCollected: 200,
+    expensesTotal: 50,
+    inventoryChanges: 2,
+  });
+  assert.throws(() => createWorkDaySnapshotFromRecords({
+    appointments: [], treatments: [],
+    payments: [{ dateJalali: today, cashAmount: -1, cardAmount: 0, netAmount: 0 }],
+    insurance_receipts: [], expenses: [], inventory_tx: [],
+  }, today), /مبلغ نامعتبر/);
+});
+
 test('workday writes enforce close and reopen grants at the Main-process authorization boundary', () => {
   const today = '1405/08/29';
   const snapshot = {
