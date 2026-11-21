@@ -2885,6 +2885,117 @@ function isValidMainJalaliDate(value) {
   return day <= maxDay;
 }
 
+function authorizeWorkDayUpdate(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran()) {
+  let existing = null;
+  try {
+    existing = existingRaw === undefined || existingRaw === null || existingRaw === ''
+      ? null
+      : (typeof existingRaw === 'string' ? JSON.parse(existingRaw) : existingRaw);
+  } catch {
+    throw new Error('اطلاعات روز کاری ذخیره‌شده معتبر نیست.');
+  }
+  let incoming;
+  try {
+    incoming = typeof incomingRaw === 'string' ? JSON.parse(incomingRaw) : incomingRaw;
+  } catch {
+    throw new Error('اطلاعات روز کاری ارسالی معتبر نیست.');
+  }
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) ||
+      typeof incoming.isOpen !== 'boolean' || !isValidMainJalaliDate(incoming.dateJalali)) {
+    throw new Error('اطلاعات روز کاری معتبر نیست.');
+  }
+  if (session?.role === 'manager') return JSON.stringify(incoming);
+  if (!session || !Array.isArray(session.permissions)) throw new Error('مجوز تغییر روز کاری معتبر نیست.');
+
+  const permissions = new Set(session.permissions);
+  const todayKey = normalizeJalaliDate(today);
+  const incomingDate = normalizeJalaliDate(incoming.dateJalali);
+  if (!isValidMainJalaliDate(todayKey) || incomingDate !== todayKey) {
+    throw new Error('تغییر روز کاری فقط برای تاریخ جاری مطب مجاز است.');
+  }
+
+  const previousDate = normalizeJalaliDate(existing?.dateJalali);
+  const sameCurrentDate = previousDate === todayKey;
+  const previousIsClosedToday = Boolean(existing) && sameCurrentDate && existing.isOpen === false;
+
+  const validateSnapshot = snapshot => {
+    const fields = [
+      'appointmentsCount', 'treatmentsCount', 'grossRevenue', 'insuranceCollected',
+      'cashCollected', 'posCollected', 'expensesTotal', 'inventoryChanges',
+    ];
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) ||
+        fields.some(field => !Number.isSafeInteger(snapshot[field]) || snapshot[field] < 0) ||
+        Object.keys(snapshot).some(field => !fields.includes(field))) {
+      throw new Error('گزارش مالی ثبت‌شده برای بستن روز کاری معتبر نیست.');
+    }
+    return Object.fromEntries(fields.map(field => [field, snapshot[field]]));
+  };
+
+  if (incoming.isOpen === false) {
+    const canCloseCurrentDay = !previousIsClosedToday &&
+      (existing === null || existing.isOpen !== false || !sameCurrentDate);
+    if (!canCloseCurrentDay || !permissions.has('close_workday') || !permissions.has('view_accounting')) {
+      throw new Error('بستن روز کاری به مجوز مستقل بستن روز و مشاهده حسابداری نیاز دارد.');
+    }
+    const closedAt = normalizeJalaliDate(incoming.closedAtJalali);
+    const closedBy = typeof incoming.closedBy === 'string' ? incoming.closedBy.trim() : '';
+    if (!closedAt.startsWith(todayKey + ' - ') || !closedBy || closedBy.length > 200) {
+      throw new Error('اطلاعات ثبت‌کننده یا زمان بستن روز کاری معتبر نیست.');
+    }
+    return JSON.stringify({
+      ...(existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {}),
+      dateJalali: todayKey,
+      isOpen: false,
+      closedAtJalali: incoming.closedAtJalali,
+      closedBy,
+      snapshot: validateSnapshot(incoming.snapshot),
+    });
+  }
+
+  if (previousIsClosedToday) {
+    const reason = typeof incoming.reopenReason === 'string' ? incoming.reopenReason.trim() : '';
+    const reopenedBy = typeof incoming.reopenedBy === 'string' ? incoming.reopenedBy.trim() : '';
+    if (!permissions.has('reopen_workday') || !reason || reason.length > 500 ||
+        !reopenedBy || reopenedBy.length > 200 ||
+        (incoming.closedAtJalali !== undefined && incoming.closedAtJalali !== null && incoming.closedAtJalali !== '')) {
+      throw new Error('بازگشایی روز کاری به مجوز مستقل و ثبت دلیل معتبر نیاز دارد.');
+    }
+    const openedAt = existing.openedAtJalali || incoming.openedAtJalali;
+    if (typeof openedAt !== 'string' || !normalizeJalaliDate(openedAt).startsWith(todayKey + ' - ')) {
+      throw new Error('زمان شروع روز کاری برای بازگشایی معتبر نیست.');
+    }
+    return JSON.stringify({
+      ...existing,
+      dateJalali: todayKey,
+      isOpen: true,
+      openedAtJalali: openedAt,
+      closedAtJalali: undefined,
+      reopenReason: reason,
+      reopenedBy,
+      snapshot: existing.snapshot,
+    });
+  }
+
+  if (!sameCurrentDate) {
+    const openedAt = typeof incoming.openedAtJalali === 'string' ? normalizeJalaliDate(incoming.openedAtJalali) : '';
+    if (!openedAt.startsWith(todayKey + ' - ')) throw new Error('زمان شروع روز کاری جدید معتبر نیست.');
+    return JSON.stringify({
+      dateJalali: todayKey,
+      isOpen: true,
+      openedAtJalali: incoming.openedAtJalali,
+      snapshot: {
+        appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, insuranceCollected: 0,
+        cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0,
+      },
+    });
+  }
+
+  // A same-day no-op must not become a back door for editing the closure snapshot,
+  // reopening metadata, or any other workday fields.
+  if (existing && existing.isOpen === incoming.isOpen) return JSON.stringify(existing);
+  throw new Error('تغییر اطلاعات روز کاری خارج از عملیات مجاز است.');
+}
+
 function parseMainOptions(raw) {
   return parseRecordArray(raw, 'گزینه‌های تنظیمات ذخیره‌شده');
 }
@@ -3459,4 +3570,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
