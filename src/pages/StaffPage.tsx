@@ -1180,7 +1180,7 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-3">
-                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#4B96E2] hover:text-[#9CCBFA]">مشاهده فیش جزئیات</button>
+                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#59A7F5] hover:text-[#59A7F5]">مشاهده فیش جزئیات</button>
                           {canEditPayroll && <button type="button" onClick={() => handleOpenEditStaff(ast)} className="text-[10px] text-[#F5B544] hover:text-[#F7CA72]">ویرایش نرخ حقوق</button>}
                         </div>
                       </td>
