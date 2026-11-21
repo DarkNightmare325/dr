@@ -3990,6 +3990,46 @@ test('adding a new claim does not revalidate immutable historical receipts with 
   ), true);
 });
 
+test('immutable historical insurance receipts do not block new treatments when legacy claim or treatment metadata differs', () => {
+  const billing = {
+    id: 't-billing-legacy', fileNumber: 1, patientName: 'A B', insurerId: 'ins-legacy',
+    doctorId: 'd-1', doctorName: 'Doctor', serviceRole: 'insurance_claim',
+  };
+  const historicalClaim = {
+    id: 'claim-legacy', fileNumber: 1, patientName: 'A B', insurerId: 'ins-legacy', insurerName: 'Legacy Insurer',
+    treatmentId: 't-billing-legacy', claimedAmount: 1000, expectedInsuranceAmount: 1000,
+    acceptedAmount: 1000, rejectedAmount: 0, submissionStatus: 'submitted',
+  };
+  const legacyReceipt = {
+    id: 'receipt-legacy', claimId: 'claim-legacy', treatmentId: 't-billing-legacy',
+    fileNumber: 1, patientName: 'A B', insurerId: 'ins-legacy', insurerName: 'Legacy Insurer',
+    doctorId: '', doctorName: '', amount: 300, dateJalali: '1405/08/29',
+    method: 'انتقال بانکی', createdBy: 'کاربر قدیمی',
+  };
+  const newBilling = {
+    id: 't-billing-new', fileNumber: 1, patientName: 'A B', insurerId: 'ins-new',
+    doctorId: 'd-2', doctorName: 'Doctor Two', serviceRole: 'insurance_claim',
+  };
+  const newClaim = {
+    id: 'claim-new', fileNumber: 1, patientName: 'A B', insurerId: 'ins-new', insurerName: 'New Insurer',
+    treatmentId: 't-billing-new', claimedAmount: 500, expectedInsuranceAmount: 500,
+    acceptedAmount: 0, rejectedAmount: 0, submissionStatus: 'unsubmitted',
+  };
+
+  // The old receipt is a snapshot and is never rewritten just because linked
+  // legacy metadata is incomplete or differs from the current treatment records.
+  assert.equal(validateInsuranceClaimReceipts(
+    [historicalClaim, newClaim],
+    [legacyReceipt],
+    [{ ...billing, insurerId: 'ins-renamed', doctorId: 'd-3', doctorName: 'Updated Doctor' }, newBilling],
+    {
+      receiptsRaw: [legacyReceipt],
+      claimsRaw: [historicalClaim],
+      treatmentsRaw: [billing],
+    },
+  ), true);
+});
+
 test('new insurance receipts and changed treatment links remain strictly validated with legacy history present', () => {
   const billing = {
     id: 't-billing-old', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
