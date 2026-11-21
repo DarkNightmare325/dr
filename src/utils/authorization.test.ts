@@ -7,7 +7,7 @@ type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 test('inventory export permission opens catalogue access without granting inventory mutations', () => {
   const exporter: TestPermissionSubject = { role: 'accountant', permissions: ['export_inventory'] };
   assert.equal(canAccessClinicModule(exporter, 'inventory'), true);
-  assert.equal(canAssignPermission('export_inventory'), true);
+  assert.equal(canAssignPermission('export_inventory'), false);
   assert.equal(canViewDocumentTemplate(exporter, 'treatment_sheet'), false);
 });
 

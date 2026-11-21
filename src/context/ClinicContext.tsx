@@ -4,6 +4,7 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import permissionRegistry from '../../shared/permission-registry.json';
 import {
   ClinicIdentity,
   User,
@@ -45,6 +46,18 @@ import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canAssignPermission, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, canViewPatientAccountBalances as hasPatientBalanceVisibility, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
+
+type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
+const collectPermissionTreeIds = (node: PermissionTreeNode): string[] => [
+  node.permission,
+  ...(node.children || []).flatMap(collectPermissionTreeIds),
+];
+const ACTIVE_PERMISSION_ID_SET = new Set<string>(
+  Object.values(permissionRegistry.permissionTree).flatMap(node =>
+    collectPermissionTreeIds(node as PermissionTreeNode)
+  )
+);
+const CURRENT_PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion;
 import {
   INITIAL_CLINIC_IDENTITY,
   INITIAL_PATIENTS,
@@ -528,27 +541,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => { active = false; };
   }, []);
   const LEGACY_INITIAL_PASSWORD_HASH = 'pbkdf2$310000$c2FhZGF0LWNsaW5pYy1pbml0aWFsLWFjY291bnQtdjE=$5pNJqUpJH7MUjnhXGqEKgpQpVVpWgBHr/AcFZOkRVTU=';
-  const LEGACY_TECH_ADMIN_PERMISSIONS: User['permissions'] = [
-    'manage_features', 'view_audit', 'manage_settings', 'view_patients',
-    'view_appointments', 'view_treatments', 'view_payments', 'view_accounting', 'view_reports',
-  ];
-  const SAFE_TECH_ADMIN_PERMISSIONS: User['permissions'] = ['view_dashboard', 'manage_features', 'view_audit'];
   const [users, setUsers] = useState<User[]>(() => loadFromStorage<User[]>('users', []).map((user) => {
-    const hasLegacyTechAdminPermissions = user.role === 'tech_admin' &&
-      user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
-      LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
     const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
-    // Preserve the accountant's historical effective defaults as explicit grants;
-    // from this version onward the role itself no longer bypasses permission checks.
-    const legacyAccountantPermissions = user.role === 'accountant'
-      ? [...new Set([...storedPermissions, 'view_dashboard' as Permission, 'manage_installments' as Permission])]
-      : storedPermissions;
-    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : legacyAccountantPermissions;
+    const storedSchemaVersion = user.permissionSchemaVersion ?? 0;
+    const normalizedPermissions: User['permissions'] = user.role === 'manager'
+      ? Object.keys(permissionRegistry.permissions) as Permission[]
+      : user.role === 'software_support'
+        ? []
+        : storedSchemaVersion < CURRENT_PERMISSION_SCHEMA_VERSION
+          ? user.role === 'tech_admin' && storedPermissions.includes('manage_features')
+            ? ['manage_features' as Permission]
+            : []
+          : storedPermissions.filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission));
 
     const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
       ...user,
-      permissions: normalizedPermissions || [],
+      permissions: normalizedPermissions,
+      permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION,
       passwordHash,
       mustChangePassword: user.mustChangePassword ?? passwordHash === LEGACY_INITIAL_PASSWORD_HASH,
     };
@@ -1000,7 +1010,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return created;
       }
       const { password, ...details } = userData;
-      const newUser: User = { ...details, username, fullName, passwordHash: await hashPassword(password), mustChangePassword: true, id: createRecordId('usr') };
+      const newUser: User = { ...details, username, fullName, permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION, passwordHash: await hashPassword(password), mustChangePassword: true, id: createRecordId('usr') };
       setUsers(previous => [...previous, newUser]);
       logAuditEvent('مدیریت کاربران', 'تعریف کاربر جدید', `حساب کاربری جدید با نقش ${newUser.roleTitle} ایجاد شد.`);
       return sanitizeUserForClient(newUser);
@@ -1079,7 +1089,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const uniquePermissions = [...new Set(permissions)];
-    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, permissions: uniquePermissions } : user));
+    setUsers((prev) => prev.map((user) => user.id === userId ? { ...user, permissions: uniquePermissions, permissionSchemaVersion: CURRENT_PERMISSION_SCHEMA_VERSION } : user));
     logAuditEvent('مدیریت کاربران', 'ویرایش مجوزها', 'مجوزهای حساب کاربری تغییر کرد.', userId);
     return true;
   };

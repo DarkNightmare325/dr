@@ -589,22 +589,28 @@ test('new login accounts cannot be created with unregistered legacy role identif
   }
 });
 
-test('every employee role has a complete, delegable permission template', () => {
+test('employee role templates grant only active permissions while unbuilt modules remain empty', () => {
   const forbidden = new Set([
     ...permissionPolicy.managerOnly,
     ...permissionPolicy.unavailable,
     ...(permissionPolicy.systemOnly || []),
   ]);
+  const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
   for (const [role, permissions] of Object.entries(permissionRegistry.roleTemplates)) {
     assert.ok(permissionRegistry.roles[role], 'role must be registered: ' + role);
     assert.ok(!['manager', 'software_support'].includes(role), 'internal role must not have a staff template');
-    assert.ok(Array.isArray(permissions) && permissions.length > 0, 'role template must not be empty: ' + role);
+    assert.ok(Array.isArray(permissions), 'role template must be an array: ' + role);
     assert.equal(new Set(permissions).size, permissions.length, 'role template must not contain duplicates: ' + role);
     for (const permission of permissions) {
       assert.ok(ALL_PERMISSION_IDS.includes(permission), 'unknown permission in ' + role + ': ' + permission);
+      assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), 'inactive permission in ' + role + ': ' + permission);
       assert.ok(!forbidden.has(permission), 'non-delegable permission in ' + role + ': ' + permission);
     }
   }
+  for (const role of ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant']) {
+    assert.deepEqual(permissionRegistry.roleTemplates[role], [], role + ' must wait for its page to be rebuilt');
+  }
+  assert.deepEqual(permissionRegistry.roleTemplates.tech_admin, ['manage_features']);
 });
 
 test('secure account creation accepts registered employee roles accountant and tech_admin', async () => {
@@ -632,19 +638,8 @@ test('secure account creation accepts registered employee roles accountant and t
   assert.equal(store.users().length, 3);
 });
 
-test('receptionist template enables daily reception tasks without broad clinic-wide access', () => {
-  const permissions = new Set(permissionRegistry.roleTemplates.receptionist);
-  for (const required of [
-    'view_patients', 'create_patients', 'edit_patients',
-    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'view_payments', 'create_payments', 'view_patient_payment_balance',
-    'view_referral_letters', 'create_referral_letters', 'pay_installments',
-  ]) assert.ok(permissions.has(required), 'receptionist workflow missing ' + required);
-  for (const notGranted of [
-    'view_all_patients', 'view_patient_installments', 'view_national_id', 'view_financial_balance',
-    'view_all_payments', 'manage_tariffs', 'manage_installments', 'delete_payments',
-    'manage_staff', 'manage_features', 'view_audit',
-  ]) assert.ok(!permissions.has(notGranted), 'receptionist preset is too broad: ' + notGranted);
+test('receptionist role has no automatic module grants before each page is rebuilt', () => {
+  assert.deepEqual(permissionRegistry.roleTemplates.receptionist, []);
 });
 
 test('legacy permissions on a stored employee are filtered before creating an authenticated session', async () => {
