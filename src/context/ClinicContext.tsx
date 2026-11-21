@@ -1225,9 +1225,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
-    const referralLettersOnly = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
+    const updateKeys = Object.keys(updates);
+    const referralLettersOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
+    const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
+    const medicalHistoryOnly = updateKeys.length > 0 && updateKeys.every(field => medicalHistoryFields.has(field));
+    const hasReferralLetterUpdate = Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const existingPatient = patients.find((patient) => patient.id === patientId);
+    if (hasReferralLetterUpdate && !referralLettersOnly) return false;
     if (referralLettersOnly) {
+      if (!hasPermission(currentUser, 'view_referral_letters')) return false;
       const previousLetters = existingPatient?.referralLetters ?? [];
       const nextLetters = Array.isArray(updates.referralLetters) ? updates.referralLetters : [];
       const materialFlags = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
@@ -1257,7 +1263,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : 'ویرایش معرفی‌نامه';
         if (!requirePermission(permission, 'معرفی‌نامه بیمار', actionLabel)) return false;
       }
-    } else if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
+    } else if (medicalHistoryOnly) {
+      if (!hasPermission(currentUser, 'view_patient_medical_history') ||
+          !requirePermission('edit_patient_medical_history', 'سوابق پزشکی بیمار', 'ویرایش سوابق پزشکی')) return false;
+    } else {
+      if (!hasPermission(currentUser, 'view_patients') ||
+          !requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
+    }
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
@@ -1771,7 +1783,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
     'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
     'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
-    if (!requirePermission('edit_treatments', 'ثبت درمان', 'ویرایش درمان ثبت‌شده')) return false;
+    if (!hasPermission(currentUser, 'view_treatments')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
@@ -1780,6 +1792,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const changed = Object.keys(updates).filter((key) =>
       JSON.stringify((existing as any)[key]) !== JSON.stringify((updates as any)[key]));
     if (!changed.length) return true;
+    const generalTreatmentFields = new Set(['doctorId', 'assistantId', 'serviceCode', 'serviceName', 'toothNumber', 'dateJalali', 'time', 'notes']);
+    if (changed.some(field => generalTreatmentFields.has(field)) &&
+        !requirePermission('edit_treatments', 'ثبت درمان', 'ویرایش اطلاعات درمان')) return false;
     const financialFields = new Set(['grossAmount', 'discount', 'discountReason']);
     const financialChanged = changed.some((field) => financialFields.has(field));
     const insuranceBacked = Boolean(existing.insurerId || existing.isFreeByZeroFranchise ||
@@ -1854,7 +1869,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteTreatment = (treatmentId: string): boolean => {
-    if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
+    if (!hasPermission(currentUser, 'view_treatments') ||
+        !requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
     const isInsuranceProtected = Boolean(existing && (
       existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
@@ -1976,7 +1992,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePayment = (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>): boolean => {
-    if (!requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
+    if (!hasPermission(currentUser, 'view_payments') ||
+        !requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
     const existing = payments.find((payment) => payment.id === paymentId);
     if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
         /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
@@ -2019,7 +2036,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deletePayment = (paymentId: string): boolean => {
-    if (!requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
+    if (!hasPermission(currentUser, 'view_payments') ||
+        !requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
     const existing = payments.find((payment) => payment.id === paymentId);
     if (!existing) return false;
     const note = typeof existing.notes === 'string' ? existing.notes : '';

@@ -956,6 +956,11 @@
                   "permission": "view_treatments",
                   "children": [
                     {
+                      "id": "treatment-insurance-view",
+                      "label": "مشاهده نوع خدمات و شرکت بیمه در سوابق درمان",
+                      "permission": "view_insurance"
+                    },
+                    {
                       "id": "treatments-all",
                       "label": "مشاهده همه سوابق درمان",
                       "permission": "view_all_treatments"

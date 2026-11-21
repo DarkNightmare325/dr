@@ -387,11 +387,17 @@ export function filterPatientUpdatesByPermission(
     Object.entries(updates).filter(([field]) => {
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
-        return hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-          hasPermission(user, 'delete_referral_letters') ||
-          hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
+        return (hasPermission(user, 'view_referral_letters') && (
+          hasPermission(user, 'create_referral_letters') ||
+          hasPermission(user, 'edit_referral_letters') ||
+          hasPermission(user, 'delete_referral_letters')
+        )) || hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
+      if (requiredPermission === 'edit_patient_medical_history') {
+        return hasPermission(user, 'view_patient_medical_history') &&
+          hasPermission(user, 'edit_patient_medical_history');
+      }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
   ) as Partial<Patient>;
@@ -437,12 +443,12 @@ export function sanitizeUserForClient(user: User, includePermissions = true): Om
 export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
   if (user?.role === 'manager') return patient;
 
-  const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
+  const canViewPatients = hasPermission(user, 'view_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
   const canViewReferralLetters = hasPermission(user, 'view_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
-  const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history') || hasPermission(user, 'edit_patient_medical_history');
+  const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
