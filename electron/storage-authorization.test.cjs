@@ -830,14 +830,14 @@ test('edit-patient permission cannot bypass separate ledger and last-visit permi
     role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }))[0].firstName, 'Edited');
   const [hiddenLedger] = JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000 })], {
-    role: 'assistant', permissions: ['edit_patients'],
+    role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }));
   assert.equal(hiddenLedger.balance, original[0].balance);
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
     role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'view_patient_payment_balance'],
   }), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
   assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
-    role: 'assistant', permissions: ['edit_patients'],
+    role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }), /آخرین مراجعه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000, firstName: 'Changed' })], {
     role: 'accountant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'create_payments'],
