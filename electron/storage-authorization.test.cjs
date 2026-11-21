@@ -3845,3 +3845,18 @@ test('receptionist profile returns referral-only insurer references and patient-
   assert.equal(projected.balance, 4500);
   assert.equal(projected.referralLetters[0].number, 'R-1');
 });
+
+
+test('receptionist national ID grant is exposed by the Main-process patient projection only with its dedicated grant', () => {
+  const source = patient({ id: 'p-receptionist-id', nationalId: '1234567890' });
+  const [permitted] = JSON.parse(sanitizePatientList([source], {
+    role: 'receptionist',
+    permissions: ['view_patients', 'view_national_id'],
+  }));
+  const [restricted] = JSON.parse(sanitizePatientList([source], {
+    role: 'receptionist',
+    permissions: ['view_patients'],
+  }));
+  assert.equal(permitted.nationalId, '1234567890');
+  assert.equal(restricted.nationalId, '');
+});
