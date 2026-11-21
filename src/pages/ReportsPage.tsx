@@ -525,7 +525,7 @@ export const ReportsPage: React.FC = () => {
           {/* Letterhead */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#263B52] text-[#59A7F5] flex items-center justify-center font-bold">
+              <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center font-bold">
                 DS
               </div>
               <div>
