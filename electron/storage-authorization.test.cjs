@@ -152,10 +152,11 @@ test('patient records cannot be deleted or deactivated even by a manager', () =>
   }))[0].lastName, 'Updated');
 });
 
-test('patient reads do not expose national identifiers without explicit permission', () => {
-  const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients'] }));
+test('patient record National ID is visible only after page entry, record opening and its field grant', () => {
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  const result = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: [...base] }));
   assert.equal(result[0].nationalId, '');
-  const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_patients', 'view_national_id'] }));
+  const permitted = JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: [...base, 'view_national_id'] }));
   assert.equal(permitted[0].nationalId, '1234567890');
   assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify([patient()]), { role: 'doctor', permissions: ['view_national_id'] })), []);
 });
@@ -166,7 +167,7 @@ test('receptionist patient-directory permission returns all patient files withou
     patient({ id: 'p-reception-b', fileNumber: 32, firstName: 'Second' }),
   ];
   const rows = JSON.parse(sanitizePatientList(records, {
-    role: 'receptionist', permissions: ['view_patients'],
+    role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'view_patient_list'],
   }));
   assert.deepEqual(rows.map(row => row.fileNumber), [31, 32]);
 });
@@ -187,44 +188,41 @@ test('insurance approval and receipt permissions do not grant patient-directory 
   }), { canViewAll: false, canViewRestricted: true });
   assert.equal(JSON.parse(sanitizePatientList(records, {
     role: 'insurance_manager', permissions: ['submit_insurance_claims'],
-  })).length, 1);
+  })).length, 0);
 });
 
-test('accounting lookup can read national ID only after the manager grants that permission', () => {
+test('accounting permissions do not expose the Patients page record collection', () => {
   const record = patient({ balance: 500000, mobile: '09120000000', address: 'Private address' });
-  const [withoutGrant] = JSON.parse(sanitizePatientList([record], {
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
     role: 'accountant', permissions: ['view_accounting', 'view_payments'],
-  }));
-  assert.equal(withoutGrant.nationalId, '');
-  assert.equal(withoutGrant.balance, 0);
-  const [withGrant] = JSON.parse(sanitizePatientList([record], {
+  })), []);
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
     role: 'accountant', permissions: ['view_accounting', 'view_payments', 'view_national_id'],
-  }));
-  assert.equal(withGrant.nationalId, '1234567890');
-  assert.equal(withGrant.balance, 0);
-  assert.equal(withGrant.address, undefined);
+  })), []);
 });
 
-test('all-history patient and treatment permissions expose the corresponding profile and clinical fields', () => {
+test('selected patient records expose only sections granted beneath the opened-record parent', () => {
   const source = patient({
     fatherName: 'Father',
     drugAllergies: 'Allergy',
     notes: 'Clinical note',
   });
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
   const [patientViewer] = JSON.parse(sanitizePatientList([source], {
-    role: 'doctor', permissions: ['view_all_patients'],
+    role: 'doctor', permissions: [...base],
   }));
   const [treatmentViewer] = JSON.parse(sanitizePatientList([source], {
-    role: 'doctor', permissions: ['view_all_treatments'],
+    role: 'doctor', permissions: [...base, 'view_treatments', 'view_patient_medical_history'],
   }));
   assert.equal(patientViewer.fatherName, 'Father');
+  assert.equal(patientViewer.drugAllergies, undefined);
   assert.equal(treatmentViewer.drugAllergies, 'Allergy');
   assert.equal(treatmentViewer.notes, 'Clinical note');
   assert.equal(patientViewer.balance, 0);
   assert.equal(treatmentViewer.nationalId, '');
 });
 
-test('treatment creators receive clinical safety fields without patient notes or treatment history', () => {
+test('treatment permissions alone do not expose the Patients page record collection', () => {
   const source = patient({
     balance: 800000,
     drugAllergies: 'Allergy',
@@ -235,23 +233,12 @@ test('treatment creators receive clinical safety fields without patient notes or
     insuranceNumber: 'INS-PRIVATE',
     referralLetters: [{ id: 'ref-1', number: 'R-1' }],
   });
-  const [result] = JSON.parse(sanitizePatientList([source], {
+  assert.deepEqual(JSON.parse(sanitizePatientList([source], {
     role: 'doctor', permissions: ['create_treatments'],
-  }));
-
-  assert.equal(result.drugAllergies, 'Allergy');
-  assert.equal(result.chronicDiseases, 'Condition');
-  assert.equal(result.currentMedications, 'Medication');
-  assert.equal(result.imagingHandedToReception, true);
-  assert.equal(result.notes, undefined);
-  assert.equal(result.balance, 0);
-  assert.equal(result.insuranceNumber, undefined);
-  assert.deepEqual(result.referralLetters, [{ id: 'ref-1', number: 'R-1' }]);
-
-  const [historyViewer] = JSON.parse(sanitizePatientList([source], {
+  })), []);
+  assert.deepEqual(JSON.parse(sanitizePatientList([source], {
     role: 'doctor', permissions: ['view_treatments'],
-  }));
-  assert.equal(historyViewer.notes, 'Private clinical note');
+  })), []);
 });
 
 test('patient list and search grants receive directory columns but not selected-record section details', () => {
@@ -316,7 +303,7 @@ test('patient list IPC redacts financial, insurance, and clinical fields without
   });
   const [result] = JSON.parse(sanitizePatientList([record], {
     role: 'assistant',
-    permissions: ['view_patients'],
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record'],
   }));
 
   assert.equal(result.firstName, 'A');
@@ -332,20 +319,16 @@ test('patient list IPC redacts financial, insurance, and clinical fields without
 });
 
 test('financial permission exposes only the patient balance, not unrelated private fields', () => {
-  const [result] = JSON.parse(sanitizePatientList([patient({
+  const record = patient({
     balance: 420000,
     nationalId: '1234567890',
     insuranceNumber: 'INS-456',
     drugAllergies: 'Allergy',
-  })], {
+  });
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
     role: 'accountant',
     permissions: ['view_financial_balance'],
-  }));
-
-  assert.equal(result.balance, 420000);
-  assert.equal(result.nationalId, '');
-  assert.equal(result.insuranceNumber, undefined);
-  assert.equal(result.drugAllergies, undefined);
+  })), []);
 });
 
 test('insurance and treatment permissions reveal only their respective patient fields', () => {
@@ -357,7 +340,7 @@ test('insurance and treatment permissions reveal only their respective patient f
     balance: 900,
   })], {
     role: 'doctor',
-    permissions: ['view_insurance', 'view_treatments'],
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_insurance', 'view_treatments', 'view_patient_medical_history'],
   }));
 
   assert.equal(result.insuranceType, 'Insurer');
@@ -367,23 +350,18 @@ test('insurance and treatment permissions reveal only their respective patient f
   assert.equal(result.balance, 0);
 });
 
-test('appointment permission reveals contact details but not the full patient profile', () => {
-  const [result] = JSON.parse(sanitizePatientList([patient({
+test('appointment permissions alone do not open the Patients page record collection', () => {
+  const record = patient({
     phone: '02100000000',
     mobile: '09120000000',
     address: 'Private address',
     job: 'Private job',
     balance: 500,
-  })], {
+  });
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
     role: 'receptionist',
     permissions: ['view_appointments'],
-  }));
-
-  assert.equal(result.phone, '02100000000');
-  assert.equal(result.mobile, '09120000000');
-  assert.equal(result.address, undefined);
-  assert.equal(result.job, undefined);
-  assert.equal(result.balance, 0);
+  })), []);
 });
 
 test('manager retains full patient record visibility', () => {
@@ -3656,7 +3634,7 @@ test('create-patient-only IPC reads expose file-number metadata and nothing else
     insuranceNumber: 'SECRET-POLICY', notes: 'Clinical note',
   });
   const [limited] = JSON.parse(sanitizePatientList([source], {
-    role: 'receptionist', permissions: ['create_patients'],
+    role: 'receptionist', permissions: ['access_patients_page', 'create_patients'],
   }));
   assert.deepEqual(limited, { id: 'p-private', fileNumber: 42, isActive: true });
 });
