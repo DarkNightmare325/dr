@@ -1993,7 +1993,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return false;
       }
       const nextPaidAmount = installment.paidAmount - amount;
-      const nextStatus = nextPaidAmount >= installment.amount ? 'paid' : nextPaidAmount > 0 ? 'partial' : 'unpaid';
+      const nextStatus: InstallmentItem['status'] = nextPaidAmount >= installment.amount ? 'paid' : nextPaidAmount > 0 ? 'partial' : 'unpaid';
       const nextInstallments = plan.installments.map((item) => {
         if (item.id !== installment.id) return item;
         const { paidDateJalali: _paidDate, ...withoutPaidDate } = item;
