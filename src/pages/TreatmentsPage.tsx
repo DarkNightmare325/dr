@@ -783,7 +783,7 @@ export const TreatmentsPage: React.FC = () => {
                   <AlertTriangle size={22} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 id="referral-cap-confirmation-title" className="text-base font-bold leading-7 text-[#FFD27A]">
+                  <h3 id="referral-cap-confirmation-title" className="text-base font-bold leading-7 text-[#F5B544]">
                     هشدار سقف معرفی‌نامه؛ تأیید انتقال مازاد به بیمار
                   </h3>
                   <p className="mt-2 text-sm leading-7 text-[#F4F3F8]">
@@ -878,7 +878,7 @@ export const TreatmentsPage: React.FC = () => {
                   </td>
                   <td className="py-3 font-medium text-[#F4F3F8]">{t.serviceName}</td>
                   <td className="py-3 text-[#B9B8C8]">{t.doctorName}</td>
-                  <td className="py-3 text-[11px] text-[#4B96E2] font-medium">
+                  <td className="py-3 text-[11px] text-[#59A7F5] font-medium">
                     {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
                   </td>
                   {canViewFinancialBalance && <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
