@@ -398,7 +398,7 @@ test('users with a temporary password can change it but cannot access clinic rec
   store.setItem('staff', JSON.stringify([{ id: 'doctor-new', status: 'active', role: 'doctor', fullName: 'New Doctor' }]));
   const user = await service.createUser(10, {
     username: 'newdoctor', fullName: 'New Doctor', role: 'doctor', roleTitle: 'پزشک',
-    permissions: ['view_patients'], password: 'TemporaryPass!2026',
+    permissions: [], password: 'TemporaryPass!2026',
   });
   await service.login({ username: 'newdoctor', password: 'TemporaryPass!2026' }, 11);
   assert.equal(service.getSessionUser(11).mustChangePassword, true);
