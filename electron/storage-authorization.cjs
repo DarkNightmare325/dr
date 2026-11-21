@@ -836,8 +836,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!nextLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
       const materialUpdates = mergeReferralMaterialUpdates(previousLetters, nextLetters);
       const canUpdateMaterials = session.permissions.some(permission => ['manage_tariffs', 'submit_insurance_claims'].includes(permission));
-      if (materialUpdates && canUpdateMaterials) {
-        candidate.referralLetters = materialUpdates;
+      if (canUpdateMaterials) {
+        // Submission operators may update only the material checklist. If the incoming
+        // row also changes identity or other protected fields, keep the stored snapshot.
+        candidate.referralLetters = materialUpdates || previousLetters;
       } else {
         const prefixPreserved = nextLetters.length === previousLetters.length + 1 && previousLetters.every((letter, index) =>
           JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index]))
