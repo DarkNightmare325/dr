@@ -29,7 +29,11 @@ export function getPermissionAssignmentRestriction(permission: string): 'manager
 
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   if (!isKnownPermission(permission)) return false;
-  return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
+  if (user?.role === 'manager') return true;
+  // Receptionist accounts must never open the dashboard, including when an
+  // older stored account still carries the deprecated role-template grant.
+  if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
+  return Boolean(user?.permissions?.includes(permission));
 }
 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
