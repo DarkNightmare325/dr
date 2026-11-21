@@ -768,9 +768,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctor_payroll_payments: ['staff'],
       inventory_tx: ['inventory'],
     };
-    const canWriteInsurerCollection = currentUser?.role === 'manager' || [
+    const insurerCollectionWritePermissions: Permission[] = [
       'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
-    ].some(permission => hasPermission(currentUser, permission));
+    ];
+    const canWriteInsurerCollection = currentUser?.role === 'manager' ||
+      insurerCollectionWritePermissions.some(permission => hasPermission(currentUser, permission));
+    // Restricted users receive a redacted insurer projection, never an editable insurer collection.
+    if (!canWriteInsurerCollection) delete changed.insurers;
     for (const key of Object.keys(changed)) {
       for (const parent of persistenceParents[key] || []) {
         // Insurer projections sent to treatment/referral users contain only safe references.
