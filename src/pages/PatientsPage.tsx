@@ -407,7 +407,23 @@ export const PatientsPage: React.FC = () => {
   // Save new patient or update existing
   const handleSavePatient = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isCreatingNew ? !canCreatePatients : !canEditPatients) return;
+    if (isCreatingNew ? !canCreatePatients : (!canEditPatients && !canEditPatientMedicalHistory)) return;
+    if (!isCreatingNew && !canEditPatients) {
+      if (!activePatient || !canEditPatientMedicalHistory) return;
+      const updated = updatePatient(activePatient.id, {
+        drugAllergies: formData.drugAllergies,
+        chronicDiseases: formData.chronicDiseases,
+        currentMedications: formData.currentMedications,
+        imagingHandedToReception: formData.imagingHandedToReception,
+      });
+      if (!updated) {
+        setFormErrors({ medicalHistory: 'ذخیره سوابق پزشکی انجام نشد؛ مجوزها و اطلاعات را بررسی کنید.' });
+        return;
+      }
+      alert('سوابق پزشکی بیمار با موفقیت به‌روزرسانی شد.');
+      setActiveTab('summary');
+      return;
+    }
     const errors: Record<string, string> = {};
 
     if (!formData.firstName.trim()) errors.firstName = 'نام الزامی است';
@@ -982,14 +998,14 @@ export const PatientsPage: React.FC = () => {
               پرداخت‌ها ({toPersianDigits(patientPayments.length)})
             </button>
             )}
-          {canEditPatients && (
+          {(canEditPatients || canEditPatientMedicalHistory) && (
             <button
               onClick={() => { populateForm(activePatient); setFormErrors({}); setActiveTab('edit'); }}
               className={`px-4 py-2 rounded-xl transition-colors ${
                 activeTab === 'edit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
               }`}
             >
-              ویرایش پرونده
+              {canEditPatients ? 'ویرایش پرونده' : 'ویرایش سوابق پزشکی'}
             </button>
           )}
           </div>
@@ -1715,6 +1731,64 @@ export const PatientsPage: React.FC = () => {
                 <span>{isCreatingNew ? 'ثبت پرونده بیمار' : 'ذخیره تغییرات'}</span>
               </button>
             </div>
+          </div>
+        </form>
+      )}
+      {!isCreatingNew && activeTab === 'edit' && !canEditPatients &&
+        canEditPatientMedicalHistory && activePatient && (
+        <form onSubmit={handleSavePatient} dir="rtl" className="rounded-2xl border border-[#3D4050] bg-[#242631] p-6 shadow-sm space-y-5">
+          <div className="border-b border-[#30323E] pb-3">
+            <h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش سوابق پزشکی بیمار</h3>
+            <p className="mt-1 text-[11px] text-[#85869A]">
+              {activePatient.firstName} {activePatient.lastName} · پرونده {toPersianDigits(activePatient.fileNumber)}
+            </p>
+            <p className="mt-1 text-[11px] text-[#85869A]">این حساب فقط مجاز به ویرایش سوابق پزشکی است؛ اطلاعات هویتی و مالی تغییر نمی‌کنند.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <label className="block text-[#B9B8C8] font-medium">
+              حساسیت دارویی
+              <input
+                type="text"
+                value={formData.drugAllergies}
+                onChange={(event) => setFormData(previous => ({ ...previous, drugAllergies: event.target.value }))}
+                placeholder="مثلاً: پنی‌سیلین، آسپرین"
+                className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"
+              />
+            </label>
+            <label className="block text-[#B9B8C8] font-medium">
+              بیماری‌های زمینه‌ای
+              <input
+                type="text"
+                value={formData.chronicDiseases}
+                onChange={(event) => setFormData(previous => ({ ...previous, chronicDiseases: event.target.value }))}
+                placeholder="مثلاً: فشار خون، دیابت"
+                className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"
+              />
+            </label>
+            <label className="block text-[#B9B8C8] font-medium">
+              داروهای مصرفی فعلی
+              <input
+                type="text"
+                value={formData.currentMedications}
+                onChange={(event) => setFormData(previous => ({ ...previous, currentMedications: event.target.value }))}
+                placeholder="مثلاً: متفورمین، وارفارین"
+                className="mt-1 w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]"
+              />
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#F4F3F8]">
+            <input
+              type="checkbox"
+              checked={formData.imagingHandedToReception}
+              onChange={(event) => setFormData(previous => ({ ...previous, imagingHandedToReception: event.target.checked }))}
+              className="h-4 w-4 rounded accent-[#59A7F5]"
+            />
+            تصویربرداری / عکس رادیوگرافی فیزیکی توسط بیمار به منشی مطب تحویل داده شد
+          </label>
+          {formErrors.medicalHistory && <p className="text-[11px] text-[#EF5B6B]">{formErrors.medicalHistory}</p>}
+          <div className="flex justify-end gap-2 border-t border-[#30323E] pt-4">
+            <button type="button" onClick={() => setActiveTab('summary')} className="h-10 rounded-xl bg-[#343644] px-4 text-xs text-[#B9B8C8]">انصراف</button>
+            <button type="submit" className="h-10 rounded-xl bg-[#59A7F5] px-5 text-xs font-bold text-white">ذخیره سوابق پزشکی</button>
           </div>
         </form>
       )}
