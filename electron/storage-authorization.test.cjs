@@ -254,6 +254,43 @@ test('treatment creators receive clinical safety fields without patient notes or
   assert.equal(historyViewer.notes, 'Private clinical note');
 });
 
+test('patient list and search grants receive directory columns but not selected-record section details', () => {
+  const record = patient({
+    firstName: 'Directory', lastName: 'Only', mobile: '09120000000',
+    phone: '02100000000', fatherName: 'Private Father',
+    birthDateJalali: '1370/01/01', address: 'Private address',
+    drugAllergies: 'Private allergy', chronicDiseases: 'Private condition',
+    currentMedications: 'Private medication', notes: 'Private note',
+    referralLetters: [{ id: 'private-referral', number: 'R-1' }],
+    balance: 950000, installmentBalance: 250000,
+  });
+  const permissions = ['access_patients_page', 'view_patients', 'view_patient_search', 'view_patient_list'];
+  const [directoryOnly] = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist', permissions,
+  }));
+
+  assert.equal(directoryOnly.fileNumber, record.fileNumber);
+  assert.equal(directoryOnly.firstName, 'Directory');
+  assert.equal(directoryOnly.lastName, 'Only');
+  assert.equal(directoryOnly.mobile, '09120000000');
+  assert.equal(directoryOnly.primaryDoctorName, record.primaryDoctorName);
+  assert.equal(directoryOnly.isActive, true);
+  assert.equal(directoryOnly.nationalId, '');
+  for (const field of [
+    'phone', 'fatherName', 'birthDateJalali', 'address',
+    'drugAllergies', 'chronicDiseases', 'currentMedications', 'notes',
+    'referralLetters', 'balance', 'installmentBalance',
+  ]) assert.equal(directoryOnly[field], undefined, field + ' must stay out of a directory-only projection');
+
+  const [openedRecord] = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist', permissions: [...permissions, 'open_patient_record'],
+  }));
+  assert.equal(openedRecord.fatherName, 'Private Father');
+  assert.equal(openedRecord.drugAllergies, undefined);
+  assert.equal(openedRecord.referralLetters, undefined);
+  assert.equal(openedRecord.balance, 0);
+});
+
 test('patient list IPC redacts financial, insurance, and clinical fields without their permissions', () => {
   const record = patient({
     balance: 725000,

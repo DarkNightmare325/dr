@@ -1099,6 +1099,27 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const projectPatient = (patient: Patient): Patient => redactPatientForPermission(currentUser, patient);
+  const canOpenPatientRecordData = Boolean(currentUser &&
+    hasPermission(currentUser, 'access_patients_page') &&
+    hasPermission(currentUser, 'view_patients') &&
+    hasPermission(currentUser, 'open_patient_record'));
+  const projectPatientDirectoryRow = (patient: Patient): Patient => {
+    const safePatient = projectPatient(patient);
+    if (canOpenPatientRecordData) return safePatient;
+    return {
+      id: safePatient.id,
+      fileNumber: safePatient.fileNumber,
+      nationalId: safePatient.nationalId,
+      firstName: safePatient.firstName,
+      lastName: safePatient.lastName,
+      mobile: safePatient.mobile || '',
+      primaryDoctorName: safePatient.primaryDoctorName,
+      lastVisitJalali: safePatient.lastVisitJalali || '',
+      isActive: safePatient.isActive,
+      balance: 0,
+      installmentBalance: 0,
+    } as Patient;
+  };
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
@@ -1124,7 +1145,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const match = patients.filter((p) => p.fileNumber === asFileNum);
       if (match.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با شماره پرونده');
-        return { found: true, patients: match.map(projectPatient) };
+        return { found: true, patients: match.map(projectPatientDirectoryRow) };
       }
     }
 
@@ -1133,7 +1154,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const byNational = patients.filter((p) => toEnglishDigits(p.nationalId).includes(digitConverted));
       if (byNational.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با کد ملی؛ مقدار جستجو ثبت نشد', `یافت شده: ${byNational.length} مورد`);
-        return { found: true, patients: byNational.map(projectPatient) };
+        return { found: true, patients: byNational.map(projectPatientDirectoryRow) };
       }
     }
 
@@ -1151,7 +1172,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (byName.length > 0) {
       logAuditEvent('پرونده بیماران', 'جستجوی نام بیمار', 'جستجو بر اساس نام؛ عبارت جستجو ثبت نشد', `یافت شده: ${byName.length} مورد`);
-      return { found: true, patients: byName.map(projectPatient) };
+      return { found: true, patients: byName.map(projectPatientDirectoryRow) };
     }
 
     return { found: false, patients: [], error: 'پرونده‌ای با این مشخصات یافت نشد.' };
@@ -3751,7 +3772,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     hasPermission(currentUser, 'view_patients') &&
     hasPermission(currentUser, 'view_patient_list');
   const visiblePatientRows = canViewPatientDirectory ? patients : [];
-  const clientPatients = exposeRecordsToClient(canExposeClinicData && canViewPatientDirectory, visiblePatientRows.map(projectPatient));
+  const clientPatients = exposeRecordsToClient(canExposeClinicData && canViewPatientDirectory, visiblePatientRows.map(projectPatientDirectoryRow));
   const canOpenPatientRecord = canExposeClinicData &&
     hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&

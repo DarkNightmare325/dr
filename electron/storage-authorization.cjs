@@ -52,6 +52,24 @@ function sanitizePatientList(raw, session) {
   }
   if (!canViewPatientContext) return JSON.stringify([]);
 
+  const canOpenPatientRecord = manager ||
+    (permissions.has('access_patients_page') && permissions.has('open_patient_record'));
+  if (!canOpenPatientRecord) {
+    return JSON.stringify(patients.map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      nationalId: '',
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      mobile: patient.mobile || '',
+      primaryDoctorName: patient.primaryDoctorName,
+      lastVisitJalali: patient.lastVisitJalali || '',
+      isActive: patient.isActive !== false,
+      balance: 0,
+      installmentBalance: 0,
+    })));
+  }
+
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
   return JSON.stringify(patients.map(patient => ({
