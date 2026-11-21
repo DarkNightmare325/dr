@@ -400,8 +400,8 @@
 /* The clinic header is a separate dark band, not another pale card. */
 :root[data-theme='midnight-lavender'] .app-header {
   background:
-    radial-gradient(ellipse at 88% 0%, rgba(89, 167, 245, .13), transparent 36%),
-    linear-gradient(108deg, #1B202A 0%, #242B38 62%, #29364A 100%) !important;
+    radial-gradient(ellipse at 88% 0%, rgba(120, 93, 218, .25), transparent 36%),
+    linear-gradient(108deg, #171D3B 0%, #22264D 62%, #2B2659 100%) !important;
   border-color: #3D4654 !important;
   box-shadow: 0 5px 20px rgba(20, 27, 38, .16);
   color: #F7F6FF !important;
