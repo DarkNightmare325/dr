@@ -791,8 +791,11 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
         throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
+      const rendererBalanceAfterAuthorizedDelta = patientBalanceDelta === undefined
+        ? null : Math.max(0, patientBalanceDelta);
       if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'balance') &&
-          patient.balance !== 0 && patient.balance !== expectedBalance) {
+          patient.balance !== 0 && patient.balance !== expectedBalance &&
+          patient.balance !== rendererBalanceAfterAuthorizedDelta) {
         throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
       }
       if (patientBalanceDelta !== undefined) {
@@ -809,8 +812,11 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!Number.isSafeInteger(previousInstallmentBalance) || !Number.isSafeInteger(expectedInstallmentBalance)) {
         throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
       }
+      const rendererInstallmentBalanceAfterAuthorizedDelta = installmentBalanceDelta === undefined
+        ? null : Math.max(0, -installmentBalanceDelta);
       if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'installmentBalance') &&
-          patient.installmentBalance !== 0 && patient.installmentBalance !== expectedInstallmentBalance) {
+          patient.installmentBalance !== 0 && patient.installmentBalance !== expectedInstallmentBalance &&
+          patient.installmentBalance !== rendererInstallmentBalanceAfterAuthorizedDelta) {
         throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده مجاز است.');
       }
       if (installmentBalanceDelta !== undefined) {
