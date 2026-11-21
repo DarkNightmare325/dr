@@ -2948,7 +2948,19 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
   const previousReceiptMap = previousState
     ? recordMap(previousReceipts, 'رسید بیمه قبلی')
     : new Map();
+  const previousClaims = previousState && previousState.claimsRaw !== undefined
+    ? parseRecordArray(previousState.claimsRaw, 'اسناد بیمه قبلی')
+    : [];
+  const previousClaimMap = recordMap(previousClaims, 'سند بیمه قبلی');
+  const previousReceivedTotals = new Map();
   const totals = new Map();
+
+  for (const receipt of previousReceipts) {
+    if (!receipt || typeof receipt.claimId !== 'string' ||
+        !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) continue;
+    const total = (previousReceivedTotals.get(receipt.claimId) || 0) + receipt.amount;
+    if (Number.isSafeInteger(total)) previousReceivedTotals.set(receipt.claimId, total);
+  }
 
   // Insurance receipts are append-only. Once a receipt has been persisted,
   // the exact unchanged row is a historical snapshot: unrelated claim/treatment
@@ -2959,6 +2971,14 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
     const previousReceipt = previousReceiptMap.get(receipt.id);
     return Boolean(previousReceipt) &&
       JSON.stringify(stable(previousReceipt)) === JSON.stringify(stable(receipt));
+  };
+
+  const getInsurerDue = claim => {
+    const accepted = Number.isSafeInteger(claim.acceptedAmount) ? claim.acceptedAmount : 0;
+    const rejected = Number.isSafeInteger(claim.rejectedAmount) ? claim.rejectedAmount : 0;
+    const dueIncludesRejected = claim.isInsuranceOnly === true ||
+      claim.managerDecision === undefined || claim.managerDecision === 'remain_receivable';
+    return accepted + (dueIncludesRejected ? rejected : 0);
   };
 
   for (const receipt of receipts) {
@@ -2980,7 +3000,7 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
         billingLine.insurerId !== receipt.insurerId || billingLine.doctorId !== receipt.doctorId ||
         billingLine.doctorName !== receipt.doctorName ||
         typeof receipt.method !== 'string' || !receipt.method.trim() ||
-        !/^\d{4}\/\d{2}\/\d{2}$/.test(date) ||
+        !/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(date) ||
         !Number.isInteger(year) || year < 1200 || year > 1600 ||
         !Number.isInteger(month) || month < 1 || month > 12 ||
         !Number.isInteger(day) || day < 1 || day > 31 ||
@@ -2996,20 +3016,37 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
     if (!Number.isSafeInteger(total)) throw new Error('مجموع وصول بیمه از محدوده عددی مجاز خارج است.');
     totals.set(receipt.claimId, total);
   }
+
   for (const claim of claims) {
     const received = totals.get(claim.id) || 0;
-    const accepted = Number.isSafeInteger(claim.acceptedAmount) ? claim.acceptedAmount : 0;
-    const rejected = Number.isSafeInteger(claim.rejectedAmount) ? claim.rejectedAmount : 0;
-    const dueIncludesRejected = claim.isInsuranceOnly === true ||
-      claim.managerDecision === undefined || claim.managerDecision === 'remain_receivable';
-    const insurerDue = accepted + (dueIncludesRejected ? rejected : 0);
-    if (!Number.isSafeInteger(insurerDue) || received > insurerDue) {
+    const insurerDue = getInsurerDue(claim);
+    if (!Number.isSafeInteger(insurerDue)) {
+      throw new Error('مبلغ مجاز مطالبه بیمه از محدوده عددی مجاز خارج است.');
+    }
+    if (received <= insurerDue) continue;
+
+    // Older releases could persist a receipt before the claim's final approved
+    // amount was recorded. Preserve that unchanged historical overage so it
+    // cannot block unrelated future treatments or claim submissions. This
+    // exception never applies when a receipt is added or the claim's financial
+    // decision/ceiling changes; those writes must satisfy the current ceiling.
+    const previousClaim = previousClaimMap.get(claim.id);
+    const previousReceived = previousReceivedTotals.get(claim.id) || 0;
+    const previousDue = previousClaim ? getInsurerDue(previousClaim) : null;
+    const financialSnapshotUnchanged = previousClaim && [
+      'acceptedAmount', 'rejectedAmount', 'managerDecision', 'isInsuranceOnly',
+    ].every(field => JSON.stringify(stable(previousClaim[field])) === JSON.stringify(stable(claim[field])));
+    const unchangedHistoricalOverage = Boolean(previousClaim) &&
+      financialSnapshotUnchanged &&
+      Number.isSafeInteger(previousDue) && previousDue === insurerDue &&
+      previousReceived === received && previousReceived > previousDue;
+
+    if (!unchangedHistoricalOverage) {
       throw new Error('وصول ثبت‌شده بیمه نمی‌تواند از مانده مجاز مطالبه بیشتر باشد.');
     }
   }
   return true;
 }
-
 
 
 function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
