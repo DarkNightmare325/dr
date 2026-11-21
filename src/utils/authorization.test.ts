@@ -253,6 +253,15 @@ test('discounts require a dedicated permission for non-manager users', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'manage_discounts'), true);
 });
 
+test('zero-receipt permission does not grant general discount authority', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['create_payments', 'create_zero_discount_receipts'],
+  };
+  assert.equal(hasPermission(receptionist, 'create_zero_discount_receipts'), true);
+  assert.equal(hasPermission(receptionist, 'manage_discounts'), false);
+});
+
 test('viewing the complete patient list does not grant access to full national IDs', () => {
   const receptionist: Pick<User, 'role' | 'permissions'> = {
     role: 'receptionist',
@@ -405,6 +414,7 @@ test('patient projections hide national ID, insurance, clinical and financial de
     registrationDateJalali: '1405/01/01',
     lastVisitJalali: '1405/01/02',
     balance: 250000,
+    installmentBalance: 125000,
     isActive: true,
     notes: 'یادداشت پزشکی',
   };
@@ -417,6 +427,14 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(receptionist.address, undefined);
   assert.equal(receptionist.drugAllergies, undefined);
   assert.equal(receptionist.balance, 0);
+  assert.equal(receptionist.installmentBalance, 0);
+
+  const balanceViewer = redactPatientForPermission(
+    { role: 'receptionist', permissions: ['view_patients', 'view_patient_payment_balance'] },
+    basePatient,
+  );
+  assert.equal(balanceViewer.balance, 250000);
+  assert.equal(balanceViewer.installmentBalance, 125000);
 
   const doctor = redactPatientForPermission(
     { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id'] },

@@ -99,6 +99,7 @@ export const PaymentsPage: React.FC = () => {
   const canPrintInstallments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
   const canPrintPayments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
+  const canCreateZeroDiscountReceipt = hasPermission(currentUser, 'create_zero_discount_receipts');
 
   const selectLookupPatient = (patient: Patient) => {
     // Never carry payment amounts or installment details from the previously selected patient.
@@ -188,7 +189,7 @@ export const PaymentsPage: React.FC = () => {
     }
 
     const isZeroReceipt = totalPaid === 0 && parsedDiscount > 0;
-    if (parsedDiscount > 0 && !canApplyDiscount) {
+    if (parsedDiscount > 0 && !canApplyDiscount && !(isZeroReceipt && canCreateZeroDiscountReceipt)) {
       alert('مجوز اعطای تخفیف برای این حساب فعال نیست.');
       return;
     }
@@ -394,9 +395,7 @@ export const PaymentsPage: React.FC = () => {
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
-  const patientPayments = activePatient
-    ? payments.filter((p) => p.fileNumber === activePatient.fileNumber)
-    : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+  const clinicPayments = filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
@@ -612,12 +611,12 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={discountAmount}
-                disabled={!canApplyDiscount}
+                disabled={!canApplyDiscount && !canCreateZeroDiscountReceipt}
                 onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
                 placeholder="۰ ت"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40 disabled:cursor-not-allowed"
               />
-              {!canApplyDiscount && <p className="mt-1 text-[10px] text-[#85869A]">اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.</p>}
+              {!canApplyDiscount && <p className="mt-1 text-[10px] text-[#85869A]">{canCreateZeroDiscountReceipt ? 'این حساب فقط مجاز به ثبت رسید تخفیف کامل صفر است.' : 'اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.'}</p>}
             </div>
 
             <div>
@@ -656,7 +655,7 @@ export const PaymentsPage: React.FC = () => {
               <input
                 type="text"
                 value={discountReason}
-                disabled={!canApplyDiscount}
+                disabled={!canApplyDiscount && !canCreateZeroDiscountReceipt}
                 maxLength={500}
                 onChange={(e) => setDiscountReason(e.target.value)}
                 placeholder="دلیل اعطای تخفیف را وارد کنید"
@@ -1035,7 +1034,7 @@ export const PaymentsPage: React.FC = () => {
       {/* ===================== PAYMENTS HISTORY TABLE ===================== */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
         <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E] mb-3">
-          {activePatient ? `رسیدهای پرداخت پرونده ${activePatient.firstName} ${activePatient.lastName}` : 'آخرین پرداخت‌های ثبت شده در کلینیک'}
+          {hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting') ? 'تاریخچه پرداخت‌های کلینیک' : 'تمام پرداخت‌های ثبت‌شده امروز در کلینیک'}
         </h3>
 
         <div className="overflow-x-auto">
@@ -1055,7 +1054,7 @@ export const PaymentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
-              {patientPayments.map((p) => (
+              {clinicPayments.map((p) => (
                 <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>

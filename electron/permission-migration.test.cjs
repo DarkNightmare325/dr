@@ -141,7 +141,7 @@ test('the legacy hidden-treatment compatibility grant is applied only before sch
   assert.deepEqual(current.users()[0].permissions, ['view_insurance']);
 });
 
-test('permission schema v8 migrates legacy payment cancellation and referral-letter editing grants safely', () => {
+test('permission schema migration preserves explicit grants and does not auto-grant zero receipts', () => {
   const store = makeStore([{
     id: 'legacy-cashier', username: 'cashier', role: 'accountant', isActive: true, passwordHash: 'hash',
     permissions: ['view_payments', 'create_payments', 'edit_payments', 'void_payments', 'edit_patients', 'view_insurance'], permissionSchemaVersion: 7,
@@ -151,7 +151,8 @@ test('permission schema v8 migrates legacy payment cancellation and referral-let
   for (const permission of ['create_payments','edit_payments','delete_payments','create_referral_letters','edit_referral_letters']) assert.ok(permissions.includes(permission));
   assert.equal(permissions.includes('void_payments'), false);
   assert.equal(permissions.includes('view_referral_letters'), false);
-  assert.equal(store.users()[0].permissionSchemaVersion, 8);
+  assert.equal(permissions.includes('create_zero_discount_receipts'), false);
+  assert.equal(store.users()[0].permissionSchemaVersion, 9);
 });
 
 test('legacy patient editors without insurance access do not gain referral-letter permissions', () => {

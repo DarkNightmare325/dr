@@ -1845,6 +1845,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const validationError = validatePaymentAmounts(pData, patient.balance);
     const discountReason = typeof pData.discountReason === 'string' ? pData.discountReason.trim().slice(0, 500) : '';
+    const canCreateZeroDiscountReceipt = pData.isFullDiscountZeroReceipt === true &&
+      hasPermission(currentUser, 'create_zero_discount_receipts');
+    const canApplyPaymentDiscount = hasPermission(currentUser, 'manage_discounts') || canCreateZeroDiscountReceipt;
     const configuredPaymentMethods = configurableOptions
       .filter((option) => option.categoryKey === 'paymentMethod' && option.isActive && !/نقد|cash/i.test(option.label))
       .map((option) => option.label);
@@ -1852,13 +1855,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       !matchesConfiguredPaymentMethod(pData.paymentMethod, configuredPaymentMethods);
     const missingCardTrackingNumber = pData.cardAmount > 0 && !pData.trackingNumber?.trim();
     if (validationError || missingCardTrackingNumber || !pData.paymentMethod.trim() || invalidCardChannel ||
-        (pData.discount > 0 && (!hasPermission(currentUser, 'manage_discounts') || !discountReason))) {
+        (pData.discount > 0 && (!canApplyPaymentDiscount || !discountReason))) {
       const reason = validationError ||
         (missingCardTrackingNumber
           ? 'برای پرداخت کارتخوان، شماره پیگیری الزامی است.'
           : invalidCardChannel
           ? 'برای دریافت غیرنقدی باید یکی از روش‌های پرداخت فعال و تعریف‌شده انتخاب شود.'
-          : pData.discount > 0 && !hasPermission(currentUser, 'manage_discounts')
+          : pData.discount > 0 && !canApplyPaymentDiscount)
             ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
             : pData.discount > 0 && !discountReason
               ? 'ثبت دلیل تخفیف الزامی است.'

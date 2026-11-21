@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -696,6 +696,11 @@
       "module": "payments",
       "label": "حذف رسیدهای پرداخت",
       "legacy": false
+    },
+    "create_zero_discount_receipts": {
+      "module": "payments",
+      "label": "ثبت رسید صفر با دلیل تخفیف",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -750,12 +755,18 @@
       "create_appointments",
       "edit_appointments",
       "cancel_appointments",
+      "delete_appointments",
+      "approve_appointments",
       "print_appointments",
       "view_treatments",
+      "create_treatments",
       "view_payments",
       "create_payments",
+      "create_zero_discount_receipts",
+      "print_payments",
       "view_patient_payment_balance",
       "view_patient_installments",
+      "create_installment_plans",
       "pay_installments",
       "print_documents",
       "select_doctors",

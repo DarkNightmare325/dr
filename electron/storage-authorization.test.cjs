@@ -664,6 +664,36 @@ test('new discounts require manage_discounts and employee deductions must start 
   assert.throws(() => mergePayments([], [{ ...clinicDiscount, cardAmount: 900, cashAmount: 0, trackingNumber: '' }], { role: 'manager', permissions: [] }), /شماره پیگیری/);
 });
 
+test('zero-receipt permission permits only a full zero receipt with a reason, not ordinary discounts', () => {
+  const today = getCurrentJalaliDateTehran();
+  const session = {
+    role: 'receptionist', userId: 'u-reception',
+    permissions: ['create_payments', 'create_zero_discount_receipts'],
+  };
+  const zeroReceipt = {
+    id: 'pay-zero-only', dateJalali: today, time: '10:00',
+    grossAmount: 800000, discount: 800000, netAmount: 0,
+    cashAmount: 0, cardAmount: 0,
+    paymentMethod: 'تسویه غیرنقدی (تخفیف ۱۰۰٪)',
+    discountReason: 'تخفیف کامل با دلیل ثبت‌شده',
+    discountCategory: 'clinic',
+    isFullDiscountZeroReceipt: true,
+  };
+  const saved = JSON.parse(mergePayments([], [zeroReceipt], session, today));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].isFullDiscountZeroReceipt, true);
+
+  const ordinaryDiscount = {
+    ...zeroReceipt, id: 'pay-ordinary-discount',
+    grossAmount: 800000, discount: 100000, netAmount: 700000,
+    cashAmount: 700000, isFullDiscountZeroReceipt: false,
+  };
+  assert.throws(() => mergePayments([], [ordinaryDiscount], session, today), /مجوز مستقل اعطای تخفیف/);
+
+  const missingReason = { ...zeroReceipt, id: 'pay-zero-no-reason', discountReason: '   ' };
+  assert.throws(() => mergePayments([], [missingReason], session, today), /نوع یا دلیل تخفیف پرداخت معتبر نیست/);
+});
+
 test('Main payment persistence replaces Renderer creator with the authenticated account', () => {
   const today = getCurrentJalaliDateTehran();
   const receipt = {
@@ -1575,6 +1605,24 @@ test('Main-process treatment reader enforces today-only, all-record and no-acces
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')), []);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
+});
+
+test('Main patient projections expose debt and installment balances only with the limited balance grant', () => {
+  const raw = JSON.stringify([{
+    id: 'patient-balance-scope', fileNumber: 4, firstName: 'A', lastName: 'B',
+    balance: 750000, installmentBalance: 420000, isActive: true,
+  }]);
+  const hidden = JSON.parse(sanitizePatientList(raw, {
+    role: 'receptionist', permissions: ['view_patients'],
+  }))[0];
+  assert.equal(hidden.balance, 0);
+  assert.equal(hidden.installmentBalance, 0);
+
+  const visible = JSON.parse(sanitizePatientList(raw, {
+    role: 'receptionist', permissions: ['view_patients', 'view_patient_payment_balance'],
+  }))[0];
+  assert.equal(visible.balance, 750000);
+  assert.equal(visible.installmentBalance, 420000);
 });
 
 test('Main-process payment reader scopes ordinary viewers to today and never grants history from create_payments', () => {

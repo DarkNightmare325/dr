@@ -183,7 +183,7 @@ test('manager receives every registered permission in storage, renderer profile 
   assert.deepEqual(service.requireSession(171).permissions, ALL_PERMISSION_IDS);
   assert.equal(store.users()[0].permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
   assert.equal(ALL_PERMISSION_IDS.length, Object.keys(permissionRegistry.permissions).length);
-  for (const permission of ['export_inventory', 'view_inventory_transactions', 'print_payroll']) {
+  for (const permission of ['export_inventory', 'view_inventory_transactions', 'print_payroll', 'create_zero_discount_receipts']) {
     assert.ok(ALL_PERMISSION_IDS.includes(permission));
   }
 });
