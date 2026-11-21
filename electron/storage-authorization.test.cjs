@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const permissionRegistry = require('../shared/permission-registry.json');
 const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
   const today = '1405/08/29';
@@ -3712,3 +3713,33 @@ test('treatment record visibility and mutation permissions remain granular and c
   }, undefined, today), /مجوز لازم/);
 });
 
+test('receptionist profile returns referral-only insurer references and patient-scoped installment access', () => {
+  const receptionist = {
+    role: 'receptionist',
+    permissions: permissionRegistry.roleTemplates.receptionist,
+  };
+  assert.deepEqual(getPatientInstallmentAccess(receptionist), {
+    canViewAll: false,
+    canViewRestricted: true,
+  });
+
+  const insurerRows = [
+    { id: 'ins-active', name: 'Insurer Active', contractNumber: 'PRIVATE-1', validityJalali: '1406/01/01', capAmount: 9000, isActive: true },
+    { id: 'ins-inactive', name: 'Insurer Inactive', contractNumber: 'PRIVATE-2', validityJalali: '1406/01/01', capAmount: 8000, isActive: false },
+  ];
+  assert.deepEqual(JSON.parse(sanitizeInsurerList(JSON.stringify(insurerRows), receptionist)), [
+    { id: 'ins-active', name: 'Insurer Active', isActive: true },
+  ]);
+
+  const patientRows = [{
+    id: 'patient-1', fileNumber: 1, nationalId: '1234567890',
+    firstName: 'Test', lastName: 'Patient', gender: 'مرد', mobile: '09120000000',
+    balance: 4500, insuranceNumber: 'INS-PRIVATE', isActive: true,
+    referralLetters: [{ id: 'ref-1', insurerId: 'ins-active', insurerName: 'Insurer Active', number: 'R-1', dateJalali: '1405/08/01' }],
+  }];
+  const projected = JSON.parse(sanitizePatientList(JSON.stringify(patientRows), receptionist))[0];
+  assert.equal(projected.nationalId, '');
+  assert.equal(projected.insuranceNumber, undefined);
+  assert.equal(projected.balance, 4500);
+  assert.equal(projected.referralLetters[0].number, 'R-1');
+});

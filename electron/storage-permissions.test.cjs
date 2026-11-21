@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
+const permissionRegistry = require('../shared/permission-registry.json');
 
 test('inventory creation permission grants catalogue reads but not transaction history or unrelated data', () => {
   const creator = { role: 'inventory_operator', permissions: ['create_inventory_items'] };
@@ -426,4 +427,23 @@ test('staff selector grants allow read-only staff identity projections without d
   assert.equal(hasKeyPermission(doctorPicker, 'shifts', 'read'), false);
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'read'), true);
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'write'), false);
+});
+
+test('registered receptionist profile grants daily workflow storage without broad finance or insurer access', () => {
+  const receptionist = {
+    role: 'receptionist',
+    permissions: permissionRegistry.roleTemplates.receptionist,
+  };
+  for (const [key, operation] of [
+    ['patients', 'read'], ['patients', 'write'],
+    ['appointments', 'read'], ['appointments', 'write'],
+    ['payments', 'read'], ['payments', 'write'],
+    ['treatments', 'read'], ['installment_plans', 'write'], ['insurers', 'read'],
+  ]) assert.equal(hasKeyPermission(receptionist, key, operation), true, key + '.' + operation);
+
+  assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(receptionist, 'tariffs', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'audit', 'read'), false);
 });

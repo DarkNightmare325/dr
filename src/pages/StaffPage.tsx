@@ -39,8 +39,8 @@ function parseStaffRate(value: string): number {
 }
 
 const ROLE_PERMISSION_TEMPLATES = permissionRegistry.roleTemplates as Partial<Record<UserRole, Permission[]>>;
-const getSuggestedRolePermissions = (role: Staff['role'] | ''): Permission[] => {
-  if (!role || role === 'manager') return [];
+const getSuggestedRolePermissions = (role: UserRole | ''): Permission[] => {
+  if (!role || role === 'manager' || role === 'software_support') return [];
   return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(canAssignPermission);
 };
 
@@ -291,9 +291,9 @@ const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
   assistant: 'دستیار دندان‌پزشک',
   receptionist: 'منشی و پذیرش',
   insurance_manager: 'مسئول بیمه',
-  accountant: 'حسابدار (نقش قدیمی)',
+  accountant: 'حسابدار',
   manager: 'مدیر',
-  tech_admin: 'مسئول فنی (نقش قدیمی)',
+  tech_admin: 'مسئول فنی',
 };
 
 export const StaffPage: React.FC = () => {
@@ -1514,6 +1514,17 @@ export const StaffPage: React.FC = () => {
             </div>
 
             <div className="overflow-y-auto pr-1 space-y-4 flex-1">
+              {!['manager', 'software_support'].includes(editingUser.role) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#1F212C] p-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#F4F3F8]">الگوی پیشنهادی نقش {STAFF_ROLE_LABELS[editingUser.role as Staff['role']] || editingUser.role}</p>
+                    <p className="mt-1 text-[10px] leading-5 text-[#85869A]">این الگو فقط انتخاب‌های فعلی را در همین پنجره جایگزین می‌کند؛ تا زمانی که «ذخیره مجوزها» را نزنید تغییری ثبت نمی‌شود.</p>
+                  </div>
+                  <button type="button" onClick={() => setEditPermissions(getSuggestedRolePermissions(editingUser.role))} className="shrink-0 rounded-lg border border-[#59A7F5]/40 bg-[#59A7F5]/10 px-3 py-2 text-[10px] font-bold text-[#8FC5FA] hover:bg-[#59A7F5]/20">
+                    اعمال الگوی نقش
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between bg-[#2B2D39] p-3 rounded-xl border border-[#3D4050]">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-[#F4F3F8]">وضعیت حساب کاربری:</span>
