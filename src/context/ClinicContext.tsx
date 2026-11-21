@@ -1173,7 +1173,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
-    if (!requirePermission('create_patients', 'پرونده بیماران', 'ایجاد پرونده')) return null;
+    if (!hasPermission(currentUser, 'access_patients_page') ||
+        !requirePermission('create_patients', 'پرونده بیماران', 'ایجاد پرونده')) return null;
     const normalizedNationalId = toEnglishDigits(String(patientData.nationalId || '')).trim();
     if (!isValidIranianNationalId(normalizedNationalId)) {
       logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
@@ -1229,6 +1230,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
+    if (!hasPermission(currentUser, 'access_patients_page') ||
+        !hasPermission(currentUser, 'view_patients') ||
+        !hasPermission(currentUser, 'open_patient_record')) return false;
     const updateKeys = Object.keys(updates);
     const referralLettersOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
@@ -1564,7 +1568,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
-    if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
+    if (!hasPermission(currentUser, 'view_treatments') ||
+        !requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
     if (currentUser?.role === 'receptionist' &&
         (tData.isInsuranceOnly === true || tData.isHiddenFromReception === true)) {
       logAuditEvent('ثبت درمان', 'رد ثبت وضعیت ویژه توسط منشی', 'حساب منشی اجازه ثبت درمان مخفی یا مطالبه صرفاً بیمه‌ای را ندارد.', `پرونده ${tData.fileNumber}`, 'failure');
