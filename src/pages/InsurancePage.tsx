@@ -494,7 +494,7 @@ export const InsurancePage: React.FC = () => {
           {canCreateTariffs && (
           <button
             onClick={() => { setEditingTariffId(null); setTariffType('insurance'); setSelectedInsurerIdForTariff(''); setServiceCode(''); setServiceName(''); setFreePrice(''); setContractPrice(''); setTariffVersion(''); setIsTariffModalOpen(true); }}
-            className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
+            className="h-10 px-4 bg-[#59A7F5] hover:bg-[#4B96E2] text-[#101827] text-xs font-bold rounded-xl flex items-center gap-2 shadow-sm cursor-pointer"
           >
             <Plus size={15} />
             <span>نسخه جدید تعرفه</span>
@@ -574,7 +574,7 @@ export const InsurancePage: React.FC = () => {
                   setSelectedInsurerIdForClaims(e.target.value);
                   setSelectedClaimIds([]);
                 }}
-                className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs font-bold text-[#8B5CF6] focus:border-[#8B5CF6]"
+                className="h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-xs font-bold text-[#FFFFFF] focus:border-[#59A7F5]"
               >
                 {insurers.filter((i) => i.id !== 'ins_free').map((ins) => (
                   <option key={ins.id} value={ins.id}>
@@ -599,7 +599,7 @@ export const InsurancePage: React.FC = () => {
                     claimsSubFilter === f.key
                       ? f.key === 'overdue_20'
                         ? 'bg-[#EF5B6B] text-white font-bold'
-                        : 'bg-[#8B5CF6] text-white font-bold'
+                        : 'bg-[#59A7F5] text-[#101827] font-bold'
                       : f.key === 'overdue_20'
                       ? 'bg-[#EF5B6B]/15 text-[#EF5B6B] border border-[#EF5B6B]/30'
                       : 'bg-[#343644] text-[#B9B8C8] hover:text-[#F4F3F8]'
