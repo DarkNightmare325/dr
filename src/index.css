@@ -44,7 +44,7 @@
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8B5CF6;
+  background: #59A7F5;
 }
 
 @media print {
@@ -400,10 +400,10 @@
 /* The clinic header is a separate dark band, not another pale card. */
 :root[data-theme='midnight-lavender'] .app-header {
   background:
-    radial-gradient(ellipse at 88% 0%, rgba(120, 93, 218, .25), transparent 36%),
-    linear-gradient(108deg, #171D3B 0%, #22264D 62%, #2B2659 100%) !important;
-  border-color: #393963 !important;
-  box-shadow: 0 5px 20px rgba(34, 29, 82, .16);
+    radial-gradient(ellipse at 88% 0%, rgba(89, 167, 245, .13), transparent 36%),
+    linear-gradient(108deg, #1B202A 0%, #242B38 62%, #29364A 100%) !important;
+  border-color: #3D4654 !important;
+  box-shadow: 0 5px 20px rgba(20, 27, 38, .16);
   color: #F7F6FF !important;
 }
 :root[data-theme='midnight-lavender'] .app-header h1,
@@ -435,22 +435,22 @@
 
 /* Window chrome and bottom status bar complete the same deep-indigo frame. */
 :root[data-theme='midnight-lavender'] .app-window-frame {
-  background: linear-gradient(105deg, #141A36 0%, #1D2248 70%, #292456 100%) !important;
-  border-color: #35345F !important;
-  color: #B6BBDD !important;
+  background: linear-gradient(105deg, #191F29 0%, #242D39 70%, #303B49 100%) !important;
+  border-color: #3D4654 !important;
+  color: #B6C1D2 !important;
 }
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#B9B8C8]"],
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#85869A]"] { color: #B9BFDE !important; }
 :root[data-theme='midnight-lavender'] .app-window-frame [class~="text-[#8B5CF6]"] { color: #C4B8FF !important; }
 :root[data-theme='midnight-lavender'] .app-footer {
-  background: linear-gradient(100deg, #171D3B 0%, #22264B 100%) !important;
-  border-color: #383861 !important;
-  color: #AEB5D4 !important;
+  background: linear-gradient(100deg, #1B202A 0%, #252E3A 100%) !important;
+  border-color: #3D4654 !important;
+  color: #B7C1D0 !important;
 }
 :root[data-theme='midnight-lavender'] .app-footer [class~="text-[#B9B8C8]"],
 :root[data-theme='midnight-lavender'] .app-footer [class~="text-[#85869A]"] { color: #BEC4E1 !important; }
 
-/* Inputs, dropdowns and text areas are white-lilac with a calm purple focus ring. */
+/* Inputs and dropdowns use neutral surfaces with a clear blue focus ring. */
 :root[data-theme='midnight-lavender'] main.app-content input:not([type="checkbox"]):not([type="radio"]),
 :root[data-theme='midnight-lavender'] main.app-content select,
 :root[data-theme='midnight-lavender'] main.app-content textarea {
@@ -467,8 +467,8 @@
 :root[data-theme='midnight-lavender'] main.app-content input:focus,
 :root[data-theme='midnight-lavender'] main.app-content select:focus,
 :root[data-theme='midnight-lavender'] main.app-content textarea:focus {
-  border-color: #8A76E4 !important;
-  box-shadow: 0 0 0 3px rgba(109, 84, 217, .13) !important;
+  border-color: #3C73CE !important;
+  box-shadow: 0 0 0 3px rgba(60, 115, 206, .16) !important;
   outline: none;
 }
 
@@ -553,7 +553,7 @@
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-track { background: #E7E6F4; }
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb { background: #C5C0E4; border-radius: 999px; }
 :root[data-theme='midnight-lavender'] ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
-:root[data-theme='midnight-lavender'] ::selection { background: #D9D1FF; color: #25234E; }
+:root[data-theme='midnight-lavender'] ::selection { background: #D6E6F8; color: #24364B; }
 
 
 /* Final contrast polish for legacy accent utilities and the dark status footer. */
@@ -885,7 +885,7 @@
   color: var(--text-primary) !important;
   background-color: var(--surface-1) !important;
   border-color: var(--border);
-  caret-color: var(--primary);
+  caret-color: var(--info);
 }
 
 :root[data-theme] :is(
@@ -916,8 +916,8 @@
   textarea,
   select
 ):focus-visible {
-  border-color: var(--primary) !important;
-  outline: 2px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  border-color: var(--info) !important;
+  outline: 2px solid color-mix(in srgb, var(--info) 28%, transparent);
   outline-offset: 1px;
 }
 
@@ -1062,14 +1062,14 @@
   color: var(--text-primary) !important;
   background-color: var(--surface-1) !important;
   border-color: var(--border) !important;
-  caret-color: var(--primary);
+  caret-color: var(--info);
 }
 :root[data-theme]:not([data-theme='dark']) :is(input,textarea,select)::placeholder {
   color: var(--text-muted) !important;
   opacity: 1 !important;
 }
 :root[data-theme]:not([data-theme='dark']) :is(input,textarea,select):focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--primary) 75%, white) !important;
+  outline: 2px solid color-mix(in srgb, var(--info) 75%, white) !important;
   outline-offset: 1px;
 }
 :root[data-theme]:not([data-theme='dark']) select option {
