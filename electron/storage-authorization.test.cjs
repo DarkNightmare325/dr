@@ -431,22 +431,25 @@ test('new patient creation cannot inject referral letters through insurer-view p
   assert.equal(created[0].referralLetters, undefined);
 });
 
-test('referral letter create and edit permissions are independent and enforced in Main', () => {
+test('referral create, edit and delete require their own action grant and the view parent in Main', () => {
   const original = [patient({ referralLetters: [{ id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1', dateJalali: '1405/08/01', franchisePercent: 20, insuranceCapAmount: 1000000, createdAtJalali: '1405/08/01' }] })];
   const appended = { id: 'ref-2', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-2', dateJalali: '1405/08/20', franchisePercent: 15, insuranceCapAmount: 2000000, createdAtJalali: '1405/08/20' };
   const insurers = [{ id: 'ins-1', name: 'Insurer', isActive: true }];
-  const created = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers));
+  const view = ['view_patients', 'view_referral_letters'];
+  const created = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, insurers));
   assert.equal(created[0].referralLetters.length, 2);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }), /مشخصات معرفی‌نامه جدید معتبر نیست/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: false }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer' }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }), /ثبت معرفی‌نامه/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشاهده معرفی‌نامه/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view] }, undefined, undefined, undefined, insurers), /ثبت معرفی‌نامه/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: false }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
   const edited = { ...original[0].referralLetters[0], franchisePercent: 10 };
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['create_referral_letters'] }), /ویرایش معرفی‌نامه/);
-  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }))[0].referralLetters[0].franchisePercent, 10);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }), /حذف، جابه‌جایی/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['view_referral_letters'] }), /ویرایش پرونده/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }), /ویرایش معرفی‌نامه/);
+  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view, 'edit_referral_letters'] }))[0].referralLetters[0].franchisePercent, 10);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view] }), /ویرایش معرفی‌نامه/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view, 'edit_referral_letters'] }), /حذف معرفی‌نامه/);
+  const deleted = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view, 'delete_referral_letters'] }));
+  assert.deepEqual(deleted[0].referralLetters, []);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view] }), /حذف معرفی‌نامه/);
 });
 
 test('new patient records cannot inject insurance or clinical fields without explicit grants', () => {

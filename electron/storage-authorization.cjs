@@ -761,8 +761,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       else delete candidate.notes;
     }
     if (session.role !== 'manager' && !canViewReferralLetters) {
+      const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
       const canUpdateMaterials = session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims');
       const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters) : null;
+      if (attemptedReferralChange && !materialUpdates) {
+        throw new Error('برای مشاهده و مدیریت معرفی‌نامه‌های این پرونده مجوز مشاهده معرفی‌نامه لازم است.');
+      }
       if (materialUpdates) candidate.referralLetters = materialUpdates;
       else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
       else delete candidate.referralLetters;

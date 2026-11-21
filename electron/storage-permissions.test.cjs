@@ -488,15 +488,20 @@ test('receptionist template has no storage access until its modules are rebuilt'
   assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });
 
-test('patient medical-history reads do not authorize patient writes', () => {
-  for (const permission of ['view_patient_medical_history', 'edit_patient_medical_history']) {
-    const user = { role: 'doctor', permissions: [permission] };
-    assert.equal(hasKeyPermission(user, 'patients', 'read'), true, permission + ' needs patient lookup data');
-    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, permission + ' is not a base patient-edit grant');
-  }
+test('medical-history edits require both view and edit grants', () => {
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_patient_medical_history'] }, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_patient_medical_history', 'view_patients'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_patients', 'edit_patient_medical_history'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_patients', 'view_patient_medical_history', 'edit_patient_medical_history'] }, 'patients', 'write'), true);
 });
 
-test('referral deletion updates the patient collection only with its dedicated grant', () => {
-  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_referral_letters'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_referral_letters'] }, 'patients', 'write'), false);
+test('patient demographic edits require view and edit grants', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['edit_patients'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_patients', 'edit_patients'] }, 'patients', 'write'), true);
+});
+
+test('referral actions require view parent and their independent action grant', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_referral_letters'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_patients', 'view_referral_letters'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_patients', 'view_referral_letters', 'delete_referral_letters'] }, 'patients', 'write'), true);
 });
