@@ -26,32 +26,21 @@ function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients') || permissions.has('edit_patients');
+  const canViewPatients = manager || permissions.has('view_patients');
   const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
     .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
-  const canViewReferralLetters = manager || ['view_referral_letters', 'create_referral_letters', 'edit_referral_letters'].some(permission => permissions.has(permission));
+  const canViewReferralLetters = manager || permissions.has('view_referral_letters');
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
-  const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments') || permissions.has('edit_treatments');
+  const canViewTreatmentSafetyInfo = manager || permissions.has('view_patient_medical_history');
   const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
     permissions.has('edit_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
-  const canViewPatientContext = manager || [
-    'view_patients', 'view_all_patients', 'edit_patients',
-    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
-    'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
-    'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments', 'delete_payments',
-    'view_financial_balance',
-    'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
-    'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
-    'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
-    'manage_discounts',
-  ].some(permission => permissions.has(permission));
+  const canViewPatientContext = manager || permissions.has('view_patients');
   if (!canViewPatientContext && permissions.has('create_patients')) {
     // A creator needs file-number history only. No names, contact, IDs, balances,
     // insurance data or clinical details are sent for existing patients.
@@ -83,7 +72,7 @@ function sanitizePatientList(raw, session) {
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewInsurance || canSubmitInsuranceClaims || canViewReferralLetters
+    referralLetters: canViewReferralLetters
       ? patient.referralLetters
       : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
         ? patient.referralLetters.map(letter => ({
@@ -614,7 +603,8 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
 }
 
 function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw) {
-  const canManageReferralLetters = session.role === 'manager' || session.permissions.includes('create_referral_letters') || session.permissions.includes('edit_referral_letters');
+  const canViewReferralLetters = session.role === 'manager' || session.permissions.includes('view_referral_letters');
+  const canManageReferralLetters = session.role === 'manager' || (canViewReferralLetters && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(permission => session.permissions.includes(permission)));
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const staffRows = staffRaw === undefined || staffRaw === null
@@ -713,9 +703,11 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       // Letters must be added through the dedicated, validated referral workflow after
       // the patient exists, regardless of a caller's insurer-view permission.
       if (session.role !== 'manager') delete candidate.referralLetters;
-      if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
-        for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) delete candidate[field];
+      if (session.role !== 'manager' &&
+          !(session.permissions.includes('view_patient_medical_history') && session.permissions.includes('edit_patient_medical_history'))) {
+        for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']) delete candidate[field];
       }
+      if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) delete candidate.notes;
       if (session.role !== 'manager') {
         candidate.balance = 0;
         candidate.installmentBalance = 0;
@@ -757,25 +749,23 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
       }
-      if (!canManageReferralLetters && !session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
-        const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
-        if (attemptedReferralChange && session.permissions.includes('view_referral_letters') && Object.prototype.hasOwnProperty.call(patient, 'referralLetters')) {
-          throw new Error('برای ویرایش پرونده از مسیر معرفی‌نامه، مجوز مستقل ایجاد یا ویرایش معرفی‌نامه لازم است.');
-        }
-        if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
-        else delete candidate.referralLetters;
-      } else if (!canManageReferralLetters) {
-        const materialUpdates = mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters);
-        if (materialUpdates) candidate.referralLetters = materialUpdates;
-        else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
-        else delete candidate.referralLetters;
-      }
     }
-    if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
-      for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception', 'notes']) {
+    if (session.role !== 'manager' && !session.permissions.includes('view_patient_medical_history')) {
+      for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']) {
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
       }
+    }
+    if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) {
+      if (Object.prototype.hasOwnProperty.call(previous, 'notes')) candidate.notes = previous.notes;
+      else delete candidate.notes;
+    }
+    if (session.role !== 'manager' && !canViewReferralLetters) {
+      const canUpdateMaterials = session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims');
+      const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters) : null;
+      if (materialUpdates) candidate.referralLetters = materialUpdates;
+      else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
+      else delete candidate.referralLetters;
     }
 
     // Reconcile debt and installment balances from Main-derived deltas. When the
@@ -843,27 +833,38 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));
+    const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
+    const medicalHistoryChanges = Array.from(changed).some(key => medicalHistoryFields.has(key));
     const demographicChanges = Array.from(changed).some(key =>
-      key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive' && key !== 'dentalChart'
+      key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' &&
+      key !== 'isActive' && key !== 'dentalChart' && key !== 'referralLetters' && !medicalHistoryFields.has(key)
     );
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
-      (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));
+      (session.role === 'manager' || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));
     const referralLetterManagementOnly = changed.size === 1 && changed.has('referralLetters') && canManageReferralLetters;
     if (changed.has('referralLetters') && session.role !== 'manager') {
       const previousLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
       const nextLetters = Array.isArray(candidate.referralLetters) ? candidate.referralLetters : null;
       if (!nextLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
-      const materialUpdates = mergeReferralMaterialUpdates(previousLetters, nextLetters);
-      const canUpdateMaterials = session.permissions.some(permission => ['manage_tariffs', 'submit_insurance_claims'].includes(permission));
-      if (canUpdateMaterials) {
-        // Submission operators may update only the material checklist. If the incoming
-        // row also changes identity or other protected fields, keep the stored snapshot.
-        candidate.referralLetters = materialUpdates || previousLetters;
+      const canUpdateMaterials = session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims');
+      const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previousLetters, nextLetters) : null;
+      if (materialUpdates) {
+        candidate.referralLetters = materialUpdates;
       } else {
-        const prefixPreserved = nextLetters.length === previousLetters.length + 1 && previousLetters.every((letter, index) =>
-          JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index]))
-        );
-        if (prefixPreserved) {
+        if (!session.permissions.includes('view_referral_letters')) {
+          throw new Error('برای مشاهده و مدیریت معرفی‌نامه‌های این پرونده مجوز مشاهده معرفی‌نامه لازم است.');
+        }
+        const previousIds = new Set(previousLetters.map(letter => letter.id));
+        const nextIds = new Set(nextLetters.map(letter => letter.id));
+        const addedCount = nextLetters.filter(letter => !previousIds.has(letter.id)).length;
+        const removedCount = previousLetters.filter(letter => !nextIds.has(letter.id)).length;
+        const prefixPreserved = nextLetters.length === previousLetters.length + 1 &&
+          previousLetters.every((letter, index) => JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index])));
+        const removedIndex = previousLetters.findIndex(letter => !nextIds.has(letter.id));
+        const removalPreserved = removedCount === 1 && addedCount === 0 &&
+          nextLetters.length === previousLetters.length - 1 && removedIndex >= 0 &&
+          nextLetters.every((letter, index) => JSON.stringify(stable(letter)) === JSON.stringify(stable(previousLetters[index < removedIndex ? index : index + 1])));
+        if (addedCount === 1 && removedCount === 0 && prefixPreserved) {
           if (!session.permissions.includes('create_referral_letters')) throw new Error('برای ثبت معرفی‌نامه مجوز مستقل لازم است.');
           const letter = nextLetters[nextLetters.length - 1];
           const selectedInsurer = insurerRows?.find(insurer => insurer.id === letter?.insurerId && insurer.isActive === true);
@@ -879,7 +880,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
               (letter.createdAtJalali !== undefined && typeof letter.createdAtJalali !== 'string')) {
             throw new Error('مشخصات معرفی‌نامه جدید معتبر نیست.');
           }
-        } else if (nextLetters.length === previousLetters.length) {
+        } else if (removalPreserved) {
+          if (!session.permissions.includes('delete_referral_letters')) throw new Error('برای حذف معرفی‌نامه مجوز مستقل لازم است.');
+          candidate.referralLetters = nextLetters;
+        } else if (addedCount === 0 && removedCount === 0 && nextLetters.length === previousLetters.length) {
           if (!session.permissions.includes('edit_referral_letters')) throw new Error('برای ویرایش معرفی‌نامه مجوز مستقل لازم است.');
           const changedIndexes = previousLetters.map((letter, index) =>
             JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index])) ? -1 : index
@@ -901,13 +905,17 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
             throw new Error('ویرایش معرفی‌نامه فقط به فرانشیز و سقف تعهد محدود است.');
           }
         } else {
-          throw new Error('حذف، جابه‌جایی یا تغییر هویت معرفی‌نامه از این مسیر مجاز نیست.');
+          throw new Error('حذف، جابه‌جایی، افزودن یا تغییر هم‌زمان چند معرفی‌نامه از این مسیر مجاز نیست.');
         }
       }
     }
-    if (demographicChanges && !referralMaterialsOnly && !referralLetterManagementOnly &&
-        !session.permissions.includes('edit_patients') && session.role !== 'manager') {
-      throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
+    if (demographicChanges && session.role !== 'manager' &&
+        (!session.permissions.includes('view_patients') || !session.permissions.includes('edit_patients'))) {
+      throw new Error('برای مشاهده و ویرایش اطلاعات اصلی پرونده مجوزهای مشاهده و ویرایش لازم است.');
+    }
+    if (medicalHistoryChanges && session.role !== 'manager' &&
+        (!session.permissions.includes('view_patient_medical_history') || !session.permissions.includes('edit_patient_medical_history'))) {
+      throw new Error('برای ویرایش سوابق پزشکی، مجوز مشاهده و ویرایش سوابق پزشکی لازم است.');
     }
     if (invalidDebtBalanceProjection) {
       throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');

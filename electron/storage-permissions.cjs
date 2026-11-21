@@ -4,7 +4,7 @@ const permissionRegistry = require('../shared/permission-registry.json');
 const ALL_PERMISSION_IDS = new Set(Object.keys(permissionRegistry.permissions));
 
 const KEY_PERMISSIONS = Object.freeze({
-  patients: { read: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_patient_medical_history', 'edit_patient_medical_history', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments', 'view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'create_insurance_only_treatments', 'edit_insurance_only_treatments', 'view_financial_balance', 'view_payments', 'create_payments', 'edit_payments', 'delete_payments', 'approve_payments', 'view_insurance', 'manage_tariffs', 'submit_insurance_claims', 'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'print_referral_letters', 'view_dental_chart', 'edit_dental_chart', 'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'manage_installments', 'manage_installments_restricted', 'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments', 'manage_discounts'], write: ['create_patients', 'edit_patients', 'create_payments', 'edit_payments', 'delete_payments', 'create_treatments', 'delete_treatments', 'edit_treatment_financials', 'edit_dental_chart', 'manage_tariffs', 'submit_insurance_claims', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'create_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans'] },
+  patients: { read: ['view_patients', 'create_patients'], write: ['create_patients', 'edit_patients', 'edit_patient_medical_history', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments', 'edit_insurance_only_treatments', 'edit_payments', 'delete_payments', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'manage_tariffs', 'submit_insurance_claims'] },
   appointments: { read: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'], write: ['create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'] },
   treatments: { read: ['view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments', 'view_dental_chart', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'], write: ['create_treatments', 'create_insurance_only_treatments', 'edit_treatments', 'edit_treatment_financials', 'delete_treatments', 'edit_insurance_only_treatments', 'manage_hidden_treatments'] },
   payments: { read: ['view_payments', 'view_all_payments', 'view_accounting', 'edit_payments', 'delete_payments', 'approve_payments', 'view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'], write: ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments', 'manage_discounts', 'approve_payroll'] },
@@ -28,6 +28,18 @@ const KEY_PERMISSIONS = Object.freeze({
   users: { read: ['view_users'], write: [] },
 });
 
+function hasPatientWritePermission(session) {
+  if (session?.role === 'manager') return true;
+  const p = new Set(session?.permissions || []);
+  return p.has('create_patients') ||
+    (p.has('view_patients') && p.has('edit_patients')) ||
+    (p.has('view_patient_medical_history') && p.has('edit_patient_medical_history')) ||
+    (p.has('view_treatments') && ['edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments', 'edit_insurance_only_treatments'].some(id => p.has(id))) ||
+    (p.has('view_payments') && ['edit_payments', 'delete_payments'].some(id => p.has(id))) ||
+    (p.has('view_referral_letters') && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(id => p.has(id))) ||
+    p.has('manage_tariffs') || p.has('submit_insurance_claims');
+}
+
 function canReadTreatmentTariffCatalog(session) {
   return Boolean(session && Array.isArray(session.permissions) &&
     (session.role === 'manager' ||
@@ -41,6 +53,7 @@ function hasKeyPermission(session, key, operation) {
   if (session.role === 'software_support' && key === 'users' && operation === 'read') return true;
   if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
   if (key === 'tariffs' && operation === 'read' && session.role !== 'receptionist' && canReadTreatmentTariffCatalog(session)) return true;
+  if (key === 'patients' && operation === 'write') return hasPatientWritePermission(session);
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;
   const permissions = rule[operation];
