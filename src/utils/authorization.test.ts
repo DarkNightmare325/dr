@@ -4,33 +4,39 @@ import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceRefe
 import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
-test('inventory export permission opens catalogue access without granting inventory mutations', () => {
+test('inventory entry is separate from export and inventory mutation permissions', () => {
   const exporter: TestPermissionSubject = { role: 'accountant', permissions: ['export_inventory'] };
-  assert.equal(canAccessClinicModule(exporter, 'inventory'), true);
+  assert.equal(canAccessClinicModule(exporter, 'inventory'), false);
   assert.equal(canAssignPermission('export_inventory'), false);
   assert.equal(canViewDocumentTemplate(exporter, 'treatment_sheet'), false);
+  const pageEntry: TestPermissionSubject = { role: 'accountant', permissions: ['access_inventory_page'] };
+  assert.equal(canAccessClinicModule(pageEntry, 'inventory'), true);
+  assert.equal(canAssignPermission('access_inventory_page'), false);
 });
 
-test('insurance service permissions open the insurance workflow independently', () => {
+test('insurance actions do not open modules; each insurance module has a dedicated entry grant', () => {
   for (const permission of (['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'] as const)) {
-    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance'), true, permission);
-    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance_services'), true, permission);
+    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance'), false, permission);
+    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance_services'), false, permission);
   }
+  assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: ['access_insurance_page'] }, 'insurance'), true);
+  assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: ['access_insurance_services_page'] }, 'insurance_services'), true);
 });
 
 test('view_documents grants read-only previews only when the source data is also authorized', () => {
   const documentOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents'] };
-  assert.equal(canAccessDocumentsModule(documentOnly), true);
+  assert.equal(canAccessDocumentsModule(documentOnly), false);
   assert.equal(canViewDocumentTemplate(documentOnly, 'treatment_sheet'), false);
   assert.equal(canPrintDocumentTemplate(documentOnly, 'treatment_sheet'), false);
 
   const previewOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents', 'view_patients', 'view_treatments', 'view_financial_balance'] };
-  assert.equal(canAccessDocumentsModule(previewOnly), true);
+  assert.equal(canAccessDocumentsModule(previewOnly), false);
   assert.equal(canViewDocumentTemplate(previewOnly, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(previewOnly, 'treatment_sheet'), false);
   assert.equal(canViewDocumentTemplate(previewOnly, 'appointment_card'), false);
 
   const printer: TestPermissionSubject = { role: 'receptionist', permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'] };
+  assert.equal(canAccessDocumentsModule(printer), false);
   assert.equal(canViewDocumentTemplate(printer, 'treatment_sheet'), true);
   assert.equal(canPrintDocumentTemplate(printer, 'treatment_sheet'), true);
 });
@@ -67,7 +73,7 @@ test('patient page entry requires its dedicated menu permission, independently f
 
   for (const permission of (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const)) {
     const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
-    assert.equal(canAccessClinicModule(user, 'treatments'), true, permission);
+    assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
     assert.equal(canAccessPatientRecords(user), true, permission);
   }
   assert.equal(hasPermission({ role: 'doctor', permissions: ['view_patient_search'] }, 'view_patient_search'), true);
@@ -79,6 +85,7 @@ test('patient page entry requires its dedicated menu permission, independently f
     assert.equal(canAccessClinicModule(user, 'patients'), false, permission);
     assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
   }
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
 });
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -93,6 +100,9 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('view_patient_search'), true);
   assert.equal(canAssignPermission('create_patients'), true);
   assert.equal(canAssignPermission('manage_features'), true);
+  assert.equal(canAssignPermission('access_dashboard_page'), false);
+  assert.equal(canAssignPermission('access_appointments_page'), false);
+  assert.equal(canAssignPermission('access_treatments_page'), false);
   assert.equal(canAssignPermission('view_treatments'), false);
   assert.equal(canAssignPermission('create_treatments'), false);
   assert.equal(canAssignPermission('create_users'), false);
@@ -255,7 +265,7 @@ test('document printing requires patient access and permission for the selected 
   assert.equal(canAccessDocumentsModule({ role: 'receptionist', permissions: ['view_documents', 'view_appointments'] }), false);
   assert.equal(canAccessDocumentsModule({ role: 'receptionist', permissions: ['print_appointments', 'view_appointments'] }), false);
   assert.equal(canPrintDocumentTemplate(printerOnly, 'insurance_list'), false);
-  assert.equal(canAccessDocumentsModule(appointmentReceptionist), true);
+  assert.equal(canAccessDocumentsModule(appointmentReceptionist), false);
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'appointment_card'), true);
   assert.equal(canPrintDocumentTemplate(treatmentPrinterWithoutFinance, 'treatment_sheet'), false);
   assert.equal(canPrintDocumentTemplate(treatmentPrinterWithFinance, 'treatment_sheet'), true);
@@ -610,16 +620,17 @@ test('report print and export grants do not open or expose reports without view_
   };
   assert.equal(canAccessClinicModule(printOnly, 'reports'), false);
   assert.equal(canAccessClinicModule(exportOnly, 'reports'), false);
-  assert.equal(canAccessClinicModule(viewer, 'reports'), true);
+  assert.equal(canAccessClinicModule(viewer, 'reports'), false);
+  assert.equal(canAccessClinicModule({ role: 'assistant', permissions: ['access_reports_page'] }, 'reports'), true);
   assert.equal(hasPermission(printOnly, 'view_reports'), false);
   assert.equal(hasPermission(exportOnly, 'view_reports'), false);
 });
 
-test('view_reports opens the report workspace independently of accounting and does not grant report sources', () => {
+test('report action visibility does not grant report workspace entry or expose report sources', () => {
   const reportViewer: Pick<User, 'role' | 'permissions'> = {
     role: 'assistant', permissions: ['view_reports'],
   };
-  assert.equal(canAccessClinicModule(reportViewer, 'reports'), true);
+  assert.equal(canAccessClinicModule(reportViewer, 'reports'), false);
   assert.equal(hasPermission(reportViewer, 'view_accounting'), false);
   assert.equal(hasPermission(reportViewer, 'view_patients'), false);
 });
@@ -1007,7 +1018,8 @@ test('doctor and assistant selector grants never reveal the staff directory or o
   assert.equal(assistantsOnly[0].baseRate, 0);
   assert.equal(canAccessClinicModule(assistantPicker, 'staff'), false);
 
-  assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['view_staff'] }, 'staff'), true);
+  assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['view_staff'] }, 'staff'), false);
+  assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['access_staff_page'] }, 'staff'), true);
 });
 
 
@@ -1028,7 +1040,8 @@ test('payment-only patient balance permission does not grant accounting or full 
   assert.equal(projected.mobile, '');
   assert.equal(projected.nationalId, '**********');
   assert.equal(hasPermission(user, 'view_financial_balance'), false);
-  assert.equal(canAccessClinicModule(user, 'payments'), true);
+  assert.equal(canAccessClinicModule(user, 'payments'), false);
+  assert.equal(canAccessClinicModule({ role: 'receptionist', permissions: ['access_payments_page'] }, 'payments'), true);
   assert.equal(canAccessClinicModule(user, 'accounting'), false);
   assert.equal(canAccessClinicModule(user, 'patients'), false);
 });
@@ -1041,6 +1054,7 @@ test('receptionists cannot access the dashboard even when a stale grant remains'
   };
   assert.equal(hasPermission(receptionist, 'view_dashboard'), false);
   assert.equal(canAccessClinicModule(receptionist, 'dashboard'), false);
+  assert.equal(canAccessClinicModule({ role: 'assistant', permissions: ['access_dashboard_page'] }, 'dashboard'), true);
   assert.equal(canAccessClinicModule(receptionist, 'patients'), true);
 });
 

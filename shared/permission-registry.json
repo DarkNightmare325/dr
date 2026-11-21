@@ -726,6 +726,66 @@
       "module": "patients",
       "label": "انتخاب و بازکردن پرونده بیمار",
       "legacy": false
+    },
+    "access_dashboard_page": {
+      "module": "dashboard",
+      "label": "Access dashboard page",
+      "legacy": false
+    },
+    "access_appointments_page": {
+      "module": "appointments",
+      "label": "Access appointments page",
+      "legacy": false
+    },
+    "access_treatments_page": {
+      "module": "treatments",
+      "label": "Access treatments page",
+      "legacy": false
+    },
+    "access_payments_page": {
+      "module": "payments",
+      "label": "Access payments page",
+      "legacy": false
+    },
+    "access_insurance_page": {
+      "module": "insurance",
+      "label": "Access insurance page",
+      "legacy": false
+    },
+    "access_insurance_services_page": {
+      "module": "insurance_services",
+      "label": "Access insurance services page",
+      "legacy": false
+    },
+    "access_accounting_page": {
+      "module": "accounting",
+      "label": "Access accounting page",
+      "legacy": false
+    },
+    "access_staff_page": {
+      "module": "staff",
+      "label": "Access staff page",
+      "legacy": false
+    },
+    "access_inventory_page": {
+      "module": "inventory",
+      "label": "Access inventory page",
+      "legacy": false
+    },
+    "access_reports_page": {
+      "module": "reports",
+      "label": "Access reports page",
+      "legacy": false
+    },
+    "access_documents_page": {
+      "module": "documents",
+      "label": "Access documents page",
+      "legacy": false
+    },
+    "access_settings_page": {
+      "module": "settings",
+      "label": "Access settings page",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [

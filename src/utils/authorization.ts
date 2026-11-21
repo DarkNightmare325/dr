@@ -54,45 +54,29 @@ export function canViewPatientAccountBalances(user: PermissionSubject): boolean 
 }
 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
-  dashboard: ['view_dashboard'],
-  // Entering the patient page is an explicit navigation grant. Search, directory
-  // visibility and record opening are separately controlled inside PatientsPage.
+  dashboard: ['access_dashboard_page'],
   patients: ['access_patients_page'],
-  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
-  treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
-    'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],
-  payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
-    'view_installments', 'view_all_installments', 'view_patient_installments', 'create_installment_plans',
-    'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
-  insurance: ['view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
-    'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
-    'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
-    'submit_insurance_claims', 'receive_insurance_payments'],
-  insurance_services: ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'],
-  accounting: ['view_accounting', 'manage_expenses', 'view_expenses', 'create_expenses', 'edit_expenses',
-    'delete_expenses', 'approve_expenses', 'settle_doctors', 'view_payroll',
-    'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  staff: ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
-    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
-    'view_payroll', 'manage_payroll_adjustments',
-    'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  inventory: ['view_inventory', 'view_inventory_transactions', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory', 'export_inventory'],
-  reports: ['view_reports'],
+  appointments: ['access_appointments_page'],
+  treatments: ['access_treatments_page'],
+  payments: ['access_payments_page'],
+  insurance: ['access_insurance_page'],
+  insurance_services: ['access_insurance_services_page'],
+  accounting: ['access_accounting_page'],
+  staff: ['access_staff_page'],
+  inventory: ['access_inventory_page'],
+  reports: ['access_reports_page'],
 };
 
 /**
- * Module entry is separate from data visibility and write authorization.
- * An operational grant can open its workflow; individual collections and
- * mutations remain gated by their own read/write permissions in Context and IPC.
+ * Every module has a dedicated entry permission. Permissions for searching,
+ * reading records, or performing actions inside a module never open that module.
+ * The same operation permissions can be reused in nested record sections.
  */
 export function canAccessClinicModule(user: PermissionSubject, module: string): boolean {
   if (user?.role === 'manager') return true;
   if (module === 'documents') return canAccessDocumentsModule(user);
   if (module === 'settings') {
-    return hasPermission(user, 'manage_settings') ||
-      hasPermission(user, 'view_settings') ||
-      hasPermission(user, 'view_audit') ||
-      hasPermission(user, 'export_audit') ||
+    return hasPermission(user, 'access_settings_page') ||
       hasPermission(user, 'manage_features');
   }
   if (module === 'change-password') return Boolean(user);
@@ -324,16 +308,7 @@ export function canViewDocumentTemplate(user: PermissionSubject, template: Docum
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  const templates = ['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const;
-  const hasDocumentSourceAccess = (
-    ['view_patients', 'view_treatments', 'view_financial_balance', 'view_appointments', 'view_insurance'] as const
-  ).some((permission) => hasPermission(user, permission));
-
-  // view_documents alone opens the read-only documents workspace, but it never
-  // exposes a preview. Once the user has source-data permissions, at least one
-  // complete template-specific data authorization is required.
-  if (hasPermission(user, 'view_documents') && !hasDocumentSourceAccess) return true;
-  return templates.some((template) => canViewDocumentTemplate(user, template));
+  return hasPermission(user, 'access_documents_page');
 }
 
 
