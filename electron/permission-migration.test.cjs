@@ -42,6 +42,11 @@ test('predefined role templates contain only known delegable permission IDs', ()
   }
   assert.equal(registry.roleTemplates.receptionist.includes('view_dashboard'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_national_id'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_all_patients'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('print_patients'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('select_assistants'), true);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_financial_balance'), false);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_accounting'), false);
   assert.equal(registry.roleTemplates.receptionist.includes('view_patient_payment_balance'), true);
 });
 
@@ -280,19 +285,20 @@ test('new staff selector permissions survive migration without granting staff di
     role: 'receptionist',
     passwordHash: 'unchanged-hash',
     isActive: true,
-    permissions: ['select_doctors', 'select_assistants', 'view_national_id'],
-    permissionSchemaVersion: 10,
+    permissions: ['select_doctors', 'view_national_id', 'view_patients', 'view_patient_payment_balance'],
+    permissionSchemaVersion: 12,
   }]);
   const result = migratePermissionSchema(store);
   assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
   assert.deepEqual(store.users()[0].permissions, [
-    'select_doctors', 'select_assistants', 'view_national_id', 'view_patients', 'view_patient_payment_balance',
+    'select_doctors', 'view_national_id', 'view_patients', 'view_patient_payment_balance',
+    'view_all_patients', 'print_patients', 'select_assistants',
   ]);
   assert.equal(store.users()[0].permissions.includes('view_staff'), false);
 });
 
 
-test('schema 12 updates existing receptionist grants for patient access and scoped balance visibility', () => {
+test('schema 13 updates existing receptionist grants for the full recommended workflow', () => {
   const store = makeStore([{
     id: 'receptionist-legacy',
     username: 'reception',
@@ -305,18 +311,22 @@ test('schema 12 updates existing receptionist grants for patient access and scop
 
   const result = migratePermissionSchema(store);
   const user = store.users()[0];
-  assert.equal(result.version, 12);
+  assert.equal(result.version, 13);
   assert.equal(user.permissions.includes('view_dashboard'), false);
   assert.equal(user.permissions.includes('view_national_id'), true);
   assert.equal(user.permissions.includes('view_patients'), true);
   assert.equal(user.permissions.includes('view_patient_payment_balance'), true);
+  assert.equal(user.permissions.includes('view_all_patients'), true);
+  assert.equal(user.permissions.includes('print_patients'), true);
+  assert.equal(user.permissions.includes('select_assistants'), true);
   assert.equal(user.permissions.includes('view_financial_balance'), false);
   assert.equal(user.permissions.includes('view_accounting'), false);
+  assert.equal(user.permissions.includes('view_all_installments'), false);
   assert.equal(user.passwordHash, 'unchanged-hash');
-  assert.equal(user.permissionSchemaVersion, 12);
+  assert.equal(user.permissionSchemaVersion, 13);
 });
 
-test('schema 12 adds scoped balance view without granting the full patient directory', () => {
+test('schema 13 adds directory, print and assistant selection without granting accounting', () => {
   const store = makeStore([{
     id: 'receptionist-directory', username: 'reception-directory', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
@@ -334,19 +344,22 @@ test('schema 12 adds scoped balance view without granting the full patient direc
   assert.equal(user.permissions.includes('view_all_patients'), false);
   assert.equal(user.permissions.includes('edit_patients'), false);
   assert.equal(user.permissions.includes('view_dashboard'), false);
-  assert.equal(user.permissionSchemaVersion, 12);
+  assert.equal(user.permissions.includes('view_all_patients'), true);
+  assert.equal(user.permissions.includes('print_patients'), true);
+  assert.equal(user.permissions.includes('select_assistants'), true);
+  assert.equal(user.permissionSchemaVersion, 13);
   assert.equal(user.passwordHash, 'unchanged-hash');
 });
 
-test('schema 12 does not re-grant a balance permission after current-version manual revocation', () => {
+test('schema 13 does not re-grant manually revoked receptionist permissions after migration', () => {
   const store = makeStore([{
     id: 'receptionist-current', username: 'reception-current', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
-    permissions: ['view_patients'], permissionSchemaVersion: 12,
+    permissions: ['view_patients'], permissionSchemaVersion: 13,
   }]);
 
   migratePermissionSchema(store);
   const user = store.users()[0];
   assert.deepEqual(user.permissions, ['view_patients']);
-  assert.equal(user.permissionSchemaVersion, 12);
+  assert.equal(user.permissionSchemaVersion, 13);
 });
