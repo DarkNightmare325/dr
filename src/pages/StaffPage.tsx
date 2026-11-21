@@ -50,7 +50,7 @@ type PermissionTreeNode = {
   permission: Permission;
   children?: PermissionTreeNode[];
 };
-type PermissionOption = { key: Permission; label: string; depth: number };
+type PermissionOption = { key: Permission; label: string; depth?: number };
 const flattenPermissionTree = (node: PermissionTreeNode, depth = 0): PermissionOption[] => [
   { key: node.permission, label: node.label, depth },
   ...(node.children || []).flatMap(child => flattenPermissionTree(child, depth + 1)),
@@ -1458,7 +1458,7 @@ export const StaffPage: React.FC = () => {
                             return (
                               <label
                                 key={p.key}
-                                style={{ marginRight: p.depth * 10 }}
+                                style={{ marginRight: (p.depth ?? 0) * 10 }}
                                 title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
                                 className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
@@ -1586,7 +1586,7 @@ export const StaffPage: React.FC = () => {
                       return (
                         <label
                           key={perm.key}
-                          style={{ marginRight: perm.depth * 12 }}
+                          style={{ marginRight: (perm.depth ?? 0) * 12 }}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                             isChecked
                               ? 'bg-[#367DC3] border-[#59A7F5]/60 text-white'
