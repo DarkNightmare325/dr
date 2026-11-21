@@ -192,7 +192,7 @@ export const DocumentsPage: React.FC = () => {
         {canPrintSelectedTemplate && <button
           onClick={() => printElement('.print-surface')}
           disabled={selectedTemplate === 'insurance_list' && submittedInsuranceReportGroups.length === 0}
-          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+          className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
           <span>چاپ سند فعلی (A4)</span>
