@@ -12,7 +12,7 @@ test('inventory export permission opens catalogue access without granting invent
 });
 
 test('insurance service permissions open the insurance workflow independently', () => {
-  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
+  for (const permission of (['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'] as const)) {
     assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance'), true, permission);
     assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance_services'), true, permission);
   }
@@ -54,13 +54,13 @@ test('insurance report preview and print require patient, insurance, treatment a
 });
 
 test('treatment action grants open the patient-record workflow while modifiers do not grant standalone access', () => {
-  for (const permission of ['edit_treatments', 'delete_treatments', 'edit_treatment_financials']) {
+  for (const permission of (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const)) {
     const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
     assert.equal(canAccessClinicModule(user, 'patients'), true, permission);
     assert.equal(canAccessClinicModule(user, 'treatments'), true, permission);
     assert.equal(canAccessPatientRecords(user), true, permission);
   }
-  for (const permission of ['view_hidden_treatments', 'view_insurance_only_treatments', 'manage_hidden_treatments']) {
+  for (const permission of (['view_hidden_treatments', 'view_insurance_only_treatments', 'manage_hidden_treatments'] as const)) {
     const user = { role: 'doctor', permissions: [permission] };
     assert.equal(canAccessClinicModule(user, 'patients'), false, permission);
     assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
