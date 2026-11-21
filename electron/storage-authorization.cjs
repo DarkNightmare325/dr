@@ -785,27 +785,39 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       const canViewPatientLedgerBalances = session.permissions.includes('view_financial_balance') ||
         session.permissions.includes('view_patient_payment_balance');
       const patientBalanceDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
+      const previousBalance = previous.balance ?? 0;
+      const expectedBalance = patientBalanceDelta === undefined
+        ? previousBalance : previousBalance + patientBalanceDelta;
+      if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
+        throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+      }
+      if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'balance') &&
+          patient.balance !== 0 && patient.balance !== expectedBalance) {
+        throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
+      }
       if (patientBalanceDelta !== undefined) {
-        const previousBalance = previous.balance ?? 0;
-        const expectedBalance = previousBalance + patientBalanceDelta;
-        if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
-          throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
-        }
         candidate.balance = expectedBalance;
       } else if (!canViewPatientLedgerBalances) {
-        candidate.balance = previous.balance ?? 0;
+        if (Object.prototype.hasOwnProperty.call(previous, 'balance')) candidate.balance = previous.balance;
+        else delete candidate.balance;
       }
 
       const installmentBalanceDelta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber);
+      const previousInstallmentBalance = previous.installmentBalance ?? 0;
+      const expectedInstallmentBalance = installmentBalanceDelta === undefined
+        ? previousInstallmentBalance : Math.max(0, previousInstallmentBalance - installmentBalanceDelta);
+      if (!Number.isSafeInteger(previousInstallmentBalance) || !Number.isSafeInteger(expectedInstallmentBalance)) {
+        throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+      }
+      if (!canViewPatientLedgerBalances && Object.prototype.hasOwnProperty.call(patient, 'installmentBalance') &&
+          patient.installmentBalance !== 0 && patient.installmentBalance !== expectedInstallmentBalance) {
+        throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده مجاز است.');
+      }
       if (installmentBalanceDelta !== undefined) {
-        const previousBalance = previous.installmentBalance ?? 0;
-        const expectedBalance = Math.max(0, previousBalance - installmentBalanceDelta);
-        if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
-          throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
-        }
-        candidate.installmentBalance = expectedBalance;
+        candidate.installmentBalance = expectedInstallmentBalance;
       } else if (!canViewPatientLedgerBalances) {
-        candidate.installmentBalance = previous.installmentBalance ?? 0;
+        if (Object.prototype.hasOwnProperty.call(previous, 'installmentBalance')) candidate.installmentBalance = previous.installmentBalance;
+        else delete candidate.installmentBalance;
       }
     }
 
@@ -1580,7 +1592,8 @@ function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '', i
         .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
         .map(item => ({
           id: item.id, installmentIndex: item.installmentIndex, dueDateJalali: item.dueDateJalali,
-          amount: item.amount, paidAmount: item.paidAmount, status: 'unpaid',
+          amount: item.amount, paidAmount: item.paidAmount,
+           status: item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid',
         })),
       createdBy: '', createdAtJalali: '',
     })));
@@ -2055,18 +2068,31 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const next = previous ? { ...incomingRecord } : incomingRecord;
     if (session.role === 'receptionist') {
       for (const field of ['isHiddenFromReception', 'isInsuranceOnly']) {
+        const canManageFlag = field === 'isHiddenFromReception'
+          ? permissions.has('view_hidden_treatments') && permissions.has('manage_hidden_treatments')
+          : permissions.has('view_insurance_only_treatments') &&
+            (previous
+              ? permissions.has('edit_insurance_only_treatments')
+              : permissions.has('create_insurance_only_treatments'));
         if (!previous) {
-          if (incomingRecord[field] === true) {
-            throw new Error('حساب پذیرش اجازه ثبت درمان با وضعیت مخفی یا مطالبه صرفاً بیمه‌ای را ندارد.');
+          if (incomingRecord[field] === true && !canManageFlag) {
+            throw new Error(field === 'isHiddenFromReception'
+              ? 'برای ثبت درمان مخفی مجوز مستقل لازم است.'
+              : 'برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
           }
           continue;
         }
-        if (Object.prototype.hasOwnProperty.call(incomingRecord, field) &&
-            Boolean(incomingRecord[field]) !== Boolean(previous[field])) {
-          throw new Error('حساب پذیرش اجازه تغییر وضعیت مخفی یا مطالبه صرفاً بیمه‌ای درمان را ندارد.');
+        const changedFlag = Object.prototype.hasOwnProperty.call(incomingRecord, field) &&
+          Boolean(incomingRecord[field]) !== Boolean(previous[field]);
+        if (changedFlag && !canManageFlag) {
+          throw new Error(field === 'isHiddenFromReception'
+            ? 'برای تغییر وضعیت مخفی درمان مجوز مستقل لازم است.'
+            : 'برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
         }
-        if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
-        else delete next[field];
+        if (!Object.prototype.hasOwnProperty.call(incomingRecord, field)) {
+          if (Object.prototype.hasOwnProperty.call(previous, field)) next[field] = previous[field];
+          else delete next[field];
+        }
       }
     }
     // Financial values are redacted to zero for users without read access. Preserve
@@ -2855,7 +2881,11 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
     const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(field =>
       JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(next[field]))
     ));
-    if (!changed.size) continue;
+    if (!changed.size) {
+      // Preserve the authoritative row when a restricted user round-trips a redacted projection.
+      after.set(id, previous);
+      continue;
+    }
     if (previous.isClosed === true) throw new Error('سند بسته‌شده بیمه قابل ویرایش مجدد نیست.');
     for (const field of CLAIM_IDENTITY_FIELDS) {
       if (changed.has(field)) throw new Error('هویت سند بیمه و ارتباط آن با درمان اصلی قابل تغییر نیست.');
