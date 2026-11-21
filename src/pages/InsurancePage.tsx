@@ -690,7 +690,7 @@ export const InsurancePage: React.FC = () => {
                       }
                     };
                     return (
-                      <tr key={row.key} className="bg-[#242631] even:bg-[#272A35] hover:bg-[#303440] transition-colors">
+                      <tr key={row.key} className="bg-[#242631] even:bg-[#2B2D39] hover:bg-[#303440] transition-colors">
                         {canSubmitInsuranceClaims && (
                           <td className="no-print py-3 text-center">
                             <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#59A7F5] rounded cursor-pointer disabled:opacity-30" />
