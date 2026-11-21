@@ -69,7 +69,7 @@ export const TreatmentsPage: React.FC = () => {
   const [selectedInsuranceTariffId, setSelectedInsuranceTariffId] = useState('');
   const [franchisePercent, setFranchisePercent] = useState('');
   const [isInsuranceOnly, setIsInsuranceOnly] = useState(false);
-  const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
+  const [isHiddenFromReception: currentUser?.role === 'receptionist' ? false : isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
@@ -350,7 +350,7 @@ export const TreatmentsPage: React.FC = () => {
       insurerId: hasInsuranceCoverage ? selectedInsurerId : undefined,
       referralLetterId: selectedInsurerId ? latestReferralLetter?.id : undefined,
       isFreeByZeroFranchise,
-      isInsuranceOnly: hasInsuranceCoverage ? isInsuranceOnly : false,
+      isInsuranceOnly: currentUser?.role !== 'receptionist' && hasInsuranceCoverage ? isInsuranceOnly : false,
       insuranceClaimBaseAmount: hasInsuranceCoverage ? insuranceBaseAmount : undefined,
       insuranceClaimServiceName: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
       insuranceClaimServiceCode: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
