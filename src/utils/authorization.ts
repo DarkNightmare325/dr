@@ -36,6 +36,12 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   return Boolean(user?.permissions?.includes(permission));
 }
 
+/** View only the current debt and installment balances, without granting accounting access. */
+export function canViewPatientAccountBalances(user: PermissionSubject): boolean {
+  return hasPermission(user, 'view_financial_balance') ||
+    hasPermission(user, 'view_patient_payment_balance');
+}
+
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   dashboard: ['view_dashboard'],
   patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',

@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 11;
+const PERMISSION_SCHEMA_VERSION = 12;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -65,7 +65,8 @@ function normalizePermissions(user) {
 
   // Keep older receptionist accounts aligned with the current directory workflow.
   // Schema 10 removed dashboard access and granted explicit national-ID visibility;
-  // schema 11 ensures existing receptionists can read the patient directory.
+  // schema 11 ensures existing receptionists can read the patient directory;
+  // schema 12 grants only the scoped patient debt/installment-balance view.
   if (user.role === 'receptionist') {
     const receptionistPermissions = [...permissions];
     if ((user.permissionSchemaVersion ?? 0) < 10) {
@@ -76,6 +77,10 @@ function normalizePermissions(user) {
     if ((user.permissionSchemaVersion ?? 0) < 11 &&
         !receptionistPermissions.includes('view_patients')) {
       receptionistPermissions.push('view_patients');
+    }
+    if ((user.permissionSchemaVersion ?? 0) < 12 &&
+        !receptionistPermissions.includes('view_patient_payment_balance')) {
+      receptionistPermissions.push('view_patient_payment_balance');
     }
     return receptionistPermissions;
   }

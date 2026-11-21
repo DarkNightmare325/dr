@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
 import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
@@ -998,11 +998,14 @@ test('payment-only patient balance permission does not grant accounting or full 
   const patient = {
     id: 'balance-only-patient', fileNumber: 72, nationalId: '0012345678',
     firstName: 'نام', lastName: 'بیمار', gender: 'زن', address: 'نشانی محرمانه',
-    mobile: '09120000000', balance: 425000, isActive: true,
+    mobile: '09120000000', balance: 425000, installmentBalance: 138000, isActive: true,
   } as unknown as import('../types').Patient;
 
   const projected = redactPatientForPermission(user, patient);
   assert.equal(projected.balance, 425000);
+  assert.equal(projected.installmentBalance, 138000);
+  assert.equal(canViewPatientAccountBalances(user), true);
+  assert.equal(canViewPatientAccountBalances({ role: 'receptionist', permissions: ['view_patients'] }), false);
   assert.equal(projected.address, undefined);
   assert.equal(projected.mobile, '');
   assert.equal(projected.nationalId, '**********');
