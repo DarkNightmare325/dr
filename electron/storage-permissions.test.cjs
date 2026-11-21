@@ -16,6 +16,20 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
+test('patient page navigation and control grants do not authorize raw patient storage reads or writes', () => {
+  for (const permission of [
+    'access_patients_page',
+    'view_patient_page_header',
+    'view_patient_search',
+    'view_patient_list',
+    'open_patient_record',
+  ]) {
+    const user = { role: 'receptionist', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), false, permission + ' must not expose patient records');
+    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, permission + ' must not authorize patient writes');
+  }
+});
+
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
