@@ -312,12 +312,25 @@ test('Main-process patient updates allow protected field edits only with explici
   assert.equal(result.drugAllergies, 'New allergy');
 });
 
+test('new patient creation cannot inject referral letters through insurer-view permission', () => {
+  const incoming = [patient({
+    id: 'new-referral-patient',
+    referralLetters: [{ id: 'forged-ref', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-99' }],
+  })];
+  const created = JSON.parse(mergePatientUpdates([], incoming, {
+    role: 'receptionist', permissions: ['create_patients', 'view_insurance'],
+  }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: true }]));
+  assert.equal(created.length, 1);
+  assert.equal(created[0].referralLetters, undefined);
+});
+
 test('referral letter create and edit permissions are independent and enforced in Main', () => {
   const original = [patient({ referralLetters: [{ id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1', dateJalali: '1405/08/01', franchisePercent: 20, insuranceCapAmount: 1000000, createdAtJalali: '1405/08/01' }] })];
   const appended = { id: 'ref-2', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-2', dateJalali: '1405/08/20', franchisePercent: 15, insuranceCapAmount: 2000000, createdAtJalali: '1405/08/20' };
   const insurers = [{ id: 'ins-1', name: 'Insurer', isActive: true }];
   const created = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers));
   assert.equal(created[0].referralLetters.length, 2);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }), /مشخصات معرفی‌نامه جدید معتبر نیست/);
   assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
   assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: false }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
   assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer' }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
