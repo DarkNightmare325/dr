@@ -657,11 +657,11 @@ export const InsurancePage: React.FC = () => {
           )}
 
           {/* Claims Table */}
-          <div className="print-surface insurance-claims-list-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
-            <div className="overflow-x-auto text-xs">
-              <table className="w-full text-right">
-                <thead>
-                  <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
+          <div className="print-surface insurance-claims-list-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3 shadow-sm">
+            <div className="overflow-x-auto rounded-xl border border-[#3D4050] text-xs">
+              <table className="w-full min-w-[1080px] text-right">
+                <thead className="bg-[#2B2D39]">
+                  <tr className="text-[#D2D3DE] border-b border-[#3D4050] pb-2">
                     {canSubmitInsuranceClaims && <th className="no-print py-2.5 w-8 text-center">انتخاب</th>}
                     <th className="py-2.5">شماره پرونده</th>
                     <th className="py-2.5">نام بیمار</th>
@@ -690,18 +690,18 @@ export const InsurancePage: React.FC = () => {
                       }
                     };
                     return (
-                      <tr key={row.key} className="hover:bg-[#2B2D39]/50 transition-colors">
+                      <tr key={row.key} className="bg-[#242631] hover:bg-[#2B2D39] transition-colors">
                         {canSubmitInsuranceClaims && (
                           <td className="no-print py-3 text-center">
-                            <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
+                            <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#59A7F5] rounded cursor-pointer disabled:opacity-30" />
                           </td>
                         )}
-                        <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
-                        <td className="py-3 font-semibold text-[#F4F3F8]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[10px] text-[#85869A]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
-                        <td className="py-3 text-[#B9B8C8]">{row.letter.insurerName}</td>
-                        <td className="py-3 font-semibold tabular-nums text-[#F4F3F8]">{toPersianDigits(row.letter.number)}</td>
-                        <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(row.letter.dateJalali)}</td>
-                        <td className="py-3 font-medium text-[#F4F3F8]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[10px] text-[#85869A]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
+                        <td className="py-3 px-2 font-bold text-[#9CCBFA] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
+                        <td className="py-3 px-2 font-semibold leading-6 text-[#FFFFFF]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[11px] leading-5 text-[#B9B8C8]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
+                        <td className="py-3 px-2 text-[#D2D3DE]">{row.letter.insurerName}</td>
+                        <td className="py-3 px-2 font-semibold tabular-nums text-[#FFFFFF]">{toPersianDigits(row.letter.number)}</td>
+                        <td className="py-3 px-2 tabular-nums text-[#D2D3DE]">{toPersianDigits(row.letter.dateJalali)}</td>
+                        <td className="py-3 px-2 font-medium leading-6 text-[#FFFFFF]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[11px] leading-5 text-[#B9B8C8]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
                           {canSubmitInsuranceClaims ? (
                             <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
@@ -741,7 +741,7 @@ export const InsurancePage: React.FC = () => {
                           {row.isOverdue ? <span className="px-2 py-0.5 rounded-md bg-[#EF5B6B]/20 text-[#EF5B6B] font-bold text-[10px] flex items-center gap-1 w-fit"><AlertTriangle size={11} /><span>گذشت ۲۰ روز</span></span> : <span className="text-[#2EC4A6] text-[11px]">بدون هشدار</span>}
                         </td>
                         <td className="no-print py-3">
-                          {canPrintInsuranceServices && <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#F4F3F8] hover:bg-[#3D4050]">
+                          {canPrintInsuranceServices && <button type="button" onClick={() => handlePrintReferral(row.patient, row.letter.id)} className="inline-flex items-center gap-1 rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-semibold text-[#FFFFFF] hover:bg-[#343644]">
                             <Printer size={12} /> پیش‌نمایش فرم بیمه
                           </button>}
                         </td>
