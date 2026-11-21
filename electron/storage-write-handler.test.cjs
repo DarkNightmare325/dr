@@ -499,3 +499,74 @@ test('inventory IPC rejects a caller without any inventory write grant and leave
   assert.equal(store.read('inventory').length, 1);
   assert.equal(store.writeCount, 0);
 });
+
+
+test('receptionist can create an insured treatment without being blocked by an unrelated legacy claim overage', () => {
+  const oldClaim = {
+    id: 'claim-old-overpaid', fileNumber: 21, patientName: 'Old Patient',
+    insurerId: 'ins-old', insurerName: 'Old Insurer', treatmentId: 'billing-old',
+    claimedAmount: 1000, expectedInsuranceAmount: 800,
+    acceptedAmount: 100, rejectedAmount: 0, managerDecision: 'discount',
+    submissionStatus: 'submitted', status: 'submitted',
+  };
+  const oldReceipt = {
+    id: 'receipt-old-overpaid', claimId: oldClaim.id, treatmentId: 'billing-old',
+    fileNumber: 21, patientName: 'Old Patient', insurerId: 'ins-old',
+    insurerName: 'Old Insurer', doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    amount: 150, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    createdBy: 'کاربر نسخه قدیمی',
+  };
+  const newParent = {
+    id: 'treatment-parent-new', fileNumber: 22, patientName: 'New Patient',
+    serviceRole: 'performed', insurerId: 'ins-new', referralLetterId: 'ref-new',
+    insuranceClaimServiceName: 'New insured service',
+    insuranceClaimBaseAmount: 500, insuranceShare: 400,
+    grossAmount: 500, patientShare: 0, discount: 0, netPayable: 0,
+    doctorId: 'doctor-new', doctorName: 'New Doctor',
+  };
+  const newBilling = {
+    id: 'treatment-billing-new', fileNumber: 22, patientName: 'New Patient',
+    serviceRole: 'insurance_claim', parentTreatmentId: newParent.id,
+    insurerId: 'ins-new', referralLetterId: 'ref-new',
+    serviceCode: 'INS-500', serviceName: 'New insured service',
+    insuranceClaimBaseAmount: 500,
+    grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+    doctorId: 'doctor-new', doctorName: 'New Doctor',
+  };
+  const newClaim = {
+    id: 'claim-new-treatment', fileNumber: 22, patientName: 'New Patient',
+    insurerId: 'ins-new', insurerName: 'New Insurer', referralLetterId: 'ref-new',
+    treatmentId: newBilling.id, serviceName: newBilling.serviceName,
+    claimedAmount: 500, expectedInsuranceAmount: 400,
+    acceptedAmount: 0, rejectedAmount: 0,
+    submissionStatus: 'unsubmitted', status: 'submitted',
+    isInsuranceOnly: false,
+  };
+  const receptionist = [{
+    id: 'u-reception', fullName: 'Reception User', isActive: true,
+  }];
+  const store = createFakeStore({
+    treatments: [newParent, newBilling],
+    claims: [oldClaim],
+    insurance_receipts: [oldReceipt],
+    users: receptionist,
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-reception',
+      role: 'receptionist',
+      permissions: ['create_treatments'],
+    },
+  });
+
+  assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {
+    claims: [newClaim],
+  }));
+  assert.equal(store.writeCount, 1);
+  const persistedClaims = store.read('claims');
+  assert.equal(persistedClaims.length, 2);
+  assert.equal(persistedClaims.find(claim => claim.id === oldClaim.id).acceptedAmount, 100);
+  assert.equal(store.read('insurance_receipts')[0].amount, 150);
+});
