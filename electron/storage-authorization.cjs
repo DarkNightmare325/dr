@@ -1504,22 +1504,51 @@ function getPatientInstallmentAccess(session) {
   return { canViewAll, canViewRestricted };
 }
 
-function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '', includePaidForDeletion = false) {
+function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '', includePatientDetails = false) {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
-  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' &&
-    (includePaidForDeletion || (plan.status !== 'completed' && Array.isArray(plan.installments) &&
-      plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount))))
+  const selectedPatientPlans = plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided');
+
+  if (includePatientDetails) {
+    // The caller is bound to one selected patient. Reveal that patient's plan
+    // and installment status, but never expose receipts, creator identity or
+    // notes, and never return plans for another patient.
+    return JSON.stringify(selectedPatientPlans.map(plan => ({
+      id: plan.id,
+      planNumber: plan.planNumber,
+      fileNumber: plan.fileNumber,
+      patientName,
+      totalAmount: plan.totalAmount,
+      downpayment: plan.downpayment,
+      installmentCount: plan.installmentCount,
+      firstDueDateJalali: plan.firstDueDateJalali,
+      status: plan.status,
+      installments: (Array.isArray(plan.installments) ? plan.installments : [])
+        .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount))
+        .map(item => ({
+          id: item.id,
+          installmentIndex: item.installmentIndex,
+          dueDateJalali: item.dueDateJalali,
+          amount: item.amount,
+          paidAmount: item.paidAmount,
+          status: item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid',
+        })),
+      createdBy: '',
+      createdAtJalali: '',
+    })));
+  }
+
+  return JSON.stringify(selectedPatientPlans
+    .filter(plan => plan.status !== 'completed' && Array.isArray(plan.installments) &&
+      plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount))
     .map(plan => ({
       id: plan.id, planNumber: 0, fileNumber: plan.fileNumber, patientName,
       totalAmount: 0, downpayment: 0, installmentCount: 0, firstDueDateJalali: '',
-      status: includePaidForDeletion ? plan.status : 'active',
+      status: 'active',
       installments: (Array.isArray(plan.installments) ? plan.installments : [])
-        .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) &&
-          (includePaidForDeletion || item.amount > item.paidAmount))
+        .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
         .map(item => ({
           id: item.id, installmentIndex: item.installmentIndex, dueDateJalali: item.dueDateJalali,
-          amount: item.amount, paidAmount: item.paidAmount,
-          status: item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid',
+          amount: item.amount, paidAmount: item.paidAmount, status: 'unpaid',
         })),
       createdBy: '', createdAtJalali: '',
     })));

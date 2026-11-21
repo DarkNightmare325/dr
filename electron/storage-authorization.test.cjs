@@ -2021,6 +2021,39 @@ test('audit history cannot be deleted or forged as a financial audit from Render
 });
 
 
+test('patient installment viewers get full plan status only for the selected patient, without receipt history', () => {
+  const plans = [
+    {
+      id: 'plan-active', planNumber: 201, fileNumber: 10, patientName: 'Private Patient',
+      totalAmount: 9000, downpayment: 1000, installmentCount: 2,
+      firstDueDateJalali: '1405/09/01', status: 'active', notes: 'private note',
+      createdBy: 'manager', createdAtJalali: '1405/08/20',
+      installments: [
+        { id: 'inst-paid', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 4000, paidAmount: 4000, status: 'paid', paidDateJalali: '1405/08/20' },
+        { id: 'inst-open', installmentIndex: 2, dueDateJalali: '1405/10/01', amount: 4000, paidAmount: 1000, status: 'partial', paidDateJalali: '1405/08/25' },
+      ],
+    },
+    {
+      id: 'plan-complete', planNumber: 202, fileNumber: 10, totalAmount: 1000, downpayment: 0,
+      installmentCount: 1, firstDueDateJalali: '1405/09/01', status: 'completed',
+      installments: [{ id: 'inst-complete', installmentIndex: 1, dueDateJalali: '1405/09/01', amount: 1000, paidAmount: 1000 }],
+    },
+    { id: 'plan-other', planNumber: 203, fileNumber: 20, totalAmount: 5000, status: 'active', installments: [] },
+  ];
+  const scoped = JSON.parse(sanitizeRestrictedInstallmentPlans(plans, 10, 'Private Patient', true));
+  assert.deepEqual(scoped.map(plan => plan.id), ['plan-active', 'plan-complete']);
+  assert.equal(scoped[0].planNumber, 201);
+  assert.equal(scoped[0].totalAmount, 9000);
+  assert.equal(scoped[0].downpayment, 1000);
+  assert.equal(scoped[0].installmentCount, 2);
+  assert.equal(scoped[0].installments[0].status, 'paid');
+  assert.equal(scoped[0].installments[0].dueDateJalali, '1405/09/01');
+  assert.equal(scoped[0].installments[1].status, 'partial');
+  assert.equal(scoped[0].createdBy, '');
+  assert.equal(scoped[0].notes, undefined);
+  assert.equal(scoped[1].status, 'completed');
+});
+
 test('restricted installment reader returns only the selected patient and payment-minimum fields', () => {
   const plans = [
     { id: 'plan-a', fileNumber: 10, patientName: 'Private Patient', totalAmount: 9000, notes: 'private note', createdBy: 'manager', installments: [

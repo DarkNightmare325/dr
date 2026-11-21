@@ -600,7 +600,7 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
   restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
   const patientName = [selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ');
-  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName, session.permissions.includes('delete_payments')) };
+  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName, session.permissions.includes('view_patient_installments') || session.permissions.includes('delete_payments')) };
 });
 
 ipcMain.on('clinic-storage:get', (event, key) => {

@@ -3817,7 +3817,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           (canViewAllInstallments(currentUser)
             ? installmentPlans
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
-            .map((plan) => canViewAllInstallments(currentUser) ||
+            .map((plan) => canViewAllInstallments(currentUser) || hasPermission(currentUser, 'view_patient_installments') ||
               (hasPermission(currentUser, 'create_installment_plans') && plan.createdBy === currentUser?.fullName)
               ? plan : redactInstallmentPlanForRestrictedPayment(plan, hasPermission(currentUser, 'delete_payments')))),
         organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
