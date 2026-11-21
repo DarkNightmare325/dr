@@ -359,7 +359,7 @@ test('manager retains full patient record visibility', () => {
   assert.deepEqual(result, source);
 });
 test('patient writes preserve hidden national identifiers on unrelated edits', () => {
-  const result = JSON.parse(mergePatientUpdates([patient()], [patient({ firstName: 'Updated', nationalId: '' })], { role: 'doctor', permissions: ['edit_patients'] }));
+  const result = JSON.parse(mergePatientUpdates([patient()], [patient({ firstName: 'Updated', nationalId: '' })], { role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'] }));
   assert.equal(result[0].nationalId, '1234567890');
   assert.equal(result[0].firstName, 'Updated');
 });
@@ -388,7 +388,7 @@ test('Main-process patient updates preserve insurance and clinical fields withou
   })];
   const [result] = JSON.parse(mergePatientUpdates(original, attemptedTampering, {
     role: 'receptionist',
-    permissions: ['edit_patients'],
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }));
 
   assert.equal(result.firstName, 'Updated');
@@ -413,7 +413,7 @@ test('Main-process patient updates allow protected field edits only with explici
     drugAllergies: 'New allergy',
   })], {
     role: 'doctor',
-    permissions: ['edit_patients', 'view_insurance', 'view_treatments'],
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'view_treatments', 'view_insurance', 'view_patient_medical_history', 'edit_patient_medical_history'],
   }));
   assert.equal(result.insuranceNumber, 'INS-NEW');
   assert.equal(result.drugAllergies, 'New allergy');
@@ -518,7 +518,7 @@ test('patient records cannot be soft-deleted even by managers or legacy delete g
 test('patient create and edit permissions remain independent while delete is prohibited', () => {
   const created = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
   assert.equal(JSON.parse(mergePatientUpdates([patient()], created, { role: 'assistant', permissions: ['create_patients'] })).length, 2);
-  assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['edit_patients'] }))[0].lastName, 'Edited');
+  assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'] }))[0].lastName, 'Edited');
   assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] }), /حذف کامل پرونده/);
 });
 
@@ -786,7 +786,7 @@ test('financial permissions may update only the patient ledger summary fields', 
 test('Main reconciles redacted debt and installment balances from validated financial deltas', () => {
   const original = [patient({ balance: 500000, installmentBalance: 300000 })];
   const redactedSnapshot = [patient({ firstName: 'Updated', balance: 0, installmentBalance: 0 })];
-  const receptionist = { role: 'receptionist', permissions: ['edit_patients', 'create_treatments'] };
+  const receptionist = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'view_treatments', 'create_treatments'] };
 
   const ordinaryEdit = JSON.parse(mergePatientUpdates(original, redactedSnapshot, receptionist));
   assert.equal(ordinaryEdit[0].firstName, 'Updated');
@@ -812,7 +812,7 @@ test('Main reconciles redacted debt and installment balances from validated fina
 
   assert.throws(() => mergePatientUpdates(
     original, [patient({ balance: 999999, installmentBalance: 300000 })],
-    { role: 'receptionist', permissions: ['edit_patients', 'view_patient_payment_balance'] },
+    { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'view_patient_payment_balance'] },
   ), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
 });
 
@@ -827,20 +827,20 @@ test('manager keeps the existing ability to correct patient ledger balances dire
 test('edit-patient permission cannot bypass separate ledger and last-visit permissions', () => {
   const original = [patient()];
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ firstName: 'Edited' })], {
-    role: 'assistant', permissions: ['edit_patients'],
+    role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }))[0].firstName, 'Edited');
   const [hiddenLedger] = JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000 })], {
     role: 'assistant', permissions: ['edit_patients'],
   }));
   assert.equal(hiddenLedger.balance, original[0].balance);
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
-    role: 'assistant', permissions: ['edit_patients', 'view_patient_payment_balance'],
+    role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'view_patient_payment_balance'],
   }), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
   assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
     role: 'assistant', permissions: ['edit_patients'],
   }), /آخرین مراجعه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000, firstName: 'Changed' })], {
-    role: 'accountant', permissions: ['edit_patients', 'create_payments'],
+    role: 'accountant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients', 'create_payments'],
   }, new Map(), new Map([[1, 900000]])))[0].balance, 900000);
 });
 
@@ -3693,7 +3693,7 @@ test('create-only patient projection can be round-tripped without erasing existi
   assert.deepEqual(saved[0], original);
 });
 
-test('edit-patient readers receive demographics but not national ID without its explicit grant', () => {
+test('patient viewers with edit permission receive demographics but not national ID without its explicit grant', () => {
   const source = patient({
     id: 'p-editor', fileNumber: 12, nationalId: '1000000001',
     firstName: 'Editable', lastName: 'Patient', fatherName: 'Father',
@@ -3701,7 +3701,7 @@ test('edit-patient readers receive demographics but not national ID without its 
     mobile: '09122222222', address: 'Address',
   });
   const [editor] = JSON.parse(sanitizePatientList([source], {
-    role: 'receptionist', permissions: ['edit_patients'],
+    role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'],
   }));
   assert.equal(editor.firstName, 'Editable');
   assert.equal(editor.fatherName, 'Father');
