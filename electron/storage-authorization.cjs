@@ -65,8 +65,6 @@ function sanitizePatientList(raw, session) {
       primaryDoctorName: patient.primaryDoctorName,
       lastVisitJalali: patient.lastVisitJalali || '',
       isActive: patient.isActive !== false,
-      balance: 0,
-      installmentBalance: 0,
     })));
   }
 

@@ -1116,8 +1116,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       primaryDoctorName: safePatient.primaryDoctorName,
       lastVisitJalali: safePatient.lastVisitJalali || '',
       isActive: safePatient.isActive,
-      balance: 0,
-      installmentBalance: 0,
     } as Patient;
   };
 
