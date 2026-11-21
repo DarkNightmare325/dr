@@ -192,7 +192,7 @@ export const InventoryPage: React.FC = () => {
               {toPersianDigits(activeInventory.length)} قلم کالا
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#263B52] text-[#59A7F5] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center">
             <Package size={20} />
           </div>
         </div>
