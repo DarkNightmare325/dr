@@ -3546,33 +3546,25 @@ test('accounting insurance receipt projection hides patient identity and private
 });
 
 
-test('treatment creators receive referral cap data only, not full patient insurance records', () => {
-  const referral = {
-    id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One', number: 'R-10',
-    dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
-    preOpPhotoReceived: true, postOpPhotoReceived: true, createdAtJalali: '1405/08/29',
-  };
+test('treatment and insurance module grants do not open or expose the Patients record collection', () => {
   const patientRecord = patient({
-    insuranceNumber: 'SECRET-POLICY', insuranceExpiry: '1406/01/01',
-    referralLetters: [referral], balance: 900000,
+    insuranceNumber: 'SECRET-POLICY',
+    insuranceExpiry: '1406/01/01',
+    referralLetters: [{
+      id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One', number: 'R-10',
+      dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
+      preOpPhotoReceived: true, postOpPhotoReceived: true, createdAtJalali: '1405/08/29',
+    }],
+    balance: 900000,
   });
-  const [treatmentCreator] = JSON.parse(sanitizePatientList([patientRecord], {
-    role: 'doctor', permissions: ['create_treatments'],
-  }));
-  assert.equal(treatmentCreator.insuranceNumber, undefined);
-  assert.equal(treatmentCreator.insuranceExpiry, undefined);
-  assert.equal(treatmentCreator.balance, 0);
-  assert.deepEqual(treatmentCreator.referralLetters, [{
-    id: 'ref-treatment', insurerId: 'ins-1', insurerName: 'Insurer One',
-    number: 'R-10', dateJalali: '1405/08/29', franchisePercent: 30,
-    insuranceCapAmount: 1500000, createdAtJalali: '1405/08/29',
-  }]);
-
-  const [insuranceViewer] = JSON.parse(sanitizePatientList([patientRecord], {
-    role: 'insurance_manager', permissions: ['view_insurance'],
-  }));
-  assert.equal(insuranceViewer.insuranceNumber, 'SECRET-POLICY');
-  assert.equal(insuranceViewer.referralLetters[0].preOpPhotoReceived, true);
+  for (const [role, permissions] of [
+    ['doctor', ['create_treatments']],
+    ['doctor', ['view_treatments']],
+    ['insurance_manager', ['view_insurance']],
+    ['insurance_manager', ['submit_insurance_claims']],
+  ]) {
+    assert.deepEqual(JSON.parse(sanitizePatientList([patientRecord], { role, permissions })), []);
+  }
 });
 
 test('treatment creators receive only active tariff fields required for treatment entry', () => {
@@ -3766,22 +3758,23 @@ test('staff IPC selector grants return only the active selected role without dir
 });
 
 
-test('Main exposes patient balance to the payment workflow only with its narrow permission', () => {
+test('patient balance is visible only inside an opened record with the balance child grant', () => {
   const record = patient({ balance: 425000, address: 'Private address', mobile: '09120000000' });
+  const pageAndRecord = ['access_patients_page', 'view_patients', 'open_patient_record'];
   const [allowed] = JSON.parse(sanitizePatientList([record], {
     role: 'receptionist',
-    permissions: ['create_payments', 'view_patient_payment_balance'],
+    permissions: [...pageAndRecord, 'view_patient_payment_balance'],
   }));
   assert.equal(allowed.balance, 425000);
-  assert.equal(allowed.address, undefined);
-  assert.equal(allowed.mobile, '');
+  assert.equal(allowed.installmentBalance, 0);
+  assert.equal(allowed.address, 'Private address');
+  assert.equal(allowed.mobile, '09120000000');
   assert.equal(allowed.nationalId, '');
 
-  const [hidden] = JSON.parse(sanitizePatientList([record], {
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
     role: 'receptionist',
-    permissions: ['create_payments'],
-  }));
-  assert.equal(hidden.balance, 0);
+    permissions: ['create_payments', 'view_patient_payment_balance'],
+  })), []);
 });
 
 
@@ -3955,7 +3948,7 @@ test('treatment record visibility and mutation permissions remain granular and c
   }, undefined, today), /مجوز لازم/);
 });
 
-test('receptionist profile returns referral-only insurer references and patient-scoped installment access', () => {
+test('receptionist insurer lookup remains separate from the Patients record collection', () => {
   const receptionist = {
     role: 'receptionist',
     permissions: permissionRegistry.roleTemplates.receptionist,
@@ -3969,7 +3962,9 @@ test('receptionist profile returns referral-only insurer references and patient-
     { id: 'ins-active', name: 'Insurer Active', contractNumber: 'PRIVATE-1', validityJalali: '1406/01/01', capAmount: 9000, isActive: true },
     { id: 'ins-inactive', name: 'Insurer Inactive', contractNumber: 'PRIVATE-2', validityJalali: '1406/01/01', capAmount: 8000, isActive: false },
   ];
-  assert.deepEqual(JSON.parse(sanitizeInsurerList(JSON.stringify(insurerRows), receptionist)), [
+  assert.deepEqual(JSON.parse(sanitizeInsurerList(JSON.stringify(insurerRows), {
+    role: 'receptionist', permissions: ['create_treatments'],
+  })), [
     { id: 'ins-active', name: 'Insurer Active', isActive: true },
   ]);
 
@@ -3979,26 +3974,28 @@ test('receptionist profile returns referral-only insurer references and patient-
     balance: 4500, insuranceNumber: 'INS-PRIVATE', isActive: true,
     referralLetters: [{ id: 'ref-1', insurerId: 'ins-active', insurerName: 'Insurer Active', number: 'R-1', dateJalali: '1405/08/01' }],
   }];
-  const projected = JSON.parse(sanitizePatientList(JSON.stringify(patientRows), receptionist))[0];
-  assert.equal(projected.nationalId, '');
-  assert.equal(projected.insuranceNumber, undefined);
-  assert.equal(projected.balance, 4500);
-  assert.equal(projected.referralLetters[0].number, 'R-1');
+  assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify(patientRows), receptionist)), []);
 });
 
 
-test('receptionist national ID grant is exposed by the Main-process patient projection only with its dedicated grant', () => {
+test('receptionist national ID grant is exposed only inside an opened patient record', () => {
   const source = patient({ id: 'p-receptionist-id', nationalId: '1234567890' });
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
   const [permitted] = JSON.parse(sanitizePatientList([source], {
     role: 'receptionist',
-    permissions: ['view_patients', 'view_national_id'],
+    permissions: [...base, 'view_national_id'],
   }));
   const [restricted] = JSON.parse(sanitizePatientList([source], {
     role: 'receptionist',
-    permissions: ['view_patients'],
+    permissions: base,
+  }));
+  const [directoryOnly] = JSON.parse(sanitizePatientList([source], {
+    role: 'receptionist',
+    permissions: ['access_patients_page', 'view_patients', 'view_patient_list', 'view_national_id'],
   }));
   assert.equal(permitted.nationalId, '1234567890');
   assert.equal(restricted.nationalId, '');
+  assert.equal(directoryOnly.nationalId, '');
 });
 
 
