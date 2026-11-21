@@ -784,7 +784,7 @@ export const PatientsPage: React.FC = () => {
                           )}
                           <td className="py-3 text-center">
                             {p.isActive ? (
-                              {canOpenPatientRecord && (
+                              canOpenPatientRecord ? (
                                 <button
                                   onClick={() => {
                                     setActivePatient(p);
@@ -796,7 +796,7 @@ export const PatientsPage: React.FC = () => {
                                 >
                                   مشاهده پرونده
                                 </button>
-                              )}
+                              ) : null
                             ) : (
                               <span className="text-[#85869A]">پرونده غیرفعال</span>
                             )}
