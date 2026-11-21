@@ -3040,7 +3040,7 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
     const financialSnapshotUnchanged = previousClaim &&
       (previousClaim.acceptedAmount ?? 0) === (claim.acceptedAmount ?? 0) &&
       (previousClaim.rejectedAmount ?? 0) === (claim.rejectedAmount ?? 0) &&
-      (previousClaim.managerDecision ?? undefined) === (claim.managerDecision ?? undefined) &&
+      previousClaim.managerDecision === claim.managerDecision &&
       Boolean(previousClaim.isInsuranceOnly) === Boolean(claim.isInsuranceOnly);
     const unchangedHistoricalOverage = Boolean(previousClaim) &&
       financialSnapshotUnchanged &&
