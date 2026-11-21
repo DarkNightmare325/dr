@@ -1126,17 +1126,12 @@ test('hierarchical permission selection adds ancestors and removing a parent cle
   const nested = normalizePermissionTreeSelection(['edit_referral_letters']);
   assert.equal(hasCompletePermissionTreeSelection(nested), true);
   assert.deepEqual(nested, [
-    'access_patients_page', 'view_patients', 'view_patient_search', 'view_patient_list',
-    'open_patient_record', 'view_patient_page_header', 'create_patients',
-    'view_patient_medical_history', 'edit_patient_medical_history',
-    'view_appointments', 'print_appointments', 'view_treatments',
-    'view_all_treatments', 'edit_treatments', 'delete_treatments',
-    'edit_treatment_financials', 'print_treatments', 'view_hidden_treatments',
-    'manage_hidden_treatments', 'view_insurance_only_treatments', 'edit_insurance_only_treatments',
-    'view_payments', 'edit_payments', 'delete_payments', 'print_payments',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
-    'delete_referral_letters', 'print_referral_letters'
-  ].filter(permission => nested.includes(permission)));
+    'access_patients_page',
+    'view_patients',
+    'open_patient_record',
+    'view_referral_letters',
+    'edit_referral_letters',
+  ]);
   assert.ok(nested.includes('open_patient_record'));
   assert.ok(nested.includes('view_referral_letters'));
   assert.ok(nested.includes('edit_referral_letters'));

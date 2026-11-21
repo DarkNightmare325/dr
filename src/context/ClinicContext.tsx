@@ -48,16 +48,6 @@ import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizeP
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
-type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
-const collectPermissionTreeIds = (node: PermissionTreeNode): string[] => [
-  node.permission,
-  ...(node.children || []).flatMap(collectPermissionTreeIds),
-];
-const ACTIVE_PERMISSION_ID_SET = new Set<string>(
-  Object.values(permissionRegistry.permissionTree).flatMap(node =>
-    collectPermissionTreeIds(node as PermissionTreeNode)
-  )
-);
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
 const permissionAllowedForRole = (permission: string, role: string) => {
   const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];

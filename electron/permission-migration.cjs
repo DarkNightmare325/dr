@@ -94,11 +94,6 @@ function normalizePermissions(user) {
 
   const source = Array.isArray(user.permissions) ? [...user.permissions] : [];
   const schemaVersion = user.permissionSchemaVersion ?? 0;
-  if (schemaVersion < PERMISSION_SCHEMA_VERSION) {
-    return user.role === 'tech_admin' && source.includes('manage_features')
-      ? ['manage_features']
-      : [];
-  }
   if (schemaVersion < 17) {
     return user.role === 'tech_admin' && source.includes('manage_features')
       ? ['manage_features']
