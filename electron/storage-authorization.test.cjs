@@ -780,14 +780,42 @@ test('financial permissions may update only the patient ledger summary fields', 
   }, new Map(), new Map([[1, 200]])))[0].balance, 200);
 });
 
+test('Main reconciles redacted debt and installment balances from validated financial deltas', () => {
+  const original = [patient({ balance: 500000, installmentBalance: 300000 })];
+  const redactedSnapshot = [patient({ firstName: 'Updated', balance: 0, installmentBalance: 0 })];
+  const receptionist = { role: 'receptionist', permissions: ['edit_patients', 'create_treatments'] };
+
+  const ordinaryEdit = JSON.parse(mergePatientUpdates(original, redactedSnapshot, receptionist));
+  assert.equal(ordinaryEdit[0].firstName, 'Updated');
+  assert.equal(ordinaryEdit[0].balance, 500000);
+  assert.equal(ordinaryEdit[0].installmentBalance, 300000);
+
+  const financialWrite = JSON.parse(mergePatientUpdates(
+    original, redactedSnapshot, receptionist,
+    new Map([[1, 80000]]),
+    new Map([[1, 125000]]),
+  ));
+  assert.equal(financialWrite[0].balance, 625000);
+  assert.equal(financialWrite[0].installmentBalance, 220000);
+
+  assert.throws(() => mergePatientUpdates(
+    original, [patient({ balance: 999999, installmentBalance: 300000 })],
+    { role: 'receptionist', permissions: ['edit_patients', 'view_patient_payment_balance'] },
+  ), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
+});
+
 test('edit-patient permission cannot bypass separate ledger and last-visit permissions', () => {
   const original = [patient()];
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ firstName: 'Edited' })], {
     role: 'assistant', permissions: ['edit_patients'],
   }))[0].firstName, 'Edited');
-  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
+  const [hiddenLedger] = JSON.parse(mergePatientUpdates(original, [patient({ balance: 900000 })], {
     role: 'assistant', permissions: ['edit_patients'],
-  }), /مانده مالی|پرداخت معتبر/);
+  }));
+  assert.equal(hiddenLedger.balance, original[0].balance);
+  assert.throws(() => mergePatientUpdates(original, [patient({ balance: 900000 })], {
+    role: 'assistant', permissions: ['edit_patients', 'view_patient_payment_balance'],
+  }), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
   assert.throws(() => mergePatientUpdates(original, [patient({ lastVisitJalali: '1405/08/20' })], {
     role: 'assistant', permissions: ['edit_patients'],
   }), /آخرین مراجعه/);
