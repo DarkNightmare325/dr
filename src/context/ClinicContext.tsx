@@ -1243,10 +1243,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       const canUpdateReferralMaterials = hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'submit_insurance_claims');
       if (!materialOnlyUpdate || !canUpdateReferralMaterials) {
-        const previousCount = previousLetters.length;
-        const nextCount = nextLetters.length;
-        const permission = nextCount === previousCount + 1 ? 'create_referral_letters' : 'edit_referral_letters';
-        if (!requirePermission(permission, 'معرفی‌نامه بیمار', permission === 'create_referral_letters' ? 'ثبت معرفی‌نامه' : 'ویرایش معرفی‌نامه')) return false;
+        const previousIds = new Set(previousLetters.map(letter => letter.id));
+        const nextIds = new Set(nextLetters.map(letter => letter.id));
+        const addedCount = nextLetters.filter(letter => !previousIds.has(letter.id)).length;
+        const removedCount = previousLetters.filter(letter => !nextIds.has(letter.id)).length;
+        const permission = addedCount === 1 && removedCount === 0
+          ? 'create_referral_letters'
+          : removedCount === 1 && addedCount === 0
+            ? 'delete_referral_letters'
+            : 'edit_referral_letters';
+        const actionLabel = permission === 'create_referral_letters'
+          ? 'ثبت معرفی‌نامه'
+          : permission === 'delete_referral_letters'
+            ? 'حذف معرفی‌نامه'
+            : 'ویرایش معرفی‌نامه';
+        if (!requirePermission(permission, 'معرفی‌نامه بیمار', actionLabel)) return false;
       }
     } else if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
     if (!existingPatient || !existingPatient.isActive) return false;
@@ -1305,6 +1316,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             createdAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`,
           } satisfies PatientReferralLetter,
         ];
+      } else if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length - 1) {
+        const removedIndex = previousLetters.findIndex((letter, index) =>
+          !nextLetters.some(nextLetter => nextLetter.id === letter.id)
+        );
+        const removalIsOnlyChange = removedIndex >= 0 && nextLetters.every((letter, index) =>
+          JSON.stringify(letter) === JSON.stringify(previousLetters[index < removedIndex ? index : index + 1])
+        );
+        if (!removalIsOnlyChange) {
+          logAuditEvent('پرونده بیماران', 'رد حذف معرفی‌نامه', 'فقط حذف یک معرفی‌نامه در هر عملیات مجاز است و سوابق دیگر باید بدون تغییر باقی بمانند.', `شناسه ${patientId}`, 'failure');
+          return false;
+        }
+        normalizedUpdates.referralLetters = nextLetters;
       } else if (Array.isArray(nextLetters) && nextLetters.length === previousLetters.length) {
         const changedIndexes = previousLetters
           .map((letter, index) => JSON.stringify(letter) === JSON.stringify(nextLetters[index]) ? -1 : index)
@@ -1346,7 +1369,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : letter
         );
       } else {
-        logAuditEvent('پرونده بیماران', 'رد تغییر سوابق معرفی‌نامه', 'معرفی‌نامه‌های قبلی قابل حذف، جابه‌جایی یا تغییر مشخصات نیستند.', `شناسه ${patientId}`, 'failure');
+        logAuditEvent('پرونده بیماران', 'رد تغییر سوابق معرفی‌نامه', 'معرفی‌نامه‌های قبلی فقط با مجوز مستقل حذف قابل حذف هستند؛ جابه‌جایی یا تغییر مشخصات اصلی مجاز نیست.', `شناسه ${patientId}`, 'failure');
         return false;
       }
     }

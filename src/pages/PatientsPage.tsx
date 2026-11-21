@@ -130,11 +130,11 @@ export const PatientsPage: React.FC = () => {
     (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const).some((permission) => hasPermission(currentUser, permission));
   const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
-  const canViewReferralLetters = canViewInsurance || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_referral_letters') ||
-    hasPermission(currentUser, 'create_referral_letters') || hasPermission(currentUser, 'edit_referral_letters') ||
-    hasPermission(currentUser, 'submit_insurance_claims');
-  const canCreateReferralLetters = hasPermission(currentUser, 'create_referral_letters');
-  const canEditReferralLetters = hasPermission(currentUser, 'edit_referral_letters');
+  const canViewReferralLetters = hasPermission(currentUser, 'view_referral_letters');
+  const canCreateReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'create_referral_letters');
+  const canEditReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'edit_referral_letters');
+  const canDeleteReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'delete_referral_letters');
+  const canPrintReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'print_referral_letters');
 
   const maskNationalId = (nid: string) =>
     canViewFullNationalId ? toPersianDigits(nid) : toPersianDigits(maskIranianNationalId(nid));
@@ -235,6 +235,18 @@ export const PatientsPage: React.FC = () => {
       return;
     }
     clearReferralLetterDrafts(letterId);
+  };
+
+  const handleDeleteReferralLetter = (letterId: string) => {
+    if (!activePatient || !canDeleteReferralLetters) return;
+    if (!confirm('این معرفی‌نامه از پرونده بیمار حذف شود؟')) return;
+    const previousLetters = activePatient.referralLetters ?? [];
+    const nextLetters = previousLetters.filter(letter => letter.id !== letterId);
+    if (nextLetters.length !== previousLetters.length - 1) return;
+    const updated = updatePatient(activePatient.id, { referralLetters: nextLetters });
+    if (!updated) {
+      alert('حذف معرفی‌نامه انجام نشد. مجوز یا وضعیت پرونده را بررسی کنید.');
+    }
   };
 
   const handleAddReferralLetter = () => {
@@ -1014,8 +1026,9 @@ export const PatientsPage: React.FC = () => {
               </div>
             </div>
             {canViewReferralLetters && (
-              <section className="mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
+              <section className="patient-referral-letters-print-surface mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#2B2D39] px-4 py-4">
+                  {canPrintReferralLetters && <button type="button" onClick={() => printElement('.patient-referral-letters-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#242631] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ معرفی‌نامه‌ها</button>}
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#9CCBFA]/25 bg-[#59A7F5]/15 text-[#59A7F5]">
                       <Shield size={19} />
@@ -1088,7 +1101,7 @@ export const PatientsPage: React.FC = () => {
                     const capDraftAmount = capDraft.trim() ? parseCurrencyNumber(capDraft) : undefined;
                     const capChanged = hasUnsavedCap && capDraftAmount !== letter.insuranceCapAmount;
                     return (
-                      <div key={letter.id} className={`grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
+                      <div key={letter.id} className={`patient-referral-letter-print-${index} grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
                         <div className="flex min-w-0 items-start gap-3">
                           <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isLatest ? 'bg-[#59A7F5]/15 text-[#59A7F5]' : 'bg-[#30313D] text-[#A6A5B5]'}`}>
                             <FileText size={16} />
@@ -1103,6 +1116,12 @@ export const PatientsPage: React.FC = () => {
                               <span>تاریخ: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.dateJalali)}</strong></span>
                               <span>سقف تعهد: <strong className="font-semibold text-[#D4D2DE]">{letter.insuranceCapAmount != null ? `${formatToman(letter.insuranceCapAmount)} ریال` : 'برای سوابق قدیمی ثبت نشده'}</strong></span>
                             </div>
+                            {(canPrintReferralLetters || canDeleteReferralLetters) && (
+                              <div className="no-print mt-2 flex flex-wrap gap-2">
+                                {canPrintReferralLetters && <button type="button" onClick={() => printElement(`.patient-referral-letter-print-${index}`)} className="rounded-lg border border-[#3D4050] px-2.5 py-1.5 text-[10px] font-semibold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={12} className="inline ml-1" />چاپ</button>}
+                                {canDeleteReferralLetters && <button type="button" onClick={() => handleDeleteReferralLetter(letter.id)} className="rounded-lg border border-[#EF7B86]/25 px-2.5 py-1.5 text-[10px] font-semibold text-[#EF8B96] hover:bg-[#3A2930]"><Trash2 size={12} className="inline ml-1" />حذف</button>}
+                              </div>
+                            )}
                           </div>
                         </div>
 

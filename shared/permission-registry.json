@@ -796,6 +796,16 @@
       "module": "patients",
       "label": "edit patient medical history",
       "legacy": false
+    },
+    "delete_referral_letters": {
+      "module": "patients",
+      "label": "delete patient referral letters",
+      "legacy": false
+    },
+    "print_referral_letters": {
+      "module": "patients",
+      "label": "print patient referral letters",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -1090,6 +1100,16 @@
               "id": "referral-edit",
               "label": "ویرایش اطلاعات معرفی‌نامه بیمه",
               "permission": "edit_referral_letters"
+            },
+            {
+              "id": "referral-delete",
+              "label": "حذف معرفی‌نامه بیمه",
+              "permission": "delete_referral_letters"
+            },
+            {
+              "id": "referral-print",
+              "label": "چاپ معرفی‌نامه بیمه",
+              "permission": "print_referral_letters"
             }
           ]
         }

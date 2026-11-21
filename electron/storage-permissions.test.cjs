@@ -471,3 +471,16 @@ test('receptionist template has no storage access until its modules are rebuilt'
 
   assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });
+
+test('patient medical-history reads do not authorize patient writes', () => {
+  for (const permission of ['view_patient_medical_history', 'edit_patient_medical_history']) {
+    const user = { role: 'doctor', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), true, permission + ' needs patient lookup data');
+    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, permission + ' is not a base patient-edit grant');
+  }
+});
+
+test('referral deletion updates the patient collection only with its dedicated grant', () => {
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_referral_letters'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_referral_letters'] }, 'patients', 'write'), false);
+});

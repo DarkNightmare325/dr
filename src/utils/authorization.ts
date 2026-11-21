@@ -138,9 +138,13 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
   'view_all_patients',
   'edit_patients',
+  'view_patient_medical_history',
+  'edit_patient_medical_history',
   'view_referral_letters',
   'create_referral_letters',
   'edit_referral_letters',
+  'delete_referral_letters',
+  'print_referral_letters',
   'view_financial_balance',
   'view_appointments',
   'create_appointments',
@@ -338,7 +342,8 @@ export function filterPatientUpdatesByPermission(
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
         return hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-          hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
+          hasPermission(user, 'delete_referral_letters') ||
+          hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
@@ -388,9 +393,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
 
   const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
-  const canViewReferralLetters = canViewInsurance || hasPermission(user, 'view_referral_letters') ||
-    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-    hasPermission(user, 'submit_insurance_claims');
+  const canViewReferralLetters = hasPermission(user, 'view_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history') || hasPermission(user, 'edit_patient_medical_history');

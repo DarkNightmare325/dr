@@ -1099,3 +1099,19 @@ test('patient medical history visibility and editing are separate from treatment
   assert.deepEqual(filterPatientCreationFieldsByPermission(medicalViewer, attemptedEdit), {});
   assert.deepEqual(filterPatientCreationFieldsByPermission(medicalEditor, attemptedEdit), attemptedEdit);
 });
+
+test('referral letters require their own view permission and separate operation grants', () => {
+  const referralPatient = {
+    id: 'referral-1', fileNumber: 21, nationalId: '0012345678', firstName: 'نمونه', lastName: 'بیمار',
+    gender: 'زن', mobile: '09120000000', primaryDoctorId: 'doc-1', primaryDoctorName: 'پزشک',
+    registrationDateJalali: '1405/01/01', lastVisitJalali: '1405/01/01', balance: 0, isActive: true,
+    referralLetters: [{ id: 'letter-1', insurerId: 'ins-1', insurerName: 'بیمه', number: '123', dateJalali: '1405/01/01', createdAtJalali: '1405/01/01' }],
+  } as unknown as import('../types').Patient;
+  const actionOnly = { role: 'assistant', permissions: ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'print_referral_letters'] } as const;
+  const viewer = { role: 'assistant', permissions: ['view_referral_letters'] } as const;
+  const editor = { role: 'assistant', permissions: ['view_referral_letters', 'edit_referral_letters'] } as const;
+  assert.equal(redactPatientForPermission(actionOnly, referralPatient).referralLetters, undefined);
+  assert.equal(redactPatientForPermission(viewer, referralPatient).referralLetters?.length, 1);
+  assert.equal(filterPatientUpdatesByPermission(viewer, { referralLetters: [] }).referralLetters, undefined);
+  assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }).referralLetters, []);
+});
