@@ -423,6 +423,10 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
     Object.entries(data).filter(([field]) => {
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
+      if (requiredPermission === 'edit_patient_medical_history') {
+        return hasPermission(user, 'view_patient_medical_history') &&
+          hasPermission(user, 'edit_patient_medical_history');
+      }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
   ) as T;

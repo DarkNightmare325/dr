@@ -44,7 +44,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, canViewPatientAccountBalances as hasPatientBalanceVisibility, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
@@ -1102,7 +1102,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
-    const canSearchPatientRecords = canExposeClinicData && canAccessPatientRecords(currentUser);
+    const canSearchPatientRecords = canExposeClinicData &&
+      hasPermission(currentUser, 'access_patients_page') &&
+      hasPermission(currentUser, 'view_patients') &&
+      hasPermission(currentUser, 'view_patient_search') &&
+      canAccessPatientRecords(currentUser);
     if (!canSearchPatientRecords) {
       logAuditEvent('پرونده بیماران', 'رد جستجوی بدون مجوز', 'این حساب مجوز مشاهده پرونده یا استفاده از ماژول وابسته به بیمار را ندارد.', undefined, 'failure');
       return { found: false, patients: [], error: 'دسترسی به جستجوی پرونده برای این حساب فعال نیست.' };
@@ -3738,20 +3742,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientUsers = canExposeClinicData && canViewUserDirectory
     ? users.map((user) => sanitizeUserForClient(user, canInspectUserPermissions))
     : [];
-  const canViewPatientDirectory = hasPermission(currentUser, 'view_patient_list') &&
-    hasPermission(currentUser, 'view_patients');
-  const canViewPatientBalances = hasPatientBalanceVisibility(currentUser);
-  const visiblePatientRows = canViewPatientDirectory ? patients : canViewPatientBalances
-    ? patients.filter((patient) => (patient.balance || 0) !== 0 || (patient.installmentBalance || 0) !== 0)
-    : [];
-  const clientPatients = exposeRecordsToClient(canExposeClinicData, visiblePatientRows.map(projectPatient));
-  const clientActivePatient = canExposeClinicData && activePatient ? projectPatient(activePatient) : null;
-  const canViewAppointments = (['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'] as const)
-    .some(permission => hasPermission(currentUser, permission));
-  const canViewTreatments = (['view_treatments', 'view_all_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] as const)
-    .some(permission => hasPermission(currentUser, permission));
-  const canViewPayments = (['view_payments', 'view_all_payments', 'view_accounting', 'edit_payments', 'delete_payments', 'approve_payments'] as const)
-    .some(permission => hasPermission(currentUser, permission));
+  const canViewPatientDirectory = hasPermission(currentUser, 'access_patients_page') &&
+    hasPermission(currentUser, 'view_patients') &&
+    hasPermission(currentUser, 'view_patient_list');
+  const visiblePatientRows = canViewPatientDirectory ? patients : [];
+  const clientPatients = exposeRecordsToClient(canExposeClinicData && canViewPatientDirectory, visiblePatientRows.map(projectPatient));
+  const canOpenPatientRecord = canExposeClinicData &&
+    hasPermission(currentUser, 'access_patients_page') &&
+    hasPermission(currentUser, 'view_patients') &&
+    hasPermission(currentUser, 'open_patient_record');
+  const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
+  const canViewAppointments = hasPermission(currentUser, 'view_appointments');
+  const canViewTreatments = hasPermission(currentUser, 'view_treatments');
+  const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
@@ -3789,7 +3792,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const installmentSelectionFileNumber = useRef<number | null>(null);
   const selectActivePatient = useCallback((candidate: Patient | null) => {
     const state = patientSelectionState.current;
-    if (!state.canExposeClinicData || !candidate || !canAccessPatientRecords(state.currentUser)) {
+    const canOpenPatientRecord = Boolean(state.currentUser &&
+      hasPermission(state.currentUser, 'access_patients_page') &&
+      hasPermission(state.currentUser, 'view_patients') &&
+      hasPermission(state.currentUser, 'open_patient_record'));
+    if (!state.canExposeClinicData || !candidate || !canOpenPatientRecord) {
       setActivePatient(null);
       setActiveReferralLetterId(null);
       installmentSelectionFileNumber.current = null;
