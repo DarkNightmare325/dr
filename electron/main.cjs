@@ -40,8 +40,8 @@ const crypto = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
-const { ClinicAuthService, verifyPassword, MANAGER_PERMISSIONS, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
-const { migratePermissionSchema } = require('./permission-migration.cjs');
+const { ClinicAuthService, verifyPassword } = require('./auth-service.cjs');
+const { migratePermissionSchema, ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
 const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
@@ -821,7 +821,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     }
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(
       store.getItem('doctor_commission_payments'), value, session, store.getItem('users'));
-    if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, MANAGER_PERMISSIONS);
+    if (key === 'users') value = mergeSafeUserUpdates(store.getItem('users'), JSON.parse(value), session, ACTIVE_PERMISSION_IDS);
     if (key === 'audit') value = mergeSafeAuditUpdates(store.getItem('audit'), JSON.parse(value), session, store.getItem('users'));
     if (key === 'workday') value = preserveWorkDaySnapshot(store, JSON.parse(value), session);
     if (key === 'installment_plans') assertSingleInstallmentWriteAllowed(session);

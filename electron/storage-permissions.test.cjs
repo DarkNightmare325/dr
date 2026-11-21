@@ -201,10 +201,13 @@ test('insurance workflow grants provide only the patient and worklist reads requ
   assert.equal(hasKeyPermission(viewInsurance, 'claims', 'write'), false);
 });
 
-test('insurance manager permission template includes submission and payment workflow defaults', () => {
+test('role templates grant only active page-tree capabilities and preserve the global technical feature lock', () => {
   const registry = require('../shared/permission-registry.json');
-  assert.ok(registry.roleTemplates.insurance_manager.includes('submit_insurance_claims'));
-  assert.ok(registry.roleTemplates.insurance_manager.includes('receive_insurance_payments'));
+  assert.deepEqual(registry.roleTemplates.receptionist, []);
+  assert.deepEqual(registry.roleTemplates.doctor, []);
+  assert.deepEqual(registry.roleTemplates.insurance_manager, []);
+  assert.deepEqual(registry.roleTemplates.accountant, []);
+  assert.deepEqual(registry.roleTemplates.tech_admin, ['manage_features']);
 });
 
 

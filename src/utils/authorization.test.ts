@@ -89,8 +89,12 @@ test('hidden-treatment management is explicit and independent from insurance vie
 });
 
 test('only implemented delegable permissions can be assigned to staff accounts', () => {
-  assert.equal(canAssignPermission('view_treatments'), true);
-  assert.equal(canAssignPermission('create_treatments'), true);
+  assert.equal(canAssignPermission('access_patients_page'), true);
+  assert.equal(canAssignPermission('view_patient_search'), true);
+  assert.equal(canAssignPermission('create_patients'), true);
+  assert.equal(canAssignPermission('manage_features'), true);
+  assert.equal(canAssignPermission('view_treatments'), false);
+  assert.equal(canAssignPermission('create_treatments'), false);
   assert.equal(canAssignPermission('create_users'), false);
   assert.equal(canAssignPermission('manage_settings'), false);
   assert.equal(canAssignPermission('manage_accounting'), false);
@@ -100,7 +104,7 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('manage_settings'), 'manager-only');
   assert.equal(getPermissionAssignmentRestriction('manage_accounting'), 'unavailable');
   for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
-    assert.equal(getPermissionAssignmentRestriction(permission), null, permission + ' must be assignable');
+    assert.equal(canAssignPermission(permission), false, permission + ' is inactive until the insurance page is rebuilt');
   }
   assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });

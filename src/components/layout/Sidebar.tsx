@@ -46,7 +46,7 @@ export const Sidebar: React.FC = () => {
       label: 'پرونده بیماران',
       icon: <Users size={19} />,
       featureKey: 'module_patients',
-      requiredPermission: 'view_patients',
+      requiredPermission: 'access_patients_page',
     },
     {
       id: 'appointments',

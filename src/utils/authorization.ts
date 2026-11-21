@@ -11,10 +11,21 @@ export function isKnownPermission(permission: string): permission is Permission 
 const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.systemOnly || []);
+type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
+const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
+  node.permission,
+  ...(node.children || []).flatMap(collectActivePermissionIds),
+];
+const ACTIVE_PERMISSION_IDS = new Set<string>(
+  Object.values(permissionRegistry.permissionTree).flatMap(node =>
+    collectActivePermissionIds(node as PermissionTreeNode)
+  )
+);
 
 /** Only permissions backed by an implemented, delegable workflow may be assigned to non-manager accounts. */
 export function canAssignPermission(permission: string): permission is Permission {
   return isKnownPermission(permission) &&
+    ACTIVE_PERMISSION_IDS.has(permission) &&
     !MANAGER_ONLY_PERMISSIONS.has(permission) &&
     !UNAVAILABLE_PERMISSIONS.has(permission) &&
     !SYSTEM_ONLY_PERMISSIONS.has(permission);
