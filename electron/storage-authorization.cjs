@@ -781,31 +781,32 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     // The Renderer may receive zeroed balances when it lacks a balance-view grant.
     // Derive valid ledger changes from Main-validated financial records and preserve
     // the stored ledger for unrelated edits instead of trusting a redacted snapshot.
-    const canViewPatientLedgerBalances = session.role === 'manager' ||
-      session.permissions.includes('view_financial_balance') ||
-      session.permissions.includes('view_patient_payment_balance');
-    const patientBalanceDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
-    if (patientBalanceDelta !== undefined) {
-      const previousBalance = previous.balance ?? 0;
-      const expectedBalance = previousBalance + patientBalanceDelta;
-      if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
-        throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+    if (session.role !== 'manager') {
+      const canViewPatientLedgerBalances = session.permissions.includes('view_financial_balance') ||
+        session.permissions.includes('view_patient_payment_balance');
+      const patientBalanceDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
+      if (patientBalanceDelta !== undefined) {
+        const previousBalance = previous.balance ?? 0;
+        const expectedBalance = previousBalance + patientBalanceDelta;
+        if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
+          throw new Error('مانده بدهی ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+        }
+        candidate.balance = expectedBalance;
+      } else if (!canViewPatientLedgerBalances) {
+        candidate.balance = previous.balance ?? 0;
       }
-      candidate.balance = expectedBalance;
-    } else if (!canViewPatientLedgerBalances) {
-      candidate.balance = previous.balance ?? 0;
-    }
 
-    const installmentBalanceDelta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber);
-    if (installmentBalanceDelta !== undefined) {
-      const previousBalance = previous.installmentBalance ?? 0;
-      const expectedBalance = Math.max(0, previousBalance - installmentBalanceDelta);
-      if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
-        throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+      const installmentBalanceDelta = authorizedInstallmentBalanceDeltas.get(previous.fileNumber);
+      if (installmentBalanceDelta !== undefined) {
+        const previousBalance = previous.installmentBalance ?? 0;
+        const expectedBalance = Math.max(0, previousBalance - installmentBalanceDelta);
+        if (!Number.isSafeInteger(previousBalance) || !Number.isSafeInteger(expectedBalance)) {
+          throw new Error('مانده اقساط ذخیره‌شده یا تغییر محاسبه‌شده معتبر نیست.');
+        }
+        candidate.installmentBalance = expectedBalance;
+      } else if (!canViewPatientLedgerBalances) {
+        candidate.installmentBalance = previous.installmentBalance ?? 0;
       }
-      candidate.installmentBalance = expectedBalance;
-    } else if (!canViewPatientLedgerBalances) {
-      candidate.installmentBalance = previous.installmentBalance ?? 0;
     }
 
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>

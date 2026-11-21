@@ -804,6 +804,14 @@ test('Main reconciles redacted debt and installment balances from validated fina
   ), /تغییر مانده بدهی\/مالی فقط در برابر عملیات مالی معتبر/);
 });
 
+test('manager keeps the existing ability to correct patient ledger balances directly', () => {
+  const original = [patient({ balance: 500000, installmentBalance: 300000 })];
+  const adjusted = [patient({ balance: 700000, installmentBalance: 250000 })];
+  const [saved] = JSON.parse(mergePatientUpdates(original, adjusted, { role: 'manager', permissions: [] }));
+  assert.equal(saved.balance, 700000);
+  assert.equal(saved.installmentBalance, 250000);
+});
+
 test('edit-patient permission cannot bypass separate ledger and last-visit permissions', () => {
   const original = [patient()];
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ firstName: 'Edited' })], {
