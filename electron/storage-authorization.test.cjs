@@ -798,6 +798,15 @@ test('Main reconciles redacted debt and installment balances from validated fina
   assert.equal(financialWrite[0].balance, 625000);
   assert.equal(financialWrite[0].installmentBalance, 220000);
 
+  // A renderer that starts from the redacted zero balance may submit only the
+  // positive authorized delta. Main must still apply it to the real stored balance.
+  const redactedTreatmentWrite = JSON.parse(mergePatientUpdates(
+    original, [patient({ balance: 125000, installmentBalance: 0 })], receptionist,
+    new Map(), new Map([[1, 125000]]),
+  ));
+  assert.equal(redactedTreatmentWrite[0].balance, 625000);
+  assert.equal(redactedTreatmentWrite[0].installmentBalance, 300000);
+
   assert.throws(() => mergePatientUpdates(
     original, [patient({ balance: 999999, installmentBalance: 300000 })],
     { role: 'receptionist', permissions: ['edit_patients', 'view_patient_payment_balance'] },
