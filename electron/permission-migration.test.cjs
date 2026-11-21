@@ -120,6 +120,17 @@ test('malformed stored permission values stop migration without changing user da
   assert.equal(JSON.stringify(store.users()), before);
 });
 
+test('role-bound global feature lock is not retained on non-technical accounts', () => {
+  const store = makeStore([{
+    id: 'assistant', username: 'assistant', role: 'assistant',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['manage_features', 'access_patients_page'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, ['access_patients_page']);
+});
+
 test('schema migration is idempotent after the clean-slate migration', () => {
   const store = makeStore([{
     id: 'employee', username: 'employee', role: 'assistant', isActive: true, passwordHash: 'hash',

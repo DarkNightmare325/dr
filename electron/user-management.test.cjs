@@ -147,3 +147,13 @@ test('generic user persistence rejects legacy permissions even if a caller suppl
     ALL_PERMISSION_IDS,
   ), /فهرست مجوزها/);
 });
+
+test('global feature-lock grant is restricted to the technical manager role', () => {
+  const users = fixture();
+  users[1].role = 'assistant';
+  const incoming = structuredClone(users);
+  incoming[1].permissions = ['view_patient_search', 'manage_features'];
+  assert.throws(() => mergeSafeUserUpdates(
+    JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, ALL_PERMISSION_IDS,
+  ), /فهرست مجوزها/);
+});

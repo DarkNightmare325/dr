@@ -659,3 +659,24 @@ test('legacy permissions on a stored employee are filtered before creating an au
   assert.deepEqual(loggedIn.permissions, ['access_patients_page', 'view_patient_search', 'view_patients']);
   assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
 });
+
+test('only a technical manager account can receive the global feature-lock permission', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'owner', fullName: 'مدیر مطب', password: 'StrongOwnerPass!2026',
+  }, 703);
+  store.setItem('staff', JSON.stringify([
+    { id: 'staff-tech', fullName: 'مسئول فنی', role: 'tech_admin', status: 'active' },
+    { id: 'staff-assistant', fullName: 'دستیار', role: 'assistant', status: 'active' },
+  ]));
+  await assert.rejects(() => service.createUser(703, {
+    username: 'assistant', fullName: 'دستیار', role: 'assistant', roleTitle: 'دستیار',
+    staffId: 'staff-assistant', permissions: ['manage_features'], password: 'StrongPass!2026',
+  }), /فهرست مجوزها/);
+  const created = await service.createUser(703, {
+    username: 'techadmin', fullName: 'مسئول فنی', role: 'tech_admin', roleTitle: 'مسئول فنی',
+    staffId: 'staff-tech', permissions: ['manage_features'], password: 'StrongPass!2026',
+  });
+  assert.deepEqual(created.permissions, ['manage_features']);
+});
