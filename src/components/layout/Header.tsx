@@ -152,7 +152,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
             }}
             className="flex items-center gap-3 bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] py-1.5 px-3 rounded-xl transition-colors text-right"
           >
-            <div className="w-8 h-8 rounded-full bg-[#263B52] border border-[#59A7F5]/40 flex items-center justify-center text-sm">
+            <div className="w-8 h-8 rounded-full bg-[#2B2D39] border border-[#59A7F5]/40 flex items-center justify-center text-sm">
               {currentUser?.avatar || <UserIcon size={16} className="text-[#59A7F5]" />}
             </div>
             <div className="hidden sm:block">
