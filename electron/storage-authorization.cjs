@@ -2987,7 +2987,7 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
         billingLine.insurerId !== receipt.insurerId || billingLine.doctorId !== receipt.doctorId ||
         billingLine.doctorName !== receipt.doctorName ||
         typeof receipt.method !== 'string' || !receipt.method.trim() ||
-        !/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(date) ||
+        ! /^[0-9]{4}[/][0-9]{2}[/][0-9]{2}$/.test(date) ||
         !Number.isInteger(year) || year < 1200 || year > 1600 ||
         !Number.isInteger(month) || month < 1 || month > 12 ||
         !Number.isInteger(day) || day < 1 || day > 31 ||
