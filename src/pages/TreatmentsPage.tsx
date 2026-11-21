@@ -350,7 +350,7 @@ export const TreatmentsPage: React.FC = () => {
       insurerId: hasInsuranceCoverage ? selectedInsurerId : undefined,
       referralLetterId: selectedInsurerId ? latestReferralLetter?.id : undefined,
       isFreeByZeroFranchise,
-      isInsuranceOnly: currentUser?.role !== 'receptionist' && hasInsuranceCoverage ? isInsuranceOnly : false,
+      isInsuranceOnly: hasInsuranceCoverage ? isInsuranceOnly : false,
       insuranceClaimBaseAmount: hasInsuranceCoverage ? insuranceBaseAmount : undefined,
       insuranceClaimServiceName: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceName || actualServiceName) : undefined,
       insuranceClaimServiceCode: hasInsuranceCoverage ? (activeInsuranceTariff?.serviceCode || actualServiceCode) : undefined,
@@ -363,7 +363,7 @@ export const TreatmentsPage: React.FC = () => {
       insuranceShareBeforeCap: referralCapAdjustment?.insuranceShareBeforeCap,
       referralCapExcessToPatient: referralCapAdjustment?.excessToPatient,
       referralCapOverrunConfirmed: referralCapExcessToPatient > 0 ? true : undefined,
-      isHiddenFromReception: currentUser?.role === 'receptionist' ? false : isHiddenFromReception,
+      isHiddenFromReception,
       tariffVersion: activeTariff ? (isFreeByZeroFranchise && actualTariffType === 'insurance' ? `تعرفه آزاد · ${activeTariff.version}` : activeTariff.version) : 'ثبت دستی',
       notes,
     });
@@ -686,7 +686,7 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {currentUser?.role !== 'receptionist' && hasPermission(currentUser, 'view_insurance_only_treatments') && hasPermission(currentUser, 'create_insurance_only_treatments') && selectedInsurerId && !isFreeByZeroFranchise && (
+        {hasPermission(currentUser, 'view_insurance_only_treatments') && hasPermission(currentUser, 'create_insurance_only_treatments') && selectedInsurerId && !isFreeByZeroFranchise && (
           <label className="flex items-start gap-2 rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/5 px-3 py-3 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isInsuranceOnly} onChange={(e) => {
               const checked = e.target.checked;
@@ -731,7 +731,7 @@ export const TreatmentsPage: React.FC = () => {
           </div>
         )}
 
-        {currentUser?.role !== 'receptionist' && hasPermission(currentUser, 'view_hidden_treatments') && canManageHiddenTreatments(currentUser) && (
+        {hasPermission(currentUser, 'view_hidden_treatments') && canManageHiddenTreatments(currentUser) && (
           <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
             <input type="checkbox" checked={isHiddenFromReception} onChange={(e) => setIsHiddenFromReception(e.target.checked)} className="h-4 w-4 accent-amber-500" />
             مخفی از پذیرش
