@@ -789,7 +789,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ));
     saveManyToStorage(orderedChanges);
   }, [
-    canExposeClinicData, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
+    canExposeClinicData, currentUser, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments, inventory, inventoryTransactions,
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
