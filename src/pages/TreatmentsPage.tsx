@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
+import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient } from '../types';
@@ -483,11 +484,11 @@ export const TreatmentsPage: React.FC = () => {
         teethWithTreatments={teethHistory}
         canView={hasPermission(currentUser, 'view_dental_chart') || hasPermission(currentUser, 'create_treatments')}
         canSelect={hasPermission(currentUser, 'edit_dental_chart') || hasPermission(currentUser, 'create_treatments')}
-        canPrint={hasPermission(currentUser, 'view_dental_chart') && hasPermission(currentUser, 'print_dental_chart')}
+        canPrint={hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'view_dental_chart') && hasPermission(currentUser, 'print_dental_chart')}
       />
 
       {/* ===================== TREATMENT RECORDING FORM ===================== */}
-      <form onSubmit={(event) => { event.preventDefault(); handleSaveTreatment(); }} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5 text-xs">
+      {hasPermission(currentUser, 'create_treatments') && <form onSubmit={(event) => { event.preventDefault(); handleSaveTreatment(); }} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-5 text-xs">
         <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
           مشخصات درمان و محاسبات مالی
         </h3>
@@ -711,52 +712,24 @@ export const TreatmentsPage: React.FC = () => {
               </p>
             )}
             {referralCapAdjustment && referralCapAdjustment.excessToPatient > 0 && !isInsuranceOnly && (
-              <section role="status" aria-live="polite" className="col-span-full overflow-hidden rounded-2xl border border-amber-300/30 bg-gradient-to-l from-amber-300/[0.08] via-[#20222D] to-sky-300/[0.05]">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-amber-200/15 bg-amber-300/[0.04] px-4 py-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200/25 bg-amber-200/10 text-amber-200"><AlertTriangle size={18} /></span>
-                    <div>
-                      <p className="text-xs font-extrabold text-amber-100">هشدار سقف تعهد معرفی‌نامه</p>
-                      <p className="mt-1 text-[11px] leading-5 text-[#D7D6E0]">سهم بیمه از مانده سقف بیشتر است؛ مازاد فقط پس از تأیید شما به بدهی بیمار اضافه خواهد شد.</p>
-                    </div>
-                  </div>
-                  <span className="rounded-full border border-amber-200/20 bg-amber-200/10 px-3 py-1 text-[10px] font-bold text-amber-100">نیازمند تأیید</span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
-                    <span className="text-[10px] text-[#A6A5B5]">سهم بیمه پیش از اعمال سقف</span>
-                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-[#E5EDFF]">{formatToman(referralCapAdjustment.insuranceShareBeforeCap)} ریال</strong>
-                  </div>
-                  <div className="rounded-xl border border-sky-300/20 bg-sky-300/[0.06] p-3">
-                    <span className="text-[10px] text-sky-100/75">مانده قابل استفاده از سقف</span>
-                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-sky-200">{formatToman(referralCapAdjustment.remainingBefore)} ریال</strong>
-                  </div>
-                  <div className="rounded-xl border border-sky-300/25 bg-sky-300/[0.09] p-3">
-                    <span className="text-[10px] text-sky-100/75">مبلغی که بیمه می‌پردازد</span>
-                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-sky-100">{formatToman(referralCapAdjustment.insuranceShare)} ریال</strong>
-                  </div>
-                  <div className="rounded-xl border border-amber-300/25 bg-amber-300/[0.07] p-3">
-                    <span className="text-[10px] text-amber-100/75">مازاد منتقل‌شده به بیمار</span>
-                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-amber-100">{formatToman(referralCapAdjustment.excessToPatient)} ریال</strong>
-                  </div>
-                  <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
-                    <span className="text-[10px] text-[#A6A5B5]">سهم بیمار پس از اعمال سقف</span>
-                    <strong className="mt-1 block text-sm font-extrabold tabular-nums text-[#F4F3F8]">{formatToman(referralCapAdjustment.patientShare)} ریال</strong>
-                  </div>
-                  <div className="rounded-xl border border-emerald-300/25 bg-emerald-300/[0.07] p-3">
-                    <span className="text-[10px] text-emerald-100/75">افزایش بدهی پس از تخفیف و تأیید</span>
-                    <strong className="mt-1 block text-sm font-black tabular-nums text-emerald-200">{formatToman(netPayable)} ریال</strong>
-                  </div>
-                </div>
-                <p className="border-t border-[#3D4050]/80 px-4 py-2.5 text-[10px] leading-5 text-[#B9B8C8]">
-                  این مبلغ دریافت وجه نیست؛ فقط در صورت ثبت موفق درمان و تأیید نهایی، به مانده بدهی پرونده افزوده می‌شود.
-                </p>
-              </section>
+              <div className="col-span-full">
+                <ReferralCapBreakdown compact
+                  letterNumber={latestReferralLetter?.number}
+                  capAmount={latestReferralLetter?.insuranceCapAmount || 0}
+                  usedBefore={referralCapAdjustment.usedBefore}
+                  remainingBefore={referralCapAdjustment.remainingBefore}
+                  insuranceShareBeforeCap={referralCapAdjustment.insuranceShareBeforeCap}
+                  insuranceShare={referralCapAdjustment.insuranceShare}
+                  excessToPatient={referralCapAdjustment.excessToPatient}
+                  patientShareBeforeCap={referralCapAdjustment.patientShareBeforeCap}
+                  patientShare={referralCapAdjustment.patientShare}
+                  discount={discount}
+                  netPayable={netPayable}
+                />
+              </div>
             )}
-
           </div>
         )}
-
 
         {hasPermission(currentUser, 'view_hidden_treatments') && canManageHiddenTreatments(currentUser) && (
           <label className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-[#F4F3F8]">
@@ -788,7 +761,7 @@ export const TreatmentsPage: React.FC = () => {
             <span>{isSavingTreatment ? 'در حال ثبت درمان…' : 'ثبت نهایی درمان دندانپزشکی'}</span>
           </button>
         </div>
-      </form>
+      </form>}
 
       {showReferralCapConfirmation && referralCapAdjustment && latestReferralLetter && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-[#080910]/80 px-3 py-6 backdrop-blur-sm">
@@ -829,42 +802,21 @@ export const TreatmentsPage: React.FC = () => {
             </div>
 
             <div className="space-y-4 p-5">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
-                  <span className="text-[10px] text-[#A6A5B5]">سهم بیمه پیش از اعمال سقف</span>
-                  <strong className="mt-1 block text-sm tabular-nums text-[#DCEBFF]">{formatToman(referralCapAdjustment.insuranceShareBeforeCap)} ریال</strong>
-                </div>
-                <div className="rounded-xl border border-[#3D4050] bg-[#292B37] p-3">
-                  <span className="text-[10px] text-[#A6A5B5]">مانده سقف قابل استفاده</span>
-                  <strong className="mt-1 block text-sm tabular-nums text-sky-300">{formatToman(referralCapAdjustment.remainingBefore)} ریال</strong>
-                </div>
-                <div className="rounded-xl border border-sky-300/20 bg-sky-300/[0.06] p-3">
-                  <span className="text-[10px] text-[#A6A5B5]">پرداخت نهایی بیمه برای این خدمت</span>
-                  <strong className="mt-1 block text-sm tabular-nums text-sky-200">{formatToman(referralCapAdjustment.insuranceShare)} ریال</strong>
-                </div>
-                <div className="rounded-xl border border-amber-300/25 bg-amber-300/[0.07] p-3">
-                  <span className="text-[10px] text-[#A6A5B5]">مازاد منتقل‌شده به سهم بیمار</span>
-                  <strong className="mt-1 block text-sm tabular-nums text-amber-100">{formatToman(referralCapAdjustment.excessToPatient)} ریال</strong>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[#3D4050] bg-[#171922] p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <span className="text-xs font-semibold text-[#E7E6EE]">جزئیات محاسبه</span>
-                  <span className="text-[10px] text-[#85869A]">معرفی‌نامه {toPersianDigits(latestReferralLetter.number)}</span>
-                </div>
-                <dl className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-3"><dt className="text-[#A6A5B5]">مبلغ واقعی خدمت</dt><dd className="font-semibold tabular-nums text-[#E7E6EE]">{formatToman(gross)} ریال</dd></div>
-                  <div className="flex items-center justify-between gap-3"><dt className="text-[#A6A5B5]">سهم بیمار قبل از سقف</dt><dd className="font-semibold tabular-nums text-[#E7E6EE]">{formatToman(referralCapAdjustment.patientShareBeforeCap)} ریال</dd></div>
-                  <div className="flex items-center justify-between gap-3"><dt className="text-[#A6A5B5]">سهم بیمار بعد از سقف</dt><dd className="font-semibold tabular-nums text-[#E7E6EE]">{formatToman(referralCapAdjustment.patientShare)} ریال</dd></div>
-                  <div className="flex items-center justify-between gap-3"><dt className="text-[#A6A5B5]">تخفیف اعمال‌شده</dt><dd className="font-semibold tabular-nums text-[#E7E6EE]">{formatToman(discount)} ریال</dd></div>
-                  <div className="my-2 border-t border-[#3D4050]" />
-                  <div className="flex items-center justify-between gap-3"><dt className="font-bold text-emerald-200">مبلغ افزوده‌شونده به بدهی بیمار</dt><dd className="text-base font-black tabular-nums text-emerald-200">{formatToman(netPayable)} ریال</dd></div>
-                </dl>
-              </div>
-
-              <div className="rounded-lg border border-amber-300/15 bg-amber-300/[0.05] px-3 py-2 text-[10px] leading-5 text-amber-100/80">
-                این تأیید فقط برای همین خدمت و همین محاسبه است. مبلغ بالا وجه دریافتی نیست؛ پس از ثبت موفق درمان به مانده بدهی بیمار افزوده می‌شود. با تغییر خدمت، مبلغ یا تخفیف، محاسبه و تأیید قبلی معتبر نخواهد بود.
+              <ReferralCapBreakdown
+                letterNumber={latestReferralLetter.number}
+                capAmount={latestReferralLetter.insuranceCapAmount || 0}
+                usedBefore={referralCapAdjustment.usedBefore}
+                remainingBefore={referralCapAdjustment.remainingBefore}
+                insuranceShareBeforeCap={referralCapAdjustment.insuranceShareBeforeCap}
+                insuranceShare={referralCapAdjustment.insuranceShare}
+                excessToPatient={referralCapAdjustment.excessToPatient}
+                patientShareBeforeCap={referralCapAdjustment.patientShareBeforeCap}
+                patientShare={referralCapAdjustment.patientShare}
+                discount={discount}
+                netPayable={netPayable}
+              />
+              <div className="rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-[11px] leading-6 text-amber-100/85">
+                این مبلغ وجه دریافتی نیست و فقط پس از ثبت موفق درمان به بدهی پرونده افزوده می‌شود. با تغییر خدمت، مبلغ یا تخفیف، محاسبه و تأیید قبلی معتبر نخواهد بود.
               </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

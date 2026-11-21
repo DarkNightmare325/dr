@@ -51,7 +51,7 @@ export const AppointmentsPage: React.FC = () => {
   const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
   const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
   const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
-  const canPrintAppointments = hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
+  const canPrintAppointments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -160,6 +160,7 @@ export const AppointmentsPage: React.FC = () => {
   };
 
   const handleOpenAddModal = () => {
+    if (!hasPermission(currentUser, 'create_appointments')) return;
     setEditingAptId(null);
     setFormData({
       fileNumber: '',
@@ -337,13 +338,13 @@ export const AppointmentsPage: React.FC = () => {
             <span>چاپ لیست</span>
           </button>}
 
-          <button
+          {hasPermission(currentUser, 'create_appointments') && <button
             onClick={handleOpenAddModal}
             className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
           >
             <CalendarPlus size={16} />
             <span>ثبت نوبت جدید</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -470,30 +471,32 @@ export const AppointmentsPage: React.FC = () => {
                         <td className="py-2 px-1 font-semibold text-[#F4F3F8]"><div className="w-full truncate" title={apt.patientName}>{apt.patientName}</div></td>
                         <td className="py-2 px-1 font-mono text-[#B9B8C8]" dir="ltr"><div className="w-full truncate" title={apt.patientPhone || '—'}>{apt.patientPhone || '—'}</div></td>
                         <td className="py-2 px-1">
-                          <input
-                            aria-label={`علت مراجعه ${apt.patientName}`}
-                            value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
-                            disabled={!canEditAppointments}
-                            onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
-                            onBlur={() => {
-                              const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
-                              if (nextReason !== (apt.reason || '')) {
-                                const result = updateAppointment(apt.id, { reason: nextReason });
-                                if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
-                              }
-                              setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
-                            }}
-                            title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
-                            className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
-                            placeholder="علت مراجعه"
-                          />
+                          {canEditAppointments ? (
+                            <input
+                              aria-label={`علت مراجعه ${apt.patientName}`}
+                              value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                              onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
+                              onBlur={() => {
+                                const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
+                                if (nextReason !== (apt.reason || '')) {
+                                  const result = updateAppointment(apt.id, { reason: nextReason });
+                                  if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
+                                }
+                                setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
+                              }}
+                              title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                              className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
+                              placeholder="علت مراجعه"
+                            />
+                          ) : <span className="block truncate text-[10px] text-[#B9B8C8]" title={apt.reason || '—'}>{apt.reason || '—'}</span>}
                           <span className="hidden print-only text-black text-[9px]">{reasonDrafts[apt.id] ?? apt.reason ?? '—'}</span>
                         </td>
                         <td className="py-2 px-1">
+                          {canEditAppointments ? (
                           <select
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
-                            disabled={!canEditAppointments || apt.status === 'done' || apt.status === 'cancelled'}
+                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
                             onChange={(event) => {
                               const nextStatus = event.target.value as AppointmentStatus;
                               if (nextStatus === 'cancelled') {
@@ -513,26 +516,32 @@ export const AppointmentsPage: React.FC = () => {
                             <option value="waiting">در انتظار نوبت</option>
                             <option value="visiting">در حال مراجعه</option>
                             <option value="done">انجام شد</option>
-                            <option value="cancelled">لغو شده</option>
                           </select>
+                          ) : (
+                            <span className="block truncate rounded-md bg-[#343644] px-1.5 py-1 text-[10px] text-[#B9B8C8]">
+                              {{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
+                            </span>
+                          )}
                           <span className="hidden print-only text-black text-[9px]">{{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}</span>
                         </td>
                         <td className="py-2 px-1">
-                          <select
-                            value={apt.followUp || ''}
-                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
-                            onChange={(e) => {
-                              const result = updateAppointment(apt.id, { followUp: e.target.value });
-                              if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
-                            }}
-                            title={apt.followUp || 'بدون پیگیری'}
-                            className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
-                          >
-                            <option value="">-- بدون پیگیری --</option>
-                            {followUpOptions.map((opt) => (
-                              <option key={opt.id} value={opt.label}>{opt.label}</option>
-                            ))}
-                          </select>
+                          {canEditAppointments ? (
+                            <select
+                              value={apt.followUp || ''}
+                              disabled={apt.status === 'done' || apt.status === 'cancelled'}
+                              onChange={(e) => {
+                                const result = updateAppointment(apt.id, { followUp: e.target.value });
+                                if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
+                              }}
+                              title={apt.followUp || 'بدون پیگیری'}
+                              className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
+                            >
+                              <option value="">-- بدون پیگیری --</option>
+                              {followUpOptions.map((opt) => (
+                                <option key={opt.id} value={opt.label}>{opt.label}</option>
+                              ))}
+                            </select>
+                          ) : <span className="block truncate text-[10px] text-[#B9B8C8]" title={apt.followUp || 'بدون پیگیری'}>{apt.followUp || '—'}</span>}
                           <span className="hidden print-only text-black text-[9px]">{apt.followUp || '—'}</span>
                         </td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
@@ -546,6 +555,22 @@ export const AppointmentsPage: React.FC = () => {
                                 title="ویرایش نوبت"
                               >
                                 <Edit2 size={14} />
+                              </button>
+                            )}
+                            {canCancelAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                type="button"
+                                aria-label={`لغو نوبت ${apt.patientName}`}
+                                onClick={() => {
+                                  const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} را وارد کنید:`);
+                                  if (reason === null) return;
+                                  if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
+                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                }}
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF8B6B] hover:bg-[#EF8B6B]/10 transition-colors cursor-pointer"
+                                title="لغو نوبت"
+                              >
+                                <X size={14} />
                               </button>
                             )}
                             {canPrintAppointments && <button

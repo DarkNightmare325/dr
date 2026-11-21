@@ -55,6 +55,9 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_national_id', label: 'مشاهده کد ملی کامل بیماران' },
       { key: 'create_patients', label: 'تشکیل پرونده بیمار جدید' },
       { key: 'edit_patients', label: 'ویرایش مشخصات پرونده' },
+      { key: 'view_referral_letters', label: 'مشاهده معرفی‌نامه‌های بیمار' },
+      { key: 'create_referral_letters', label: 'ثبت معرفی‌نامه جدید' },
+      { key: 'edit_referral_letters', label: 'ویرایش معرفی‌نامه ثبت‌شده' },
       { key: 'view_financial_balance', label: 'مشاهده مانده‌حساب و بدهی در پرونده' },
     ],
   },
@@ -170,7 +173,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'عملیات تکمیلی صندوق',
     permissions: [
-      { key: 'void_payments', label: 'ابطال رسید پرداخت' },
+      { key: 'delete_payments', label: 'حذف رسید پرداخت با اصلاح مانده و ثبت ممیزی' },
       { key: 'print_payments', label: 'چاپ رسیدهای پرداخت' },
       { key: 'approve_payments', label: 'تأیید پرداخت' },
     ],
@@ -383,7 +386,7 @@ export const StaffPage: React.FC = () => {
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
   const canViewStaffCompensation = canViewPayroll;
-  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll') && canViewPayroll;
+  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payroll') && canViewPayroll;
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
   const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.includes('approve_payroll'));
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
@@ -1095,15 +1098,14 @@ export const StaffPage: React.FC = () => {
                               بازنشانی رمز
                             </button>
                           )}
-                          <button
-                            disabled={usr.role === 'manager' || usr.id === currentUser?.id}
-                            title={usr.role === 'manager' ? 'مجوزهای حساب مدیر قابل تغییر نیستند' : usr.id === currentUser?.id ? 'امکان ویرایش مجوزهای حساب جاری وجود ندارد' : 'ویرایش مجوزها'}
+                          {usr.role !== 'manager' && usr.id !== currentUser?.id && <button
+                            type="button"
                             onClick={() => handleOpenPermissionsModal(usr)}
-                            className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] disabled:opacity-40 disabled:cursor-not-allowed text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
+                            className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
                           >
                             <Shield size={13} className="text-[#8B5CF6]" />
-                            <span>{usr.role === 'manager' || usr.id === currentUser?.id ? 'غیرقابل ویرایش' : 'ویرایش مجوزها (چک‌باکس‌ها)'}</span>
-                          </button>
+                            <span>ویرایش مجوزها (چک‌باکس‌ها)</span>
+                          </button>}
                         </div>
                       ) : (
                         <span className="text-[10px] text-[#85869A]">فقط مشاهده</span>

@@ -1206,8 +1206,28 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
-    if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
+    const referralLettersOnly = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const existingPatient = patients.find((patient) => patient.id === patientId);
+    if (referralLettersOnly) {
+      const previousLetters = existingPatient?.referralLetters ?? [];
+      const nextLetters = Array.isArray(updates.referralLetters) ? updates.referralLetters : [];
+      const materialFlags = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
+      const stripMaterialFlags = (value: object) => Object.fromEntries(
+        Object.entries(value).filter(([field]) => !materialFlags.some((flag) => flag === field))
+      );
+      const materialOnlyUpdate = previousLetters.length === nextLetters.length && previousLetters.every((letter, index) => {
+        const nextLetter = nextLetters[index];
+        return Boolean(letter && nextLetter && letter.id === nextLetter.id &&
+          JSON.stringify(stripMaterialFlags(letter)) === JSON.stringify(stripMaterialFlags(nextLetter)));
+      });
+      const canUpdateReferralMaterials = hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'submit_insurance_claims');
+      if (!materialOnlyUpdate || !canUpdateReferralMaterials) {
+        const previousCount = previousLetters.length;
+        const nextCount = nextLetters.length;
+        const permission = nextCount === previousCount + 1 ? 'create_referral_letters' : 'edit_referral_letters';
+        if (!requirePermission(permission, 'معرفی‌نامه بیمار', permission === 'create_referral_letters' ? 'ثبت معرفی‌نامه' : 'ویرایش معرفی‌نامه')) return false;
+      }
+    } else if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
@@ -1944,19 +1964,64 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deletePayment = (paymentId: string): boolean => {
-    if (!requirePermission('void_payments', 'پرداخت', 'ابطال رسید پرداخت')) return false;
+    if (!requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
     const existing = payments.find((payment) => payment.id === paymentId);
-    if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
-        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
-      logAuditEvent('پرداخت', 'رد ابطال رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ابطال نیست.', paymentId, 'failure');
+    if (!existing) return false;
+    const note = typeof existing.notes === 'string' ? existing.notes : '';
+    const isDownpayment = existing.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
+    const isInstallmentReceipt = existing.installmentPaymentKind === 'installment' &&
+      note.includes('پرداخت قسط') && typeof existing.installmentPlanId === 'string' &&
+      typeof existing.installmentId === 'string';
+    const hasInstallmentLink = existing.installmentPaymentKind !== undefined ||
+      existing.installmentPlanId !== undefined || existing.installmentId !== undefined || note.includes('پرداخت قسط');
+    if (isDownpayment || (hasInstallmentLink && !isInstallmentReceipt)) {
+      logAuditEvent('پرداخت', 'رد حذف رسید', 'حذف پیش‌پرداخت طرح یا رسید دارای پیوند نامعتبر از مسیر حذف رسید عادی مجاز نیست.', paymentId, 'failure');
       return false;
     }
+
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber);
+    if (isInstallmentReceipt) {
+      const amount = existing.netAmount;
+      const plan = installmentPlans.find((item) => item.id === existing.installmentPlanId && item.fileNumber === existing.fileNumber);
+      const installment = plan?.installments.find((item) => item.id === existing.installmentId);
+      if (!patient || !plan || plan.status === 'voided' || !installment ||
+          !Number.isSafeInteger(amount) || amount <= 0 || existing.discount !== 0 ||
+          !Number.isSafeInteger(installment.paidAmount) || installment.paidAmount < amount ||
+          !Number.isSafeInteger(patient.installmentBalance || 0) ||
+          !Number.isSafeInteger((patient.installmentBalance || 0) + amount)) {
+        logAuditEvent('پرداخت', 'رد حذف رسید قسط', 'رسید قسط به طرح و قسط معتبر متصل نیست یا برگشت مبلغ آن از محدوده مجاز خارج می‌شود.', paymentId, 'failure');
+        return false;
+      }
+      const nextPaidAmount = installment.paidAmount - amount;
+      const nextStatus = nextPaidAmount >= installment.amount ? 'paid' : nextPaidAmount > 0 ? 'partial' : 'unpaid';
+      const nextInstallments = plan.installments.map((item) => {
+        if (item.id !== installment.id) return item;
+        const { paidDateJalali: _paidDate, ...withoutPaidDate } = item;
+        return {
+          ...withoutPaidDate,
+          paidAmount: nextPaidAmount,
+          status: nextStatus,
+          ...(nextPaidAmount > 0 && installment.paidDateJalali ? { paidDateJalali: installment.paidDateJalali } : {}),
+        };
+      });
+      const nextPlanStatus = nextInstallments.every((item) => item.paidAmount === item.amount) ? 'completed' : 'active';
+      setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+      setInstallmentPlans((previous) => previous.map((item) => item.id === plan.id
+        ? { ...item, installments: nextInstallments, status: nextPlanStatus }
+        : item));
+      setPatients((previous) => previous.map((item) => item.id === patient.id
+        ? { ...item, installmentBalance: (item.installmentBalance || 0) + amount } : item));
+      setActivePatient((previous) => previous?.id === patient.id
+        ? { ...previous, installmentBalance: (previous.installmentBalance || 0) + amount } : previous);
+      logAuditEvent('پرداخت', 'حذف رسید قسط', 'رسید قسط حذف شد؛ مبلغ آن به مانده اقساط برگشت و وضعیت همان قسط و طرح بازبینی شد.', `رسید ${existing.receiptNumber}`);
+      return true;
+    }
+
     const restoredAmount = existing.isFullDiscountZeroReceipt
       ? existing.discount : existing.netAmount + existing.discount;
     if (!patient || !Number.isSafeInteger(restoredAmount) || restoredAmount <= 0 ||
         !Number.isSafeInteger(patient.balance + restoredAmount)) {
-      logAuditEvent('پرداخت', 'رد ابطال رسید نامعتبر', 'بازیابی مانده پرونده پس از ابطال رسید از محدوده عددی مجاز خارج می‌شود.', paymentId, 'failure');
+      logAuditEvent('پرداخت', 'رد حذف رسید نامعتبر', 'بازیابی مانده پرونده پس از حذف رسید از محدوده عددی مجاز خارج می‌شود.', paymentId, 'failure');
       return false;
     }
     setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
@@ -1964,7 +2029,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? { ...item, balance: item.balance + restoredAmount } : item));
     setActivePatient((previous) => previous?.id === patient.id
       ? { ...previous, balance: previous.balance + restoredAmount } : previous);
-    logAuditEvent('پرداخت', 'ابطال رسید پرداخت', 'رسید عادی ابطال شد؛ مانده پرونده به میزان اثر مالی رسید اصلاح گردید.', `رسید ${existing.receiptNumber}`);
+    logAuditEvent('پرداخت', 'حذف رسید پرداخت', 'رسید عادی حذف شد؛ سابقه ممیزی حفظ و مانده پرونده به میزان اثر مالی رسید اصلاح گردید.', `رسید ${existing.receiptNumber}`);
     return true;
   };
 
@@ -2295,7 +2360,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
-    if (!requireAnyPermission(['create_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    if (!requireAnyPermission(['create_tariffs', 'create_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
     const resolvedTariffType = tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const);
     const normalized = {
       ...tData,
@@ -2344,9 +2409,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!target) return false;
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
-      const permission = updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs';
-      if (!requireAnyPermission([permission, 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
-    } else if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
+      const permission = updates.isActive === true ? 'approve_insurance_services' : 'delete_insurance_services';
+      if (!requireAnyPermission([permission, updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    } else if (!requireAnyPermission(['edit_tariffs', 'edit_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
       return false;
     }
     const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
@@ -2405,7 +2470,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateTariff = (id: string): boolean => {
-    if (!requireAnyPermission(['delete_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    if (!requireAnyPermission(['delete_tariffs', 'delete_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
     setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, isActive: false } : item));
@@ -3423,8 +3488,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const reopenWorkDay = (reason: string): boolean => {
     const safeReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : '';
-    if (!requirePermission('close_workday', 'بستن روز کاری', 'بازگشایی روز کاری') || !safeReason) {
-      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'مجوز بستن روز کاری و ثبت دلیل لازم است.', undefined, 'failure');
+    if (!requirePermission('reopen_workday', 'بازگشایی روز کاری', 'بازگشایی روز کاری') || !safeReason) {
+      logAuditEvent('بستن روز کاری', 'رد بازگشایی روز کاری', 'مجوز مستقل بازگشایی روز کاری و ثبت دلیل لازم است.', undefined, 'failure');
       return false;
     }
     const today = getCurrentJalaliDate();
@@ -3608,18 +3673,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     .some(permission => hasPermission(currentUser, permission));
   const canViewTreatments = (['view_treatments', 'view_all_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'] as const)
     .some(permission => hasPermission(currentUser, permission));
-  const canViewPayments = (['view_payments', 'view_all_payments', 'view_accounting', 'edit_payments', 'void_payments', 'approve_payments'] as const)
+  const canViewPayments = (['view_payments', 'view_all_payments', 'view_accounting', 'edit_payments', 'delete_payments', 'approve_payments'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
-  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || canViewAllInstallments(currentUser);
-  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs');
+  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_insurance_services') || hasPermission(currentUser, 'create_insurance_services') || hasPermission(currentUser, 'edit_insurance_services') || hasPermission(currentUser, 'delete_insurance_services') || hasPermission(currentUser, 'approve_insurance_services');
   const canViewTreatmentTariffs = hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const canViewInsuranceDirectory = ([
     'view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance',
     'delete_insurance', 'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs',
-    'approve_tariffs', 'submit_insurance_claims', 'receive_insurance_payments', 'create_treatments', 'edit_treatments',
+    'approve_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
+    'submit_insurance_claims', 'receive_insurance_payments', 'create_treatments', 'edit_treatments',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
   const clientInsuranceReferralPatients = exposeRecordsToClient(
@@ -3633,7 +3700,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     .some(permission => hasPermission(currentUser, permission));
   const canReadPayrollShifts = canReadPayrollShiftData(currentUser);
   const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_payroll');
-  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'create_inventory_items') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory');
+  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'export_inventory') || hasPermission(currentUser, 'create_inventory_items') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory');
   const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'adjust_inventory');
   const canViewPayroll = (['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] as const)
     .some(permission => hasPermission(currentUser, permission));
@@ -3664,7 +3731,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveReferralLetterId(null);
     const user = state.currentUser;
     const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
-      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans')));
+      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans') || hasPermission(user, 'delete_payments')));
     if (!storedPatient || !needsPatientScopedPlans) {
       installmentSelectionFileNumber.current = null;
       if (!canViewAllInstallments(user)) setTransientInstallmentPlans([]);
@@ -3743,7 +3810,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             : activePatient ? installmentPlans.filter((plan) => plan.fileNumber === activePatient.fileNumber) : [])
             .map((plan) => canViewAllInstallments(currentUser) ||
               (hasPermission(currentUser, 'create_installment_plans') && plan.createdBy === currentUser?.fullName)
-              ? plan : redactInstallmentPlanForRestrictedPayment(plan))),
+              ? plan : redactInstallmentPlanForRestrictedPayment(plan, hasPermission(currentUser, 'delete_payments')))),
         organizationInstallmentDues: exposeRecordsToClient(canExposeClinicData && canViewAllInstallments(currentUser), organizationInstallmentDues),
         addInstallmentPlan,
         createInstallmentPlanWithDownpayment,

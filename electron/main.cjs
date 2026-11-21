@@ -588,7 +588,7 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
   restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
   const patientName = [selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ');
-  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName) };
+  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName, session.permissions.includes('delete_payments')) };
 });
 
 ipcMain.on('clinic-storage:get', (event, key) => {
@@ -760,7 +760,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
-    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'));
+    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'), store.getItem('insurers'));
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') {
       const prepared = prepareTreatmentUpdateWithAudit(

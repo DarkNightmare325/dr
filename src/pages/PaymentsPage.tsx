@@ -90,11 +90,14 @@ export const PaymentsPage: React.FC = () => {
   const paymentChannelOptions = paymentMethodOptions.filter((option) => !/نقد|cash/i.test(option.label));
 
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
-  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
+  const canCreatePayments = hasPermission(currentUser, 'create_payments');
+  const canDeletePayments = hasPermission(currentUser, 'delete_payments');
+  const canEditPayments = hasPermission(currentUser, 'edit_payments');
+  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser) && canCreatePayments;
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
-  const canPrintInstallments = hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
-  const canPrintPayments = hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
+  const canPrintInstallments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
+  const canPrintPayments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
 
   const selectLookupPatient = (patient: Patient) => {
@@ -369,18 +372,26 @@ export const PaymentsPage: React.FC = () => {
   };
 
   const handleVoidPayment = (payment: PaymentRecord) => {
-    if (!hasPermission(currentUser, 'void_payments')) return;
-    if (payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId ||
-        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) {
-      alert('رسیدهای اقساط و پیش‌پرداخت طرح از این مسیر قابل ابطال نیستند.');
+    if (!canDeletePayments) return;
+    const note = typeof payment.notes === 'string' ? payment.notes : '';
+    const isDownpayment = payment.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
+    const isInstallment = payment.installmentPaymentKind === 'installment' && note.includes('پرداخت قسط') &&
+      Boolean(payment.installmentPlanId) && Boolean(payment.installmentId);
+    const hasInstallmentLink = payment.installmentPaymentKind !== undefined || Boolean(payment.installmentPlanId) ||
+      Boolean(payment.installmentId) || note.includes('پرداخت قسط');
+    if (isDownpayment || (hasInstallmentLink && !isInstallment)) {
+      alert('رسید پیش‌پرداخت طرح یا رسید با پیوند نامعتبر از این مسیر قابل حذف نیست.');
       return;
     }
-    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} باطل شود؟ مبلغ آن به مانده پرونده بیمار بازگردانده می‌شود. سابقه ابطال در گزارش ممیزی باقی می‌ماند.`)) return;
+    const effect = isInstallment
+      ? 'مبلغ به مانده همان قسط برمی‌گردد و ممکن است طرح دوباره فعال شود.'
+      : 'مبلغ به مانده حساب بیمار بازگردانده می‌شود.';
+    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} حذف شود؟ ${effect} سابقه حذف در گزارش ممیزی حفظ می‌شود.`)) return;
     if (!deletePayment(payment.id)) {
-      alert('ابطال رسید انجام نشد؛ مجوز و مانده پرونده را بررسی کنید.');
+      alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
       return;
     }
-    alert('رسید با موفقیت ابطال شد و مانده پرونده اصلاح گردید.');
+    alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
   const patientPayments = activePatient
@@ -564,7 +575,7 @@ export const PaymentsPage: React.FC = () => {
       )}
 
       {/* ===================== PAYMENT FORM & SUMMARY ===================== */}
-      {activePatient && (
+      {activePatient && canCreatePayments && (
         <form onSubmit={handleRecordPayment} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4 text-xs">
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-2 border-b border-[#30323E]">
             ثبت دریافت وجه جدید (صندوق / پوز)
@@ -834,11 +845,11 @@ export const PaymentsPage: React.FC = () => {
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
-      {(canViewAllInstallmentPlans || (Boolean(activePatient) && canManageInstallments)) && patientPlans.length > 0 && (
+      {(canViewAllInstallmentPlans || (Boolean(activePatient) && (canManageInstallments || canDeletePayments))) && patientPlans.length > 0 && (
         <div className="print-surface installment-plans-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="no-print flex items-center justify-between gap-3 pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
-              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
+              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : canDeletePayments ? 'رسیدهای اقساط پرونده انتخاب‌شده' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               <select value={installmentStatusFilter} onChange={(event) => setInstallmentStatusFilter(event.target.value as typeof installmentStatusFilter)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
@@ -938,7 +949,16 @@ export const PaymentsPage: React.FC = () => {
                             </td>
                             <td className="px-3 py-2">
                               {inst.status === 'paid' ? (
-                                <span className="text-[#85869A]">—</span>
+                                (() => {
+                                  const linkedReceipts = canDeletePayments ? payments.filter((item) =>
+                                    item.installmentPaymentKind === 'installment' && item.installmentPlanId === plan.id && item.installmentId === inst.id
+                                  ) : [];
+                                  return linkedReceipts.length > 0 ? (
+                                    <div className="flex min-w-[180px] flex-col items-start gap-1">
+                                      {linkedReceipts.map((receipt) => <button key={receipt.id} type="button" onClick={() => handleVoidPayment(receipt)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/20 bg-rose-500/10 px-2.5 py-1.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/20" title={`حذف رسید شماره ${toPersianDigits(receipt.receiptNumber)}`}><Trash2 size={12} /> حذف رسید {toPersianDigits(receipt.receiptNumber)}</button>)}
+                                    </div>
+                                  ) : <span className="text-[10px] text-[#85869A]">{canDeletePayments ? 'رسید قابل‌حذف در محدوده دسترسی نیست' : '—'}</span>;
+                                })()
                               ) : canRecordRestrictedInstallments ? (
                                 <div className="flex min-w-[360px] items-center gap-2">
                                   <input
@@ -997,7 +1017,7 @@ export const PaymentsPage: React.FC = () => {
                                   </button>
                                 </div>
                               ) : (
-                                <span className="text-[10px] text-[#85869A]">بدون مجوز ثبت پرداخت</span>
+                                <span className="text-[10px] text-[#85869A]">{canDeletePayments ? 'بدون رسید پرداخت‌شده' : 'بدون مجوز ثبت پرداخت'}</span>
                               )}
                             </td>
                           </tr>
@@ -1031,7 +1051,7 @@ export const PaymentsPage: React.FC = () => {
                 <th className="py-2.5">پیگیری فیش</th>
                 <th className="py-2.5">صندوق‌دار</th>
                 {canPrintPayments && <th className="py-2.5 text-center">چاپ مجدد</th>}
-                {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && <th className="py-2.5 text-center">عملیات</th>}
+                {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'delete_payments')) && <th className="py-2.5 text-center">عملیات</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
@@ -1055,19 +1075,28 @@ export const PaymentsPage: React.FC = () => {
                       <Printer size={14} />
                     </button>
                   </td>}
-                  {(hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'void_payments')) && (
+                  {(canEditPayments || canDeletePayments) && (
                     <td className="py-3 text-center">
-                      {(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId &&
-                        !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? (
-                        <div className="inline-flex items-center gap-1">
-                          {hasPermission(currentUser, 'edit_payments') && (
-                            <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>
-                          )}
-                          {hasPermission(currentUser, 'void_payments') && (
-                            <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="ابطال رسید پرداخت"><Trash2 size={14} /></button>
-                          )}
-                        </div>
-                      ) : <span className="text-[10px] text-[#85869A]">رسید اقساط — عملیات محدود</span>}
+                      {(() => {
+                        const note = typeof p.notes === 'string' ? p.notes : '';
+                        const isDownpayment = p.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
+                        const isInstallment = p.installmentPaymentKind === 'installment' && note.includes('پرداخت قسط') &&
+                          Boolean(p.installmentPlanId) && Boolean(p.installmentId);
+                        const hasInstallmentLink = p.installmentPaymentKind !== undefined || Boolean(p.installmentPlanId) ||
+                          Boolean(p.installmentId) || note.includes('پرداخت قسط');
+                        if (isDownpayment || (hasInstallmentLink && !isInstallment)) {
+                          return <span className="text-[10px] text-[#85869A]">پیش‌پرداخت طرح — عملیات محدود</span>;
+                        }
+                        if (isInstallment) {
+                          return canDeletePayments
+                            ? <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید قسط"><Trash2 size={14} /></button>
+                            : <span className="text-[10px] text-[#85869A]">رسید قسط</span>;
+                        }
+                        return <div className="inline-flex items-center gap-1">
+                          {canEditPayments && <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}
+                          {canDeletePayments && <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید پرداخت"><Trash2 size={14} /></button>}
+                        </div>;
+                      })()}
                     </td>
                   )}
                 </tr>

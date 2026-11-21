@@ -209,6 +209,13 @@ test('insurance submission and receipt worklists can read insurer identities but
 });
 
 
+test('inventory export permission grants catalogue read but never inventory writes', () => {
+  const exporter = { role: 'accountant', permissions: ['export_inventory'] };
+  assert.equal(hasKeyPermission(exporter, 'inventory', 'read'), true);
+  assert.equal(hasKeyPermission(exporter, 'inventory', 'write'), false);
+  assert.equal(hasKeyPermission(exporter, 'inventory_tx', 'read'), false);
+});
+
 test('granular insurer and tariff operators can read only the directories they manage', () => {
   for (const permission of ['create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance']) {
     const user = { role: 'insurance_manager', permissions: [permission] };
@@ -216,6 +223,14 @@ test('granular insurer and tariff operators can read only the directories they m
     assert.equal(hasKeyPermission(user, 'tariffs', 'read'), false, permission + ' should not read tariff directory');
     assert.equal(hasKeyPermission(user, 'claims', 'read'), permission === 'approve_insurance',
       permission + ' should read claim review data only when authorized to approve claims');
+  }
+  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
+    const user = { role: 'insurance_manager', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'tariffs', 'read'), true, permission + ' should read the service directory');
+    assert.equal(hasKeyPermission(user, 'insurers', 'read'), true, permission + ' should read insurer references');
+    assert.equal(hasKeyPermission(user, 'claims', 'read'), false, permission + ' should not read patient claim worklists');
+    assert.equal(hasKeyPermission(user, 'insurers', 'write'), false, permission + ' must not mutate insurer companies');
+    assert.equal(hasKeyPermission(user, 'tariffs', 'write'), permission !== 'view_insurance_services', permission + ' write scope');
   }
   for (const permission of ['create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs']) {
     const user = { role: 'insurance_manager', permissions: [permission] };
@@ -273,6 +288,25 @@ test('atomic patient-ledger writes permit only the matching edit and delete gran
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'patients', 'write'), false);
 });
 
+
+test('referral-letter permissions unlock patient records and only the required insurer lookup', () => {
+  const creator = { role: 'receptionist', permissions: ['create_referral_letters'] };
+  const editor = { role: 'receptionist', permissions: ['edit_referral_letters'] };
+  const viewer = { role: 'receptionist', permissions: ['view_referral_letters'] };
+
+  for (const user of [creator, editor, viewer]) {
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), true);
+    assert.equal(hasKeyPermission(user, 'payments', 'read'), false);
+    assert.equal(hasKeyPermission(user, 'claims', 'write'), false);
+  }
+  assert.equal(hasKeyPermission(creator, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(editor, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(viewer, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(editor, 'insurers', 'read'), false);
+  assert.equal(hasKeyPermission(viewer, 'insurers', 'read'), false);
+});
 
 test('every registered permission is available in the manager permission editor', () => {
   const registry = require('../shared/permission-registry.json');

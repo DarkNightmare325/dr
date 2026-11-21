@@ -12,10 +12,11 @@
     --border-subtle: #30323E;
     --text-primary: #F4F3F8;
     --text-secondary: #B9B8C8;
-    --text-muted: #85869A;
-    --primary: #8B5CF6;
-    --primary-hover: #9B70FA;
-    --primary-pressed: #7442D8;
+    --text-muted: #A5A7B9;
+    --primary: #7449C8;
+    --primary-text: #C4B5FD;
+    --primary-hover: #8056D0;
+    --primary-pressed: #6138AE;
     --primary-soft: #352746;
     --success: #2EC4A6;
     --warning: #F5B544;
@@ -60,21 +61,21 @@
 }
 
 
-/* Six selectable clinic appearance palettes. Component utility colors are mapped centrally. */
+/* Seven selectable clinic appearance palettes. Component utility colors are mapped centrally. */
 :root[data-theme='cream-silver'] {
-  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#66696B; --text-muted:#858789; --primary:#907B5D; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
+  color-scheme: light; --app-bg:#F3F0E8; --sidebar-bg:#E8E6E0; --surface-1:#FBFAF6; --surface-2:#F1F0EB; --surface-3:#E7E5DF; --border:#D4D1C8; --border-subtle:#E4E1D9; --text-primary:#343638; --text-secondary:#5B6063; --text-muted:#62676A; --primary:#907B5D; --primary-text:#705C40; --primary-action:#705C40; --primary-action-hover:#7D694D; --primary-action-pressed:#6B5942; --primary-hover:#7D694D; --primary-pressed:#6B5942; --primary-soft:#EAE4D8;
 }
 :root[data-theme='arctic-silver'] {
-  color-scheme:light; --app-bg:#EEF3F7; --sidebar-bg:#E2EAF0; --surface-1:#FFFFFF; --surface-2:#F3F7FA; --surface-3:#E7EEF3; --border:#C9D5DF; --border-subtle:#DCE5EC; --text-primary:#293744; --text-secondary:#536574; --text-muted:#778895; --primary:#477FAF; --primary-hover:#376D9B; --primary-pressed:#2D5C85; --primary-soft:#DDEAF4;
+  color-scheme:light; --app-bg:#EEF3F7; --sidebar-bg:#E2EAF0; --surface-1:#FFFFFF; --surface-2:#F3F7FA; --surface-3:#E7EEF3; --border:#C9D5DF; --border-subtle:#DCE5EC; --text-primary:#293744; --text-secondary:#536574; --text-muted:#586B78; --primary:#477FAF; --primary-text:#2F6894; --primary-action:#2F6894; --primary-action-hover:#376D9B; --primary-action-pressed:#2D5C85; --primary-hover:#376D9B; --primary-pressed:#2D5C85; --primary-soft:#DDEAF4;
 }
 :root[data-theme='sage'] {
-  color-scheme:light; --app-bg:#EEF1EA; --sidebar-bg:#E3E9DF; --surface-1:#FAFCF7; --surface-2:#F1F5ED; --surface-3:#E5EBDD; --border:#CFD8C9; --border-subtle:#DEE5D8; --text-primary:#344034; --text-secondary:#5E6B5C; --text-muted:#7D897A; --primary:#71866C; --primary-hover:#5F765A; --primary-pressed:#4D6349; --primary-soft:#E0E9DC;
+  color-scheme:light; --app-bg:#EEF1EA; --sidebar-bg:#E3E9DF; --surface-1:#FAFCF7; --surface-2:#F1F5ED; --surface-3:#E5EBDD; --border:#CFD8C9; --border-subtle:#DEE5D8; --text-primary:#344034; --text-secondary:#5E6B5C; --text-muted:#566652; --primary:#71866C; --primary-text:#566D50; --primary-action:#566D50; --primary-action-hover:#5F765A; --primary-action-pressed:#4D6349; --primary-hover:#5F765A; --primary-pressed:#4D6349; --primary-soft:#E0E9DC;
 }
 :root[data-theme='lavender'] {
-  color-scheme:light; --app-bg:#F1EFF6; --sidebar-bg:#E8E4EF; --surface-1:#FCFBFF; --surface-2:#F4F1F8; --surface-3:#EAE6F1; --border:#D8D1E3; --border-subtle:#E6E0ED; --text-primary:#393545; --text-secondary:#686174; --text-muted:#898397; --primary:#8978A8; --primary-hover:#776696; --primary-pressed:#665584; --primary-soft:#E9E2F2;
+  color-scheme:light; --app-bg:#F1EFF6; --sidebar-bg:#E8E4EF; --surface-1:#FCFBFF; --surface-2:#F4F1F8; --surface-3:#EAE6F1; --border:#D8D1E3; --border-subtle:#E6E0ED; --text-primary:#393545; --text-secondary:#686174; --text-muted:#605A70; --primary:#8978A8; --primary-text:#6D5B91; --primary-action:#6D5B91; --primary-action-hover:#776696; --primary-action-pressed:#665584; --primary-hover:#776696; --primary-pressed:#665584; --primary-soft:#E9E2F2;
 }
 :root[data-theme='rose'] {
-  color-scheme:light; --app-bg:#F5EFED; --sidebar-bg:#EEE4E1; --surface-1:#FFFCFA; --surface-2:#F8F1EF; --surface-3:#F0E6E3; --border:#E1D2CD; --border-subtle:#EDE1DD; --text-primary:#443735; --text-secondary:#745F5B; --text-muted:#947F7A; --primary:#A87878; --primary-hover:#936565; --primary-pressed:#7E5555; --primary-soft:#F1E2E0;
+  color-scheme:light; --app-bg:#F5EFED; --sidebar-bg:#EEE4E1; --surface-1:#FFFCFA; --surface-2:#F8F1EF; --surface-3:#F0E6E3; --border:#E1D2CD; --border-subtle:#EDE1DD; --text-primary:#443735; --text-secondary:#745F5B; --text-muted:#6C5752; --primary:#A87878; --primary-text:#895B5B; --primary-action:#895B5B; --primary-action-hover:#936565; --primary-action-pressed:#7E5555; --primary-hover:#936565; --primary-pressed:#7E5555; --primary-soft:#F1E2E0;
 }
 /* Shared remapping keeps all existing pages and dialogs consistent across palettes. */
 :root[data-theme='cream-silver'] body,
@@ -266,9 +267,10 @@
   --border-subtle: #E9E6F6;
   --text-primary: #22284D;
   --text-secondary: #5E6689;
-  --text-muted: #858DAA;
+  --text-muted: #5C6687;
+  --primary-text: #5845B8;
   --primary: #6D54D9;
-  --primary-hover: #7C65E7;
+  --primary-hover: #7158D5;
   --primary-pressed: #513DB2;
   --primary-soft: #E7E1FF;
   --success: #159B76;
@@ -928,4 +930,265 @@
   caret-color: var(--text-primary) !important;
   -webkit-box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
   box-shadow: 0 0 0 1000px var(--surface-1) inset !important;
+}
+
+
+/* -------------------------------------------------------------------------
+   Clinic-wide readability pass (November 2026)
+   Keeps legacy dark utility classes readable in every light appearance.
+   The original dark palette is intentionally excluded.
+   ------------------------------------------------------------------------- */
+:root:is(
+  [data-theme='cream-silver'],
+  [data-theme='arctic-silver'],
+  [data-theme='sage'],
+  [data-theme='lavender'],
+  [data-theme='rose']
+) {
+  color-scheme: light;
+}
+
+/* Legacy dark neutral panels used by older screens now follow the active light palette. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is(
+  [class~="bg-[#1E202A]"],[class~="bg-[#1F212C]"],[class~="bg-[#20222D]"],
+  [class~="bg-[#171922]"],[class~="bg-[#191A23]"],[class~="bg-[#292A34]"],
+  [class~="bg-[#292B37]"],[class~="bg-[#2B2C38]"],[class~="bg-[#30313D]"],
+  [class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#202431]"],
+  [class~="bg-[#2A2D39]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],
+  [class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]
+) {
+  background-color: var(--surface-2) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],[class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]) {
+  background-color: var(--surface-3) !important;
+}
+
+/* Muted purple surfaces become soft tinted panels, not dark blocks with pale text. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#493260]"],[class~="bg-[#403050]"],[class~="bg-[#30283F]/45"],[class~="bg-[#352746]/20"],[class~="bg-[#352746]/25"],[class~="bg-[#352746]/35"],[class~="bg-[#352746]/70"],[class~="bg-[#352746]/80"]) {
+  background-color: var(--primary-soft) !important;
+}
+
+/* Muted red panels retain a clear warning/error tint on light surfaces. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#4A2932]"],[class~="bg-[#3A2930]"]) {
+  background-color: color-mix(in srgb, #B42336 9%, var(--surface-1)) !important;
+}
+
+/* All legacy pale neutral text shades are normalized to a readable foreground. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is(
+  [class~="text-[#A6A5B5]"],[class~="text-[#A8A8B8]"],[class~="text-[#9695A7]"],
+  [class~="text-[#9B9BAA]"],[class~="text-[#A9A8B8]"],[class~="text-[#777789]"],
+  [class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],
+  [class~="text-[#E7E6EE]"],[class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],
+  [class~="text-[#C7C6D2]"],[class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],
+  [class~="text-[#C4C5D1]"],[class~="text-[#D2D0DD]"],[class~="text-[#D2D1DC]"],[class~="text-[#E7E2F3]"],[class~="text-[#E5EDFF]"],
+  [class~="text-[#DCEBFF]"]
+):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+
+/* Accent text must be darker than the matching button fill on light backgrounds. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is(
+  [class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#B79AFF]"],
+  [class~="text-[#C4B5FD]"],[class~="text-[#D6C8FF]"],
+  [class~="text-[#A78BFA]"],[class~="text-[#D8C8FF]"],[class~="text-[#D8C7FF]"],
+  [class~="text-[#B99BFF]"],[class~="text-[#E4D8FF]"],[class~="text-[#CFC3F4]"]
+):not(button):not(button *) {
+  color: var(--primary-text) !important;
+}
+
+
+/* Additional neutral/error labels used by setup, recovery and staff screens. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#A7A8B8]"],[class~="text-[#D0CFDA]"],[class~="text-[#AFAEBB]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#F1BEC3]"]):not(button):not(button *) {
+  color: #B42336 !important;
+}
+
+/* Semantic status labels retain their meaning and remain legible on pale cards. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#2EC4A6]"],[class~="text-[#25b094]"],[class*="text-emerald-"],[class*="text-green-"]):not(button):not(button *) {
+  color: #176B55 !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#F5B544]"],[class~="text-[#F5D58C]"],[class~="text-[#F7CA72]"],[class*="text-amber-"],[class*="text-yellow-"],[class*="text-orange-"]):not(button):not(button *) {
+  color: #855600 !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#EF5B6B]"],[class~="text-[#EF8B96]"],[class~="text-[#F28B96]"],[class~="text-[#EF7B86]"],[class~="text-[#F4B3BA]"],[class*="text-rose-"],[class*="text-red-"]):not(button):not(button *) {
+  color: #B42336 !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#59A7F5]"],[class~="text-[#9CCBFA]"],[class*="text-sky-"],[class*="text-blue-"]):not(button):not(button *) {
+  color: #245F91 !important;
+}
+
+/* Additional dark-neutral surfaces in the light lavender workspace. */
+:root[data-theme='midnight-lavender'] main.app-content
+:is([class~="bg-[#1E202A]"],[class~="bg-[#1F212C]"],[class~="bg-[#20222D]"],[class~="bg-[#171922]"],[class~="bg-[#191A23]"],[class~="bg-[#292A34]"],[class~="bg-[#292B37]"],[class~="bg-[#2B2C38]"],[class~="bg-[#30313D]"],[class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#202431]"],[class~="bg-[#2A2D39]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],[class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]) {
+  background-color: var(--surface-2) !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content
+:is([class~="bg-[#303342]"],[class~="bg-[#353847]"],[class~="bg-[#3D4050]"],[class~="bg-[#41404E]"],[class~="bg-[#4A4D5D]"],[class~="bg-[#55586A]"]) {
+  background-color: var(--surface-3) !important;
+}
+
+/* The lavender theme has a dark sidebar by design; keep sidebar/footer labels light. */
+:root[data-theme='midnight-lavender'] main.app-content
+:is(
+  [class~="text-[#A6A5B5]"],[class~="text-[#A8A8B8]"],[class~="text-[#9695A7]"],
+  [class~="text-[#9B9BAA]"],[class~="text-[#A9A8B8]"],[class~="text-[#777789]"],
+  [class~="text-[#D4D2DE]"],[class~="text-[#D8D7E1]"],[class~="text-[#E7E6EE]"],
+  [class~="text-[#D2D1DC]"],[class~="text-[#D7D6E0]"],[class~="text-[#C7C6D2]"],
+  [class~="text-[#C7C5D2]"],[class~="text-[#D0D1DC]"],[class~="text-[#C4C5D1]"],[class~="text-[#D2D1DC]"],[class~="text-[#E7E2F3]"]
+):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root[data-theme='midnight-lavender'] main.app-content
+:is([class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#B79AFF]"],[class~="text-[#C4B5FD]"],[class~="text-[#D6C8FF]"],[class~="text-[#A78BFA]"],[class~="text-[#D8C8FF]"],[class~="text-[#D8C7FF]"],[class~="text-[#B99BFF]"],[class~="text-[#E4D8FF]"]):not(button):not(button *) {
+  color: var(--primary-text) !important;
+}
+
+/* Form controls have readable placeholders, visible focus and usable disabled states. */
+:root[data-theme]:not([data-theme='dark']) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),textarea,select) {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+  border-color: var(--border) !important;
+  caret-color: var(--primary);
+}
+:root[data-theme]:not([data-theme='dark']) :is(input,textarea,select)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1 !important;
+}
+:root[data-theme]:not([data-theme='dark']) :is(input,textarea,select):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 75%, white) !important;
+  outline-offset: 1px;
+}
+:root[data-theme]:not([data-theme='dark']) select option {
+  color: var(--text-primary) !important;
+  background-color: var(--surface-1) !important;
+}
+
+/* Small helper/caption text was too small in several dense clinic screens. */
+@media screen {
+  :root[data-theme] :is([class~="text-[7px]"],[class~="text-[8px]"],[class~="text-[9px]"],[class~="text-[10px]"]) {
+    font-size: 11px !important;
+    line-height: 1.55 !important;
+  }
+  :root[data-theme] [class~="text-[11px]"] {
+    font-size: 12px !important;
+    line-height: 1.55 !important;
+  }
+}
+
+
+/* Dark charcoal palette: readable secondary text and AA-safe purple controls. */
+:root[data-theme='dark'] {
+  --text-muted: #A5A7B9;
+  --primary: #7449C8;
+  --primary-text: #C4B5FD;
+  --primary-hover: #8056D0;
+  --primary-pressed: #6138AE;
+  --danger-text: #FF8795;
+}
+:root[data-theme='dark'] [class~="bg-[#8B5CF6]"] { background-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="bg-[#9B70FA]"] { background-color: var(--primary-hover) !important; }
+:root[data-theme='dark'] [class~="bg-[#7442D8]"] { background-color: var(--primary-pressed) !important; }
+:root[data-theme='dark'] [class~="hover:bg-[#9B70FA]"]:hover { background-color: var(--primary-hover) !important; }
+:root[data-theme='dark'] [class~="hover:bg-[#8B5CF6]"]:hover { background-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="active:bg-[#7442D8]"]:active { background-color: var(--primary-pressed) !important; }
+:root[data-theme='dark'] [class~="border-[#8B5CF6]"] { border-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="accent-[#8B5CF6]"] { accent-color: var(--primary) !important; }
+:root[data-theme='dark'] [class~="from-[#8B5CF6]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='dark'] [class~="to-[#7442D8]"] { --tw-gradient-to: var(--primary-pressed) !important; }
+:root[data-theme='dark'] :is([class~="text-[#8B5CF6]"],[class~="text-[#9B70FA]"],[class~="text-[#A78BFA]"],[class~="text-[#B79AFF]"],[class~="text-[#D8C7FF]"]):not(button):not(button *) {
+  color: var(--primary-text) !important;
+}
+:root[data-theme='dark'] :is([class~="text-[#EF5B6B]"],[class~="text-[#EF8B96]"],[class~="text-[#EF7B86]"]):not(button):not(button *) {
+  color: var(--danger-text) !important;
+}
+:root[data-theme='dark'] :is(input,textarea,select)::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 1 !important;
+}
+
+
+/* License / recovery screens use a few one-off dark colors; map them too. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#10131D]"]) { background-color: var(--app-bg) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#202431]"]) { background-color: var(--surface-1) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#141824]"],[class~="bg-[#191D29]"]) { background-color: var(--surface-2) !important; }
+
+/* Keep white action labels readable on fixed purple and license-gradient controls. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#8B5CF6]"]) { background-color: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#9B70FA]"]) { background-color: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="bg-[#7442D8]"]) { background-color: var(--primary-action-pressed) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:bg-[#9B70FA]"]:hover) { background-color: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:bg-[#8B5CF6]"]:hover) { background-color: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="active:bg-[#7442D8]"]:active) { background-color: var(--primary-action-pressed) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="from-[#8B5CF6]"],[class~="from-[#7652C8]"]) { --tw-gradient-from: var(--primary-action) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="to-[#7442D8]"],[class~="to-[#9B7AE8]"]) { --tw-gradient-to: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:from-[#9B70FA]"]:hover) { --tw-gradient-from: var(--primary-action-hover) !important; }
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="hover:to-[#8B5CF6]"]:hover) { --tw-gradient-to: var(--primary-action) !important; }
+
+/* License recovery copy/status labels need dark foregrounds on light screens. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#B8BAC8]"],[class~="text-[#D7D8E0]"],[class~="text-[#C8D3E8]"],[class~="text-[#85899A]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#F0B45B]"]):not(button):not(button *) {
+  color: #855600 !important;
+}
+
+/* Midnight Lavender license/recovery screens render outside the main workspace. */
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#10131D]"]) { background-color: var(--app-bg) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#202431]"]) { background-color: var(--surface-1) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="bg-[#141824]"],[class~="bg-[#191D29]"]) { background-color: var(--surface-2) !important; }
+:root[data-theme='midnight-lavender'] :is([class~="text-[#B8BAC8]"],[class~="text-[#D7D8E0]"],[class~="text-[#C8D3E8]"],[class~="text-[#85899A]"]):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root[data-theme='midnight-lavender'] :is([class~="text-[#F0B45B]"]):not(button):not(button *) {
+  color: #855600 !important;
+}
+:root[data-theme='midnight-lavender'] [class~="from-[#7652C8]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='midnight-lavender'] [class~="to-[#9B7AE8]"] { --tw-gradient-to: var(--primary-hover) !important; }
+
+/* Dark charcoal license gradient follows the safer charcoal action colors. */
+:root[data-theme='dark'] [class~="from-[#7652C8]"] { --tw-gradient-from: var(--primary) !important; }
+:root[data-theme='dark'] [class~="to-[#9B7AE8]"] { --tw-gradient-to: var(--primary-hover) !important; }
+
+
+/* Opaque success/danger controls need a darker fill so white labels stay legible. */
+:root[data-theme] [class~="bg-[#2EC4A6]"] { background-color: #176B55 !important; }
+:root[data-theme] [class~="bg-[#25b094]"] { background-color: #176B55 !important; }
+:root[data-theme] [class~="bg-[#EF5B6B]"] { background-color: #B42336 !important; }
+:root[data-theme] [class~="bg-[#EF5B6B]/90"] { background-color: color-mix(in srgb, #B42336 90%, var(--surface-1)) !important; }
+:root[data-theme] [class~="hover:bg-[#EF5B6B]"]:hover { background-color: #B42336 !important; }
+
+
+/* Visible keyboard focus for non-form interactive controls in every appearance. */
+:root[data-theme] :is(button,a,[role="button"]):focus-visible {
+  outline: 2px solid var(--primary-text) !important;
+  outline-offset: 2px;
 }

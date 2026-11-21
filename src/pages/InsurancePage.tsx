@@ -52,22 +52,24 @@ export const InsurancePage: React.FC = () => {
   const canEditInsurers = canManageInsurance || hasPermission(currentUser, 'edit_insurance');
   const canDeleteInsurers = canManageInsurance || hasPermission(currentUser, 'delete_insurance');
   const canApproveInsurers = canManageInsurance || hasPermission(currentUser, 'approve_insurance');
-  const canCreateTariffs = canManageInsurance || hasPermission(currentUser, 'create_tariffs');
-  const canEditTariffs = canManageInsurance || hasPermission(currentUser, 'edit_tariffs');
-  const canDeleteTariffs = canManageInsurance || hasPermission(currentUser, 'delete_tariffs');
-  const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs');
+  const canViewInsuranceServices = hasPermission(currentUser, 'view_insurance_services');
+  const canCreateTariffs = canManageInsurance || hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'create_insurance_services');
+  const canEditTariffs = canManageInsurance || hasPermission(currentUser, 'edit_tariffs') || hasPermission(currentUser, 'edit_insurance_services');
+  const canDeleteTariffs = canManageInsurance || hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'delete_insurance_services');
+  const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs') || hasPermission(currentUser, 'approve_insurance_services');
   const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
   const canApproveInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('approve_insurance'));
   const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
   const canViewInsurerDirectory = hasPermission(currentUser, 'view_insurance') ||
     canManageInsurance || canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
-    canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs ||
+    hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'edit_tariffs') ||
+    hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'approve_tariffs') ||
     canSubmitInsuranceClaims || canApproveInsuranceClaims || canReceiveInsurancePayments;
   const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'view_tariffs') || canManageInsurance ||
+    hasPermission(currentUser, 'view_tariffs') || canManageInsurance || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
-  const canPrintInsuranceServices = hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
+  const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
   const initialInsuranceTab = canSubmitInsuranceClaims
     ? 'patient_claims'
     : (canApproveInsuranceClaims || canReceiveInsurancePayments)
@@ -610,47 +612,49 @@ export const InsurancePage: React.FC = () => {
           </div>
 
           {/* Batch Submission Bar */}
-          <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleSelectAllUnsubmitted}
-                className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-white rounded-lg font-medium cursor-pointer"
-              >
-                انتخاب همه ارسال‌نشده‌ها
-              </button>
-              <span className="text-[#85869A]">
-                {toPersianDigits(selectedClaimIds.length)} پرونده برای ارسال انتخاب شده است
-              </span>
-            </div>
+          {canSubmitInsuranceClaims && (
+            <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleSelectAllUnsubmitted}
+                  className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] hover:text-white rounded-lg font-medium cursor-pointer"
+                >
+                  انتخاب همه ارسال‌نشده‌ها
+                </button>
+                <span className="text-[#85869A]">
+                  {toPersianDigits(selectedClaimIds.length)} پرونده برای ارسال انتخاب شده است
+                </span>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-[#85869A]">شناسه دسته (Batch):</span>
-              <input
-                type="text"
-                value={batchNumberInput}
-                onChange={(e) => setBatchNumberInput(e.target.value)}
-                placeholder="BATCH-1404-01"
-                className="h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono text-center"
-              />
-              <button
-                disabled={selectedClaimIds.length === 0}
-                onClick={handleExecuteBatchSubmission}
-                className="h-9 px-4 bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 disabled:opacity-40 text-[#171821] font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm"
-              >
-                <Send size={14} />
-                <span>ارسال دسته به بیمه</span>
-              </button>
-              {canPrintInsuranceServices && <button
-                type="button"
-                onClick={() => printElement('.insurance-claims-list-print-surface')}
-                className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
-                title="چاپ فهرست خدمات بیمه"
-              >
-                <Printer size={14} />
-                <span>چاپ لیست</span>
-              </button>}
+              <div className="flex items-center gap-2">
+                <span className="text-[#85869A]">شناسه دسته (Batch):</span>
+                <input
+                  type="text"
+                  value={batchNumberInput}
+                  onChange={(e) => setBatchNumberInput(e.target.value)}
+                  placeholder="BATCH-1404-01"
+                  className="h-9 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] font-mono text-center"
+                />
+                <button
+                  disabled={selectedClaimIds.length === 0}
+                  onClick={handleExecuteBatchSubmission}
+                  className="h-9 px-4 bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 disabled:opacity-40 text-[#171821] font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-sm"
+                >
+                  <Send size={14} />
+                  <span>ارسال دسته به بیمه</span>
+                </button>
+                {canPrintInsuranceServices && <button
+                  type="button"
+                  onClick={() => printElement('.insurance-claims-list-print-surface')}
+                  className="h-9 px-3 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl flex items-center gap-1 cursor-pointer"
+                  title="چاپ فهرست خدمات بیمه"
+                >
+                  <Printer size={14} />
+                  <span>چاپ لیست</span>
+                </button>}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Claims Table */}
           <div className="print-surface insurance-claims-list-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
@@ -658,7 +662,7 @@ export const InsurancePage: React.FC = () => {
               <table className="w-full text-right">
                 <thead>
                   <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
-                    <th className="no-print py-2.5 w-8 text-center">انتخاب</th>
+                    {canSubmitInsuranceClaims && <th className="no-print py-2.5 w-8 text-center">انتخاب</th>}
                     <th className="py-2.5">شماره پرونده</th>
                     <th className="py-2.5">نام بیمار</th>
                     <th className="py-2.5">نوع بیمه</th>
@@ -687,9 +691,11 @@ export const InsurancePage: React.FC = () => {
                     };
                     return (
                       <tr key={row.key} className="hover:bg-[#2B2D39]/50 transition-colors">
-                        <td className="no-print py-3 text-center">
-                          <input type="checkbox" disabled={!canSubmitInsuranceClaims || row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
-                        </td>
+                        {canSubmitInsuranceClaims && (
+                          <td className="no-print py-3 text-center">
+                            <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:opacity-30" />
+                          </td>
+                        )}
                         <td className="py-3 font-bold text-[#8B5CF6] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
                         <td className="py-3 font-semibold text-[#F4F3F8]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[10px] text-[#85869A]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
                         <td className="py-3 text-[#B9B8C8]">{row.letter.insurerName}</td>
@@ -697,21 +703,28 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(row.letter.dateJalali)}</td>
                         <td className="py-3 font-medium text-[#F4F3F8]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[10px] text-[#85869A]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input type="checkbox" checked={row.preOpReceived} onChange={(e) => saveMaterial('preOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                            <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
-                          </label>
+                          {canSubmitInsuranceClaims ? (
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                              <input type="checkbox" checked={row.preOpReceived} onChange={(e) => saveMaterial('preOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                              <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                            </label>
+                          ) : <span className={row.preOpReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.preOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3 text-center">
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
-                            <input type="checkbox" checked={row.postOpReceived} onChange={(e) => saveMaterial('postOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
-                            <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
-                          </label>
+                          {canSubmitInsuranceClaims ? (
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                              <input type="checkbox" checked={row.postOpReceived} onChange={(e) => saveMaterial('postOpPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#2EC4A6] rounded" />
+                              <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                            </label>
+                          ) : <span className={row.postOpReceived ? 'text-[#2EC4A6] font-bold' : 'text-[#85869A]'}>{row.postOpReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3 text-center">
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">                            <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
-                            <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
-                          </label>
+                          {canSubmitInsuranceClaims ? (
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#171821] px-2.5 py-1 rounded-lg border border-[#3D4050]">
+                              <input type="checkbox" checked={row.cbctReceived} onChange={(e) => saveMaterial('cbctPhotoReceived', e.target.checked)} className="w-3.5 h-3.5 accent-[#59A7F5] rounded" />
+                              <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>
+                            </label>
+                          ) : <span className={row.cbctReceived ? 'text-[#59A7F5] font-bold' : 'text-[#85869A]'}>{row.cbctReceived ? 'دریافت شد' : 'نرسیده'}</span>}
                         </td>
                         <td className="py-3">
                           {row.isSubmitted ? (
@@ -737,7 +750,7 @@ export const InsurancePage: React.FC = () => {
                   })}
                   {displayedPatientClaims.length === 0 && (
                     <tr>
-                      <td colSpan={13} className="py-12 text-center text-[#85869A]">
+                      <td colSpan={canSubmitInsuranceClaims ? 13 : 12} className="py-12 text-center text-[#85869A]">
                         معرفی‌نامه‌ای برای این شرکت بیمه یافت نشد.
                       </td>
                     </tr>
@@ -1313,10 +1326,9 @@ export const InsurancePage: React.FC = () => {
                 >
                   انصراف
                 </button>
-                <button
+                {(canApproveInsuranceClaims || canReceiveInsurancePayments) && <button
                   type="button"
                   onClick={handleApplyClaimDecision}
-                  disabled={!canApproveInsuranceClaims && !canReceiveInsurancePayments}
                   className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {canApproveInsuranceClaims && canReceiveInsurancePayments
@@ -1324,7 +1336,7 @@ export const InsurancePage: React.FC = () => {
                     : canApproveInsuranceClaims
                       ? 'ثبت تصمیم رسیدگی'
                       : 'ثبت وصول واقعی'}
-                </button>
+                </button>}
               </div>
             </div>
           </div>        </div>

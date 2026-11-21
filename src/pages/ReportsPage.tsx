@@ -152,7 +152,7 @@ export const ReportsPage: React.FC = () => {
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
   const canViewReports = hasPermission(currentUser, 'view_reports');
-  const canPrintReports = canViewReports && hasPermission(currentUser, 'print_reports');
+  const canPrintReports = hasPermission(currentUser, 'print_documents') && canViewReports && hasPermission(currentUser, 'print_reports');
   const canExportReports = canViewReports && hasPermission(currentUser, 'export_reports');
 
   const csvCell = (value: unknown) => {

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('patient-scoped installment access includes treatment users and plan creators without exposing all plans', () => {
   assert.deepEqual(getPatientInstallmentAccess({
     role: 'doctor', permissions: ['view_treatments', 'pay_installments'],
@@ -312,6 +312,23 @@ test('Main-process patient updates allow protected field edits only with explici
   assert.equal(result.drugAllergies, 'New allergy');
 });
 
+test('referral letter create and edit permissions are independent and enforced in Main', () => {
+  const original = [patient({ referralLetters: [{ id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1', dateJalali: '1405/08/01', franchisePercent: 20, insuranceCapAmount: 1000000, createdAtJalali: '1405/08/01' }] })];
+  const appended = { id: 'ref-2', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-2', dateJalali: '1405/08/20', franchisePercent: 15, insuranceCapAmount: 2000000, createdAtJalali: '1405/08/20' };
+  const insurers = [{ id: 'ins-1', name: 'Insurer', isActive: true }];
+  const created = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers));
+  assert.equal(created[0].referralLetters.length, 2);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: false }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer' }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }), /ثبت معرفی‌نامه/);
+  const edited = { ...original[0].referralLetters[0], franchisePercent: 10 };
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['create_referral_letters'] }), /ویرایش معرفی‌نامه/);
+  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }))[0].referralLetters[0].franchisePercent, 10);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }), /حذف، جابه‌جایی/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['view_referral_letters'] }), /ویرایش پرونده/);
+});
+
 test('new patient records cannot inject insurance or clinical fields without explicit grants', () => {
   const [result] = JSON.parse(mergePatientUpdates([], [patient({
     insuranceNumber: 'INS-FORGED',
@@ -502,6 +519,17 @@ test('payment edits require explicit permission, preserve receipt identity and r
   }, today))[0].discountDeductFromSalary, true);
   assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true }], visible, today), /تصمیم درباره کسر/);
   assert.throws(() => mergePayments(original, [{ ...original[0], discountDeductFromSalary: true, discountReason: 'tampered' }], { role: 'accountant', permissions: ['view_payments', 'approve_payroll'] }, today), /مجوز مستقل ویرایش/);
+});
+
+test('payment deletion has its own grant and is independent from creation and editing', () => {
+  const today = getCurrentJalaliDateTehran();
+  const receipt = [{ id: 'pay-delete', receiptNumber: 5200, fileNumber: 1, patientName: 'A B', createdBy: 'Cashier', dateJalali: today, time: '10:00', grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0, paymentMethod: 'نقدی' }];
+  assert.throws(() => mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, today), /مجوز مستقل حذف/);
+  assert.throws(() => mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'edit_payments'] }, today), /مجوز مستقل حذف/);
+  assert.deepEqual(JSON.parse(mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'delete_payments'] }, today)), []);
+  assert.deepEqual(JSON.parse(mergePayments(receipt, [], { role: 'receptionist', permissions: ['delete_payments'] }, today)), []);
+  const created = { ...receipt[0], id: 'pay-created' };
+  assert.equal(JSON.parse(mergePayments([], [created], { role: 'receptionist', permissions: ['create_payments'] }, today)).length, 1);
 });
 
 test('installment-linked payment receipts remain immutable even with edit_payments permission', () => {
@@ -1741,7 +1769,7 @@ test('voided payments create an append-only financial audit event with the origi
     { userId: 'manager-void', role: 'manager', permissions: [] },
     [{ id: 'manager-void', fullName: 'Clinic Manager', isActive: true }],
     new Date('2026-11-20T10:00:00.000Z'));
-  const event = events.find(item => item.action === 'ابطال رسید پرداخت');
+  const event = events.find(item => item.action === 'حذف رسید پرداخت');
   assert.ok(event);
   assert.equal(event.actorName, 'Clinic Manager');
   assert.equal(event.previousValues.receiptNumber, 6123);
@@ -2125,11 +2153,11 @@ test('ordinary receipts can be voided only with the dedicated permission and ins
     role: 'manager', userId: 'manager-1', permissions: [],
   }, today)), []);
   assert.deepEqual(JSON.parse(mergePayments([ordinary], [], {
-    role: 'accountant', userId: 'accountant-1', permissions: ['view_payments', 'void_payments'],
+    role: 'accountant', userId: 'accountant-1', permissions: ['view_payments', 'delete_payments'],
   }, today)), []);
   assert.throws(() => mergePayments([ordinary], [], {
     role: 'receptionist', userId: 'reception-1', permissions: ['view_payments'],
-  }, today), /مجوز مستقل ابطال/);
+  }, today), /مجوز مستقل حذف/);
   const installment = {
     ...ordinary, id: 'pay-installment', notes: 'پرداخت قسط',
     installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1',
@@ -2334,7 +2362,7 @@ test('omitted historical payment rows for daily readers are not treated as voide
     ...historical, dateJalali: '1405/08/28',
   }], [], [], [], [], [], {
     role: 'receptionist', permissions: ['view_payments'],
-  }, '1405/08/28'), /مجوز مستقل ابطال/);
+  }, '1405/08/28'), /مجوز مستقل حذف/);
 });
 
 test('voiding a normal receipt restores the patient balance without allowing installment receipt deletion', () => {
@@ -2623,6 +2651,30 @@ test('insurer records support independent create, edit, deactivate and approve p
   assert.equal(JSON.parse(mergeInsurers([active], [{ ...active, isActive: false }], {
     role: 'insurance_manager', permissions: ['delete_insurance'],
   }))[0].isActive, false);
+});
+
+test('insurance service grants enforce tariff create edit delete and approval independently', () => {
+  const service = {
+    id: 'tar-service-grant', tariffType: 'free', serviceCode: 'S-SVC', serviceName: 'Insurance service',
+    freePrice: 100000, contractPrice: 100000, insuranceShare: 0, patientShare: 0,
+    version: 'V1', validFromJalali: '1405/08/29', isActive: false,
+  };
+  assert.equal(JSON.parse(mergeTariffs([], [service], {
+    role: 'insurance_manager', permissions: ['create_insurance_services'],
+  }, [], []))[0].isActive, false);
+  assert.throws(() => mergeTariffs([], [{ ...service, isActive: true }], {
+    role: 'insurance_manager', permissions: ['create_insurance_services'],
+  }, [], []), /مجوز تأیید لازم/);
+  const active = { ...service, isActive: true };
+  assert.equal(JSON.parse(mergeTariffs([], [active], {
+    role: 'insurance_manager', permissions: ['create_insurance_services', 'approve_insurance_services'],
+  }, [], []))[0].isActive, true);
+  assert.equal(JSON.parse(mergeTariffs([active], [{ ...active, serviceName: 'Updated service' }], {
+    role: 'insurance_manager', permissions: ['edit_insurance_services'],
+  }, [], []))[0].serviceName, 'Updated service');
+  assert.equal(JSON.parse(mergeTariffs([active], [{ ...active, isActive: false }], {
+    role: 'insurance_manager', permissions: ['delete_insurance_services'],
+  }, [], []))[0].isActive, false);
 });
 
 test('tariffs support independent create, edit, deactivate and approval grants', () => {
@@ -3211,6 +3263,26 @@ test('treatment creators receive only active tariff fields required for treatmen
   assert.equal(full[0].insuranceShare, 420000);
 });
 
+test('insurance service users receive only supported tariff fields, not unknown internal metadata', () => {
+  const records = [{ id: 'tar-private', serviceCode: 'S-1', serviceName: 'Service', freePrice: 100, contractPrice: 80, version: 'V1', validFromJalali: '1405/08/29', isActive: true, internalNote: 'SECRET' }];
+  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
+    const [tariff] = JSON.parse(sanitizeTariffList(records, { role: 'insurance_manager', permissions: [permission] }));
+    assert.equal(tariff.serviceName, 'Service');
+    assert.equal(tariff.internalNote, undefined, permission);
+  }
+});
+
+test('service managers and referral creators receive only active insurer references', () => {
+  const insurers = [
+    { id: 'ins-service', name: 'Insurer Service', contractNumber: 'PRIVATE', validityJalali: '1406/01/01', capAmount: 900000, isActive: true, notes: 'private' },
+    { id: 'ins-inactive', name: 'Inactive Insurer', contractNumber: 'PRIVATE-2', validityJalali: '1404/01/01', capAmount: 700000, isActive: false, notes: 'private' },
+  ];
+  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_referral_letters']) {
+    const result = JSON.parse(sanitizeInsurerList(insurers, { role: 'insurance_manager', permissions: [permission] }));
+    assert.deepEqual(result, [{ id: 'ins-service', name: 'Insurer Service', isActive: true }], permission);
+  }
+});
+
 test('treatment creators receive insurer names and active status without contract details', () => {
   const insurers = [{
     id: 'ins-1', name: 'Insurer One', contractNumber: 'SECRET-CONTRACT',
@@ -3369,3 +3441,166 @@ test('Main exposes patient balance to the payment workflow only with its narrow 
   }));
   assert.equal(hidden.balance, 0);
 });
+
+
+test('delete_payments alone can reverse a selected installment receipt without changing ordinary patient debt', () => {
+  const today = getCurrentJalaliDateTehran();
+  const session = { role: 'receptionist', permissions: ['delete_payments'] };
+  const oldPlan = {
+    id: 'plan-delete', fileNumber: 41, status: 'completed',
+    installments: [{
+      id: 'inst-delete', installmentIndex: 1, dueDateJalali: '1405/09/01',
+      amount: 1000, paidAmount: 1000, status: 'paid', paidDateJalali: today,
+    }],
+  };
+  const nextPlan = {
+    ...oldPlan, status: 'active',
+    installments: [{
+      ...oldPlan.installments[0], paidAmount: 400, status: 'partial',
+    }],
+  };
+  const receipt = {
+    id: 'pay-installment-delete', receiptNumber: 9001, fileNumber: 41,
+    dateJalali: today, time: '12:00', grossAmount: 600, discount: 0,
+    netAmount: 600, cashAmount: 600, cardAmount: 0,
+    notes: 'پرداخت قسط ۱', installmentPaymentKind: 'installment',
+    installmentPlanId: 'plan-delete', installmentId: 'inst-delete',
+  };
+  const deleted = getDeletedInstallmentReceiptDeltas(
+    [receipt], [], session, 41, today, [oldPlan], [nextPlan],
+  );
+  assert.deepEqual([...deleted.entries()], [[JSON.stringify(['plan-delete', 'inst-delete']), { fileNumber: 41, amount: 600 }]]);
+  assert.deepEqual([...getInstallmentBalanceDeltas([oldPlan], [nextPlan], deleted)], [[41, -600]]);
+  const mergedRestricted = JSON.parse(mergeRestrictedInstallmentPlanUpdates(
+    [oldPlan, { id: 'other-plan', fileNumber: 42, status: 'active', installments: [] }],
+    [nextPlan], session, 41, deleted,
+  ));
+  assert.equal(mergedRestricted[0].status, 'active');
+  assert.equal(mergedRestricted[0].installments[0].paidAmount, 400);
+  assert.equal(mergedRestricted[1].fileNumber, 42);
+  assert.equal(mergedRestricted[1].status, 'active');
+  assert.equal(JSON.parse(mergePayments(
+    [receipt], [], session, today, undefined, [oldPlan], [nextPlan],
+  )).length, 0);
+
+  const patientDebtDeltas = calculatePatientBalanceDeltas(
+    [], [], [receipt], [], [], [], [oldPlan], [nextPlan], session, today,
+  );
+  assert.deepEqual([...patientDebtDeltas], []);
+});
+
+test('installment receipt deletion rejects missing permission, downpayments and mismatched receipt/plan reversals', () => {
+  const today = getCurrentJalaliDateTehran();
+  const oldPlan = {
+    id: 'plan-guard', fileNumber: 51, status: 'active',
+    installments: [{ id: 'inst-guard', installmentIndex: 1, amount: 700, paidAmount: 500, status: 'partial' }],
+  };
+  const nextPlan = {
+    ...oldPlan,
+    installments: [{ ...oldPlan.installments[0], paidAmount: 0, status: 'unpaid' }],
+  };
+  const receipt = {
+    id: 'pay-guard', fileNumber: 51, dateJalali: today,
+    grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500, cardAmount: 0,
+    notes: 'پرداخت قسط ۱', installmentPaymentKind: 'installment',
+    installmentPlanId: 'plan-guard', installmentId: 'inst-guard',
+  };
+  const plans = [oldPlan], nextPlans = [nextPlan];
+  assert.throws(() => getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['view_payments'] }, 51, today, plans, nextPlans,
+  ), /مجوز مستقل حذف پرداخت/);
+  assert.throws(() => getDeletedInstallmentReceiptDeltas(
+    [{ ...receipt, installmentPaymentKind: 'downpayment', notes: 'پیش‌پرداخت طرح اقساط 1' }], [],
+    { role: 'receptionist', permissions: ['delete_payments'] }, 51, today, plans, nextPlans,
+  ), /پیش‌پرداخت/);
+  assert.throws(() => getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 52, today, plans, nextPlans,
+  ), /پرونده/);
+  assert.throws(() => getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 51, today,
+    plans, [{ ...nextPlan, installments: [{ ...nextPlan.installments[0], paidAmount: 100, status: 'partial' }] }],
+  ), /دقیقاً مبلغ همان قسط/);
+  assert.throws(() => getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 51, today,
+    plans, [{ ...nextPlan, fileNumber: 52 }],
+  ), /طرح مرتبط/);
+  assert.throws(() => mergePayments([receipt], [], {
+    role: 'receptionist', permissions: ['delete_payments'],
+  }, today), /اصلاح اتمیک همان طرح/);
+});
+
+test('delete_payments cannot be used to record new installment payments', () => {
+  const existing = [{
+    id: 'plan-only-delete', fileNumber: 61, status: 'active',
+    installments: [{ id: 'inst-only-delete', installmentIndex: 1, amount: 900, paidAmount: 300, status: 'partial' }],
+  }];
+  const incoming = [{
+    ...existing[0],
+    installments: [{ ...existing[0].installments[0], paidAmount: 600, status: 'partial' }],
+  }];
+  assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, incoming, {
+    role: 'receptionist', permissions: ['delete_payments'],
+  }, 61), /اجازه ثبت پرداخت قسط جدید را نمی‌دهد/);
+});
+
+test('delete_payments grants patient-scoped installment access but not clinic-wide installment visibility', () => {
+  assert.deepEqual(getPatientInstallmentAccess({
+    role: 'receptionist', permissions: ['delete_payments'],
+  }), { canViewAll: false, canViewRestricted: true });
+});
+
+test('treatment record visibility and mutation permissions remain granular and consistent', () => {
+  const today = getCurrentJalaliDateTehran();
+  const ordinary = {
+    id: 't-ordinary-scope', fileNumber: 1, patientName: 'A B', dateJalali: today,
+    serviceRole: 'performed', isHiddenFromReception: false,
+    grossAmount: 1000, insuranceShare: 0, patientShare: 1000, discount: 0, netPayable: 1000,
+    notes: 'before',
+  };
+  const hidden = { ...ordinary, id: 't-hidden-scope', isHiddenFromReception: true };
+  const insuranceOnly = { ...ordinary, id: 't-insurance-scope', isInsuranceOnly: true, insurerId: 'ins-1', referralLetterId: 'ref-1' };
+  const rows = [ordinary, hidden, insuranceOnly];
+
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['edit_treatments'] }, today)).map(row => row.id),
+    ['t-ordinary-scope'],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'receptionist', permissions: ['view_hidden_treatments'] }, today)),
+    [],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }, today)),
+    [],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments', 'view_hidden_treatments'] }, today)).map(row => row.id),
+    ['t-ordinary-scope', 't-hidden-scope'],
+  );
+  assert.deepEqual(
+    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments', 'view_insurance_only_treatments'] }, today)).map(row => row.id),
+    ['t-ordinary-scope', 't-insurance-scope'],
+  );
+
+  const edited = JSON.parse(mergeTreatments([ordinary], [{ ...ordinary, notes: 'updated' }], {
+    role: 'doctor', permissions: ['edit_treatments'],
+  }, undefined, today));
+  assert.equal(edited[0].notes, 'updated');
+
+  assert.deepEqual(JSON.parse(mergeTreatments([ordinary], [], {
+    role: 'doctor', permissions: ['delete_treatments'],
+  }, undefined, today)), []);
+
+  const financiallyEdited = JSON.parse(mergeTreatments([ordinary], [{ ...ordinary, grossAmount: 1200 }], {
+    role: 'doctor', permissions: ['edit_treatment_financials'],
+  }, undefined, today));
+  assert.equal(financiallyEdited[0].grossAmount, 1200);
+
+  assert.throws(() => mergeTreatments([hidden], [{ ...hidden, notes: 'tampered' }], {
+    role: 'doctor', permissions: ['edit_treatments'],
+  }, undefined, today), /خارج از محدوده مشاهده/);
+  assert.throws(() => mergeTreatments([ordinary], [{ ...ordinary, notes: 'tampered' }], {
+    role: 'doctor', permissions: ['view_treatments'],
+  }, undefined, today), /مجوز لازم/);
+});
+

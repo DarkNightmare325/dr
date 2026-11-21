@@ -141,7 +141,40 @@ test('the legacy hidden-treatment compatibility grant is applied only before sch
   assert.deepEqual(current.users()[0].permissions, ['view_insurance']);
 });
 
-test('legacy accounts without a staff link remain unlinked', () => {
+test('permission schema v8 migrates legacy payment cancellation and referral-letter editing grants safely', () => {
+  const store = makeStore([{
+    id: 'legacy-cashier', username: 'cashier', role: 'accountant', isActive: true, passwordHash: 'hash',
+    permissions: ['view_payments', 'create_payments', 'edit_payments', 'void_payments', 'edit_patients', 'view_insurance'], permissionSchemaVersion: 7,
+  }]);
+  migratePermissionSchema(store);
+  const permissions = store.users()[0].permissions;
+  for (const permission of ['create_payments','edit_payments','delete_payments','create_referral_letters','edit_referral_letters']) assert.ok(permissions.includes(permission));
+  assert.equal(permissions.includes('void_payments'), false);
+  assert.equal(permissions.includes('view_referral_letters'), false);
+  assert.equal(store.users()[0].permissionSchemaVersion, 8);
+});
+
+test('legacy patient editors without insurance access do not gain referral-letter permissions', () => {
+  const store = makeStore([{
+    id: 'legacy-patient-editor', username: 'patient-editor', role: 'receptionist', isActive: true, passwordHash: 'hash',
+    permissions: ['view_patients', 'edit_patients'], permissionSchemaVersion: 7,
+  }]);
+  migratePermissionSchema(store);
+  assert.equal(store.users()[0].permissions.includes('create_referral_letters'), false);
+  assert.equal(store.users()[0].permissions.includes('edit_referral_letters'), false);
+});
+
+ test('legacy patient editors with prior insurance access retain their referral-letter workflow', () => {
+  const store = makeStore([{
+    id: 'legacy-insurance-editor', username: 'insurance-editor', role: 'receptionist', isActive: true, passwordHash: 'hash',
+    permissions: ['view_patients', 'edit_patients', 'manage_tariffs'], permissionSchemaVersion: 7,
+  }]);
+  migratePermissionSchema(store);
+  assert.equal(store.users()[0].permissions.includes('create_referral_letters'), true);
+  assert.equal(store.users()[0].permissions.includes('edit_referral_letters'), true);
+});
+
+ test('legacy accounts without a staff link remain unlinked', () => {
   const store = makeStore([{
     id: 'old-accountant',
     username: 'accountant',

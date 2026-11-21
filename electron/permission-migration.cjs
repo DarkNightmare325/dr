@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 7;
+const PERMISSION_SCHEMA_VERSION = 8;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -40,7 +40,13 @@ function normalizePermissions(user) {
   if (user.role === 'manager') return [...ALL_PERMISSION_IDS];
   if (user.role === 'software_support') return [];
 
-  const source = Array.isArray(user.permissions) ? user.permissions : [];
+  const source = Array.isArray(user.permissions) ? [...user.permissions] : [];
+  if ((user.permissionSchemaVersion ?? 0) < 8) {
+    if (source.includes('void_payments') && !source.includes('delete_payments')) source.push('delete_payments');
+    if (source.includes('edit_patients') && (source.includes('view_insurance') || source.includes('manage_tariffs'))) {
+      source.push('create_referral_letters', 'edit_referral_letters');
+    }
+  }
   const permissions = [...new Set(source)].filter(permission =>
     KNOWN_PERMISSION_IDS.has(permission) &&
     !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&

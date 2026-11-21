@@ -9,6 +9,7 @@ import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { formatToman, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
 import { isWorkDayOpenForDate } from '../../utils/workDay';
+import { hasPermission } from '../../utils/authorization';
 
 interface WorkDayModalProps {
   onClose: () => void;
@@ -18,6 +19,9 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const { workDay, closeWorkDay, reopenWorkDay, currentUser, appointments, treatments, payments, expenses, inventoryTransactions } = useClinic();
   const [reopenReasonInput, setReopenReasonInput] = useState('');
   const [showReopenInput, setShowReopenInput] = useState(false);
+  const canCloseCurrentDay = hasPermission(currentUser, 'close_workday') && hasPermission(currentUser, 'view_accounting');
+  const canReopenCurrentDay = currentUser?.role === 'manager' || hasPermission(currentUser, 'reopen_workday');
+  const canPrintDailyReport = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_reports') && hasPermission(currentUser, 'view_accounting');
 
   // Compute live day numbers
   const today = getCurrentJalaliDate();
@@ -36,6 +40,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const netDailyProfit = grossRevenue - totalExpenses;
 
   const handleCloseDay = () => {
+    if (!canCloseCurrentDay) return;
     const success = closeWorkDay();
     if (!success) {
       alert('مجوز بستن روز کاری برای این حساب فعال نیست.');
@@ -46,7 +51,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   };
 
   const handleReopen = () => {
-    if (!reopenReasonInput.trim()) {
+    if (!canReopenCurrentDay || !reopenReasonInput.trim()) {
       alert('لطفاً دلیل بازگشایی مجدد روز کاری را ذکر کنید.');
       return;
     }
@@ -152,7 +157,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         </div>
 
         {/* Reopen Section if closed */}
-        {!currentWorkDayOpen && (
+        {!currentWorkDayOpen && canReopenCurrentDay && (
           <div className="no-print mb-6 p-4 rounded-2xl bg-[#EF5B6B]/10 border border-[#EF5B6B]/30">
             <div className="flex items-center gap-2 text-xs font-bold text-[#EF5B6B] mb-2">
               <AlertOctagon size={16} />
@@ -196,15 +201,15 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
         {/* Actions */}
         <div className="no-print flex items-center justify-between pt-2">
-          <button
+          {canPrintDailyReport && <button
             onClick={() => printElement('.workday-print-surface')}
             className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] text-xs font-medium flex items-center gap-2"
           >
             <Printer size={15} />
             <span>چاپ گزارش روز کاری</span>
-          </button>
+          </button>}
 
-          {currentWorkDayOpen ? (
+          {currentWorkDayOpen && canCloseCurrentDay ? (
             <button
               onClick={handleCloseDay}
               className="h-10 px-5 rounded-xl bg-[#EF5B6B] hover:bg-[#EF5B6B]/80 active:bg-[#EF5B6B]/90 text-white text-xs font-bold shadow-md shadow-[#EF5B6B]/20"

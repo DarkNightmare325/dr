@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
+import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { hasPermission } from '../utils/authorization';
 import { Patient, TreatmentRecord, PaymentRecord } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
@@ -96,19 +97,28 @@ export const PatientsPage: React.FC = () => {
   }, [activePatient?.id]);
 
   const canViewAll = hasPermission(currentUser, 'view_all_patients');
-  const canPrintPatientFile = hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
+  const canCreatePatients = hasPermission(currentUser, 'create_patients');
+  const canEditPatients = hasPermission(currentUser, 'edit_patients');
+  const canPrintPatientFile = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_patients') && hasPermission(currentUser, 'view_patients');
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const canViewFinance = hasPermission(currentUser, 'view_financial_balance');
   const canEditTreatments = hasPermission(currentUser, 'edit_treatments');
   const canDeleteTreatments = hasPermission(currentUser, 'delete_treatments');
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
-  const canVoidPayments = hasPermission(currentUser, 'void_payments');
-  const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials') && canViewFinance;
-  const canViewPayments = hasPermission(currentUser, 'view_payments');
+  const canDeletePayments = hasPermission(currentUser, 'delete_payments');
+  const canEditTreatmentFinancials = hasPermission(currentUser, 'edit_treatment_financials');
+  const canViewPayments = hasPermission(currentUser, 'view_payments') || hasPermission(currentUser, 'edit_payments') || hasPermission(currentUser, 'delete_payments');
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
-  const canPrintPatientTreatments = hasPermission(currentUser, 'print_treatments') && canViewTreatments;
+  const canAccessTreatmentRecords = canViewTreatments || hasPermission(currentUser, 'view_all_treatments') ||
+    ['edit_treatments', 'delete_treatments', 'edit_treatment_financials'].some((permission) => hasPermission(currentUser, permission));
+  const canPrintPatientTreatments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
+  const canViewReferralLetters = canViewInsurance || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_referral_letters') ||
+    hasPermission(currentUser, 'create_referral_letters') || hasPermission(currentUser, 'edit_referral_letters') ||
+    hasPermission(currentUser, 'submit_insurance_claims');
+  const canCreateReferralLetters = hasPermission(currentUser, 'create_referral_letters');
+  const canEditReferralLetters = hasPermission(currentUser, 'edit_referral_letters');
 
   const maskNationalId = (nid: string) =>
     canViewFullNationalId ? toPersianDigits(nid) : toPersianDigits(maskIranianNationalId(nid));
@@ -169,7 +179,7 @@ export const PatientsPage: React.FC = () => {
   };
 
   const handleSaveReferralFranchise = (letterId: string) => {
-    if (!activePatient || !hasPermission(currentUser, 'edit_patients')) return;
+    if (!activePatient || !canEditReferralLetters) return;
     const existingLetters = activePatient.referralLetters ?? [];
     const existingLetter = existingLetters.find((letter) => letter.id === letterId);
     if (!existingLetter) {
@@ -212,7 +222,7 @@ export const PatientsPage: React.FC = () => {
   };
 
   const handleAddReferralLetter = () => {
-    if (!activePatient || !hasPermission(currentUser, 'edit_patients') || !canViewInsurance) return;
+    if (!activePatient || !canCreateReferralLetters) return;
     const insurer = insurers.find((item) => item.id === newReferralInsurerId && item.isActive);
     const number = newReferralNumber.trim();
     const dateJalali = toEnglishDigits(newReferralDate.trim());
@@ -306,6 +316,7 @@ export const PatientsPage: React.FC = () => {
 
   // Start new file (Rule 12.2: preserves national ID if that was searched)
   const handleStartNewPatient = () => {
+    if (!canCreatePatients) return;
     setActivePatient(null);
     setIsCreatingNew(true);
     setSearchError('');
@@ -355,6 +366,7 @@ export const PatientsPage: React.FC = () => {
   // Save new patient or update existing
   const handleSavePatient = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCreatingNew ? !canCreatePatients : !canEditPatients) return;
     const errors: Record<string, string> = {};
 
     if (!formData.firstName.trim()) errors.firstName = 'نام الزامی است';
@@ -466,14 +478,26 @@ export const PatientsPage: React.FC = () => {
     alert('رسید پرداخت اصلاح شد و مانده پرونده به‌روزرسانی گردید.');
   };
   const handleVoidPatientPayment = (payment: PaymentRecord) => {
-    if (!canVoidPayments || payment.installmentPaymentKind || payment.installmentPlanId || payment.installmentId ||
-        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(payment.notes || '')) return;
-    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} باطل شود؟ مبلغ آن به مانده پرونده بازگردانده می‌شود و سابقه ابطال در گزارش ممیزی حفظ خواهد شد.`)) return;
-    if (!deletePayment(payment.id)) {
-      alert('ابطال رسید انجام نشد؛ مجوز و مانده پرونده را بررسی کنید.');
+    if (!canDeletePayments) return;
+    const note = typeof payment.notes === 'string' ? payment.notes : '';
+    const isDownpayment = payment.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
+    const isInstallment = payment.installmentPaymentKind === 'installment' && note.includes('پرداخت قسط') &&
+      Boolean(payment.installmentPlanId) && Boolean(payment.installmentId);
+    const hasInstallmentLink = payment.installmentPaymentKind !== undefined || Boolean(payment.installmentPlanId) ||
+      Boolean(payment.installmentId) || note.includes('پرداخت قسط');
+    if (isDownpayment || (hasInstallmentLink && !isInstallment)) {
+      alert('رسید پیش‌پرداخت طرح یا رسید با پیوند نامعتبر از این مسیر قابل حذف نیست.');
       return;
     }
-    alert('رسید با موفقیت ابطال شد و مانده پرونده اصلاح گردید.');
+    const effect = isInstallment
+      ? 'مبلغ به مانده همان قسط برمی‌گردد و ممکن است طرح دوباره فعال شود.'
+      : 'مبلغ به مانده حساب بیمار بازگردانده می‌شود.';
+    if (!confirm(`رسید شماره ${toPersianDigits(payment.receiptNumber)} حذف شود؟ ${effect} سابقه حذف در گزارش ممیزی حفظ می‌شود.`)) return;
+    if (!deletePayment(payment.id)) {
+      alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
+      return;
+    }
+    alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
   // Filtered relations
@@ -539,13 +563,13 @@ export const PatientsPage: React.FC = () => {
               <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.filter((p) => p.isActive).length)})</span>
             </button>
 
-            <button
+            {canCreatePatients && <button
               onClick={handleStartNewPatient}
               className="h-11 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shadow-sm transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
               <UserPlus size={15} />
               <span>پرونده جدید</span>
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -556,12 +580,12 @@ export const PatientsPage: React.FC = () => {
               <AlertTriangle size={15} />
               <span>{searchError}</span>
             </div>
-            <button
+            {canCreatePatients && <button
               onClick={handleStartNewPatient}
               className="text-xs font-bold underline hover:text-white"
             >
               ایجاد پرونده با این مشخصات؟
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -874,7 +898,7 @@ export const PatientsPage: React.FC = () => {
               نوبت‌ها ({toPersianDigits(patientApts.length)})
             </button>
             )}
-            {canViewTreatments && (
+            {canAccessTreatmentRecords && (
             <button
               onClick={() => setActiveTab('treatments')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -894,6 +918,7 @@ export const PatientsPage: React.FC = () => {
               پرداخت‌ها ({toPersianDigits(patientPayments.length)})
             </button>
             )}
+          {canEditPatients && (
             <button
               onClick={() => { populateForm(activePatient); setFormErrors({}); setActiveTab('edit'); }}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -902,6 +927,7 @@ export const PatientsPage: React.FC = () => {
             >
               ویرایش پرونده
             </button>
+          )}
           </div>
 
           {/* TAB 1: SUMMARY */}
@@ -940,7 +966,7 @@ export const PatientsPage: React.FC = () => {
                 </div>
               </div>
             </div>
-            {canViewInsurance && (
+            {canViewReferralLetters && (
               <section className="mt-5 overflow-hidden rounded-2xl border border-[#454052] bg-[#20212B] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#353442] bg-gradient-to-l from-[#30283F] to-[#242631] px-4 py-4">
                   <div className="flex items-center gap-3">
@@ -957,7 +983,7 @@ export const PatientsPage: React.FC = () => {
                   </span>
                 </div>
 
-                {hasPermission(currentUser, 'edit_patients') && (
+                {canCreateReferralLetters && (
                   <div className="border-b border-[#353442] p-4">
                     <div className="mb-3 flex items-center gap-2">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" />
@@ -1033,45 +1059,46 @@ export const PatientsPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[#171821]/70 p-2.5">
-                          <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
-                            درصد فرانشیز این معرفی‌نامه
-                            <div className="relative mt-1">
+                        {canEditReferralLetters && (
+                          <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[#171821]/70 p-2.5">
+                            <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
+                              درصد فرانشیز این معرفی‌نامه
+                              <div className="relative mt-1">
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min="0"
+                                  max="100"
+                                  step="0.01"
+                                  value={franchiseDraft}
+                                  onChange={(event) => setReferralFranchiseDrafts((previous) => ({ ...previous, [letter.id]: event.target.value }))}
+                                  className="h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-3 pl-8 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA]"
+                                />
+                                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#A6A5B5]">٪</span>
+                              </div>
+                            </label>
+                            <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
+                              سقف تعهد (ریال)
                               <input
-                                type="number"
-                                inputMode="decimal"
-                                min="0"
-                                max="100"
-                                step="0.01"
-                                disabled={!hasPermission(currentUser, 'edit_patients')}
-                                value={franchiseDraft}
-                                onChange={(event) => setReferralFranchiseDrafts((previous) => ({ ...previous, [letter.id]: event.target.value }))}
-                                className="h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-3 pl-8 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA] disabled:opacity-50"
+                                type="text"
+                                inputMode="numeric"
+                                value={capDraft}
+                                onChange={(e) => setReferralCapDrafts((previous) => ({ ...previous, [letter.id]: formatCurrencyWithCommas(e.target.value) }))}
+                                className="mt-1 h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-2.5 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA]"
+                                placeholder="سقف معرفی‌نامه"
                               />
-                              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-[#A6A5B5]">٪</span>
-                            </div>
-                          </label>
-                          <label className="min-w-0 flex-1 text-[10px] font-medium text-[#B9B8C8]">
-                            سقف تعهد (ریال)
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={capDraft}
-                              onChange={(e) => setReferralCapDrafts((previous) => ({ ...previous, [letter.id]: formatCurrencyWithCommas(e.target.value) }))}
-                              className="mt-1 h-9 w-full rounded-lg border border-[#41404E] bg-[#2B2C38] px-2.5 text-xs tabular-nums text-[#F4F3F8] outline-none transition focus:border-[#A78BFA]"
-                              placeholder="سقف معرفی‌نامه"
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={!hasPermission(currentUser, 'edit_patients') || (!franchiseChanged && !capChanged)}
-                            onClick={() => handleSaveReferralFranchise(letter.id)}
-                            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/15 px-3 text-[10px] font-bold text-[#D6C8FF] transition hover:bg-[#8B5CF6]/25 disabled:cursor-not-allowed disabled:border-[#41404E] disabled:bg-[#292A34] disabled:text-[#777789]"
-                          >
-                            <Save size={12} />
-                            ذخیره
-                          </button>
-                        </div>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={!franchiseChanged && !capChanged}
+                              onClick={() => handleSaveReferralFranchise(letter.id)}
+                              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/15 px-3 text-[10px] font-bold text-[#D6C8FF] transition hover:bg-[#8B5CF6]/25 disabled:cursor-not-allowed disabled:border-[#41404E] disabled:bg-[#292A34] disabled:text-[#777789]"
+                            >
+                              <Save size={12} />
+                              ذخیره
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1119,7 +1146,7 @@ export const PatientsPage: React.FC = () => {
           )}
 
           {/* TAB 3: TREATMENTS */}
-          {activeTab === 'treatments' && canViewTreatments && (
+          {activeTab === 'treatments' && canAccessTreatmentRecords && (
             <div className="space-y-3">
               <div className="no-print flex justify-end">
                 {canPrintPatientTreatments && <button type="button" onClick={() => printElement('.patient-treatment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D8C8FF] hover:bg-[#343644] flex items-center gap-1.5">
@@ -1158,13 +1185,19 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 font-semibold text-[#F4F3F8]">
                         <span>{t.serviceName}</span>
                         {canViewFinance && (t.referralCapExcessToPatient || 0) > 0 && (
-                          <div className="mt-1 rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-[10px] font-normal leading-5 text-amber-100">
-                            <p>سقف معرفی‌نامه: {formatToman(t.referralInsuranceCapAmount || 0)} ریال · مصرف قبلی: {formatToman(t.referralInsuranceUsedBefore || 0)} ریال · مانده پیش از خدمت: {formatToman(t.referralInsuranceRemainingBefore || 0)} ریال</p>
-                            <p>سهم بیمه پیش از سقف: {formatToman(t.insuranceShareBeforeCap || 0)} ریال · پرداخت واقعی بیمه: {formatToman(t.insuranceShare)} ریال · انتقال مازاد به سهم آزاد بیمار: {formatToman(t.referralCapExcessToPatient || 0)} ریال</p>
-                            <p>سهم نهایی بیمار: {formatToman(t.patientShare)} ریال · بدهی نهایی ثبت‌شده پس از تخفیف: {formatToman(t.netPayable)} ریال</p>
-                          </div>
+                          <ReferralCapBreakdown compact
+                            capAmount={t.referralInsuranceCapAmount || 0}
+                            usedBefore={t.referralInsuranceUsedBefore || 0}
+                            remainingBefore={t.referralInsuranceRemainingBefore || 0}
+                            insuranceShareBeforeCap={t.insuranceShareBeforeCap || 0}
+                            insuranceShare={t.insuranceShare || 0}
+                            excessToPatient={t.referralCapExcessToPatient || 0}
+                            patientShareBeforeCap={Math.max(0, (t.patientShare || 0) - (t.referralCapExcessToPatient || 0))}
+                            patientShare={t.patientShare || 0}
+                            discount={t.discount || 0}
+                            netPayable={t.netPayable || 0}
+                          />
                         )}
-                      </td>
                       <td className="py-2.5 text-[#8B5CF6] font-bold tabular-nums"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                       {canViewInsurance && (
@@ -1204,7 +1237,7 @@ export const PatientsPage: React.FC = () => {
                     <th className="py-2">روش پرداخت</th>
                     <th className="py-2">شماره پیگیری</th>
                     <th className="py-2">ثبت کننده</th>
-                    {(canEditPayments || canVoidPayments) && <th className="py-2">عملیات</th>}
+                    {(canEditPayments || canDeletePayments) && <th className="py-2">عملیات</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
@@ -1216,12 +1249,21 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#B9B8C8]">{p.paymentMethod}</td>
                       <td className="py-2.5 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                       <td className="py-2.5 text-[#F4F3F8]">{p.createdBy}</td>
-                      {(canEditPayments || canVoidPayments) && <td className="py-2.5 text-center">{(!p.installmentPaymentKind && !p.installmentPlanId && !p.installmentId && !/پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(p.notes || '')) ? <div className="inline-flex items-center gap-1">{canEditPayments && <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}{canVoidPayments && <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="ابطال رسید پرداخت"><Trash2 size={14} /></button>}</div> : <span className="text-[10px] text-[#85869A]">رسید اقساط — عملیات محدود</span>}</td>}
+                      {(canEditPayments || canDeletePayments) && <td className="py-2.5 text-center">{(() => {
+                        const note = typeof p.notes === 'string' ? p.notes : '';
+                        const isInstallment = p.installmentPaymentKind === 'installment' && note.includes('پرداخت قسط') && Boolean(p.installmentPlanId) && Boolean(p.installmentId);
+                        const isLinked = p.installmentPaymentKind !== undefined || Boolean(p.installmentPlanId) || Boolean(p.installmentId) || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط');
+                        if (isInstallment) return canDeletePayments
+                          ? <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید قسط"><Trash2 size={14} /></button>
+                          : <span className="text-[10px] text-[#85869A]">رسید قسط</span>;
+                        if (isLinked) return <span className="text-[10px] text-[#85869A]">پیش‌پرداخت / رسید محدود</span>;
+                        return <div className="inline-flex items-center gap-1">{canEditPayments && <button type="button" onClick={() => beginEditPatientPayment(p)} className="rounded-lg p-1.5 text-[#B79AFF] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}{canDeletePayments && <button type="button" onClick={() => handleVoidPatientPayment(p)} className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید پرداخت"><Trash2 size={14} /></button>}</div>;
+                      })()}</td>}
                     </tr>
                   ))}
                   {patientPayments.length === 0 && (
                     <tr>
-                      <td colSpan={6 + ((canEditPayments || canVoidPayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={6 + ((canEditPayments || canDeletePayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
                     </tr>
                   )}
                 </tbody>
@@ -1273,7 +1315,7 @@ export const PatientsPage: React.FC = () => {
         </div>
       )}
       {/* ===================== PATIENT CREATE / EDIT FORM (Sections 4.3 & 12.1) ===================== */}
-      {(isCreatingNew || activeTab === 'edit') && (
+      {(isCreatingNew ? canCreatePatients : activeTab === 'edit' && canEditPatients) && (
         <form onSubmit={handleSavePatient} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 shadow-sm space-y-6">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">

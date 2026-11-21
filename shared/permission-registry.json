@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -213,11 +213,6 @@
     "edit_payments": {
       "module": "payments",
       "label": "edit payments",
-      "legacy": false
-    },
-    "void_payments": {
-      "module": "payments",
-      "label": "void payments",
       "legacy": false
     },
     "print_payments": {
@@ -680,6 +675,26 @@
     "select_assistants": {
       "module": "staff_selection",
       "label": "select active assistants in clinical forms",
+      "legacy": false
+    },
+    "view_referral_letters": {
+      "module": "patients",
+      "label": "مشاهده معرفی‌نامه‌های بیمه",
+      "legacy": false
+    },
+    "create_referral_letters": {
+      "module": "patients",
+      "label": "ثبت معرفی‌نامه بیمه",
+      "legacy": false
+    },
+    "edit_referral_letters": {
+      "module": "patients",
+      "label": "ویرایش معرفی‌نامه بیمه",
+      "legacy": false
+    },
+    "delete_payments": {
+      "module": "payments",
+      "label": "حذف رسیدهای پرداخت",
       "legacy": false
     }
   },

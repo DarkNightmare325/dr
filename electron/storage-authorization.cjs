@@ -32,6 +32,7 @@ function sanitizePatientList(raw, session) {
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
+  const canViewReferralLetters = manager || ['view_referral_letters', 'create_referral_letters', 'edit_referral_letters'].some(permission => permissions.has(permission));
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments') || permissions.has('edit_treatments');
@@ -43,9 +44,10 @@ function sanitizePatientList(raw, session) {
     'view_patients', 'view_all_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
-    'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments',
+    'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments', 'delete_payments',
     'view_financial_balance',
     'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
     'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
     'manage_discounts',
@@ -81,7 +83,7 @@ function sanitizePatientList(raw, session) {
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewInsurance || canSubmitInsuranceClaims
+    referralLetters: canViewInsurance || canSubmitInsuranceClaims || canViewReferralLetters
       ? patient.referralLetters
       : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
         ? patient.referralLetters.map(letter => ({
@@ -105,7 +107,7 @@ function sanitizePatientList(raw, session) {
 }
 
 
-function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw, patientsRaw, now = new Date()) {
+function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw, patientsRaw, now = new Date(), deletedInstallmentReceiptDeltas = new Map()) {
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   const before = recordMap(existing, 'طرح قسط');
@@ -196,9 +198,8 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
     );
     if (!changedFields.length) return previous;
     if (previous.fileNumber !== plan.fileNumber) throw new Error('انتقال طرح اقساط به پرونده دیگر مجاز نیست.');
-    if (previous.status === 'voided' || previous.status === 'completed') {
-      throw new Error('طرح بسته‌شده یا تکمیل‌شده قابل تغییر مجدد نیست.');
-    }
+    const hasReceiptDeletion = [...deletedInstallmentReceiptDeltas.keys()].some(key => JSON.parse(key)[0] === previous.id);
+    if (previous.status === 'voided' || (previous.status === 'completed' && !hasReceiptDeletion)) throw new Error('طرح بسته‌شده یا تکمیل‌شده قابل تغییر مجدد نیست.');
     const mutable = new Set(['status', 'installments']);
     if (changedFields.some(field => !mutable.has(field))) {
       throw new Error('مشخصات و مبالغ پایه طرح اقساط پس از ثبت قابل تغییر نیست.');
@@ -241,21 +242,23 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
       }
       if (!Number.isSafeInteger(oldItem.amount) || oldItem.amount <= 0 ||
           !Number.isSafeInteger(oldItem.paidAmount) || oldItem.paidAmount < 0 || oldItem.paidAmount > oldItem.amount ||
-          !Number.isSafeInteger(nextItem.paidAmount) || nextItem.paidAmount < oldItem.paidAmount ||
-          nextItem.paidAmount > oldItem.amount) {
+          !Number.isSafeInteger(nextItem.paidAmount) || nextItem.paidAmount < 0 || nextItem.paidAmount > oldItem.amount) {
         throw new Error('مبلغ پرداخت‌شده قسط خارج از محدوده مجاز است.');
       }
-      const increased = nextItem.paidAmount > oldItem.paidAmount;
-      if (!increased && JSON.stringify(stable(oldItem)) !== JSON.stringify(stable(nextItem))) {
-        throw new Error('تغییر وضعیت یا تاریخ قسط بدون دریافت وجه معتبر مجاز نیست.');
+      const paymentDelta = nextItem.paidAmount - oldItem.paidAmount;
+      const installmentKey = JSON.stringify([plan.id, oldItem.id]);
+      if (paymentDelta < 0) {
+        const deletion = deletedInstallmentReceiptDeltas.get(installmentKey);
+        if (!deletion || deletion.fileNumber !== plan.fileNumber || deletion.amount !== -paymentDelta || (!manager && !permissions.has('delete_payments'))) throw new Error('کاهش مبلغ پرداخت‌شده فقط در برابر حذف رسید معتبر همان قسط و با مجوز حذف پرداخت مجاز است.');
       }
-      if (increased) paymentChanged = true;
-      const status = nextItem.paidAmount === oldItem.amount ? 'paid'
-        : nextItem.paidAmount > 0 ? 'partial' : 'unpaid';
-      mergedItems.push(increased ? {
-        ...oldItem, paidAmount: nextItem.paidAmount, status,
-        paidDateJalali: getCurrentJalaliDateTehran(now),
-      } : oldItem);
+      const allowedItemFields = new Set(['paidAmount', 'status', 'paidDateJalali']);
+      const unexpectedItemChange = [...new Set([...Object.keys(oldItem), ...Object.keys(nextItem)])].some(field => !allowedItemFields.has(field) && JSON.stringify(stable(oldItem[field])) !== JSON.stringify(stable(nextItem[field])));
+      if (unexpectedItemChange || (paymentDelta === 0 && JSON.stringify(stable(oldItem)) !== JSON.stringify(stable(nextItem)))) throw new Error('تغییر وضعیت یا تاریخ قسط بدون دریافت یا حذف رسید معتبر مجاز نیست.');
+      if (paymentDelta > 0) paymentChanged = true;
+      const status = nextItem.paidAmount === oldItem.amount ? 'paid' : nextItem.paidAmount > 0 ? 'partial' : 'unpaid';
+      if (nextItem.status !== status) throw new Error('وضعیت قسط با مبلغ پرداخت‌شده آن مطابقت ندارد.');
+      const paidDateJalali = paymentDelta > 0 ? getCurrentJalaliDateTehran(now) : nextItem.paidAmount > 0 ? (oldItem.paidDateJalali || nextItem.paidDateJalali) : undefined;
+      mergedItems.push({ ...oldItem, paidAmount: nextItem.paidAmount, status, ...(paidDateJalali ? { paidDateJalali } : { paidDateJalali: undefined }) });
     }
     if (paymentChanged && !manager && !permissions.has('pay_installments') &&
         !permissions.has('manage_installments_restricted') && !permissions.has('manage_installments')) {
@@ -277,7 +280,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
   return JSON.stringify(normalized);
 }
 
-function getInstallmentBalanceDeltas(existingRaw, incomingRaw) {
+function getInstallmentBalanceDeltas(existingRaw, incomingRaw, deletedInstallmentReceiptDeltas = new Map()) {
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   const before = recordMap(existing, 'طرح قسط');
@@ -306,7 +309,11 @@ function getInstallmentBalanceDeltas(existingRaw, incomingRaw) {
     for (const item of plan.installments || []) {
       const oldItem = oldItems.get(item.id);
       const paidDelta = item.paidAmount - (oldItem?.paidAmount || 0);
-      if (paidDelta > 0) add(plan.fileNumber, paidDelta);
+      if (paidDelta < 0) {
+        const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([plan.id, item.id]));
+        if (!deletion || deletion.fileNumber !== plan.fileNumber || deletion.amount !== -paidDelta) throw new Error('افزایش مانده اقساط فقط در برابر حذف رسید معتبر همان قسط مجاز است.');
+        add(plan.fileNumber, paidDelta);
+      } else if (paidDelta > 0) add(plan.fileNumber, paidDelta);
     }
   }
   return deltas;
@@ -363,6 +370,7 @@ function calculatePatientBalanceDeltas(
   const newPlans = parseRecordArray(nextPlansRaw, 'طرح‌های اقساط ارسالی');
   const oldPlanMap = recordMap(oldPlans, 'طرح قسط');
   const newPlanMap = recordMap(newPlans, 'طرح قسط');
+  const deletedInstallmentReceiptDeltas = getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, nextPaymentsRaw, session, null, today, existingPlansRaw, nextPlansRaw);
   const installmentPaidDeltas = new Map();
 
   for (const plan of newPlans) {
@@ -378,10 +386,14 @@ function calculatePatientBalanceDeltas(
       if (previous && !oldItem) throw new Error('افزودن قسط جدید به طرح ثبت‌شده مجاز نیست.');
       const previousPaid = oldItem?.paidAmount ?? 0;
       if (!Number.isSafeInteger(previousPaid) || previousPaid < 0 ||
-          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < previousPaid ||
+          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < 0 || item.paidAmount > item.amount ||
           !Number.isSafeInteger(item.amount) || item.amount <= 0 ||
           (oldItem && item.amount !== oldItem.amount)) {
         throw new Error('مبلغ پرداخت‌شده یا مبلغ پایه قسط معتبر نیست.');
+      }
+      if (item.paidAmount < previousPaid) {
+        const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([plan.id, item.id]));
+        if (!deletion || deletion.fileNumber !== plan.fileNumber || deletion.amount !== previousPaid - item.paidAmount) throw new Error('کاهش پرداخت‌شده قسط باید دقیقاً با رسید حذف‌شده همان قسط مطابقت داشته باشد.');
       }
       if (item.paidAmount > previousPaid) {
         const delta = item.paidAmount - previousPaid;
@@ -513,23 +525,23 @@ function calculatePatientBalanceDeltas(
   const paymentPermissions = new Set(session?.permissions || []);
   const paymentManager = !session || session.role === 'manager';
   const canSeeAllPayments = paymentManager || paymentPermissions.has('view_all_payments');
-  const canSeeTodayPayments = canSeeAllPayments || paymentPermissions.has('view_payments');
+  const canSeeTodayPayments = canSeeAllPayments || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => paymentPermissions.has(permission));
   const canSeePayment = payment => canSeeTodayPayments &&
     (canSeeAllPayments || normalizeJalaliDate(payment.dateJalali) === today);
   for (const [id, previousPayment] of oldPaymentMap) {
     if (newPaymentMap.has(id) || !canSeePayment(previousPayment)) continue;
-    if (!paymentManager && !paymentPermissions.has('void_payments')) {
-      throw new Error('حذف رسید پرداخت مجاز نیست؛ برای ابطال رسید، مجوز مستقل ابطال پرداخت لازم است.');
+    if (!paymentManager && !paymentPermissions.has('delete_payments')) {
+      throw new Error('حذف رسید پرداخت مجاز نیست؛ مجوز مستقل حذف پرداخت لازم است.');
     }
-    if (previousPayment.installmentPaymentKind || previousPayment.installmentPlanId || previousPayment.installmentId ||
-        /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previousPayment.notes || '')) {
-      throw new Error('ابطال رسید مرتبط با اقساط یا پیش‌پرداخت طرح مجاز نیست.');
+    const note = String(previousPayment.notes || '');
+    const linked = previousPayment.installmentPaymentKind !== undefined || previousPayment.installmentPlanId !== undefined || previousPayment.installmentId !== undefined || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط');
+    if (linked) {
+      const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([previousPayment.installmentPlanId, previousPayment.installmentId]));
+      if (!deletion || deletion.fileNumber !== previousPayment.fileNumber || previousPayment.installmentPaymentKind !== 'installment' || !note.includes('پرداخت قسط')) throw new Error('حذف رسید اقساط یا پیش‌پرداخت بدون اصلاح دقیق همان قسط مجاز نیست.');
+      continue;
     }
-    const restoredAmount = previousPayment.isFullDiscountZeroReceipt === true
-      ? previousPayment.discount : previousPayment.netAmount + previousPayment.discount;
-    if (!Number.isSafeInteger(restoredAmount) || restoredAmount <= 0) {
-      throw new Error('مبلغ رسید ابطال‌شده برای اصلاح مانده بیمار معتبر نیست.');
-    }
+    const restoredAmount = previousPayment.isFullDiscountZeroReceipt === true ? previousPayment.discount : previousPayment.netAmount + previousPayment.discount;
+    if (!Number.isSafeInteger(restoredAmount) || restoredAmount <= 0) throw new Error('مبلغ رسید حذف‌شده برای اصلاح مانده بیمار معتبر نیست.');
     add(previousPayment.fileNumber, restoredAmount);
   }
   const installmentKeys = new Set([...installmentPaidDeltas.keys(), ...installmentReceiptTotals.keys()]);
@@ -600,12 +612,16 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   return changed ? merged : null;
 }
 
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw) {
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw) {
+  const canManageReferralLetters = session.role === 'manager' || session.permissions.includes('create_referral_letters') || session.permissions.includes('edit_referral_letters');
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const staffRows = staffRaw === undefined || staffRaw === null
     ? null
     : parseRecordArray(staffRaw, 'فهرست پرسنل برای اعتبارسنجی پزشک معالج');
+  const insurerRows = insurersRaw === undefined || insurersRaw === null
+    ? null
+    : parseRecordArray(insurersRaw, 'فهرست بیمه‌ها برای اعتبارسنجی معرفی‌نامه');
 
   const normalizeNationalId = value => normalizeJalaliDate(String(value ?? '')).trim();
   const isValidNationalId = value => {
@@ -736,10 +752,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
       }
-      if (!session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
+      if (!canManageReferralLetters && !session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
         if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
         else delete candidate.referralLetters;
-      } else {
+      } else if (!canManageReferralLetters) {
         const materialUpdates = mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters);
         if (materialUpdates) candidate.referralLetters = materialUpdates;
         else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
@@ -760,7 +776,62 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     );
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
       (session.role === 'manager' || session.permissions.includes('view_insurance') || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));
-    if (demographicChanges && !referralMaterialsOnly &&
+    const referralLetterManagementOnly = changed.size === 1 && changed.has('referralLetters') && canManageReferralLetters;
+    if (changed.has('referralLetters') && session.role !== 'manager') {
+      const previousLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
+      const nextLetters = Array.isArray(candidate.referralLetters) ? candidate.referralLetters : null;
+      if (!nextLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
+      const materialUpdates = mergeReferralMaterialUpdates(previousLetters, nextLetters);
+      const canUpdateMaterials = session.permissions.some(permission => ['manage_tariffs', 'submit_insurance_claims'].includes(permission));
+      if (materialUpdates && canUpdateMaterials) {
+        candidate.referralLetters = materialUpdates;
+      } else {
+        const prefixPreserved = nextLetters.length === previousLetters.length + 1 && previousLetters.every((letter, index) =>
+          JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index]))
+        );
+        if (prefixPreserved) {
+          if (!session.permissions.includes('create_referral_letters')) throw new Error('برای ثبت معرفی‌نامه مجوز مستقل لازم است.');
+          const letter = nextLetters[nextLetters.length - 1];
+          const selectedInsurer = insurerRows?.find(insurer => insurer.id === letter?.insurerId && insurer.isActive === true);
+          const allowedKeys = new Set(['id','insurerId','insurerName','number','dateJalali','franchisePercent','insuranceCapAmount','createdAtJalali']);
+          if (!letter || typeof letter !== 'object' || Object.keys(letter).some(key => !allowedKeys.has(key)) ||
+              typeof letter.id !== 'string' || !letter.id.trim() || previousLetters.some(item => item.id === letter.id) ||
+              typeof letter.insurerId !== 'string' || !letter.insurerId.trim() ||
+              typeof letter.insurerName !== 'string' || !letter.insurerName.trim() ||
+              (insurerRows && (!selectedInsurer || selectedInsurer.name?.trim() !== letter.insurerName.trim())) ||
+              typeof letter.number !== 'string' || !letter.number.trim() || !isValidMainJalaliDate(letter.dateJalali) ||
+              typeof letter.franchisePercent !== 'number' || !Number.isFinite(letter.franchisePercent) || letter.franchisePercent < 0 || letter.franchisePercent > 100 ||
+              !Number.isSafeInteger(letter.insuranceCapAmount) || letter.insuranceCapAmount <= 0 ||
+              (letter.createdAtJalali !== undefined && typeof letter.createdAtJalali !== 'string')) {
+            throw new Error('مشخصات معرفی‌نامه جدید معتبر نیست.');
+          }
+        } else if (nextLetters.length === previousLetters.length) {
+          if (!session.permissions.includes('edit_referral_letters')) throw new Error('برای ویرایش معرفی‌نامه مجوز مستقل لازم است.');
+          const changedIndexes = previousLetters.map((letter, index) =>
+            JSON.stringify(stable(letter)) === JSON.stringify(stable(nextLetters[index])) ? -1 : index
+          ).filter(index => index >= 0);
+          if (changedIndexes.length !== 1) throw new Error('فقط ویرایش یک معرفی‌نامه در هر بار مجاز است.');
+          const index = changedIndexes[0], beforeLetter = previousLetters[index], afterLetter = nextLetters[index];
+          const identityFields = ['id','insurerId','insurerName','number','dateJalali','createdAtJalali'];
+          const editableFields = new Set(['franchisePercent', 'insuranceCapAmount']);
+          const unexpectedFieldChanges = beforeLetter && afterLetter && (
+            Object.keys(beforeLetter).some(field => !editableFields.has(field) && JSON.stringify(stable(beforeLetter[field])) !== JSON.stringify(stable(afterLetter[field]))) ||
+            Object.keys(afterLetter).some(field => !Object.prototype.hasOwnProperty.call(beforeLetter, field) && !editableFields.has(field))
+          );
+          if (!beforeLetter || !afterLetter || unexpectedFieldChanges || identityFields.some(field => beforeLetter[field] !== afterLetter[field]) ||
+              (beforeLetter.franchisePercent === afterLetter.franchisePercent && beforeLetter.insuranceCapAmount === afterLetter.insuranceCapAmount) ||
+              (afterLetter.franchisePercent !== beforeLetter.franchisePercent &&
+                (typeof afterLetter.franchisePercent !== 'number' || !Number.isFinite(afterLetter.franchisePercent) || afterLetter.franchisePercent < 0 || afterLetter.franchisePercent > 100)) ||
+              (afterLetter.insuranceCapAmount !== beforeLetter.insuranceCapAmount &&
+                (!Number.isSafeInteger(afterLetter.insuranceCapAmount) || afterLetter.insuranceCapAmount <= 0))) {
+            throw new Error('ویرایش معرفی‌نامه فقط به فرانشیز و سقف تعهد محدود است.');
+          }
+        } else {
+          throw new Error('حذف، جابه‌جایی یا تغییر هویت معرفی‌نامه از این مسیر مجاز نیست.');
+        }
+      }
+    }
+    if (demographicChanges && !referralMaterialsOnly && !referralLetterManagementOnly &&
         !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
     }
@@ -859,19 +930,22 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewToday = canViewAll || [
+  const canViewStandard = manager || [
     'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
-    'view_hidden_treatments', 'manage_hidden_treatments', 'view_insurance_only_treatments',
   ].some(permission => permissions.has(permission));
+  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
+  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const canViewToday = canViewStandard;
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('edit_treatment_financials');
-  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
-  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
-  const visibleTreatments = visibleByDate.filter(treatment =>
-    (canViewHidden || !treatment.isHiddenFromReception) &&
-    (canViewInsuranceOnly || (!treatment.isInsuranceOnly && treatment.serviceRole !== 'insurance_claim'))
-  );
+  const visibleTreatments = visibleByDate.filter(treatment => {
+    const hidden = treatment.isHiddenFromReception === true;
+    const insuranceOnly = treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
+    if (hidden && !canViewHidden) return false;
+    if (insuranceOnly && !canViewInsuranceOnly) return false;
+    return canViewStandard || hidden || insuranceOnly;
+  });
   return JSON.stringify(visibleTreatments.map(treatment => {
     const safe = { ...treatment };
     if (!canViewHidden) delete safe.isHiddenFromReception;
@@ -898,7 +972,7 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_all_payments') || permissions.has('view_accounting');
-  const canViewToday = ['view_payments', 'edit_payments', 'void_payments', 'approve_payments']
+  const canViewToday = ['view_payments', 'edit_payments', 'delete_payments', 'approve_payments']
     .some(permission => permissions.has(permission));
   if (canViewAll) return JSON.stringify(payments);
 
@@ -1175,8 +1249,8 @@ function createFinancialAuditEvents(previousState, nextState, session, usersRaw,
       'installmentPlanId', 'installmentId', 'installmentPaymentKind'],
     createdDetails: 'رسید دریافت وجه در Main Process ثبت شد.',
     updatedDetails: 'اصلاح مجاز رسید پرداخت در Main Process ثبت شد.',
-    deletedAction: 'ابطال رسید پرداخت',
-    deletedDetails: 'رسید پرداخت با مجوز مستقل ابطال شد؛ اثر مالی آن در مانده پرونده منعکس شد.',
+    deletedAction: 'حذف رسید پرداخت',
+    deletedDetails: 'رسید پرداخت با مجوز مستقل حذف شد؛ اثر مالی آن در مانده پرونده منعکس شد.',
   });
 
   diffCollection('claims', 'سند بیمه', {
@@ -1401,13 +1475,14 @@ function getPatientInstallmentAccess(session) {
   // installment visibility by themselves.
   const canViewPatient = session?.role === 'manager' || [
     'view_patients', 'view_all_patients', 'edit_patients', 'view_financial_balance',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
     'delete_appointments', 'approve_appointments',
     'view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments',
     'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_dental_chart', 'edit_dental_chart',
-    'view_payments', 'create_payments', 'edit_payments', 'void_payments', 'approve_payments',
+    'view_payments', 'create_payments', 'edit_payments', 'delete_payments', 'approve_payments',
     'create_installment_plans', 'edit_installment_plans', 'void_installment_plans',
     'manage_installments', 'manage_installments_restricted', 'view_patient_installments',
     'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments',
@@ -1415,42 +1490,36 @@ function getPatientInstallmentAccess(session) {
     'manage_discounts',
   ].some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
-    ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans']
+    ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans', 'delete_payments']
       .some(permission => permissions.has(permission));
   return { canViewAll, canViewRestricted };
 }
 
-function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '') {
+function sanitizeRestrictedInstallmentPlans(raw, fileNumber, patientName = '', includePaidForDeletion = false) {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
-  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' && plan.status !== 'completed' && Array.isArray(plan.installments) && plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)).map(plan => ({
-    id: plan.id,
-    planNumber: 0,
-    fileNumber: plan.fileNumber,
-    patientName,
-    totalAmount: 0,
-    downpayment: 0,
-    installmentCount: 0,
-    firstDueDateJalali: '',
-    status: 'active',
-    installments: (Array.isArray(plan.installments) ? plan.installments : [])
-      .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
-      .map(item => ({
-        id: item.id,
-        installmentIndex: item.installmentIndex,
-        dueDateJalali: item.dueDateJalali,
-        amount: item.amount,
-        paidAmount: item.paidAmount,
-        status: item.paidAmount > 0 ? 'partial' : 'unpaid',
-      })),
-    createdBy: '',
-    createdAtJalali: '',
-  })));
+  return JSON.stringify(plans.filter(plan => plan.fileNumber === fileNumber && plan.status !== 'voided' &&
+    (includePaidForDeletion || (plan.status !== 'completed' && Array.isArray(plan.installments) &&
+      plan.installments.some(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount))))
+    .map(plan => ({
+      id: plan.id, planNumber: 0, fileNumber: plan.fileNumber, patientName,
+      totalAmount: 0, downpayment: 0, installmentCount: 0, firstDueDateJalali: '',
+      status: includePaidForDeletion ? plan.status : 'active',
+      installments: (Array.isArray(plan.installments) ? plan.installments : [])
+        .filter(item => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) &&
+          (includePaidForDeletion || item.amount > item.paidAmount))
+        .map(item => ({
+          id: item.id, installmentIndex: item.installmentIndex, dueDateJalali: item.dueDateJalali,
+          amount: item.amount, paidAmount: item.paidAmount,
+          status: item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid',
+          ...(item.paidDateJalali ? { paidDateJalali: item.paidDateJalali } : {}),
+        })),
+      createdBy: '', createdAtJalali: '',
+    })));
 }
-
-function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session, selectedFileNumber) {
+function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
-  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber);
+  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber, deletedInstallmentReceiptDeltas);
   const before = recordMap(existing, 'طرح قسط');
   const deltas = new Map();
   for (const plan of incoming) {
@@ -1460,16 +1529,20 @@ function getRestrictedInstallmentBalanceDeltas(existingRaw, incomingRaw, session
     for (const item of plan.installments || []) {
       const old = previousItems.get(item.id);
       const delta = item.paidAmount - (old?.paidAmount || 0);
-      if (delta > 0) deltas.set(plan.fileNumber, (deltas.get(plan.fileNumber) || 0) + delta);
+      if (delta < 0) {
+        const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([plan.id, item.id]));
+        if (!deletion || deletion.fileNumber !== plan.fileNumber || deletion.amount !== -delta) throw new Error('افزایش مانده اقساط فقط در برابر حذف رسید معتبر همان قسط مجاز است.');
+        deltas.set(plan.fileNumber, (deltas.get(plan.fileNumber) || 0) + delta);
+      } else if (delta > 0) deltas.set(plan.fileNumber, (deltas.get(plan.fileNumber) || 0) + delta);
     }
   }
   return deltas;
 }
 
-function getRestrictedInstallmentPaymentDeltas(existingRaw, incomingRaw, session, selectedFileNumber) {
+function getRestrictedInstallmentPaymentDeltas(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
-  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber);
+  mergeRestrictedInstallmentPlanUpdates(existing, incoming, session, selectedFileNumber, deletedInstallmentReceiptDeltas);
   const before = recordMap(existing, 'طرح قسط');
   const deltas = new Map();
   for (const plan of incoming) {
@@ -1541,10 +1614,10 @@ function assertSingleInstallmentWriteAllowed() {
   throw new Error('هر تغییر طرح اقساط باید همراه با پرونده، رسید و گزارش ممیزی در مسیر ذخیره‌سازی اتمیک ثبت شود.');
 }
 
-function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber) {
-  if (!session.permissions.includes('manage_installments_restricted') && !session.permissions.includes('pay_installments')) {
-    throw new Error('برای ثبت پرداخت قسط مجوز محدود اقساط لازم است.');
-  }
+function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
+  const canPay = session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments');
+  const canDeleteReceipts = session.permissions.includes('delete_payments') && deletedInstallmentReceiptDeltas.size > 0;
+  if (!canPay && !canDeleteReceipts) throw new Error('برای تغییر اقساط، مجوز ثبت پرداخت یا حذف رسید لازم است.');
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
   if (incoming.length === 0) return JSON.stringify(existing);
@@ -1559,7 +1632,8 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
     if (!previous || previous.fileNumber !== selectedFileNumber) throw new Error('طرح قسط انتخاب‌شده معتبر نیست.');
     if (!Array.isArray(plan.installments)) throw new Error('اقساط ارسالی معتبر نیستند.');
     const previousItems = recordMap(previous.installments || [], 'قسط');
-    if (previous.status === 'voided' || previous.status === 'completed') {
+    const hasReceiptDeletion = [...deletedInstallmentReceiptDeltas.keys()].some(key => JSON.parse(key)[0] === previous.id);
+    if (previous.status === 'voided' || (previous.status === 'completed' && !hasReceiptDeletion)) {
       for (const item of plan.installments) {
         const old = previousItems.get(item.id);
         if (!old || old.installmentIndex !== item.installmentIndex || old.amount !== item.amount || old.paidAmount !== item.paidAmount) {
@@ -1577,20 +1651,31 @@ function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session
       if (!old || !Number.isSafeInteger(old.amount) || old.amount <= 0 ||
           !Number.isSafeInteger(old.paidAmount) || old.paidAmount < 0 || old.paidAmount > old.amount ||
           old.installmentIndex !== item.installmentIndex || old.amount !== item.amount ||
-          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < old.paidAmount || item.paidAmount > old.amount) {
+          !Number.isSafeInteger(item.paidAmount) || item.paidAmount < 0 || item.paidAmount > old.amount) {
         throw new Error('اطلاعات قسط خارج از محدوده پرداخت مجاز است.');
       }
-      const paymentIncreased = item.paidAmount > old.paidAmount;
+      const paymentDelta = item.paidAmount - old.paidAmount;
+      if (paymentDelta > 0 && !canPay) {
+        throw new Error('مجوز حذف رسید اجازه ثبت پرداخت قسط جدید را نمی‌دهد.');
+      }
+      if (paymentDelta < 0) {
+        const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([plan.id, item.id]));
+        if (!session.permissions.includes('delete_payments') || !deletion || deletion.fileNumber !== selectedFileNumber || deletion.fileNumber !== plan.fileNumber || deletion.amount !== -paymentDelta) throw new Error('کاهش مبلغ قسط فقط در برابر حذف رسید معتبر همان پرونده و قسط مجاز است.');
+      }
+      const paymentIncreased = paymentDelta > 0;
       const status = item.paidAmount >= old.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid';
+      const { paidDateJalali: _oldPaidDate, ...oldWithoutPaidDate } = old;
       nextItems.set(item.id, {
-        ...old,
+        ...oldWithoutPaidDate,
         paidAmount: item.paidAmount,
         status,
-        ...(paymentIncreased ? { paidDateJalali: getCurrentJalaliDateTehran() } : {}),
+        ...(paymentIncreased
+          ? { paidDateJalali: getCurrentJalaliDateTehran() }
+          : item.paidAmount > 0 && old.paidDateJalali ? { paidDateJalali: old.paidDateJalali } : {}),
       });
     }
     const mergedInstallments = (previous.installments || []).map(item => nextItems.get(item.id) || item);
-    updates.set(plan.id, { ...previous, installments: mergedInstallments, status: mergedInstallments.every(item => item.status === 'paid') ? 'completed' : previous.status });
+    updates.set(plan.id, { ...previous, installments: mergedInstallments, status: mergedInstallments.every(item => item.paidAmount === item.amount) ? 'completed' : 'active' });
   }
   return JSON.stringify(existing.map(plan => updates.get(plan.id) || plan));
 }
@@ -1713,6 +1798,19 @@ function sanitizeTariffList(raw, session) {
   ].some(permission => permissions.has(permission));
   if (canViewFullTariffs) return JSON.stringify(tariffs);
 
+  const canViewInsuranceServices = [
+    'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
+  ].some(permission => permissions.has(permission));
+  if (canViewInsuranceServices) {
+    return JSON.stringify(tariffs.map(tariff => ({
+      id: tariff.id, insuranceId: tariff.insuranceId, tariffType: tariff.tariffType,
+      serviceCode: tariff.serviceCode, serviceName: tariff.serviceName,
+      freePrice: tariff.freePrice, contractPrice: tariff.contractPrice,
+      insuranceShare: tariff.insuranceShare, patientShare: tariff.patientShare,
+      version: tariff.version, validFromJalali: tariff.validFromJalali, isActive: tariff.isActive,
+    })));
+  }
+
   const canUseTreatmentTariffs = permissions.has('create_treatments') || permissions.has('edit_treatments');
   if (!canUseTreatmentTariffs) return JSON.stringify([]);
 
@@ -1744,8 +1842,12 @@ function sanitizeInsurerList(raw, session) {
     ].some(permission => permissions.has(permission));
   if (fullDetails) return JSON.stringify(insurers);
 
-  const treatmentReferenceOnly = permissions.has('create_treatments') || permissions.has('edit_treatments');
-  if (treatmentReferenceOnly) {
+  const referenceOnly = permissions.has('view_insurance_services') ||
+    permissions.has('create_insurance_services') || permissions.has('edit_insurance_services') ||
+    permissions.has('delete_insurance_services') || permissions.has('approve_insurance_services') ||
+    permissions.has('create_referral_letters') ||
+    permissions.has('create_treatments') || permissions.has('edit_treatments');
+  if (referenceOnly) {
     return JSON.stringify(insurers
       .filter(insurer => insurer.isActive === true)
       .map(insurer => ({ id: insurer.id, name: insurer.name, isActive: true })));
@@ -1811,15 +1913,22 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewToday = canViewAll || permissions.has('view_treatments');
+  const canViewStandard = manager || [
+    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
+  ].some(permission => permissions.has(permission));
   const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
   const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
-  const canViewFinancials = manager || permissions.has('view_financial_balance');
+  const canViewToday = canViewStandard;
+  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('edit_treatment_financials');
   const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
-  const canSeeExistingTreatment = treatment => canViewToday &&
-    (canViewAll || normalizeJalaliDate(treatment.dateJalali) === today) &&
-    (canViewHidden || !treatment.isHiddenFromReception) &&
-    (canViewInsuranceOnly || !isInsuranceOnlyRecord(treatment));
+  const canSeeExistingTreatment = treatment => {
+    if (!canViewToday || (!canViewAll && normalizeJalaliDate(treatment.dateJalali) !== today)) return false;
+    const hidden = treatment.isHiddenFromReception === true;
+    const insuranceOnly = isInsuranceOnlyRecord(treatment);
+    if (hidden && !canViewHidden) return false;
+    if (insuranceOnly && !canViewInsuranceOnly) return false;
+    return canViewStandard || hidden || insuranceOnly;
+  };
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const now = new Date();
@@ -2048,7 +2157,85 @@ function validateReferralInsuranceCapTreatmentUpdates(existingTreatmentsRaw, inc
   return true;
 }
 
-function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran(), usersRaw) {
+
+function getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, incomingPaymentsRaw, session, selectedFileNumber, today = getCurrentJalaliDateTehran(), existingPlansRaw, incomingPlansRaw) {
+  const beforePayments = recordMap(parseRecordArray(existingPaymentsRaw, 'پرداخت‌های ذخیره‌شده'), 'رسید پرداخت');
+  const afterPayments = recordMap(parseRecordArray(incomingPaymentsRaw, 'پرداخت‌های ارسالی'), 'رسید پرداخت');
+  const permissions = new Set(session?.permissions || []);
+  const manager = session?.role === 'manager';
+  const canDelete = manager || permissions.has('delete_payments');
+  const canViewAll = manager || permissions.has('view_all_payments');
+  const canViewToday = canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
+  const canSee = payment => canViewToday && (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
+  if (existingPlansRaw === undefined || incomingPlansRaw === undefined) {
+    for (const [id, payment] of beforePayments) {
+      if (afterPayments.has(id) || !canSee(payment)) continue;
+      const note = String(payment.notes || '');
+      if (payment.installmentPaymentKind !== undefined || payment.installmentPlanId !== undefined ||
+          payment.installmentId !== undefined || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط')) {
+        throw new Error('حذف رسید اقساط فقط همراه با اصلاح اتمیک همان طرح و قسط مجاز است.');
+      }
+    }
+    return new Map();
+  }
+  const oldPlanMap = recordMap(parseRecordArray(existingPlansRaw, 'طرح‌های اقساط ذخیره‌شده'), 'طرح اقساط');
+  const nextPlanMap = recordMap(parseRecordArray(incomingPlansRaw, 'طرح‌های اقساط ارسالی'), 'طرح اقساط');
+  const deltas = new Map();
+  for (const [id, payment] of beforePayments) {
+    if (afterPayments.has(id) || !canSee(payment)) continue;
+    const note = typeof payment.notes === 'string' ? payment.notes : '';
+    const linked = payment.installmentPaymentKind !== undefined || payment.installmentPlanId !== undefined ||
+      payment.installmentId !== undefined || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط');
+    if (!linked) continue;
+    if (!canDelete) throw new Error('حذف رسید پرداخت مجاز نیست؛ مجوز مستقل حذف پرداخت لازم است.');
+    if (payment.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط')) {
+      throw new Error('حذف رسید پیش‌پرداخت طرح اقساط از این مسیر مجاز نیست.');
+    }
+    if (payment.installmentPaymentKind !== 'installment' || !note.includes('پرداخت قسط') ||
+        typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() ||
+        typeof payment.installmentId !== 'string' || !payment.installmentId.trim() ||
+        !Number.isSafeInteger(payment.fileNumber) || payment.fileNumber <= 0 ||
+        (Number.isSafeInteger(selectedFileNumber) && selectedFileNumber !== payment.fileNumber) ||
+        !Number.isSafeInteger(payment.grossAmount) || payment.grossAmount <= 0 ||
+        !Number.isSafeInteger(payment.discount) || payment.discount !== 0 ||
+        !Number.isSafeInteger(payment.netAmount) || payment.netAmount <= 0 ||
+        payment.grossAmount !== payment.netAmount ||
+        !Number.isSafeInteger(payment.cashAmount) || payment.cashAmount < 0 ||
+        !Number.isSafeInteger(payment.cardAmount) || payment.cardAmount < 0 ||
+        payment.cashAmount + payment.cardAmount !== payment.netAmount || payment.isFullDiscountZeroReceipt === true) {
+      throw new Error('ساختار رسید قسط برای حذف معتبر نیست؛ پیش‌پرداخت و پیوندهای ناقص قابل حذف نیستند.');
+    }
+    const key = JSON.stringify([payment.installmentPlanId, payment.installmentId]);
+    const prior = deltas.get(key);
+    if (prior && prior.fileNumber !== payment.fileNumber) throw new Error('رسیدهای حذف‌شده به پرونده‌های متفاوت متصل هستند.');
+    const amount = (prior?.amount || 0) + payment.netAmount;
+    if (!Number.isSafeInteger(amount)) throw new Error('مجموع مبالغ رسید قسط از محدوده مجاز خارج است.');
+    deltas.set(key, { fileNumber: payment.fileNumber, amount });
+  }
+  for (const [key, delta] of deltas) {
+    const [planId, installmentId] = JSON.parse(key);
+    const oldPlan = oldPlanMap.get(planId), nextPlan = nextPlanMap.get(planId);
+    if (!oldPlan || !nextPlan || oldPlan.fileNumber !== delta.fileNumber || nextPlan.fileNumber !== delta.fileNumber ||
+        oldPlan.status === 'voided' || !Array.isArray(oldPlan.installments) || !Array.isArray(nextPlan.installments)) {
+      throw new Error('طرح مرتبط با رسید قسط برای حذف معتبر نیست.');
+    }
+    const oldItem = oldPlan.installments.find(item => item.id === installmentId);
+    const nextItem = nextPlan.installments.find(item => item.id === installmentId);
+    if (!oldItem || !nextItem || !Number.isSafeInteger(oldItem.paidAmount) || oldItem.paidAmount < delta.amount ||
+        nextItem.amount !== oldItem.amount || nextItem.paidAmount !== oldItem.paidAmount - delta.amount) {
+      throw new Error('حذف رسید باید دقیقاً مبلغ همان قسط را از پرداخت‌شده آن قسط کم کند.');
+    }
+    const clean = item => { const copy = { ...item }; delete copy.paidAmount; delete copy.status; delete copy.paidDateJalali; return copy; };
+    if (JSON.stringify(stable(clean(oldItem))) !== JSON.stringify(stable(clean(nextItem)))) {
+      throw new Error('حذف رسید اجازه تغییر سایر مشخصات قسط را نمی‌دهد.');
+    }
+    const allPaid = nextPlan.installments.every(item => Number.isSafeInteger(item.amount) && item.paidAmount === item.amount);
+    if (nextPlan.status !== (allPaid ? 'completed' : 'active')) throw new Error('وضعیت طرح پس از حذف رسید باید از وضعیت واقعی اقساط محاسبه شود.');
+  }
+  return deltas;
+}
+
+function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJalaliDateTehran(), usersRaw, existingPlansRaw, incomingPlansRaw) {
   const existing = parseRecordArray(existingRaw, 'پرداخت‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'پرداخت‌های ارسالی');
   const before = recordMap(existing, 'پرداخت');
@@ -2056,21 +2243,24 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canViewAll = manager || permissions.has('view_all_payments');
-  const canViewToday = canViewAll || permissions.has('view_payments');
+  const canViewToday = canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
   const canSeeExistingPayment = payment => canViewToday &&
     (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');
+  const deletedInstallmentReceiptDeltas = getDeletedInstallmentReceiptDeltas(existing, incoming, session, null, today, existingPlansRaw, incomingPlansRaw);
 
   for (const [id, previous] of before) {
     const nextPayment = after.get(id);
     if (!nextPayment) {
       if (canSeeExistingPayment(previous)) {
-        if (!manager && !permissions.has('void_payments')) {
-          throw new Error('حذف رسید پرداخت مجاز نیست؛ برای ابطال رسید، مجوز مستقل ابطال پرداخت لازم است.');
+        if (!manager && !permissions.has('delete_payments')) {
+          throw new Error('حذف رسید پرداخت مجاز نیست؛ مجوز مستقل حذف پرداخت لازم است.');
         }
-        if (previous.installmentPaymentKind || previous.installmentPlanId || previous.installmentId ||
-            /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(previous.notes || '')) {
-          throw new Error('رسیدهای مرتبط با اقساط یا پیش‌پرداخت طرح از این مسیر قابل ابطال نیستند.');
+        const note = String(previous.notes || '');
+        const linked = previous.installmentPaymentKind !== undefined || previous.installmentPlanId !== undefined || previous.installmentId !== undefined || note.includes('پرداخت قسط') || note.includes('پیش‌پرداخت طرح اقساط');
+        if (linked) {
+          const deletion = deletedInstallmentReceiptDeltas.get(JSON.stringify([previous.installmentPlanId, previous.installmentId]));
+          if (!deletion || deletion.fileNumber !== previous.fileNumber) throw new Error('رسید اقساط فقط همراه با اصلاح دقیق همان قسط و با مجوز حذف رسید قابل حذف است.');
         }
       }
       continue;
@@ -2816,7 +3006,13 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
 function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
+  const servicePermissionForTariff = {
+    create_tariffs: 'create_insurance_services',
+    edit_tariffs: 'edit_insurance_services',
+    delete_tariffs: 'delete_insurance_services',
+    approve_tariffs: 'approve_insurance_services',
+  };
+  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission) || permissions.has(servicePermissionForTariff[permission]);
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
@@ -3259,4 +3455,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
