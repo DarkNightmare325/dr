@@ -569,7 +569,7 @@ export const PatientsPage: React.FC = () => {
               }`}
             >
               <FileText size={15} />
-              <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.filter((p) => p.isActive).length)})</span>
+              <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
             </button>
 
             {canCreatePatients && <button
@@ -674,7 +674,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#2EC4A6]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                فهرست کامل پرونده‌های فعال کلینیک ({toPersianDigits(patients.filter((p) => p.isActive).length)} پرونده)
+                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patients.length)} پرونده)
               </h3>
             </div>
 
@@ -694,8 +694,7 @@ export const PatientsPage: React.FC = () => {
 
           {/* Table */}
           {(() => {
-            const activeList = patients.filter((p) => p.isActive);
-            const filtered = activeList.filter((p) => {
+            const filtered = patients.filter((p) => {
               if (!tableFilter.trim()) return true;
               const q = normalizePatientSearchText(tableFilter);
               const searchableName = normalizePatientSearchText(`${p.firstName} ${p.lastName}`);
@@ -728,6 +727,7 @@ export const PatientsPage: React.FC = () => {
                         <th className="py-2.5">تلفن همراه</th>
                         <th className="py-2.5">پزشک اصلی</th>
                         <th className="py-2.5">آخرین مراجعه</th>
+                        <th className="py-2.5">وضعیت پرونده</th>
                         {canViewFinance && <th className="py-2.5">مانده حساب</th>}
                         <th className="py-2.5 text-center">عملیات</th>
                       </tr>
@@ -741,6 +741,11 @@ export const PatientsPage: React.FC = () => {
                           <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                           <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
                           <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
+                          <td className="py-3">
+                            <span className={p.isActive ? 'text-[#2EC4A6]' : 'text-[#85869A]'}>
+                              {p.isActive ? 'فعال' : 'غیرفعال'}
+                            </span>
+                          </td>
                           {canViewFinance && (
                             <td className="py-3 tabular-nums font-bold">
                               {p.balance > 0 ? (
@@ -753,17 +758,21 @@ export const PatientsPage: React.FC = () => {
                             </td>
                           )}
                           <td className="py-3 text-center">
-                            <button
-                              onClick={() => {
-                                setActivePatient(p);
-                                populateForm(p);
-                                setActiveTab('summary');
-                                setShowAllPatients(false);
-                              }}
-                              className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
-                            >
-                              مشاهده پرونده
-                            </button>
+                            {p.isActive ? (
+                              <button
+                                onClick={() => {
+                                  setActivePatient(p);
+                                  populateForm(p);
+                                  setActiveTab('summary');
+                                  setShowAllPatients(false);
+                                }}
+                                className="px-3 py-1.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-sm"
+                              >
+                                مشاهده پرونده
+                              </button>
+                            ) : (
+                              <span className="text-[#85869A]">پرونده غیرفعال</span>
+                            )}
                           </td>
                         </tr>
                       ))}
