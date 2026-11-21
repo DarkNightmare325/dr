@@ -2937,32 +2937,80 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   return JSON.stringify(merged);
 }
 
-function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw) {
+function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, previousState = null) {
   const claims = parseRecordArray(claimsRaw, 'اسناد بیمه ذخیره‌شده');
   const receipts = parseRecordArray(receiptsRaw, 'رسیدهای بیمه ذخیره‌شده');
   const treatments = recordMap(parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با رسید بیمه'), 'درمان');
   const claimMap = recordMap(claims, 'سند بیمه');
+  const previousReceipts = previousState
+    ? parseRecordArray(previousState.receiptsRaw, 'رسیدهای بیمه قبلی')
+    : [];
+  const previousReceiptMap = previousState
+    ? recordMap(previousReceipts, 'رسید بیمه قبلی')
+    : new Map();
+  const previousClaims = previousState
+    ? recordMap(parseRecordArray(previousState.claimsRaw, 'اسناد بیمه قبلی'), 'سند بیمه قبلی')
+    : new Map();
+  const previousTreatments = previousState
+    ? recordMap(parseRecordArray(previousState.treatmentsRaw, 'درمان‌های قبلی'), 'درمان قبلی')
+    : new Map();
   const totals = new Map();
+
+  // A stored receipt is grandfathered only when the immutable receipt itself
+  // and every identity field connecting it to the claim and billing treatment
+  // are unchanged. New receipts and changed links always undergo full validation.
+  const isUnchangedHistoricalReceipt = (receipt, claim, billingLine) => {
+    if (!previousState) return false;
+    const previousReceipt = previousReceiptMap.get(receipt.id);
+    if (!previousReceipt ||
+        JSON.stringify(stable(previousReceipt)) !== JSON.stringify(stable(receipt))) return false;
+
+    const previousClaim = previousClaims.get(receipt.claimId);
+    if (Boolean(previousClaim) !== Boolean(claim)) return false;
+    if (claim && ['id', 'treatmentId', 'fileNumber', 'patientName', 'insurerId', 'insurerName'].some(field =>
+      JSON.stringify(stable(previousClaim[field])) !== JSON.stringify(stable(claim[field]))
+    )) return false;
+
+    const previousBillingLine = previousTreatments.get(receipt.treatmentId);
+    if (Boolean(previousBillingLine) !== Boolean(billingLine)) return false;
+    if (billingLine && ['id', 'serviceRole', 'fileNumber', 'insurerId', 'doctorId', 'doctorName'].some(field =>
+      JSON.stringify(stable(previousBillingLine[field])) !== JSON.stringify(stable(billingLine[field]))
+    )) return false;
+
+    return true;
+  };
+
   for (const receipt of receipts) {
     const claim = claimMap.get(receipt.claimId);
     const billingLine = treatments.get(receipt.treatmentId);
+    const historicalUnchanged = isUnchangedHistoricalReceipt(receipt, claim, billingLine);
     const date = normalizeJalaliDate(receipt.dateJalali);
     const [year, month, day] = date.split('/').map(Number);
-    if (!claim || !billingLine || billingLine.serviceRole !== 'insurance_claim' ||
+
+    if (!Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) {
+      throw new Error('مبلغ رسید بیمه باید عدد صحیح و مثبت باشد.');
+    }
+
+    if (!historicalUnchanged && (
+        !claim || !billingLine || billingLine.serviceRole !== 'insurance_claim' ||
         claim.treatmentId !== receipt.treatmentId || claim.fileNumber !== receipt.fileNumber ||
         claim.patientName !== receipt.patientName || claim.insurerId !== receipt.insurerId ||
         claim.insurerName !== receipt.insurerName || billingLine.fileNumber !== receipt.fileNumber ||
         billingLine.insurerId !== receipt.insurerId || billingLine.doctorId !== receipt.doctorId ||
         billingLine.doctorName !== receipt.doctorName ||
-        !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0 ||
         typeof receipt.method !== 'string' || !receipt.method.trim() ||
         !/^\d{4}\/\d{2}\/\d{2}$/.test(date) ||
         !Number.isInteger(year) || year < 1200 || year > 1600 ||
         !Number.isInteger(month) || month < 1 || month > 12 ||
         !Number.isInteger(day) || day < 1 || day > 31 ||
-        typeof receipt.createdBy !== 'string' || !receipt.createdBy.trim()) {
+        typeof receipt.createdBy !== 'string' || !receipt.createdBy.trim()
+    )) {
       throw new Error('رسید بیمه باید به مطالبه، درمان، بیمار و بیمه‌گر معتبر متصل باشد و مبلغ/تاریخ صحیح داشته باشد.');
     }
+
+    // Keep orphaned historical data intact; it cannot be attached to a new
+    // claim merely because another claim is created later.
+    if (!claim) continue;
     const total = (totals.get(receipt.claimId) || 0) + receipt.amount;
     if (!Number.isSafeInteger(total)) throw new Error('مجموع وصول بیمه از محدوده عددی مجاز خارج است.');
     totals.set(receipt.claimId, total);
@@ -2998,7 +3046,7 @@ function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
   return JSON.stringify(incoming);
 }
 
-function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, treatmentsRaw, usersRaw) {
+function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, treatmentsRaw, usersRaw, previousClaimsRaw = claimsRaw, previousTreatmentsRaw = treatmentsRaw) {
   const merged = JSON.parse(mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه'));
   const existing = recordMap(parseRecordArray(existingRaw, 'رسیدهای بیمه ذخیره‌شده'), 'رسید بیمه');
   const additions = merged.filter(receipt => !existing.has(receipt.id));
@@ -3016,7 +3064,11 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
     ? receipt
     : { ...receipt, createdBy: actor.fullName });
   const normalizedText = JSON.stringify(normalized);
-  validateInsuranceClaimReceipts(claimsRaw, normalizedText, treatmentsRaw);
+  validateInsuranceClaimReceipts(claimsRaw, normalizedText, treatmentsRaw, {
+    receiptsRaw: existingRaw,
+    claimsRaw: previousClaimsRaw,
+    treatmentsRaw: previousTreatmentsRaw,
+  });
   return normalizedText;
 }
 

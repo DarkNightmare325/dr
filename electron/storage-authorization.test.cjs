@@ -3953,3 +3953,76 @@ test('receptionist national ID grant is exposed by the Main-process patient proj
   assert.equal(permitted.nationalId, '1234567890');
   assert.equal(restricted.nationalId, '');
 });
+
+
+test('adding a new claim does not revalidate immutable historical receipts with legacy metadata', () => {
+  const billing = {
+    id: 't-billing-old', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
+    doctorId: 'd-1', doctorName: 'Doctor', serviceRole: 'insurance_claim',
+  };
+  const historicalClaim = {
+    id: 'claim-old', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    treatmentId: 't-billing-old', claimedAmount: 1000, expectedInsuranceAmount: 1000,
+    acceptedAmount: 1000, rejectedAmount: 0, submissionStatus: 'submitted',
+  };
+  const legacyReceipt = {
+    id: 'receipt-old', claimId: 'claim-old', treatmentId: 't-billing-old',
+    fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    doctorId: '', doctorName: '', amount: 300, dateJalali: '1405/08/29',
+    method: 'انتقال بانکی', createdBy: 'کاربر قدیمی',
+  };
+  const newBilling = {
+    ...billing, id: 't-billing-new', doctorId: 'd-2', doctorName: 'Doctor Two',
+  };
+  const newClaim = {
+    ...historicalClaim, id: 'claim-new', treatmentId: 't-billing-new',
+  };
+
+  assert.equal(validateInsuranceClaimReceipts(
+    [historicalClaim, newClaim],
+    [legacyReceipt],
+    [billing, newBilling],
+    {
+      receiptsRaw: [legacyReceipt],
+      claimsRaw: [historicalClaim],
+      treatmentsRaw: [billing],
+    },
+  ), true);
+});
+
+test('new insurance receipts and changed treatment links remain strictly validated with legacy history present', () => {
+  const billing = {
+    id: 't-billing-old', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
+    doctorId: 'd-1', doctorName: 'Doctor', serviceRole: 'insurance_claim',
+  };
+  const claim = {
+    id: 'claim-old', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    treatmentId: 't-billing-old', claimedAmount: 1000, expectedInsuranceAmount: 1000,
+    acceptedAmount: 1000, rejectedAmount: 0, submissionStatus: 'submitted',
+  };
+  const legacyReceipt = {
+    id: 'receipt-old', claimId: 'claim-old', treatmentId: 't-billing-old',
+    fileNumber: 1, patientName: 'A B', insurerId: 'ins-1', insurerName: 'Insurer',
+    doctorId: '', doctorName: '', amount: 100, dateJalali: '1405/08/29',
+    method: 'انتقال بانکی', createdBy: 'کاربر قدیمی',
+  };
+  const validNewReceipt = {
+    ...legacyReceipt, id: 'receipt-new', doctorId: 'd-1', doctorName: 'Doctor', amount: 100,
+  };
+
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [claim], [legacyReceipt, { ...validNewReceipt, insurerId: 'ins-other' }], [billing],
+    { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
+  ), /رسید بیمه باید به مطالبه/);
+
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [claim], [legacyReceipt], [{ ...billing, doctorId: 'd-2', doctorName: 'Changed Doctor' }],
+    { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
+  ), /رسید بیمه باید به مطالبه/);
+
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [claim], [{ ...validNewReceipt, id: 'receipt-new-invalid-date', dateJalali: 'not-a-date' }, legacyReceipt],
+    [billing],
+    { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
+  ), /رسید بیمه باید به مطالبه/);
+});

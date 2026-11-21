@@ -256,7 +256,9 @@ function createClinicStorageSetManyHandler({
         mergedValue = merger(store.getItem(key), incoming, session,
           values.claims ?? store.getItem('claims'),
           values.treatments ?? store.getItem('treatments'),
-          store.getItem('users'));
+          store.getItem('users'),
+          store.getItem('claims'),
+          store.getItem('treatments'));
       } else if (key === 'doctor_commission_payments') {
         mergedValue = merger(store.getItem(key), incoming, session, store.getItem('users'));
       } else {
@@ -280,6 +282,11 @@ function createClinicStorageSetManyHandler({
       values.claims ?? store.getItem('claims'),
       values.insurance_receipts ?? store.getItem('insurance_receipts'),
       values.treatments ?? store.getItem('treatments'),
+      {
+        receiptsRaw: store.getItem('insurance_receipts'),
+        claimsRaw: store.getItem('claims'),
+        treatmentsRaw: store.getItem('treatments'),
+      },
     );
   }
   const previousFinancialState = {};

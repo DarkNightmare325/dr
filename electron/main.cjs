@@ -807,11 +807,16 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       store.getItem('users'), store.getItem('options'), store.getItem('workday'));
     if (key === 'claims') {
       value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
-      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));
+      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'), {
+        receiptsRaw: store.getItem('insurance_receipts'),
+        claimsRaw: store.getItem('claims'),
+        treatmentsRaw: store.getItem('treatments'),
+      });
     }
     if (key === 'insurance_receipts') {
       value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session,
-        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'));
+        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'),
+        store.getItem('claims'), store.getItem('treatments'));
     }
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(
       store.getItem('doctor_commission_payments'), value, session, store.getItem('users'));
