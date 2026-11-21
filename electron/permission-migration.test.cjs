@@ -73,7 +73,7 @@ test('schema 17 retains only current-tree permissions if an account is already m
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, [
     'access_patients_page', 'view_patient_page_header', 'view_patient_search',
-    'view_patient_list', 'open_patient_record', 'view_patients',
+    'view_patient_list', 'open_patient_record', 'view_patients', 'view_treatments',
   ]);
 });
 

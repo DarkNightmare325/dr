@@ -106,7 +106,7 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('access_dashboard_page'), false);
   assert.equal(canAssignPermission('access_appointments_page'), false);
   assert.equal(canAssignPermission('access_treatments_page'), false);
-  assert.equal(canAssignPermission('view_treatments'), false);
+  assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), false);
   assert.equal(canAssignPermission('create_users'), false);
   assert.equal(canAssignPermission('manage_settings'), false);

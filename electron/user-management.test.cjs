@@ -139,7 +139,7 @@ test('manager cannot alter the protected software-support account', () => {
 test('generic user persistence rejects legacy permissions even if a caller supplies a broad catalogue', () => {
   const users = fixture();
   const incoming = structuredClone(users);
-  incoming[1].permissions = ['view_patient_search', 'view_treatments'];
+  incoming[1].permissions = ['view_patient_search', 'view_accounting'];
   assert.throws(() => mergeSafeUserUpdates(
     JSON.stringify(users),
     incoming,
