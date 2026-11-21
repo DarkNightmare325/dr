@@ -535,6 +535,13 @@ export const PaymentsPage: React.FC = () => {
                       : 'تسویه کامل (صفر)'}
                   </strong>
                 </span>
+                {(hasPermission(currentUser, 'view_patient_payment_balance') || hasPermission(currentUser, 'view_financial_balance')) && (
+                  <span>
+                    مانده اقساط: <strong className="font-bold tabular-nums text-[#D2D3DE]">
+                      {formatToman(activePatient.installmentBalance || 0)} ریال
+                    </strong>
+                  </span>
+                )}
               </div>
             </div>
           </div>

@@ -1861,7 +1861,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? 'برای پرداخت کارتخوان، شماره پیگیری الزامی است.'
           : invalidCardChannel
           ? 'برای دریافت غیرنقدی باید یکی از روش‌های پرداخت فعال و تعریف‌شده انتخاب شود.'
-          : pData.discount > 0 && !canApplyPaymentDiscount
+          : pData.discount > 0 && !canApplyPaymentDiscount)
             ? 'مجوز اعطای تخفیف برای این حساب فعال نیست.'
             : pData.discount > 0 && !discountReason
               ? 'ثبت دلیل تخفیف الزامی است.'
