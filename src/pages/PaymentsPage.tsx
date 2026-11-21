@@ -96,6 +96,7 @@ export const PaymentsPage: React.FC = () => {
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser) && canCreatePayments;
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
+  const canViewSelectedPatientInstallments = Boolean(activePatient) && hasPermission(currentUser, 'view_patient_installments');
   const canPrintInstallments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_installments') && canViewAllInstallmentPlans;
   const canPrintPayments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payments') && hasPermission(currentUser, 'view_payments');
   const canApplyDiscount = hasPermission(currentUser, 'manage_discounts');
@@ -454,7 +455,7 @@ export const PaymentsPage: React.FC = () => {
       alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
       return;
     }
-    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking);
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => setPrintedReceipt(receipt));
     if (!success) {
       alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
       return;
@@ -851,11 +852,11 @@ export const PaymentsPage: React.FC = () => {
       )}
 
       {/* ===================== INSTALLMENT PLANS LIST (Section 14.6: Restricted from Secretary) ===================== */}
-      {(canViewAllInstallmentPlans || (Boolean(activePatient) && (canManageInstallments || canDeletePayments))) && patientPlans.length > 0 && (
+      {(canViewAllInstallmentPlans || (Boolean(activePatient) && (canManageInstallments || canDeletePayments || hasPermission(currentUser, 'view_patient_installments')))) && patientPlans.length > 0 && (
         <div className="print-surface installment-plans-print-surface bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="no-print flex items-center justify-between gap-3 pb-2 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">
-              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : canDeletePayments ? 'رسیدهای اقساط پرونده انتخاب‌شده' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
+              {canManageInstallments ? 'مدیریت و پیگیری اقساط بیمار' : canDeletePayments ? 'رسیدهای اقساط پرونده انتخاب‌شده' : canViewSelectedPatientInstallments ? 'اقساط پرونده انتخاب‌شده' : 'فهرست تمام طرح‌های اقساط (فقط مشاهده)'}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
               <select value={installmentStatusFilter} onChange={(event) => setInstallmentStatusFilter(event.target.value as typeof installmentStatusFilter)} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[11px] text-[#F4F3F8]">
@@ -1260,7 +1261,7 @@ export const PaymentsPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4">
             <div className="no-print flex items-center justify-between pb-3 border-b border-[#30323E]">
-              <h3 className="text-sm font-bold text-[#F4F3F8]">پیش‌نمایش قبض رسید صندوق مطب</h3>
+              <h3 className="text-sm font-bold text-[#F4F3F8]">{printedReceipt.installmentPaymentKind === 'installment' ? 'پیش‌نمایش رسید پرداخت قسط' : 'پیش‌نمایش قبض رسید صندوق مطب'}</h3>
               <button onClick={() => setPrintedReceipt(null)} className="text-[#85869A] hover:text-[#F4F3F8]">
                 <X size={18} />
               </button>
@@ -1271,9 +1272,11 @@ export const PaymentsPage: React.FC = () => {
               <div className="text-center pb-2 border-b border-dashed border-slate-300">
                 <h4 className="font-bold text-sm">مطب دندان‌پزشکی دکتر سعادت</h4>
                 <p className="text-[10px] font-semibold text-slate-600 mt-0.5">
-                  {printedReceipt.isFullDiscountZeroReceipt
-                    ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ ت'
-                    : 'رسید دریافت وجه صندوق مطب'}
+                  {printedReceipt.installmentPaymentKind === 'installment'
+                    ? 'رسید دریافت وجه قسط از طرح اقساط'
+                    : printedReceipt.isFullDiscountZeroReceipt
+                      ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ ت'
+                      : 'رسید دریافت وجه صندوق مطب'}
                 </p>
               </div>
 
@@ -1298,6 +1301,12 @@ export const PaymentsPage: React.FC = () => {
                   <span className="text-slate-500">نوع تراکنش:</span>
                   <span className="font-medium">{printedReceipt.paymentMethod}</span>
                 </div>
+                {printedReceipt.installmentPaymentKind === 'installment' && printedReceipt.notes && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-500">شرح قسط:</span>
+                    <span className="font-medium text-left">{printedReceipt.notes}</span>
+                  </div>
+                )}
                 {printedReceipt.discount > 0 && (
                   <div className="flex justify-between text-amber-700">
                     <span>مبلغ تخفیف اعطا شده:</span>
