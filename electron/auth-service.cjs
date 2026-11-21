@@ -56,7 +56,7 @@ async function verifyPassword(password, storedHash) {
   const iterationText = parts[1];
   const saltText = parts[2];
   const expectedText = parts[3];
-  if (scheme !== HASH_SCHEME || !/^\\d+$/.test(iterationText)) return false;
+  if (scheme !== HASH_SCHEME || !/^\d+$/.test(iterationText)) return false;
   const iterations = Number(iterationText);
   if (!Number.isSafeInteger(iterations) || iterations < MIN_HASH_ITERATIONS || iterations > MAX_HASH_ITERATIONS) return false;
 
@@ -335,11 +335,6 @@ class ClinicAuthService {
     if (!allowedRoles.has(input.role)) {
       throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
-    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
-        typeof input.roleTitle !== 'string' || !input.roleTitle.trim() || input.roleTitle.length > 60) {
-      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
-    }
-
     if (input.permissions !== undefined && !Array.isArray(input.permissions)) {
       throw new Error('فهرست مجوزها معتبر نیست.');
     }
@@ -351,7 +346,6 @@ class ClinicAuthService {
           !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
       throw new Error('فهرست مجوزها معتبر نیست.');
     }
-
     const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
     let staff = [];
     try {
@@ -367,6 +361,14 @@ class ClinicAuthService {
     if (!staff.some(record => record && record.id === staffId && record.status === 'active' && record.role === input.role &&
       typeof record.fullName === 'string' && record.fullName.trim().toLocaleLowerCase('fa-IR') === normalizedName)) {
       throw new Error('برای ایجاد حساب، اتصال یکتای حساب به پرسنل فعال با نقش یکسان الزامی است.');
+    }
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || fullName.length > 80 ||
+        !allowedRoles.has(input.role) || input.role === 'manager' || input.role === 'software_support' ||
+        typeof input.roleTitle !== 'string' || !input.roleTitle.trim() ||
+        input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
+        permissions.some(permission => typeof permission !== 'string' ||
+          !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
     const users = this.readUsers();
     if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');
