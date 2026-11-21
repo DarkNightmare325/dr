@@ -768,8 +768,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctor_payroll_payments: ['staff'],
       inventory_tx: ['inventory'],
     };
+    const canWriteInsurerCollection = currentUser?.role === 'manager' || [
+      'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
+    ].some(permission => hasPermission(currentUser, permission));
     for (const key of Object.keys(changed)) {
       for (const parent of persistenceParents[key] || []) {
+        // Insurer projections sent to treatment/referral users contain only safe references.
+        // Never echo that read-only projection back as an insurer-administration write.
+        if (parent === 'insurers' && !canWriteInsurerCollection) continue;
         if (!Object.prototype.hasOwnProperty.call(changed, parent)) changed[parent] = snapshot[parent];
       }
     }
