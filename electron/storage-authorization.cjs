@@ -1927,6 +1927,12 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
       if (!session.permissions.includes('create_appointments') && session.role !== 'manager') throw new Error('برای ثبت نوبت مجوز لازم را ندارید.');
       continue;
     }
+    if (previous.isDeleted === true) {
+      if (JSON.stringify(stable(previous)) !== JSON.stringify(stable(next))) {
+        throw new Error('نوبت حذف‌شده قابل ویرایش یا بازیابی نیست.');
+      }
+      continue;
+    }
     if (JSON.stringify(stable(previous)) === JSON.stringify(stable(next))) continue;
     const changed = new Set([...Object.keys(previous), ...Object.keys(next)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(next[key]))
@@ -1939,8 +1945,20 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
     if (!session.permissions.includes(required) && session.role !== 'manager') throw new Error(cancellationOnly
       ? 'برای لغو نوبت مجوز لازم را ندارید.' : 'برای ویرایش نوبت مجوز لازم را ندارید.');
   }
-  for (const id of before.keys()) if (!after.has(id)) throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
-  return JSON.stringify(incoming);
+
+  // The renderer's read projection intentionally omits soft-deleted appointments.
+  // Preserve those tombstones when it sends its visible snapshot back for an
+  // unrelated create/edit; never interpret their omission as a physical delete.
+  const omittedTombstones = [];
+  for (const [id, previous] of before) {
+    if (after.has(id)) continue;
+    if (previous.isDeleted === true) {
+      omittedTombstones.push(previous);
+      continue;
+    }
+    throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
+  }
+  return JSON.stringify([...incoming, ...omittedTombstones]);
 }
 function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran()) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
