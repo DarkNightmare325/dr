@@ -282,6 +282,28 @@ test('new staff selector permissions survive migration without granting staff di
   }]);
   const result = migratePermissionSchema(store);
   assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
-  assert.deepEqual(store.users()[0].permissions, ['select_doctors', 'select_assistants']);
+  assert.deepEqual(store.users()[0].permissions, ['select_doctors', 'select_assistants', 'view_national_id']);
   assert.equal(store.users()[0].permissions.includes('view_staff'), false);
+});
+
+
+test('schema 10 updates existing receptionist grants for dashboard and patient ID visibility', () => {
+  const store = makeStore([{
+    id: 'receptionist-legacy',
+    username: 'reception',
+    role: 'receptionist',
+    isActive: true,
+    passwordHash: 'unchanged-hash',
+    permissions: ['view_dashboard', 'view_patients', 'create_appointments'],
+    permissionSchemaVersion: 9,
+  }]);
+
+  const result = migratePermissionSchema(store);
+  const user = store.users()[0];
+  assert.equal(result.version, 10);
+  assert.equal(user.permissions.includes('view_dashboard'), false);
+  assert.equal(user.permissions.includes('view_national_id'), true);
+  assert.equal(user.permissions.includes('view_patients'), true);
+  assert.equal(user.passwordHash, 'unchanged-hash');
+  assert.equal(user.permissionSchemaVersion, 10);
 });
