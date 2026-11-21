@@ -757,6 +757,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         else delete candidate[field];
       }
       if (!canManageReferralLetters && !session.permissions.includes('submit_insurance_claims') && !session.permissions.includes('manage_tariffs')) {
+        const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
+        if (attemptedReferralChange && Object.prototype.hasOwnProperty.call(patient, 'referralLetters')) {
+          throw new Error('برای تغییر معرفی‌نامه مجوز مستقل ایجاد یا ویرایش لازم است.');
+        }
         if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
         else delete candidate.referralLetters;
       } else if (!canManageReferralLetters) {
