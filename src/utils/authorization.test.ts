@@ -1011,3 +1011,14 @@ test('payment-only patient balance permission does not grant accounting or full 
   assert.equal(canAccessClinicModule(user, 'accounting'), false);
   assert.equal(canAccessClinicModule(user, 'patients'), false);
 });
+
+
+test('receptionists cannot access the dashboard even when a stale grant remains', () => {
+  const receptionist: TestPermissionSubject = {
+    role: 'receptionist',
+    permissions: ['view_dashboard', 'view_patients'],
+  };
+  assert.equal(hasPermission(receptionist, 'view_dashboard'), false);
+  assert.equal(canAccessClinicModule(receptionist, 'dashboard'), false);
+  assert.equal(canAccessClinicModule(receptionist, 'patients'), true);
+});
