@@ -19,7 +19,7 @@ function makeStore(users) {
   };
 }
 
-test('pre-v17 migration clears every previous page grant from existing employee accounts', () => {
+test('pre-v18 migration clears every previous page grant from existing employee accounts', () => {
   const store = makeStore([{
     id: 'legacy-receptionist', username: 'reception', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -37,7 +37,7 @@ test('pre-v17 migration clears every previous page grant from existing employee 
   assert.equal(store.users()[0].permissionSchemaVersion, 18);
 });
 
-test('pre-v17 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
+test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -48,7 +48,7 @@ test('pre-v17 migration preserves only an explicitly existing global feature-loc
   assert.deepEqual(store.users()[0].permissions, ['manage_features']);
 });
 
-test('pre-v17 migration does not invent feature-lock grants for technical managers', () => {
+test('pre-v18 migration does not invent feature-lock grants for technical managers', () => {
   const store = makeStore([{
     id: 'tech-admin', username: 'tech', role: 'tech_admin',
     isActive: true, passwordHash: 'hash',
@@ -59,7 +59,7 @@ test('pre-v17 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 grants are normalized into the schema 18 hierarchy', () => {
+test('schema 17 rollout assignments are all cleared before the clean schema 18 rebuild', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -71,11 +71,8 @@ test('schema 17 grants are normalized into the schema 18 hierarchy', () => {
     permissionSchemaVersion: 17,
   }]);
   migratePermissionSchema(store);
-  assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection([
-    'access_patients_page', 'view_patient_page_header', 'view_patient_search',
-    'view_patient_list', 'open_patient_record', 'view_patients', 'view_treatments',
-  ]));
-  assert.equal(hasCompletePermissionTree(store.users()[0].permissions), true);
+  assert.deepEqual(store.users()[0].permissions, []);
+  assert.equal(store.users()[0].permissionSchemaVersion, 18);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -154,10 +151,19 @@ test('invalid future schema versions are rejected without rewriting users', () =
   assert.equal(JSON.stringify(store.users()), before);
 });
 
-test('schema 18 migrates legacy permission selections while adding required ancestors', () => {
+test('schema 18 clears a legacy leaf grant rather than carrying it into the rebuilt page', () => {
   const store = makeStore([{
     id: 'nested-user', username: 'nested', role: 'doctor', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 17,
+  }]);
+  migratePermissionSchema(store);
+  assert.deepEqual(store.users()[0].permissions, []);
+});
+
+test('schema 18 repairs ancestors only for permissions already saved in the new schema', () => {
+  const store = makeStore([{
+    id: 'current-user', username: 'current', role: 'doctor', isActive: true, passwordHash: 'hash',
+    permissions: ['edit_referral_letters'], permissionSchemaVersion: 18,
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, normalizePermissionSelection(['edit_referral_letters']));
