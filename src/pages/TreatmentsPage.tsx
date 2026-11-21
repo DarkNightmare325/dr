@@ -69,7 +69,7 @@ export const TreatmentsPage: React.FC = () => {
   const [selectedInsuranceTariffId, setSelectedInsuranceTariffId] = useState('');
   const [franchisePercent, setFranchisePercent] = useState('');
   const [isInsuranceOnly, setIsInsuranceOnly] = useState(false);
-  const [isHiddenFromReception: currentUser?.role === 'receptionist' ? false : isHiddenFromReception, setIsHiddenFromReception] = useState(false);
+  const [isHiddenFromReception, setIsHiddenFromReception] = useState(false);
   const [performingDoctorId, setPerformingDoctorId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
@@ -363,7 +363,7 @@ export const TreatmentsPage: React.FC = () => {
       insuranceShareBeforeCap: referralCapAdjustment?.insuranceShareBeforeCap,
       referralCapExcessToPatient: referralCapAdjustment?.excessToPatient,
       referralCapOverrunConfirmed: referralCapExcessToPatient > 0 ? true : undefined,
-      isHiddenFromReception,
+      isHiddenFromReception: currentUser?.role === 'receptionist' ? false : isHiddenFromReception,
       tariffVersion: activeTariff ? (isFreeByZeroFranchise && actualTariffType === 'insurance' ? `تعرفه آزاد · ${activeTariff.version}` : activeTariff.version) : 'ثبت دستی',
       notes,
     });
