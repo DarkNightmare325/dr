@@ -4015,8 +4015,17 @@ test('new insurance receipts and changed treatment links remain strictly validat
     { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
   ), /رسید بیمه باید به مطالبه/);
 
-  assert.throws(() => validateInsuranceClaimReceipts(
+  // Doctor identity on an old receipt is a historical snapshot; changing the
+  // current treatment's assigned doctor must not invalidate that immutable receipt.
+  assert.equal(validateInsuranceClaimReceipts(
     [claim], [legacyReceipt], [{ ...billing, doctorId: 'd-2', doctorName: 'Changed Doctor' }],
+    { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
+  ), true);
+
+  // A new receipt must match the currently assigned doctor.
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [claim], [legacyReceipt, { ...validNewReceipt, id: 'receipt-wrong-doctor', doctorId: 'd-2', doctorName: 'Other Doctor' }],
+    [billing],
     { receiptsRaw: [legacyReceipt], claimsRaw: [claim], treatmentsRaw: [billing] },
   ), /رسید بیمه باید به مطالبه/);
 

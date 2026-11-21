@@ -2973,7 +2973,7 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
 
     const previousBillingLine = previousTreatments.get(receipt.treatmentId);
     if (Boolean(previousBillingLine) !== Boolean(billingLine)) return false;
-    if (billingLine && ['id', 'serviceRole', 'fileNumber', 'insurerId', 'doctorId', 'doctorName'].some(field =>
+    if (billingLine && ['id', 'serviceRole', 'fileNumber', 'insurerId'].some(field =>
       JSON.stringify(stable(previousBillingLine[field])) !== JSON.stringify(stable(billingLine[field]))
     )) return false;
 
