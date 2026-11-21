@@ -1256,9 +1256,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const referralLettersOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
     const medicalHistoryOnly = updateKeys.length > 0 && updateKeys.every(field => medicalHistoryFields.has(field));
+    const dentalChartOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
+    const hasDentalChartUpdate = Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
     const hasReferralLetterUpdate = Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const existingPatient = patients.find((patient) => patient.id === patientId);
-    if (hasReferralLetterUpdate && !referralLettersOnly) return false;
+    if ((hasReferralLetterUpdate && !referralLettersOnly) || (hasDentalChartUpdate && !dentalChartOnly)) return false;
     if (referralLettersOnly) {
       if (!hasPermission(currentUser, 'view_referral_letters')) return false;
       const previousLetters = existingPatient?.referralLetters ?? [];
@@ -1293,6 +1295,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else if (medicalHistoryOnly) {
       if (!hasPermission(currentUser, 'view_patient_medical_history') ||
           !requirePermission('edit_patient_medical_history', 'سوابق پزشکی بیمار', 'ویرایش سوابق پزشکی')) return false;
+    } else if (dentalChartOnly) {
+      if (!hasPermission(currentUser, 'view_dental_chart') ||
+          !requirePermission('edit_dental_chart', 'چارت دندان', 'ویرایش چارت دندان')) return false;
     } else {
       if (!hasPermission(currentUser, 'view_patients') ||
           !requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
@@ -1302,7 +1307,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
       'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
       'referrer', 'primaryDoctorId', 'primaryDoctorName',
-      'insuranceExpiry', 'referralLetters', 'drugAllergies', 'chronicDiseases', 'currentMedications',
+      'insuranceExpiry', 'referralLetters', 'dentalChart', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
     // Enforce field-level permissions even when a caller bypasses the visible form.

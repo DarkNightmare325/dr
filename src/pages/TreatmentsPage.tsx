@@ -483,8 +483,8 @@ export const TreatmentsPage: React.FC = () => {
         onSelectTooth={(t) => setSelectedTooth(t)}
         teethWithTreatments={teethHistory}
         canView={hasPermission(currentUser, 'view_dental_chart') || hasPermission(currentUser, 'create_treatments')}
-        canSelect={hasPermission(currentUser, 'edit_dental_chart') || hasPermission(currentUser, 'create_treatments')}
-        canPrint={hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'view_dental_chart') && hasPermission(currentUser, 'print_dental_chart')}
+        canSelect={(hasPermission(currentUser, 'view_dental_chart') && hasPermission(currentUser, 'edit_dental_chart')) || hasPermission(currentUser, 'create_treatments')}
+        canPrint={hasPermission(currentUser, 'view_dental_chart') && hasPermission(currentUser, 'print_dental_chart')}
       />
 
       {/* ===================== TREATMENT RECORDING FORM ===================== */}

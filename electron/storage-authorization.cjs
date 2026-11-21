@@ -36,8 +36,7 @@ function sanitizePatientList(raw, session) {
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = manager || permissions.has('view_patient_medical_history');
-  const canViewDentalChart = manager || permissions.has('view_dental_chart') ||
-    permissions.has('edit_dental_chart');
+  const canViewDentalChart = manager || permissions.has('view_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || permissions.has('view_patients');
@@ -709,7 +708,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         throw new Error('پرونده جدید باید فعال ایجاد شود؛ غیرفعال‌سازی یا حذف پرونده مجاز نیست.');
       }
       // Enforce field-level write permissions even when a caller bypasses the UI.
-      if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) delete candidate.dentalChart;
+      if (session.role !== 'manager' &&
+          !(session.permissions.includes('view_dental_chart') && session.permissions.includes('edit_dental_chart'))) delete candidate.dentalChart;
       // A creator must submit a valid national ID, but does not gain permission
       // to read other patients' national IDs after the record is stored.
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
@@ -752,7 +752,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         candidate.primaryDoctorName = doctor.fullName;
       }
     }
-    if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) {
+    if (session.role !== 'manager' &&
+        !(session.permissions.includes('view_dental_chart') && session.permissions.includes('edit_dental_chart'))) {
       if (Object.prototype.hasOwnProperty.call(patient, 'dentalChart') &&
           JSON.stringify(stable(patient.dentalChart)) !== JSON.stringify(stable(previous.dentalChart))) {
         throw new Error('برای ویرایش چارت دندان مجوز مستقل لازم است.');

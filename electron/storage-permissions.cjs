@@ -44,6 +44,7 @@ function hasPatientWritePermission(session) {
   if (p.has('create_patients')) return true;
   if (!p.has('view_patients') || !p.has('open_patient_record')) return false;
   return (p.has('view_patient_medical_history') && p.has('edit_patient_medical_history')) ||
+    (p.has('view_dental_chart') && p.has('edit_dental_chart')) ||
     (p.has('view_treatments') && (
       p.has('edit_treatments') || p.has('delete_treatments') ||
       (p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||

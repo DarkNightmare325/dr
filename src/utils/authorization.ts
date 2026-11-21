@@ -149,6 +149,7 @@ export function filterClinicActivityForUser<T extends { dateJalali: string }>(
 const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'id',
   'fileNumber',
+  'dentalChart',
   'nationalId',
   'firstName',
   'lastName',
@@ -329,6 +330,7 @@ export function filterPatientUpdatesByPermission(
     currentMedications: 'edit_patient_medical_history',
     imagingHandedToReception: 'edit_patient_medical_history',
     notes: 'view_treatments',
+    dentalChart: 'edit_dental_chart',
   };
 
   return Object.fromEntries(
@@ -345,6 +347,9 @@ export function filterPatientUpdatesByPermission(
       if (requiredPermission === 'edit_patient_medical_history') {
         return hasPermission(user, 'view_patient_medical_history') &&
           hasPermission(user, 'edit_patient_medical_history');
+      }
+      if (requiredPermission === 'edit_dental_chart') {
+        return hasPermission(user, 'view_dental_chart') && hasPermission(user, 'edit_dental_chart');
       }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -401,6 +406,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history');
+  const canViewDentalChart = hasPermission(user, 'view_dental_chart');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
@@ -445,6 +451,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
+    dentalChart: canViewDentalChart ? patient.dentalChart : undefined,
     balance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.balance : 0,
     installmentBalance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.installmentBalance : 0,
   };
