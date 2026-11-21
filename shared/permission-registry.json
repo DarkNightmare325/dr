@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -1078,6 +1078,11 @@
           ]
         }
       ]
+    },
+    "treatments": {
+      "id": "treatments-entry",
+      "label": "ورود به صفحه درمان‌ها",
+      "permission": "access_treatments_page"
     }
   },
   "permissionSchemaVersion": 18

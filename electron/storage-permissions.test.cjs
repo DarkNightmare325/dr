@@ -16,6 +16,12 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
+test('treatment module entry does not grant patient record collection access', () => {
+  const user = { role: 'doctor', permissions: ['access_treatments_page'] };
+  assert.equal(hasKeyPermission(user, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(user, 'patients', 'write'), false);
+});
+
 test('page entry, page title and the data parent alone do not expose patient records', () => {
   for (const permissions of [
     ['access_patients_page'],

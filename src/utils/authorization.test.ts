@@ -89,6 +89,7 @@ test('patient page entry requires its dedicated menu permission, independently f
     assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
   }
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
 });
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -96,6 +97,14 @@ test('hidden-treatment management is explicit and independent from insurance vie
   assert.equal(canManageHiddenTreatments({ role: 'receptionist', permissions: ['view_insurance'] }), false);
   assert.equal(canManageHiddenTreatments({ role: 'accountant', permissions: ['view_insurance'] }), false);
   assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
+});
+
+test('treatment module entry is assignable independently from treatment record permissions', () => {
+  assert.equal(canAssignPermission('access_treatments_page'), true);
+  assert.equal(canAssignPermission('view_treatments'), true);
+  assert.equal(canAssignPermission('edit_treatments'), true);
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
 });
 
 test('only implemented delegable permissions can be assigned to staff accounts', () => {
@@ -108,7 +117,7 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('manage_features', 'assistant'), 'role-restricted');
   assert.equal(canAssignPermission('access_dashboard_page'), false);
   assert.equal(canAssignPermission('access_appointments_page'), false);
-  assert.equal(canAssignPermission('access_treatments_page'), false);
+  assert.equal(canAssignPermission('access_treatments_page'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), false);
   assert.equal(canAssignPermission('create_users'), false);
