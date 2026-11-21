@@ -64,16 +64,16 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         aria-disabled={!canSelect}
         className={`${primary ? 'w-8 h-10' : 'w-9 h-12'} rounded-xl flex flex-col items-center justify-between py-1.5 transition-all text-xs font-semibold relative ${
           isSelected
-            ? 'bg-[#8B5CF6] text-white shadow-md shadow-[#8B5CF6]/50 ring-2 ring-[#B79AFF]'
+            ? 'bg-[#59A7F5] text-white shadow-md shadow-[#59A7F5]/50 ring-2 ring-[#9CCBFA]'
             : hasHistory
-            ? 'bg-[#352746] text-[#9B70FA] border border-[#8B5CF6]/50 hover:bg-[#352746]/80'
+            ? 'bg-[#263B52] text-[#4B96E2] border border-[#59A7F5]/50 hover:bg-[#263B52]/80'
             : 'bg-[#2B2D39] text-[#B9B8C8] hover:bg-[#343644] hover:text-[#F4F3F8] border border-[#3D4050]'
         }`}
         title={`دندان ${num} · ${notation === 'palmer' ? 'پالمر' : 'FDI'}`}
       >
         <ToothNumberDisplay toothNumber={num} notation={notation} compact className="text-current" />
         {/* Stylized Tooth SVG shape */}
-        <svg className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#8B5CF6' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
+        <svg className={primary ? 'w-3.5 h-4' : 'w-4 h-5'} viewBox="0 0 24 24" fill={isSelected ? '#FFFFFF' : hasHistory ? '#59A7F5' : 'currentColor'} opacity={isSelected ? 1 : 0.7}>
           <path d="M12 2C8 2 5 4.5 5 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-7-6z" />
         </svg>
       </button>
@@ -87,23 +87,23 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         <div className="flex items-center gap-2">
           <span className="font-bold text-[#F4F3F8]">نمودار گرافیکی دندان‌ها ({notation === 'palmer' ? 'سیستم پالمر' : 'سیستم FDI'})</span>
           {selectedTooth && (
-            <span className="px-2 py-0.5 rounded-md bg-[#8B5CF6] text-white font-bold text-[11px]">
+            <span className="px-2 py-0.5 rounded-md bg-[#59A7F5] text-white font-bold text-[11px]">
               دندان انتخاب شده: <ToothNumberDisplay toothNumber={selectedTooth} notation={notation} className="text-white" />
             </span>
           )}
         </div>
         <div className="no-print flex items-center gap-2">
-          {canPrint && <button type="button" onClick={() => printElement('.dental-chart-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2.5 py-1.5 text-[10px] font-bold text-[#D8C8FF] hover:bg-[#343644] flex items-center gap-1.5">
+          {canPrint && <button type="button" onClick={() => printElement('.dental-chart-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-2.5 py-1.5 text-[10px] font-bold text-[#D2D3DE] hover:bg-[#343644] flex items-center gap-1.5">
             <Printer size={13} /> چاپ چارت
           </button>}
         </div>
         <div className="flex items-center gap-3 text-[11px] text-[#85869A]">
           <div className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#8B5CF6]" />
+            <span className="w-2.5 h-2.5 rounded-md bg-[#59A7F5]" />
             <span>انتخاب شده</span>
           </div>
           <div className="flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#352746] border border-[#8B5CF6]/50" />
+            <span className="w-2.5 h-2.5 rounded-md bg-[#263B52] border border-[#59A7F5]/50" />
             <span>دارای سابقه درمان</span>
           </div>
         </div>
@@ -120,7 +120,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
           {/* Upper Right 18-11 */}
           <div className="flex gap-1">{upperRightAdult.map((num) => renderToothButton(num))}</div>
           {/* Center Midline separator */}
-          <div className="w-px h-10 bg-[#8B5CF6]/40 mx-1" title="خط وسط (Midline)" />
+          <div className="w-px h-10 bg-[#59A7F5]/40 mx-1" title="خط وسط (Midline)" />
           {/* Upper Left 21-28 */}
           <div className="flex gap-1">{upperLeftAdult.map((num) => renderToothButton(num))}</div>
         </div>
@@ -131,7 +131,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
         <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک بالا</div>
         <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           <div className="flex gap-1">{upperRightPrimary.map((num) => renderToothButton(num, true))}</div>
-          <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" title="خط وسط (Midline)" />
+          <div className="w-px h-8 bg-[#59A7F5]/30 mx-1" title="خط وسط (Midline)" />
           <div className="flex gap-1">{upperLeftPrimary.map((num) => renderToothButton(num, true))}</div>
         </div>
       </div>
@@ -150,7 +150,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
           {/* Lower Right 48-41 */}
           <div className="flex gap-1">{lowerRightAdult.map((num) => renderToothButton(num))}</div>
           {/* Midline separator */}
-          <div className="w-px h-10 bg-[#8B5CF6]/40 mx-1" />
+          <div className="w-px h-10 bg-[#59A7F5]/40 mx-1" />
           {/* Lower Left 31-38 */}
           <div className="flex gap-1">{lowerLeftAdult.map((num) => renderToothButton(num))}</div>
         </div>
@@ -165,7 +165,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       <div className="space-y-1">
         <div dir="ltr" className="flex justify-center items-center gap-1.5 flex-wrap">
           <div className="flex gap-1">{lowerRightPrimary.map((num) => renderToothButton(num, true))}</div>
-          <div className="w-px h-8 bg-[#8B5CF6]/30 mx-1" />
+          <div className="w-px h-8 bg-[#59A7F5]/30 mx-1" />
           <div className="flex gap-1">{lowerLeftPrimary.map((num) => renderToothButton(num, true))}</div>
         </div>
         <div className="text-center text-[10px] font-semibold text-[#85869A]">دندان‌های شیری — فک پایین</div>
