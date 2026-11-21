@@ -24,7 +24,7 @@ const permissionGroups: { title: string; items: { key: Permission; label: string
   ]},
   { title: 'مالی و بیمه', items: [
     { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
-    { key: 'void_payments', label: 'ابطال رسید پرداخت' },
+    { key: 'delete_payments', label: 'حذف / ابطال رسید پرداخت' },
     { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' }, { key: 'manage_installments', label: 'مدیریت اقساط' },
     { key: 'manage_installments_restricted', label: 'ثبت محدود پرداخت اقساط' }, { key: 'view_accounting', label: 'مشاهده حسابداری' },
     { key: 'manage_expenses', label: 'ثبت هزینه' }, { key: 'settle_doctors', label: 'تسویه پزشکان' },
