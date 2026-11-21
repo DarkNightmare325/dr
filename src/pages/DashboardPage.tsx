@@ -108,7 +108,7 @@ export const DashboardPage: React.FC = () => {
       expense: monthExpenses.filter((item) => inPeriod(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
     };
   });
-  const periodMaxValue = Math.max(1, ...monthPeriodFinancials.flatMap((week) => [period.income, period.expense]));
+  const periodMaxValue = Math.max(1, ...monthPeriodFinancials.flatMap((period) => [period.income, period.expense]));
 
   // Next/prev month
   const handlePrevMonth = () => {
