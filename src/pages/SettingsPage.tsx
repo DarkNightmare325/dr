@@ -710,7 +710,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {appearanceThemes.map((theme) => (
               <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
-                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#8B5CF6] shadow-lg' : 'border-[#3D4050]'}`}>
+                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#59A7F5] shadow-lg' : 'border-[#3D4050]'}`}>
                 <div className="h-28 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-1.5 shadow-inner" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
                   <div className="w-[22%] rounded-lg p-1.5 flex flex-col gap-1.5" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }}>
                     <div className="h-2 w-3/4 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
@@ -732,7 +732,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#F4F3F8]">{theme.name}</span>
-                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#8B5CF6] shrink-0" />}
+                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#59A7F5] shrink-0" />}
                 </div>
                 <span className="block text-xs text-[#B9B8C8] mt-1">{theme.description}</span>
               </button>
@@ -776,7 +776,7 @@ export const SettingsPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {featureFlags.map((flag) => (
                   <tr key={flag.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6]">{flag.module}</td>
+                    <td className="py-3 font-semibold text-[#59A7F5]">{flag.module}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{flag.name}</td>
                     <td className="py-3 text-[#B9B8C8] max-w-[260px]">{flag.description}</td>
                     <td className="py-3">
@@ -861,7 +861,7 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => setSelectedOptionCategory(cat.key as any)}
                 className={`px-3 py-1.5 rounded-xl transition-colors ${
                   selectedOptionCategory === cat.key
-                    ? 'bg-[#8B5CF6] text-white font-bold'
+                    ? 'bg-[#59A7F5] text-white font-bold'
                     : 'bg-[#343644] text-[#B9B8C8] hover:text-[#F4F3F8]'
                 }`}
               >
@@ -881,7 +881,7 @@ export const SettingsPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0"
+              className="h-10 px-5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0"
             >
               <Plus size={15} />
               <span>افزودن گزینه</span>
@@ -928,7 +928,7 @@ export const SettingsPage: React.FC = () => {
                                   setEditingOptionLabel('');
                                 }
                               }}
-                              className="w-36 h-8 bg-[#343644] border border-[#8B5CF6] rounded-lg px-2 text-xs text-[#F4F3F8]"
+                              className="w-36 h-8 bg-[#343644] border border-[#59A7F5] rounded-lg px-2 text-xs text-[#F4F3F8]"
                             />
                             <button onClick={() => handleSaveOptionEdit(opt)} className="px-2 py-1 text-xs text-[#2EC4A6] hover:underline">ذخیره</button>
                             <button onClick={() => { setEditingOptionId(null); setEditingOptionLabel(''); }} className="px-2 py-1 text-xs text-[#B9B8C8] hover:underline">لغو</button>
@@ -939,7 +939,7 @@ export const SettingsPage: React.FC = () => {
                               setEditingOptionId(opt.id);
                               setEditingOptionLabel(opt.label);
                             }}
-                            className="px-2 py-1 text-xs text-[#8B5CF6] hover:underline"
+                            className="px-2 py-1 text-xs text-[#59A7F5] hover:underline"
                           >
                             ویرایش نام
                           </button>
@@ -1053,7 +1053,7 @@ export const SettingsPage: React.FC = () => {
           <div className="pt-3 border-t border-[#30323E] flex justify-end">
             <button
               type="submit"
-              className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+              className="h-10 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold cursor-pointer"
             >
               ذخیره اطلاعات مطب
             </button>
@@ -1101,7 +1101,7 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[#85869A] font-medium block">سال‌های تحت پوشش پایگاه داده:</span>
               <div className="flex items-center gap-2">
                 {OFFICIAL_CALENDAR_METADATA.coveredYears.map((yr) => (
-                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#352746] text-[#8B5CF6] font-bold tabular-nums">
+                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#263B52] text-[#59A7F5] font-bold tabular-nums">
                     سال {toPersianDigits(yr)} هجری شمسی
                   </span>
                 ))}
@@ -1168,7 +1168,7 @@ export const SettingsPage: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between">
                     <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
-                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#A78BFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
+                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#9CCBFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
                     <div className="space-y-3 border-t border-[#30323E] pt-3">
@@ -1187,7 +1187,7 @@ export const SettingsPage: React.FC = () => {
                                       ? [...(user.permissions || []), item.key]
                                       : (user.permissions || []).filter((permission) => permission !== item.key);
                                     updateUserPermissions(user.id, next.filter(canAssignPermission));
-                                  }} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
+                                  }} className="accent-[#59A7F5] disabled:cursor-not-allowed" />
                                   <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}</span>
                                 </label>
                               );
@@ -1234,7 +1234,7 @@ export const SettingsPage: React.FC = () => {
             {/* Export Card */}
             <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
-                <Download size={18} className="text-[#8B5CF6]" />
+                <Download size={18} className="text-[#59A7F5]" />
                 <span>تهیه نسخه پشتیبان رمزنگاری‌شده</span>
               </div>
               <p className="text-[#B9B8C8] leading-relaxed">
@@ -1242,7 +1242,7 @@ export const SettingsPage: React.FC = () => {
               </p>
               <button
                 onClick={handleExportBackupClick}
-                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2 cursor-pointer"
+                className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold flex items-center gap-2 cursor-pointer"
               >
                 <Download size={15} />
                 <span>دانلود فایل پشتیبان کامل</span>
@@ -1287,7 +1287,7 @@ export const SettingsPage: React.FC = () => {
             <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
               <h4 className="font-bold text-[#F4F3F8]">۱. ساخت فایل الگو</h4>
               <p className="leading-6 text-[#B9B8C8]">پس از ورود تعرفه‌ها و کلمات موردنظر، فایل را بساز و برای نصب‌های دیگر نگه دار.</p>
-              <button onClick={handleExportBaseData} className="h-10 rounded-xl bg-[#8B5CF6] px-5 font-bold text-white flex items-center gap-2"><Download size={15} /> دانلود بسته اطلاعات پایه</button>
+              <button onClick={handleExportBaseData} className="h-10 rounded-xl bg-[#59A7F5] px-5 font-bold text-white flex items-center gap-2"><Download size={15} /> دانلود بسته اطلاعات پایه</button>
             </div>
             <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
               <h4 className="font-bold text-[#F4F3F8]">۲. بارگذاری در مطب دیگر</h4>
@@ -1339,7 +1339,7 @@ export const SettingsPage: React.FC = () => {
                   <tr key={log.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
                     <td className="py-2.5 font-bold text-[#F4F3F8]">{log.actorName}</td>
-                    <td className="py-2.5 font-semibold text-[#8B5CF6]">{log.module}</td>
+                    <td className="py-2.5 font-semibold text-[#59A7F5]">{log.module}</td>
                     <td className="py-2.5 text-[#F4F3F8]">{log.action}</td>
                     <td className="py-2.5 text-[#B9B8C8]">{log.target || '—'}</td>
                     <td className="py-2.5 text-[#B9B8C8] max-w-[280px] truncate" title={log.details}>{log.details || '—'}</td>
@@ -1375,33 +1375,33 @@ export const SettingsPage: React.FC = () => {
             </p>
             <label className="block text-xs text-[#B9B8C8]">
               رمز پشتیبان
-              <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+              <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
             </label>
             {backupDialogMode === 'restore' && (
               <>
-                <p className="rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 p-3 text-xs leading-6 text-[#D8C8FF]">
+                <p className="rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 p-3 text-xs leading-6 text-[#D2D3DE]">
                   حالت بازیابی اضطراری فعال است. برای تأیید مالکیت نسخه پشتیبان، مشخصات حساب مدیرِ موجود در زمان تهیه همین فایل را وارد کنید.
                 </p>
                 <label className="block text-xs text-[#B9B8C8]">
                   نام کاربری مدیر در نسخه پشتیبان
-                  <input autoComplete="username" required value={recoveryManagerUsername} onChange={(event) => setRecoveryManagerUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                  <input autoComplete="username" required value={recoveryManagerUsername} onChange={(event) => setRecoveryManagerUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
                 </label>
                 <label className="block text-xs text-[#B9B8C8]">
                   رمز حساب مدیر در نسخه پشتیبان
-                  <input type="password" autoComplete="current-password" required value={recoveryManagerPassword} onChange={(event) => setRecoveryManagerPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                  <input type="password" autoComplete="current-password" required value={recoveryManagerPassword} onChange={(event) => setRecoveryManagerPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
                 </label>
               </>
             )}
             {backupDialogMode === 'export' && (
               <label className="block text-xs text-[#B9B8C8]">
                 تکرار رمز پشتیبان
-                <input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPasswordConfirm} onChange={(event) => setBackupPasswordConfirm(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                <input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPasswordConfirm} onChange={(event) => setBackupPasswordConfirm(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
               </label>
             )}
             {backupPasswordError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{backupPasswordError}</p>}
             <div className="flex justify-between gap-2 border-t border-[#30323E] pt-3">
               <button type="button" disabled={backupBusy} onClick={closeBackupDialog} className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] disabled:opacity-40">انصراف</button>
-              <button type="submit" disabled={backupBusy} className="h-10 px-5 rounded-xl bg-[#8B5CF6] text-white font-bold disabled:opacity-50">
+              <button type="submit" disabled={backupBusy} className="h-10 px-5 rounded-xl bg-[#59A7F5] text-white font-bold disabled:opacity-50">
                 {backupBusy ? 'در حال پردازش…' : backupDialogMode === 'export' ? 'ساخت فایل رمزنگاری‌شده' : 'بازیابی اطلاعات'}
               </button>
             </div>
@@ -1447,7 +1447,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleToggleLockConfirm}
-                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+                className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold"
               >
                 ثبت و اعمال تغییر
               </button>
