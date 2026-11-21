@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const permissionRegistry = require('../shared/permission-registry.json');
 const permissionPolicy = require('../shared/permission-policy.json');
+const { PERMISSION_SCHEMA_VERSION } = require('./permission-migration.cjs');
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
   ...permissionPolicy.unavailable,
@@ -226,7 +227,7 @@ class ClinicAuthService {
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
         staffId: null, // First-owner bootstrap exception; staff association follows setup.
-        permissionSchemaVersion: 7,
+        permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
@@ -365,7 +366,7 @@ class ClinicAuthService {
     const user = {
       id: 'usr_' + crypto.randomUUID(),
       username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
-      permissionSchemaVersion: 7, permissions, isActive: true, mustChangePassword: true,
+      permissionSchemaVersion: PERMISSION_SCHEMA_VERSION, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);
