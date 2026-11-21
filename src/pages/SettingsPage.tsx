@@ -1066,7 +1066,7 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5 text-xs">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div className="flex items-center gap-2">
-              <Calendar className="text-[#8B5CF6]" size={18} />
+              <Calendar className="text-[#59A7F5]" size={18} />
               <div>
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
                   متادیتای گاه‌شماری و تقویم رسمی کشور (Official Iranian Calendar)
