@@ -521,6 +521,27 @@ test('appointment create, edit and cancellation permissions are independently en
   assert.equal(JSON.parse(mergeAppointments(original, [appointment({ status: 'cancelled', cancelReason: 'بیمار لغو کرد' })], { role: 'assistant', permissions: ['cancel_appointments'] }))[0].status, 'cancelled');
   assert.throws(() => mergeAppointments(original, [], { role: 'assistant', permissions: ['cancel_appointments'] }), /حذف مستقیم نوبت/);
 });
+
+test('appointment creation preserves hidden soft-deleted rows from the Main-process store', () => {
+  const active = appointment({ id: 'a-active' });
+  const deleted = appointment({ id: 'a-deleted', isDeleted: true });
+  const added = appointment({ id: 'a-new', time: '11:00' });
+  // sanitizeAppointmentList omits deleted rows, so the renderer sends only active + new.
+  const merged = JSON.parse(mergeAppointments(
+    [active, deleted],
+    [active, added],
+    { role: 'receptionist', permissions: ['view_appointments', 'create_appointments'] },
+  ));
+
+  assert.deepEqual(merged.map(item => item.id), ['a-active', 'a-new', 'a-deleted']);
+  assert.equal(merged[2].isDeleted, true);
+  assert.throws(() => mergeAppointments([active], [added], {
+    role: 'receptionist', permissions: ['view_appointments', 'create_appointments'],
+  }), /حذف مستقیم نوبت/);
+  assert.throws(() => mergeAppointments([deleted], [{ ...deleted, isDeleted: false }], {
+    role: 'receptionist', permissions: ['edit_appointments'],
+  }), /نوبت حذف‌شده قابل ویرایش یا بازیابی نیست/);
+});
 test('treatments cannot be created or financially changed with unrelated permissions or deleted', () => {
   const today = getCurrentJalaliDateTehran();
   const original = [{ id: 't-1', dateJalali: today, amount: 100 }];
