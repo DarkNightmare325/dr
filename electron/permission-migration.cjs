@@ -94,7 +94,10 @@ function normalizePermissions(user) {
 
   const source = Array.isArray(user.permissions) ? [...user.permissions] : [];
   const schemaVersion = user.permissionSchemaVersion ?? 0;
-  if (schemaVersion < 17) {
+  // Every pre-v18 employee account starts with zero page grants.
+  // The only retained non-page capability is an explicitly granted feature lock
+  // on a technical manager account.
+  if (schemaVersion < PERMISSION_SCHEMA_VERSION) {
     return user.role === 'tech_admin' && source.includes('manage_features')
       ? ['manage_features']
       : [];
