@@ -40,6 +40,8 @@ test('predefined role templates contain only known delegable permission IDs', ()
       assert.equal(protectedIds.has(permission), false, role + ' includes a non-delegable permission ' + permission);
     }
   }
+  assert.equal(registry.roleTemplates.receptionist.includes('view_dashboard'), false);
+  assert.equal(registry.roleTemplates.receptionist.includes('view_national_id'), true);
 });
 
 test('manager migration grants every registered permission without changing identity or credentials', () => {
