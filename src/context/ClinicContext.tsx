@@ -5,6 +5,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import permissionRegistry from '../../shared/permission-registry.json';
+import permissionPolicy from '../../shared/permission-policy.json';
 import {
   ClinicIdentity,
   User,
@@ -57,6 +58,11 @@ const ACTIVE_PERMISSION_ID_SET = new Set<string>(
     collectPermissionTreeIds(node as PermissionTreeNode)
   )
 );
+const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
+const permissionAllowedForRole = (permission: string, role: string) => {
+  const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
+  return !Array.isArray(roles) || roles.includes(role);
+};
 const CURRENT_PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion;
 import {
   INITIAL_CLINIC_IDENTITY,
@@ -552,7 +558,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? user.role === 'tech_admin' && storedPermissions.includes('manage_features')
             ? ['manage_features' as Permission]
             : []
-          : storedPermissions.filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission));
+          : storedPermissions.filter(permission => ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role));
 
     const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
@@ -991,7 +997,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const normalizedFullName = fullName.toLocaleLowerCase('fa-IR');
     const allowedRoles = ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant', 'tech_admin'];
     if (!allowedRoles.includes(userData.role) || !linkedStaff || linkedStaff.fullName.trim().toLocaleLowerCase('fa-IR') !== normalizedFullName ||
-        !Array.isArray(userData.permissions) || userData.permissions.some((permission) => !canAssignPermission(permission)) ||
+        !Array.isArray(userData.permissions) || userData.permissions.some((permission) => !canAssignPermission(permission, userData.role)) ||
         new Set(userData.permissions).size !== userData.permissions.length ||
         users.some((user) => user.staffId === userData.staffId) ||
         !/^[a-zA-Z0-9._-]{3,32}$/.test(username) || !fullName || userData.password.length < 5 || userData.password.length > 128 ||
@@ -1084,7 +1090,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!canExposeClinicData || !currentUser || currentUser.role !== 'manager' || userId === currentUser.id) return false;
     const target = users.find((user) => user.id === userId);
     if (!target || target.role === 'manager') return false;
-    if (!Array.isArray(permissions) || permissions.some((permission) => !canAssignPermission(permission))) {
+    if (!Array.isArray(permissions) || permissions.some((permission) => !canAssignPermission(permission, target.role))) {
       logAuditEvent('مدیریت کاربران', 'رد فهرست مجوز نامعتبر', 'فهرست مجوزها شامل شناسه ناشناخته، غیرقابل واگذاری یا غیرفعال در این نسخه بود.', userId, 'failure');
       return false;
     }

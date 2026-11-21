@@ -11,6 +11,7 @@ export function isKnownPermission(permission: string): permission is Permission 
 const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.systemOnly || []);
+const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || [];
 type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
 const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
   node.permission,
@@ -23,18 +24,21 @@ const ACTIVE_PERMISSION_IDS = new Set<string>(
 );
 
 /** Only permissions backed by an implemented, delegable workflow may be assigned to non-manager accounts. */
-export function canAssignPermission(permission: string): permission is Permission {
+export function canAssignPermission(permission: string, targetRole?: string): permission is Permission {
   return isKnownPermission(permission) &&
     ACTIVE_PERMISSION_IDS.has(permission) &&
+    (!ROLE_RESTRICTED_PERMISSION_IDS[permission] || Boolean(targetRole && ROLE_RESTRICTED_PERMISSION_IDS[permission].includes(targetRole))) &&
     !MANAGER_ONLY_PERMISSIONS.has(permission) &&
     !UNAVAILABLE_PERMISSIONS.has(permission) &&
     !SYSTEM_ONLY_PERMISSIONS.has(permission);
 }
 
-export function getPermissionAssignmentRestriction(permission: string): 'manager-only' | 'unavailable' | 'system-only' | null {
+export function getPermissionAssignmentRestriction(permission: string, targetRole?: string): 'manager-only' | 'unavailable' | 'system-only' | 'role-restricted' | null {
   if (MANAGER_ONLY_PERMISSIONS.has(permission)) return 'manager-only';
   if (UNAVAILABLE_PERMISSIONS.has(permission)) return 'unavailable';
   if (SYSTEM_ONLY_PERMISSIONS.has(permission)) return 'system-only';
+  const roles = ROLE_RESTRICTED_PERMISSION_IDS[permission];
+  if (Array.isArray(roles) && (!targetRole || !roles.includes(targetRole))) return 'role-restricted';
   return null;
 }
 

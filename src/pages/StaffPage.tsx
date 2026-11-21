@@ -41,7 +41,7 @@ function parseStaffRate(value: string): number {
 const ROLE_PERMISSION_TEMPLATES = permissionRegistry.roleTemplates as Partial<Record<UserRole, Permission[]>>;
 const getSuggestedRolePermissions = (role: UserRole | ''): Permission[] => {
   if (!role || role === 'manager' || role === 'software_support') return [];
-  return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(canAssignPermission);
+  return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(permission => canAssignPermission(permission, role));
 };
 
 // Permission groups for easy toggling
@@ -510,7 +510,7 @@ export const StaffPage: React.FC = () => {
 
   const handleSavePermissions = () => {
     if (!editingUser) return;
-    const saved = updateUserPermissions(editingUser.id, editPermissions.filter(canAssignPermission));
+    const saved = updateUserPermissions(editingUser.id, editPermissions.filter(permission => canAssignPermission(permission, editingUser.role)));
     if (!saved) {
       alert('ذخیره مجوزها انجام نشد. حساب مدیر یا مجوزهای این کاربر قابل تغییر نیست.');
       return;
@@ -520,14 +520,14 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleTogglePermission = (permKey: Permission) => {
-    if (!canAssignPermission(permKey)) return;
+    if (!editingUser || !canAssignPermission(permKey, editingUser.role)) return;
     setEditPermissions((previous) => previous.includes(permKey)
       ? previous.filter((permission) => permission !== permKey)
       : [...previous, permKey]);
   };
 
   const handleToggleNewPermission = (permKey: Permission) => {
-    if (!canAssignPermission(permKey)) return;
+    if (!staffRole || !canAssignPermission(permKey, staffRole)) return;
     setSelectedNewPermissions((previous) => previous.includes(permKey)
       ? previous.filter((permission) => permission !== permKey)
       : [...previous, permKey]);
@@ -1227,12 +1227,12 @@ export const StaffPage: React.FC = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
                           {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
                             const isChecked = selectedNewPermissions.includes(p.key);
-                            const restriction = getPermissionAssignmentRestriction(p.key);
+                            const restriction = getPermissionAssignmentRestriction(p.key, staffRole);
                             return (
                               <label
                                 key={p.key}
                                 style={{ marginRight: (p.depth ?? 0) * 10 }}
-                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
+                                title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : restriction === 'role-restricted' ? 'این مجوز فقط برای نقش مسئول فنی قابل واگذاری است.' : undefined}
                                 className={`flex items-center gap-2 p-1.5 rounded text-[11px] ${restriction ? 'opacity-60 cursor-not-allowed' : 'hover:bg-[#2B2D39] cursor-pointer'}`}
                               >
                                 <input
@@ -1243,7 +1243,7 @@ export const StaffPage: React.FC = () => {
                                   className="w-3.5 h-3.5 rounded text-[#59A7F5] disabled:cursor-not-allowed"
                                 />
                                 <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
-                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}
+                                  {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : restriction === 'role-restricted' ? ' · فقط مسئول فنی' : ''}
                                 </span>
                               </label>
                             );
@@ -1355,7 +1355,7 @@ export const StaffPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     {group.permissions.map((perm) => {
                       const isChecked = editPermissions.includes(perm.key);
-                      const restriction = getPermissionAssignmentRestriction(perm.key);
+                      const restriction = getPermissionAssignmentRestriction(perm.key, editingUser.role);
                       return (
                         <label
                           key={perm.key}
@@ -1369,7 +1369,7 @@ export const StaffPage: React.FC = () => {
                         >
                           <span className="min-w-0">
                             <span className="block text-[11px] font-medium">{perm.label}</span>
-                            {restriction && <span className="mt-1 block text-[9px] text-amber-300">{restriction === 'manager-only' ? 'فقط مدیر مطب' : restriction === 'system-only' ? 'مجوز داخلی سیستم' : 'غیرفعال در این نسخه'}</span>}
+                            {restriction && <span className="mt-1 block text-[9px] text-amber-300">{restriction === 'manager-only' ? 'فقط مدیر مطب' : restriction === 'system-only' ? 'مجوز داخلی سیستم' : restriction === 'role-restricted' ? 'فقط مسئول فنی' : 'غیرفعال در این نسخه'}</span>}
                           </span>
                           <input
                             type="checkbox"
