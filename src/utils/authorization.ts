@@ -180,57 +180,11 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'notes',
 ]);
 
-const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
-  'view_patients',
-  'view_all_patients',
-  'edit_patients',
-  'view_patient_medical_history',
-  'edit_patient_medical_history',
-  'view_referral_letters',
-  'create_referral_letters',
-  'edit_referral_letters',
-  'delete_referral_letters',
-  'print_referral_letters',
-  'view_financial_balance',
-  'view_appointments',
-  'create_appointments',
-  'edit_appointments',
-  'cancel_appointments',
-  'delete_appointments',
-  'approve_appointments',
-  'view_treatments',
-  'view_all_treatments',
-  'view_hidden_treatments',
-  'manage_hidden_treatments',
-  'view_insurance_only_treatments',
-  'create_treatments',
-  'edit_treatments',
-  'delete_treatments',
-  'edit_treatment_financials',
-  'create_insurance_only_treatments',
-  'edit_insurance_only_treatments',
-  'view_dental_chart',
-  'edit_dental_chart',
-  'view_payments',
-  'create_payments',
-  'edit_payments',
-  'delete_payments',
-  'approve_payments',
-  'create_installment_plans',
-  'edit_installment_plans',
-  'void_installment_plans',
-  'manage_installments',
-  'manage_installments_restricted',
-  'view_patient_installments',
-  'view_installments',
-  'view_all_installments',
-  'pay_installments',
-  'approve_installments',
-  'view_insurance',
-  'manage_tariffs',
-  'submit_insurance_claims',
-  'manage_discounts',
-];
+/** Basic patient context requires entering the patient page and permission to view patient data. */
+export function canAccessPatientRecords(user: PermissionSubject): boolean {
+  return hasPermission(user, 'access_patients_page') &&
+    hasPermission(user, 'view_patients');
+}
 
 /** Patient context can be selected only through a module that grants patient-related access. */
 export function canAccessPatientRecords(user: PermissionSubject): boolean {
@@ -262,7 +216,7 @@ export function canViewInsuranceReceipts(user: PermissionSubject): boolean {
 }
 
 export function canViewHiddenTreatments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'view_hidden_treatments') || hasPermission(user, 'manage_hidden_treatments');
+  return hasPermission(user, 'view_treatments') && hasPermission(user, 'view_hidden_treatments');
 }
 
 export function canManageHiddenTreatments(user: PermissionSubject): boolean {
@@ -603,11 +557,11 @@ export function projectPaymentRecordsForPermission(
 /** Hide treatment amounts from users who can see clinical care but not financial balances. */
 export function redactTreatmentForPermission(user: PermissionSubject, treatment: TreatmentRecord): TreatmentRecord {
   const safe: TreatmentRecord = { ...treatment };
-  if (!hasPermission(user, 'view_hidden_treatments') && !hasPermission(user, 'manage_hidden_treatments')) {
+  if (!canViewHiddenTreatments(user)) {
     delete safe.isHiddenFromReception;
   }
-  if (!hasPermission(user, 'view_insurance_only_treatments')) delete safe.isInsuranceOnly;
-  if (hasPermission(user, 'view_financial_balance') || hasPermission(user, 'edit_treatment_financials')) return safe;
+  if (!hasPermission(user, 'view_treatments') || !hasPermission(user, 'view_insurance_only_treatments')) delete safe.isInsuranceOnly;
+  if (hasPermission(user, 'view_financial_balance')) return safe;
   for (const field of [
     'referralInsuranceCapAmount', 'referralInsuranceUsedBefore',
     'referralInsuranceRemainingBefore', 'insuranceShareBeforeCap',

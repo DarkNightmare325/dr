@@ -1021,22 +1021,20 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewStandard = manager || permissions.has('view_all_treatments') || [
-    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
-  ].some(permission => permissions.has(permission));
-  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
-  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const canViewStandard = manager || permissions.has('view_treatments');
+  const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
+  const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
+  const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
   const canViewToday = canViewStandard;
   if (!canViewToday) return JSON.stringify([]);
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
-  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('edit_treatment_financials');
+  const canViewFinancials = manager || permissions.has('view_financial_balance');
   const visibleTreatments = visibleByDate.filter(treatment => {
     const hidden = treatment.isHiddenFromReception === true;
     const insuranceOnly = treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
     if (hidden && !canViewHidden) return false;
     if (insuranceOnly && !canViewInsuranceOnly) return false;
-    return canViewStandard || hidden || insuranceOnly;
+    return canViewStandard;
   });
   return JSON.stringify(visibleTreatments.map(treatment => {
     const safe = { ...treatment };
@@ -2080,14 +2078,12 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const after = recordMap(incoming, 'درمان');
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const canViewAll = manager || permissions.has('view_all_treatments');
-  const canViewStandard = manager || [
-    'view_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
-  ].some(permission => permissions.has(permission));
-  const canViewHidden = manager || permissions.has('view_hidden_treatments') || permissions.has('manage_hidden_treatments');
-  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+  const canViewStandard = manager || permissions.has('view_treatments');
+  const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
+  const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
+  const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
   const canViewToday = canViewStandard;
-  const canViewFinancials = manager || permissions.has('view_financial_balance') || permissions.has('edit_treatment_financials');
+  const canViewFinancials = manager || permissions.has('view_financial_balance');
   const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
   const canSeeExistingTreatment = treatment => {
     if (!canViewToday || (!canViewAll && normalizeJalaliDate(treatment.dateJalali) !== today)) return false;
@@ -2095,7 +2091,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const insuranceOnly = isInsuranceOnlyRecord(treatment);
     if (hidden && !canViewHidden) return false;
     if (insuranceOnly && !canViewInsuranceOnly) return false;
-    return canViewStandard || hidden || insuranceOnly;
+    return canViewStandard;
   };
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
@@ -2144,7 +2140,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
         throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
-          !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
+          !manager && (!permissions.has('view_treatments') || !permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
         throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
@@ -2152,7 +2148,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
             !next.insuranceClaimServiceCode?.trim() || next.discount !== 0 || next.netPayable !== 0)) {
         throw new Error('خدمت صرفاً بیمه‌ای باید به معرفی‌نامه معتبر متصل باشد و مبلغ قابل دریافت از بیمار نداشته باشد.');
       }
-      if (next.isHiddenFromReception && !manager && (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
+      if (next.isHiddenFromReception && !manager && (!permissions.has('view_treatments') || !permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
         throw new Error('برای ثبت درمان مخفی مجوز مستقل لازم است.');
       }
       if (usersRaw !== undefined && !actor) throw new Error('حساب ثبت‌کننده درمان معتبر نیست.');
@@ -2172,7 +2168,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
     if (changed.has('isInsuranceOnly') && !manager &&
-        (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
+        (!canViewStandard || !permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
       throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
     }
     if (changed.has('isInsuranceOnly') && (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
@@ -2181,13 +2177,14 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       throw new Error('تغییر وضعیت خدمت صرفاً بیمه‌ای فقط برای درمان بیمه‌ای معتبر و بدون دریافت از بیمار مجاز است.');
     }
     if (changed.has('isHiddenFromReception') && !manager &&
-        (!permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
+        (!canViewStandard || !permissions.has('view_hidden_treatments') || !permissions.has('manage_hidden_treatments'))) {
       throw new Error('برای تغییر وضعیت مخفی بودن درمان مجوز مستقل لازم است.');
     }
     const financialChanges = [...changed].filter(field => isTreatmentFinancialField(field) && field !== 'isInsuranceOnly');
     if (financialChanges.length) validateTreatmentFinancialValues(next, new Set(financialChanges));
-    if (financialChanges.length && !manager && !session.permissions.includes('edit_treatment_financials')) {
-      throw new Error('برای ویرایش درمان، مجوز مستقل اطلاعات مالی لازم است.');
+    if (financialChanges.length && !manager &&
+        (!permissions.has('view_financial_balance') || !permissions.has('edit_treatment_financials'))) {
+      throw new Error('برای ویرایش مبالغ درمان، مجوز مشاهده اطلاعات مالی و مجوز مستقل ویرایش لازم است.');
     }
     const nonFinancialChanges = [...changed].filter(field =>
       !isTreatmentFinancialField(field) && field !== 'isHiddenFromReception' && field !== 'isInsuranceOnly');
