@@ -1101,7 +1101,7 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[#85869A] font-medium block">سال‌های تحت پوشش پایگاه داده:</span>
               <div className="flex items-center gap-2">
                 {OFFICIAL_CALENDAR_METADATA.coveredYears.map((yr) => (
-                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#263B52] text-[#59A7F5] font-bold tabular-nums">
+                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#2B2D39] text-[#59A7F5] font-bold tabular-nums">
                     سال {toPersianDigits(yr)} هجری شمسی
                   </span>
                 ))}
