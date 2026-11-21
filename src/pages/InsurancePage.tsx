@@ -696,7 +696,7 @@ export const InsurancePage: React.FC = () => {
                             <input type="checkbox" disabled={row.pendingClaims.length === 0} checked={allSelected} onChange={(e) => togglePendingClaims(e.target.checked)} className="w-4 h-4 accent-[#59A7F5] rounded cursor-pointer disabled:opacity-30" />
                           </td>
                         )}
-                        <td className="py-3 px-2 font-bold text-[#9CCBFA] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
+                        <td className="py-3 px-2 font-bold text-[#59A7F5] tabular-nums">{toPersianDigits(row.patient.fileNumber)}</td>
                         <td className="py-3 px-2 font-semibold leading-6 text-[#FFFFFF]">{row.patient.firstName} {row.patient.lastName}<span className="block text-[11px] leading-5 text-[#B9B8C8]">{toPersianDigits(row.claims.length)} خدمت ثبت‌شده</span></td>
                         <td className="py-3 px-2 text-[#D2D3DE]">{row.letter.insurerName}</td>
                         <td className="py-3 px-2 font-semibold tabular-nums text-[#FFFFFF]">{toPersianDigits(row.letter.number)}</td>
@@ -923,13 +923,13 @@ export const InsurancePage: React.FC = () => {
                   const ins = insurers.find((i) => i.id === t.insuranceId);
                   return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
-                      <td className="py-3 font-mono text-[#9CCBFA] font-bold">{t.serviceCode}</td>
+                      <td className="py-3 font-mono text-[#59A7F5] font-bold">{t.serviceCode}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-3 text-[#B9B8C8]">{isFreeTariff ? 'تعرفه آزاد' : (ins?.name || 'بیمه غیرفعال/نامشخص')}</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
                       <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatToman(t.contractPrice)} ریال`}</td>
                       <td className="py-3">
-                        <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#9CCBFA] font-bold text-[11px]">
+                        <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#59A7F5] font-bold text-[11px]">
                           {t.version}
                         </span>
                       </td>
@@ -977,7 +977,7 @@ export const InsurancePage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#9CCBFA] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
@@ -1268,7 +1268,7 @@ export const InsurancePage: React.FC = () => {
               </div>
               <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
 
-              {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#9CCBFA]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
+              {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#59A7F5]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
               <div className="space-y-2">
                 <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
                   <input
