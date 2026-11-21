@@ -177,9 +177,12 @@ test('patient section writes require page entry, patient record opening, section
     [[...record, 'view_treatments', 'delete_treatments'], true],
     [[...record, 'view_payments', 'edit_payments'], true],
     [[...record, 'view_referral_letters', 'delete_referral_letters'], true],
+    [[...record, 'view_dental_chart', 'edit_dental_chart'], true],
     [['edit_payments'], false],
     [['view_treatments', 'delete_treatments'], false],
     [['view_referral_letters', 'create_referral_letters'], false],
+    [[...record, 'edit_dental_chart'], false],
+    [[...record, 'view_dental_chart', 'edit_dental_chart'], true],
     [['submit_insurance_claims'], false],
     [['manage_tariffs'], false],
   ];

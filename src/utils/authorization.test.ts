@@ -100,12 +100,18 @@ test('hidden-treatment management is explicit and independent from insurance vie
   assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
 });
 
-test('treatment module entry is assignable independently from treatment record permissions', () => {
+test('treatment module entry and create operations are assignable through the hierarchy', () => {
   assert.equal(canAssignPermission('access_treatments_page'), true);
+  assert.equal(canAssignPermission('create_treatments'), true);
+  assert.equal(canAssignPermission('create_insurance_only_treatments'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('edit_treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments'), false);
+  assert.deepEqual(normalizePermissionTreeSelection(['create_insurance_only_treatments']), [
+    'access_treatments_page', 'create_treatments', 'create_insurance_only_treatments',
+  ]);
 });
 
 test('only implemented delegable permissions can be assigned to staff accounts', () => {
@@ -1131,6 +1137,10 @@ test('referral letters require their own view permission and separate operation 
   assert.equal(filterPatientUpdatesByPermission(actionOnly, { referralLetters: [] }).referralLetters, undefined);
   assert.equal(filterPatientUpdatesByPermission(viewer, { referralLetters: [] }).referralLetters, undefined);
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }).referralLetters, []);
+});
+
+test('active permission tree contains unique permission IDs', () => {
+  assert.equal(new Set(ACTIVE_PERMISSION_ORDER).size, ACTIVE_PERMISSION_ORDER.length);
 });
 
 test('hierarchical permission selection adds ancestors and removing a parent clears descendants', () => {
