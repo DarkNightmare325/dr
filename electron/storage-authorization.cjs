@@ -2945,33 +2945,13 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
   const previousReceipts = previousState
     ? parseRecordArray(previousState.receiptsRaw, 'رسیدهای بیمه قبلی')
     : [];
-  const previousReceiptMap = previousState
-    ? recordMap(previousReceipts, 'رسید بیمه قبلی')
-    : new Map();
+  const previousReceiptMap = recordMap(previousReceipts, 'رسید بیمه قبلی');
   const previousClaims = previousState && previousState.claimsRaw !== undefined
     ? parseRecordArray(previousState.claimsRaw, 'اسناد بیمه قبلی')
     : [];
   const previousClaimMap = recordMap(previousClaims, 'سند بیمه قبلی');
-  const previousReceivedTotals = new Map();
   const totals = new Map();
-
-  for (const receipt of previousReceipts) {
-    if (!receipt || typeof receipt.claimId !== 'string' ||
-        !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) continue;
-    const total = (previousReceivedTotals.get(receipt.claimId) || 0) + receipt.amount;
-    if (Number.isSafeInteger(total)) previousReceivedTotals.set(receipt.claimId, total);
-  }
-
-  // Insurance receipts are append-only. Once a receipt has been persisted,
-  // the exact unchanged row is a historical snapshot: unrelated claim/treatment
-  // metadata changes must not retroactively invalidate it. New or altered receipt
-  // rows still undergo the complete relationship/date/method validation below.
-  const isUnchangedHistoricalReceipt = receipt => {
-    if (!previousState) return false;
-    const previousReceipt = previousReceiptMap.get(receipt.id);
-    return Boolean(previousReceipt) &&
-      JSON.stringify(stable(previousReceipt)) === JSON.stringify(stable(receipt));
-  };
+  const claimsRequiringCeilingValidation = new Set();
 
   const getInsurerDue = claim => {
     const accepted = Number.isSafeInteger(claim.acceptedAmount) ? claim.acceptedAmount : 0;
@@ -2981,10 +2961,15 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
     return accepted + (dueIncludesRejected ? rejected : 0);
   };
 
+  // Only a newly-created/changed receipt or a changed claim ceiling can make
+  // an existing receipt total newly invalid. Unrelated treatment creation must
+  // not re-check every historical claim in the database.
   for (const receipt of receipts) {
+    const previousReceipt = previousReceiptMap.get(receipt.id);
+    const unchangedHistorical = Boolean(previousReceipt) &&
+      JSON.stringify(stable(previousReceipt)) === JSON.stringify(stable(receipt));
     const claim = claimMap.get(receipt.claimId);
     const billingLine = treatments.get(receipt.treatmentId);
-    const historicalUnchanged = isUnchangedHistoricalReceipt(receipt);
     const date = normalizeJalaliDate(receipt.dateJalali);
     const [year, month, day] = date.split('/').map(Number);
 
@@ -2992,7 +2977,9 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
       throw new Error('مبلغ رسید بیمه باید عدد صحیح و مثبت باشد.');
     }
 
-    if (!historicalUnchanged && (
+    if (!unchangedHistorical) {
+      claimsRequiringCeilingValidation.add(receipt.claimId);
+      if (
         !claim || !billingLine || billingLine.serviceRole !== 'insurance_claim' ||
         claim.treatmentId !== receipt.treatmentId || claim.fileNumber !== receipt.fileNumber ||
         claim.patientName !== receipt.patientName || claim.insurerId !== receipt.insurerId ||
@@ -3000,13 +2987,14 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
         billingLine.insurerId !== receipt.insurerId || billingLine.doctorId !== receipt.doctorId ||
         billingLine.doctorName !== receipt.doctorName ||
         typeof receipt.method !== 'string' || !receipt.method.trim() ||
-        !/^\d{4}\/\d{2}\/\d{2}$/.test(date) ||
+        !/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(date) ||
         !Number.isInteger(year) || year < 1200 || year > 1600 ||
         !Number.isInteger(month) || month < 1 || month > 12 ||
         !Number.isInteger(day) || day < 1 || day > 31 ||
         typeof receipt.createdBy !== 'string' || !receipt.createdBy.trim()
-    )) {
-      throw new Error('رسید بیمه باید به مطالبه، درمان، بیمار و بیمه‌گر معتبر متصل باشد و مبلغ/تاریخ صحیح داشته باشد.');
+      ) {
+        throw new Error('رسید بیمه باید به مطالبه، درمان، بیمار و بیمه‌گر معتبر متصل باشد و مبلغ/تاریخ صحیح داشته باشد.');
+      }
     }
 
     // Keep orphaned historical data intact; it cannot be attached to a new
@@ -3018,42 +3006,33 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
   }
 
   for (const claim of claims) {
-    const received = totals.get(claim.id) || 0;
+    const previousClaim = previousClaimMap.get(claim.id);
+    if (!previousClaim) {
+      claimsRequiringCeilingValidation.add(claim.id);
+      continue;
+    }
+    const previousDue = getInsurerDue(previousClaim);
+    const currentDue = getInsurerDue(claim);
+    if (!Number.isSafeInteger(previousDue) || !Number.isSafeInteger(currentDue)) {
+      throw new Error('مبلغ مجاز مطالبه بیمه از محدوده عددی مجاز خارج است.');
+    }
+    if (previousDue !== currentDue) claimsRequiringCeilingValidation.add(claim.id);
+  }
+
+  for (const claimId of claimsRequiringCeilingValidation) {
+    const claim = claimMap.get(claimId);
+    if (!claim) continue;
+    const received = totals.get(claimId) || 0;
     const insurerDue = getInsurerDue(claim);
     if (!Number.isSafeInteger(insurerDue)) {
       throw new Error('مبلغ مجاز مطالبه بیمه از محدوده عددی مجاز خارج است.');
     }
-    if (received <= insurerDue) continue;
-
-    // Older releases could persist a receipt before the claim's final approved
-    // amount was recorded. Preserve that unchanged historical overage so it
-    // cannot block unrelated future treatments or claim submissions. This
-    // exception never applies when a receipt is added or the claim's financial
-    // decision/ceiling changes; those writes must satisfy the current ceiling.
-    const previousClaim = previousClaimMap.get(claim.id);
-    const previousReceived = previousReceivedTotals.get(claim.id) || 0;
-    const previousDue = previousClaim ? getInsurerDue(previousClaim) : null;
-    // Compare the effective financial meaning, not legacy serialization details.
-    // Older records may omit zero-valued amounts or store a nullable decision;
-    // those representations calculate the same ceiling and must not make an
-    // unchanged historical receipt look newly modified during an unrelated write.
-    const financialSnapshotUnchanged = previousClaim &&
-      (previousClaim.acceptedAmount ?? 0) === (claim.acceptedAmount ?? 0) &&
-      (previousClaim.rejectedAmount ?? 0) === (claim.rejectedAmount ?? 0) &&
-      previousClaim.managerDecision === claim.managerDecision &&
-      Boolean(previousClaim.isInsuranceOnly) === Boolean(claim.isInsuranceOnly);
-    const unchangedHistoricalOverage = Boolean(previousClaim) &&
-      financialSnapshotUnchanged &&
-      Number.isSafeInteger(previousDue) && previousDue === insurerDue &&
-      previousReceived === received && previousReceived > previousDue;
-
-    if (!unchangedHistoricalOverage) {
+    if (received > insurerDue) {
       throw new Error('وصول ثبت‌شده بیمه نمی‌تواند از مانده مجاز مطالبه بیشتر باشد.');
     }
   }
   return true;
 }
-
 
 function mergeAppendOnlyRecords(existingRaw, incomingRaw, label, errorMessage) {
   const existing = parseRecordArray(existingRaw, label + ' ذخیره‌شده');
