@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
-const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
+const { ACTIVE_PERMISSION_IDS, normalizePermissionSelection } = require('./permission-migration.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 
 const permissions = ACTIVE_PERMISSION_IDS;

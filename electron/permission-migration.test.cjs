@@ -7,6 +7,8 @@ const {
   ACTIVE_PERMISSION_IDS,
   PERMISSION_SCHEMA_VERSION,
   migratePermissionSchema,
+  normalizePermissionSelection,
+  hasCompletePermissionTree,
 } = require('./permission-migration.cjs');
 const registry = require('../shared/permission-registry.json');
 
