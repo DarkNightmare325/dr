@@ -77,7 +77,7 @@ test('patient page entry requires its dedicated menu permission, independently f
   for (const permission of (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const)) {
     const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
     assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
-    assert.equal(canAccessPatientRecords(user), true, permission);
+    assert.equal(canAccessPatientRecords(user), false, permission);
   }
   assert.equal(hasPermission({ role: 'doctor', permissions: ['view_patient_search'] }, 'view_patient_search'), true);
   assert.equal(hasPermission({ role: 'doctor', permissions: ['view_patient_list'] }, 'view_patient_list'), true);
@@ -90,6 +90,7 @@ test('patient page entry requires its dedicated menu permission, independently f
   }
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments'), false);
 });
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
@@ -119,7 +120,8 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('access_appointments_page'), false);
   assert.equal(canAssignPermission('access_treatments_page'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
-  assert.equal(canAssignPermission('create_treatments'), false);
+  assert.equal(canAssignPermission('create_treatments'), true);
+  assert.equal(canAssignPermission('create_insurance_only_treatments'), true);
   assert.equal(canAssignPermission('create_users'), false);
   assert.equal(canAssignPermission('manage_settings'), false);
   assert.equal(canAssignPermission('manage_accounting'), false);

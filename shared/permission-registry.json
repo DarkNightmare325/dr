@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -1082,7 +1082,19 @@
     "treatments": {
       "id": "treatments-entry",
       "label": "ورود به صفحه درمان‌ها",
-      "permission": "access_treatments_page"
+      "permission": "access_treatments_page",
+      "children": [
+        {
+          "id": "create-treatment",
+          "label": "ثبت درمان",
+          "permission": "create_treatments"
+        },
+        {
+          "id": "create-insurance-treatment",
+          "label": "ثبت خدمت اختصاصی بیمه",
+          "permission": "create_insurance_only_treatments"
+        }
+      ]
     }
   },
   "permissionSchemaVersion": 18
