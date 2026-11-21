@@ -827,7 +827,7 @@ export const PaymentsPage: React.FC = () => {
             <div className="space-y-3">
               {selectedDuePatientGroups.map((group) => <div key={group.fileNumber} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#9CCBFA]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
+                  <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#59A7F5]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
                   {canRecordRestrictedInstallments && <button type="button" onClick={() => {
                     if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
                     const failed = group.items.filter((item) => !payOrganizationDueItem(item));
@@ -1093,7 +1093,7 @@ export const PaymentsPage: React.FC = () => {
                             : <span className="text-[10px] text-[#85869A]">رسید قسط</span>;
                         }
                         return <div className="inline-flex items-center gap-1">
-                          {canEditPayments && <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#9CCBFA] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}
+                          {canEditPayments && <button type="button" onClick={() => beginEditPayment(p)} className="p-1.5 rounded-lg text-[#59A7F5] hover:bg-[#343644]" title="ویرایش رسید"><Pencil size={14} /></button>}
                           {canDeletePayments && <button type="button" onClick={() => handleVoidPayment(p)} className="p-1.5 rounded-lg text-[#EF8B96] hover:bg-[#4A2932]" title="حذف رسید پرداخت"><Trash2 size={14} /></button>}
                         </div>;
                       })()}
