@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 9;
+const PERMISSION_SCHEMA_VERSION = 10;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -61,6 +61,14 @@ function normalizePermissions(user) {
       permissions.includes('view_insurance') &&
       !permissions.includes('manage_hidden_treatments')) {
     permissions.push('manage_hidden_treatments');
+  }
+
+  // Schema 10 aligns existing receptionist accounts with the updated role:
+  // remove dashboard access and grant the specifically requested patient ID view.
+  if (user.role === 'receptionist' && (user.permissionSchemaVersion ?? 0) < 10) {
+    const receptionistPermissions = permissions.filter(permission => permission !== 'view_dashboard');
+    if (!receptionistPermissions.includes('view_national_id')) receptionistPermissions.push('view_national_id');
+    return receptionistPermissions;
   }
   return permissions;
 }
