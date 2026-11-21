@@ -923,13 +923,13 @@ export const InsurancePage: React.FC = () => {
                   const ins = insurers.find((i) => i.id === t.insuranceId);
                   return (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
-                      <td className="py-3 font-mono text-[#8B5CF6] font-bold">{t.serviceCode}</td>
+                      <td className="py-3 font-mono text-[#9CCBFA] font-bold">{t.serviceCode}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-3 text-[#B9B8C8]">{isFreeTariff ? 'تعرفه آزاد' : (ins?.name || 'بیمه غیرفعال/نامشخص')}</td>
                       <td className="py-3 tabular-nums text-[#85869A]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
                       <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatToman(t.contractPrice)} ریال`}</td>
                       <td className="py-3">
-                        <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#9B70FA] font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#9CCBFA] font-bold text-[10px]">
                           {t.version}
                         </span>
                       </td>
@@ -977,7 +977,7 @@ export const InsurancePage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#9CCBFA] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
@@ -1080,7 +1080,7 @@ export const InsurancePage: React.FC = () => {
                     if ((next && !canApproveInsurers) || (!next && !canDeleteInsurers)) return;
                     setInsurerIsActive(next);
                   }}
-                  className="w-4 h-4 accent-[#8B5CF6] rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  className="w-4 h-4 accent-[#59A7F5] rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 />
                 <label htmlFor="insurer_active_toggle" className="text-xs text-[#F4F3F8] font-medium cursor-pointer">
                   قرارداد این بیمه فعال و در دسترس باشد
@@ -1097,7 +1097,7 @@ export const InsurancePage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-[#101827] font-bold cursor-pointer"
                 >
                   ذخیره اطلاعات بیمه
                 </button>
@@ -1209,7 +1209,7 @@ export const InsurancePage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-[#101827] font-bold cursor-pointer"
                 >
                   ثبت نسخه جدید تعرفه
                 </button>
@@ -1277,7 +1277,7 @@ export const InsurancePage: React.FC = () => {
                     checked={claimDecision === 'transfer_to_patient'}
                     onChange={() => setClaimDecision('transfer_to_patient')}
                     disabled={!canApproveInsuranceClaims || Boolean(activeClaim?.isInsuranceOnly)}
-                    className="accent-[#8B5CF6]"
+                    className="accent-[#59A7F5]"
                   />
                   <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>
                 </label>
@@ -1289,7 +1289,7 @@ export const InsurancePage: React.FC = () => {
                     checked={claimDecision === 'discount'}
                     onChange={() => setClaimDecision('discount')}
                     disabled={!canApproveInsuranceClaims}
-                    className="accent-[#8B5CF6]"
+                    className="accent-[#59A7F5]"
                   />
                   <span>اعمال تخفیف مطب و بستن پرونده (بخشودگی)</span>
                 </label>
@@ -1301,7 +1301,7 @@ export const InsurancePage: React.FC = () => {
                     checked={claimDecision === 'remain_receivable'}
                     onChange={() => setClaimDecision('remain_receivable')}
                     disabled={!canApproveInsuranceClaims}
-                    className="accent-[#8B5CF6]"
+                    className="accent-[#59A7F5]"
                   />
                   <span>باقی ماندن در مطالبات بیمه جهت اعتراض و پیگیری</span>
                 </label>
@@ -1329,7 +1329,7 @@ export const InsurancePage: React.FC = () => {
                 {(canApproveInsuranceClaims || canReceiveInsurancePayments) && <button
                   type="button"
                   onClick={handleApplyClaimDecision}
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-[#101827] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {canApproveInsuranceClaims && canReceiveInsurancePayments
                     ? 'ثبت تصمیم و وصول'
