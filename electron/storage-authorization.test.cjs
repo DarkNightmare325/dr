@@ -4138,3 +4138,36 @@ test('unchanged legacy insurance receipt overages do not block unrelated new cla
     [oldReceipt], [oldBilling, newBilling], previousState,
   ), true);
 });
+
+
+test('legacy claim zero-value normalization does not invalidate unchanged historical insurance receipts', () => {
+  const billing = {
+    id: 't-billing-zero-normalization', fileNumber: 31, patientName: 'Legacy Patient',
+    insurerId: 'ins-legacy', doctorId: 'd-legacy', doctorName: 'Legacy Doctor',
+    serviceRole: 'insurance_claim',
+  };
+  const oldClaim = {
+    id: 'claim-zero-normalization', fileNumber: 31, patientName: 'Legacy Patient',
+    insurerId: 'ins-legacy', insurerName: 'Legacy Insurer', treatmentId: billing.id,
+    claimedAmount: 1000, expectedInsuranceAmount: 800,
+    submissionStatus: 'submitted',
+  };
+  const oldReceipt = {
+    id: 'receipt-zero-normalization', claimId: oldClaim.id, treatmentId: billing.id,
+    fileNumber: 31, patientName: 'Legacy Patient', insurerId: 'ins-legacy',
+    insurerName: 'Legacy Insurer', doctorId: '', doctorName: '',
+    amount: 100, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    createdBy: 'کاربر نسخه قدیمی',
+  };
+  const normalizedClaim = {
+    ...oldClaim, acceptedAmount: 0, rejectedAmount: 0, isInsuranceOnly: false,
+  };
+  assert.equal(validateInsuranceClaimReceipts(
+    [normalizedClaim], [oldReceipt], [billing],
+    { claimsRaw: [oldClaim], receiptsRaw: [oldReceipt], treatmentsRaw: [billing] },
+  ), true);
+  assert.throws(() => validateInsuranceClaimReceipts(
+    [{ ...normalizedClaim, acceptedAmount: 99 }], [oldReceipt], [billing],
+    { claimsRaw: [oldClaim], receiptsRaw: [oldReceipt], treatmentsRaw: [billing] },
+  ), /وصول ثبت‌شده بیمه نمی‌تواند/);
+});
