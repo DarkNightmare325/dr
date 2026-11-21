@@ -947,7 +947,7 @@ export const StaffPage: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
                       st.role === 'doctor'
-                        ? 'bg-[#263B52] text-[#59A7F5]'
+                        ? 'bg-[#2B2D39] text-[#59A7F5]'
                         : st.role === 'assistant'
                         ? 'bg-blue-500/20 text-blue-300'
                         : 'bg-emerald-500/20 text-emerald-300'
@@ -1062,7 +1062,7 @@ export const StaffPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{usr.fullName}</td>
                     <td className="py-3 font-mono text-[#59A7F5]">{usr.username}</td>
                     <td className="py-3">
-                      <span className="px-2 py-0.5 rounded-md bg-[#263B52] text-[#59A7F5] text-[11px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-[#2B2D39] text-[#59A7F5] text-[11px] font-semibold">
                         {usr.roleTitle}
                       </span>
                     </td>
@@ -1220,7 +1220,7 @@ export const StaffPage: React.FC = () => {
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
               <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
-                {canPrintPayrollDocuments && <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#263B52] text-[#9CCBFA] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>}
+                {canPrintPayrollDocuments && <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#2B2D39] text-[#59A7F5] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>}
                 <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
               </div>
             </div>
@@ -1555,7 +1555,7 @@ export const StaffPage: React.FC = () => {
                           key={perm.key}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                             isChecked
-                              ? 'bg-[#263B52]/70 border-[#59A7F5]/60 text-white'
+                              ? 'bg-[#367DC3] border-[#59A7F5]/60 text-white'
                               : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A]'
                           } ${restriction ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-[#3D4050]'}`}
                           title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
@@ -1645,7 +1645,7 @@ export const StaffPage: React.FC = () => {
                         key={doc.id}
                         onClick={() => handleToggleDoctor(doc.id)}
                         className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
-                          isChecked ? 'bg-[#263B52] border-[#59A7F5] text-white' : 'bg-[#343644] border-[#3D4050] text-[#B9B8C8]'
+                          isChecked ? 'bg-[#367DC3] border-[#59A7F5] text-white' : 'bg-[#343644] border-[#3D4050] text-[#B9B8C8]'
                         }`}
                       >
                         <span className="font-semibold">{doc.fullName}</span>
