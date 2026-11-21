@@ -1810,10 +1810,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deleteTreatment = (treatmentId: string): boolean => {
     if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
-    if (!existing || existing.serviceRole === 'insurance_claim' || existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
-        existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
-        existing.insuranceClaimBaseAmount || claims.some((claim) => claim.treatmentId === treatmentId)) {
-      logAuditEvent('ثبت درمان', 'رد حذف درمان', 'درمان بیمه‌ای یا مرتبط با اسناد مطالبه از این مسیر قابل حذف نیست.', treatmentId, 'failure');
+    const isInsuranceProtected = Boolean(existing && (
+      existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
+      existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
+      existing.insuranceClaimBaseAmount
+    ));
+    const isLinkedToClaim = claims.some((claim) => claim.treatmentId === treatmentId);
+    if (!existing || existing.serviceRole === 'insurance_claim' || isLinkedToClaim ||
+        (isInsuranceProtected && currentUser?.role !== 'manager')) {
+      logAuditEvent('ثبت درمان', 'رد حذف درمان', 'حذف درمان بیمه‌ای فقط برای مدیر و پیش از اتصال به سند مطالبه مجاز است.', treatmentId, 'failure');
       return false;
     }
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
