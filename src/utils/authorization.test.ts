@@ -1022,3 +1022,23 @@ test('receptionists cannot access the dashboard even when a stale grant remains'
   assert.equal(canAccessClinicModule(receptionist, 'dashboard'), false);
   assert.equal(canAccessClinicModule(receptionist, 'patients'), true);
 });
+
+
+test('receptionists with the new role grant can see full patient national IDs', () => {
+  const receptionist: TestPermissionSubject = {
+    role: 'receptionist',
+    permissions: ['view_patients', 'view_national_id'],
+  };
+  const patient = {
+    id: 'national-id-patient',
+    fileNumber: 19,
+    nationalId: '0012345678',
+    firstName: 'نام',
+    lastName: 'بیمار',
+    gender: 'زن',
+    isActive: true,
+    balance: 0,
+  } as unknown as import('../types').Patient;
+
+  assert.equal(redactPatientForPermission(receptionist, patient).nationalId, '0012345678');
+});
