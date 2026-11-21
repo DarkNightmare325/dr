@@ -365,6 +365,7 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
   const fieldPermissions: Partial<Record<keyof Patient, Permission>> = {
     insuranceNumber: 'view_insurance',
     insuranceExpiry: 'view_insurance',
+    dentalChart: 'edit_dental_chart',
     drugAllergies: 'edit_patient_medical_history',
     chronicDiseases: 'edit_patient_medical_history',
     currentMedications: 'edit_patient_medical_history',
@@ -379,6 +380,9 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
       if (requiredPermission === 'edit_patient_medical_history') {
         return hasPermission(user, 'view_patient_medical_history') &&
           hasPermission(user, 'edit_patient_medical_history');
+      }
+      if (requiredPermission === 'edit_dental_chart') {
+        return hasPermission(user, 'view_dental_chart') && hasPermission(user, 'edit_dental_chart');
       }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),

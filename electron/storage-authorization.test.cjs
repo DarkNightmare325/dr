@@ -1724,19 +1724,20 @@ test('Main-process treatment reader enforces today-only, all-record and no-acces
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
 });
 
-test('Main patient projections expose debt and installment balances only with the limited balance grant', () => {
+test('patient balance fields require the page, record and balance-view grants', () => {
   const raw = JSON.stringify([{
     id: 'patient-balance-scope', fileNumber: 4, firstName: 'A', lastName: 'B',
     balance: 750000, installmentBalance: 420000, isActive: true,
   }]);
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
   const hidden = JSON.parse(sanitizePatientList(raw, {
-    role: 'receptionist', permissions: ['view_patients'],
+    role: 'receptionist', permissions: [...base],
   }))[0];
   assert.equal(hidden.balance, 0);
   assert.equal(hidden.installmentBalance, 0);
 
   const visible = JSON.parse(sanitizePatientList(raw, {
-    role: 'receptionist', permissions: ['view_patients', 'view_patient_payment_balance'],
+    role: 'receptionist', permissions: [...base, 'view_patient_payment_balance'],
   }))[0];
   assert.equal(visible.balance, 750000);
   assert.equal(visible.installmentBalance, 420000);
@@ -2834,56 +2835,66 @@ test('insurance workflow readers see insurer names but not internal contract dat
 });
 
 
-test('patient dental charts are redacted unless the user has a chart-specific view or edit grant', () => {
+test('patient dental charts require record opening and their own view permission', () => {
   const source = patient({ dentalChart: { teeth: { '11': ['caries'] } } });
-  const [withoutGrant] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients'] }));
-  const [viewGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients', 'view_dental_chart'] }));
-  const [editGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: ['view_patients', 'edit_dental_chart'] }));
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  const [withoutGrant] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: [...base] }));
+  const [viewGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: [...base, 'view_dental_chart'] }));
+  const [editWithoutView] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: [...base, 'edit_dental_chart'] }));
+  const [editGranted] = JSON.parse(sanitizePatientList([source], { role: 'doctor', permissions: [...base, 'view_dental_chart', 'edit_dental_chart'] }));
   assert.equal(withoutGrant.dentalChart, undefined);
   assert.deepEqual(viewGranted.dentalChart, source.dentalChart);
+  assert.equal(editWithoutView.dentalChart, undefined);
   assert.deepEqual(editGranted.dentalChart, source.dentalChart);
 });
 
 test('treatment creation does not expose historical dental chart data without a chart view grant', () => {
   const source = patient({ dentalChart: { teeth: { '11': ['caries'] } } });
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record', 'view_treatments', 'create_treatments'];
   const [creator] = JSON.parse(sanitizePatientList([source], {
-    role: 'doctor', permissions: ['view_patients', 'view_treatments', 'create_treatments'],
+    role: 'doctor', permissions: base,
   }));
   const [chartViewer] = JSON.parse(sanitizePatientList([source], {
-    role: 'doctor', permissions: ['view_patients', 'view_dental_chart', 'create_treatments'],
+    role: 'doctor', permissions: [...base, 'view_dental_chart'],
   }));
   assert.equal(creator.dentalChart, undefined);
   assert.deepEqual(chartViewer.dentalChart, source.dentalChart);
 });
 
-test('chart-only readers receive dental chart and minimum patient identity, not the full patient profile', () => {
+test('dental chart permission cannot bypass patient page and selected-record access', () => {
   const source = patient({
     fatherName: 'Private father',
     mobile: '09120000000',
     address: 'Private address',
     dentalChart: { teeth: { '11': ['caries'] } },
   });
-  const [result] = JSON.parse(sanitizePatientList([source], {
+  assert.deepEqual(JSON.parse(sanitizePatientList([source], {
     role: 'doctor', permissions: ['view_dental_chart'],
+  })), []);
+  const [directoryOnly] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'view_patient_list', 'view_dental_chart'],
   }));
-  assert.deepEqual(result.dentalChart, source.dentalChart);
-  assert.equal(result.fileNumber, source.fileNumber);
-  assert.equal(result.firstName, source.firstName);
-  assert.equal(result.lastName, source.lastName);
-  assert.equal(result.fatherName, undefined);
-  assert.equal(result.mobile, '');
-  assert.equal(result.address, undefined);
-  assert.equal(result.balance, 0);
+  assert.equal(directoryOnly.dentalChart, undefined);
+  const [opened] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_dental_chart'],
+  }));
+  assert.deepEqual(opened.dentalChart, source.dentalChart);
+  assert.equal(opened.fatherName, 'Private father');
+  assert.equal(opened.address, 'Private address');
 });
 
-test('dental chart edits require their own permission and do not require general patient editing', () => {
+test('dental chart edits require its own view and edit grants but not general patient editing', () => {
   const original = [patient({ dentalChart: { teeth: { '11': ['caries'] } } })];
   const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
+  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
   assert.throws(() => mergePatientUpdates(original, [updated], {
     role: 'doctor', permissions: ['edit_patients'],
   }), /چارت دندان/);
+  assert.throws(() => mergePatientUpdates(original, [updated], {
+    role: 'doctor', permissions: [...base, 'edit_dental_chart'],
+  }), /چارت دندان/);
   const [saved] = JSON.parse(mergePatientUpdates(original, [updated], {
-    role: 'doctor', permissions: ['edit_dental_chart'],
+    role: 'doctor', permissions: [...base, 'view_dental_chart', 'edit_dental_chart'],
   }));
   assert.deepEqual(saved.dentalChart, updated.dentalChart);
   assert.equal(saved.firstName, original[0].firstName);
