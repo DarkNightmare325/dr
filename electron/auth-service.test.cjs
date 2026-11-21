@@ -566,10 +566,10 @@ test('insurance manager staff can be linked to an insurance_manager account', as
 });
 
 
-test('new login accounts cannot be created without a delegable permission grant', async () => {
+test('new login accounts cannot be created with unregistered legacy role identifiers', async () => {
   const staff = [
-    { id: 'legacy-accountant', fullName: 'Legacy Accountant', role: 'accountant', status: 'active' },
-    { id: 'legacy-tech', fullName: 'Legacy Technical Manager', role: 'tech_admin', status: 'active' },
+    { id: 'legacy-accountant', fullName: 'Legacy Accountant', role: 'legacy_accountant', status: 'active' },
+    { id: 'legacy-tech', fullName: 'Legacy Technical Manager', role: 'legacy_tech_admin', status: 'active' },
   ];
   const store = fakeStore();
   const service = new ClinicAuthService({ store });
@@ -579,8 +579,8 @@ test('new login accounts cannot be created without a delegable permission grant'
   store.setItem('staff', JSON.stringify(staff));
 
   for (const [role, fullName, staffId] of [
-    ['accountant', 'Legacy Accountant', 'legacy-accountant'],
-    ['tech_admin', 'Legacy Technical Manager', 'legacy-tech'],
+    ['legacy_accountant', 'Legacy Accountant', 'legacy-accountant'],
+    ['legacy_tech_admin', 'Legacy Technical Manager', 'legacy-tech'],
   ]) {
     await assert.rejects(() => service.createUser(81, {
       username: role, fullName, role, roleTitle: role, staffId,

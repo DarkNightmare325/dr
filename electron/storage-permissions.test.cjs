@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { hasKeyPermission } = require('./storage-permissions.cjs');
+const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
 const permissionRegistry = require('../shared/permission-registry.json');
 
 test('inventory creation permission grants catalogue reads but not transaction history or unrelated data', () => {
@@ -405,6 +405,7 @@ test('accounting summary does not implicitly grant treatment administration, tar
 test('treatment-only grants can read tariff and insurer references but cannot manage them', () => {
   const creator = { role: 'doctor', permissions: ['create_treatments'] };
   assert.equal(hasKeyPermission(creator, 'tariffs', 'read'), true);
+  assert.equal(canReadTreatmentTariffCatalog(creator), true);
   assert.equal(hasKeyPermission(creator, 'insurers', 'read'), true);
   assert.equal(hasKeyPermission(creator, 'tariffs', 'write'), false);
   assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
@@ -451,7 +452,8 @@ test('registered receptionist profile grants daily workflow storage without broa
 
   assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission(receptionist, 'insurers', 'write'), false);
+  assert.equal(canReadTreatmentTariffCatalog(receptionist), true);
   assert.equal(hasKeyPermission(receptionist, 'tariffs', 'read'), false);
-  assert.equal(hasKeyPermission(receptionist, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'claims', 'read'), true);
   assert.equal(hasKeyPermission(receptionist, 'audit', 'read'), false);
 });

@@ -778,12 +778,15 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
 
-    // Balance values are redacted to zero when the Renderer lacks ledger visibility.
-    // Accept that explicit placeholder, but reject every other unverified change.
-    // A zero-based Renderer may also send only the exact Main-derived delta.
+    // Reconcile debt and installment balances from Main-derived deltas. When the
+    // Renderer has no ledger-view grant, only the known zero/delta projection is trusted;
+    // a patient editor may also send an unrelated hidden projection, which is ignored.
+    let invalidDebtBalanceProjection = false;
+    let invalidInstallmentBalanceProjection = false;
     if (session.role !== 'manager') {
       const canViewPatientLedgerBalances = session.permissions.includes('view_financial_balance') ||
         session.permissions.includes('view_patient_payment_balance');
+      const canEditPatientDemographics = session.permissions.includes('edit_patients');
       const hasIncomingBalance = Object.prototype.hasOwnProperty.call(patient, 'balance');
       const patientBalanceDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
       const previousBalance = previous.balance ?? 0;
@@ -796,9 +799,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         (patient.balance === 0 || (patientBalanceDelta !== undefined && patient.balance === patientBalanceDelta));
       const unchangedBalanceWithoutDelta = patientBalanceDelta === undefined &&
         hasIncomingBalance && patient.balance === previousBalance;
+      const ignoredHiddenBalanceForPatientEdit = !canViewPatientLedgerBalances &&
+        canEditPatientDemographics && patientBalanceDelta === undefined;
       if (hasIncomingBalance && patient.balance !== expectedBalance &&
-          !redactedBalancePlaceholder && !unchangedBalanceWithoutDelta) {
-        throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
+          !redactedBalancePlaceholder && !unchangedBalanceWithoutDelta &&
+          !ignoredHiddenBalanceForPatientEdit) {
+        invalidDebtBalanceProjection = true;
       }
       if (patientBalanceDelta !== undefined) {
         candidate.balance = expectedBalance;
@@ -819,9 +825,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         hasIncomingInstallmentBalance && patient.installmentBalance === 0;
       const unchangedInstallmentWithoutDelta = installmentBalanceDelta === undefined &&
         hasIncomingInstallmentBalance && patient.installmentBalance === previousInstallmentBalance;
+      const ignoredHiddenInstallmentForPatientEdit = !canViewPatientLedgerBalances &&
+        canEditPatientDemographics && installmentBalanceDelta === undefined;
       if (hasIncomingInstallmentBalance && patient.installmentBalance !== expectedInstallmentBalance &&
-          !redactedInstallmentPlaceholder && !unchangedInstallmentWithoutDelta) {
-        throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده و با تغییر دقیق محاسبه‌شده مجاز است.');
+          !redactedInstallmentPlaceholder && !unchangedInstallmentWithoutDelta &&
+          !ignoredHiddenInstallmentForPatientEdit) {
+        invalidInstallmentBalanceProjection = true;
       }
       if (installmentBalanceDelta !== undefined) {
         candidate.installmentBalance = expectedInstallmentBalance;
@@ -899,6 +908,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (demographicChanges && !referralMaterialsOnly && !referralLetterManagementOnly &&
         !session.permissions.includes('edit_patients') && session.role !== 'manager') {
       throw new Error('برای ویرایش پرونده بیمار مجوز لازم را ندارید.');
+    }
+    if (invalidDebtBalanceProjection) {
+      throw new Error('تغییر مانده بدهی/مالی فقط در برابر عملیات مالی معتبر (پرداخت معتبر، درمان ثبت‌شده یا تصمیم بیمه‌ای) و هم‌زمان مجاز است.');
+    }
+    if (invalidInstallmentBalanceProjection) {
+      throw new Error('تغییر مانده اقساط فقط در برابر پرداخت معتبر همان پرونده و با تغییر دقیق محاسبه‌شده مجاز است.');
     }
     if (changed.has('balance') && session.role !== 'manager') {
       const authorizedDelta = authorizedPatientBalanceDeltas.get(previous.fileNumber);
