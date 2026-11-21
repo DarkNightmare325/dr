@@ -544,7 +544,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? Object.keys(permissionRegistry.permissions) as Permission[]
       : user.role === 'software_support'
         ? []
-        : storedSchemaVersion < 17
+        : storedSchemaVersion < CURRENT_PERMISSION_SCHEMA_VERSION
           ? user.role === 'tech_admin' && storedPermissions.includes('manage_features') && permissionAllowedForRole('manage_features', user.role)
             ? ['manage_features' as Permission]
             : []
