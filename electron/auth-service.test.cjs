@@ -646,3 +646,21 @@ test('receptionist template enables daily reception tasks without broad clinic-w
     'manage_staff', 'manage_features', 'view_audit',
   ]) assert.ok(!permissions.has(notGranted), 'receptionist preset is too broad: ' + notGranted);
 });
+
+test('legacy permissions on a stored employee are filtered before creating an authenticated session', async () => {
+  const passwordHash = await hashPassword('LegacyStaffPass!2026');
+  const store = fakeStore([{
+    id: 'legacy-employee', username: 'legacy', fullName: 'کارمند قدیمی',
+    role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-legacy',
+    permissions: ['access_patients_page', 'view_patient_search', 'view_patients', 'view_treatments', 'manage_settings'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
+    isActive: true, mustChangePassword: false, passwordHash,
+  }], [{
+    id: 'staff-legacy', fullName: 'کارمند قدیمی', role: 'receptionist', status: 'active',
+  }]);
+  const service = new ClinicAuthService({ store });
+  const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 991);
+  assert.ok(loggedIn);
+  assert.deepEqual(loggedIn.permissions, ['access_patients_page', 'view_patient_search', 'view_patients']);
+  assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
+});

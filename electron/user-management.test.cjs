@@ -3,15 +3,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { ALL_PERMISSION_IDS } = require('./auth-service.cjs');
+const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 
-const permissions = ALL_PERMISSION_IDS;
+const permissions = ACTIVE_PERMISSION_IDS;
 function fixture() {
   return [
     { id: 'manager-1', username: 'owner', fullName: 'Clinic Owner', role: 'manager', roleTitle: 'مدیر',
       isActive: true, permissions: [...ALL_PERMISSION_IDS], mustChangePassword: false, passwordHash: 'manager-hash' },
     { id: 'user-1', username: 'accountant', fullName: 'Clinic Accountant', role: 'accountant', roleTitle: 'حسابدار',
-      isActive: true, permissions: ['view_accounting'], mustChangePassword: false, passwordHash: 'accountant-hash' },
+      isActive: true, permissions: ['view_patient_search'], mustChangePassword: false, passwordHash: 'accountant-hash' },
   ];
 }
 function updateUsers(users, change, session = { userId: 'manager-1', role: 'manager' }) {
@@ -20,10 +21,10 @@ function updateUsers(users, change, session = { userId: 'manager-1', role: 'mana
   return JSON.parse(mergeSafeUserUpdates(JSON.stringify(users), incoming, session, permissions));
 }
 
-test('manager can independently grant any supported permission regardless of job title', () => {
+test('manager can independently grant only currently implemented permissions regardless of job title', () => {
   const users = fixture();
-  const merged = updateUsers(users, incoming => { incoming[1].permissions = ['view_accounting', 'view_national_id']; });
-  assert.deepEqual(merged[1].permissions, ['view_accounting', 'view_national_id']);
+  const merged = updateUsers(users, incoming => { incoming[1].permissions = ['view_patient_search', 'view_national_id']; });
+  assert.deepEqual(merged[1].permissions, ['view_patient_search', 'view_national_id']);
   assert.equal(merged[1].passwordHash, 'accountant-hash');
   assert.equal(merged[1].role, 'accountant');
 });
@@ -51,7 +52,7 @@ test('manager permissions are immutable through the generic renderer persistence
 test('manager full permission set is accepted unchanged while ordinary accounts remain delegated', () => {
   const users = fixture();
   users[0].permissions = [...ALL_PERMISSION_IDS];
-  users[1].permissions = ['view_accounting'];
+  users[1].permissions = ['view_patient_search'];
   const incoming = structuredClone(users);
   const merged = JSON.parse(mergeSafeUserUpdates(
     JSON.stringify(users),
@@ -60,7 +61,7 @@ test('manager full permission set is accepted unchanged while ordinary accounts 
     ALL_PERMISSION_IDS,
   ));
   assert.deepEqual(merged[0].permissions, ALL_PERMISSION_IDS);
-  assert.deepEqual(merged[1].permissions, ['view_accounting']);
+  assert.deepEqual(merged[1].permissions, ['view_patient_search']);
 });
 
 test('user persistence rejects manager-only, unavailable and system-only grants even when the allowlist contains them', () => {
@@ -72,7 +73,7 @@ test('user persistence rejects manager-only, unavailable and system-only grants 
   ].filter(permission => ALL_PERMISSION_IDS.includes(permission));
   for (const permission of forbidden) {
     const incoming = structuredClone(users);
-    incoming[1].permissions = ['view_accounting', permission];
+    incoming[1].permissions = ['view_patient_search', permission];
     assert.throws(() => mergeSafeUserUpdates(
       JSON.stringify(users),
       incoming,
@@ -133,4 +134,16 @@ test('manager cannot alter the protected software-support account', () => {
     roleTitle: 'پشتیبان نرم‌افزار', isActive: true, permissions: [], mustChangePassword: true, passwordHash: 'support-hash',
   }];
   assert.throws(() => updateUsers(users, incoming => { incoming[2].isActive = false; }), /حساب پشتیبان/);
+});
+
+test('generic user persistence rejects legacy permissions even if a caller supplies a broad catalogue', () => {
+  const users = fixture();
+  const incoming = structuredClone(users);
+  incoming[1].permissions = ['view_patient_search', 'view_treatments'];
+  assert.throws(() => mergeSafeUserUpdates(
+    JSON.stringify(users),
+    incoming,
+    { userId: 'manager-1', role: 'manager' },
+    ALL_PERMISSION_IDS,
+  ), /فهرست مجوزها/);
 });

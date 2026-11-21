@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -771,107 +771,21 @@
     "close_workday"
   ],
   "roleTemplates": {
-    "receptionist": [
-      "view_patients",
-      "create_patients",
-      "edit_patients",
-      "view_appointments",
-      "create_appointments",
-      "edit_appointments",
-      "cancel_appointments",
-      "delete_appointments",
-      "approve_appointments",
-      "print_appointments",
-      "view_treatments",
-      "create_treatments",
-      "view_payments",
-      "create_payments",
-      "create_zero_discount_receipts",
-      "print_payments",
-      "view_patient_payment_balance",
-      "create_installment_plans",
-      "pay_installments",
-      "print_documents",
-      "select_doctors",
-      "view_referral_letters",
-      "create_referral_letters",
-      "print_patients",
-      "select_assistants",
-      "access_patients_page",
-      "view_patient_page_header",
-      "view_patient_search",
-      "view_patient_list",
-      "open_patient_record"
-    ],
-    "doctor": [
-      "view_dashboard",
-      "view_patients",
-      "view_treatments",
-      "create_treatments",
-      "edit_treatments",
-      "view_dental_chart",
-      "edit_dental_chart",
-      "access_patients_page",
-      "view_patient_page_header",
-      "view_patient_search",
-      "view_patient_list",
-      "open_patient_record"
-    ],
-    "insurance_manager": [
-      "view_dashboard",
-      "view_insurance",
-      "view_insurance_only_treatments",
-      "view_treatments",
-      "submit_insurance_claims",
-      "receive_insurance_payments",
-      "view_patients",
-      "print_documents",
-      "print_reports",
-      "print_insurance_services",
-      "approve_insurance",
-      "view_national_id",
-      "access_patients_page",
-      "view_patient_page_header",
-      "view_patient_search",
-      "view_patient_list",
-      "open_patient_record"
-    ],
-    "assistant": [
-      "view_dashboard",
-      "view_patients",
-      "view_appointments",
-      "view_treatments",
-      "view_dental_chart",
-      "edit_dental_chart",
-      "access_patients_page",
-      "view_patient_page_header",
-      "view_patient_search",
-      "view_patient_list",
-      "open_patient_record"
-    ],
-    "accountant": [
-      "view_dashboard",
-      "view_payments",
-      "view_all_payments",
-      "view_accounting",
-      "view_expenses",
-      "create_expenses",
-      "manage_expenses",
-      "settle_doctors",
-      "view_payroll",
-      "view_all_installments",
-      "view_reports",
-      "print_documents",
-      "print_reports",
-      "print_expenses"
-    ],
+    "receptionist": [],
+    "doctor": [],
+    "insurance_manager": [],
+    "assistant": [],
+    "accountant": [],
     "tech_admin": [
-      "view_dashboard",
-      "manage_features",
-      "view_audit"
+      "manage_features"
     ]
   },
   "permissionTree": {
+    "system": {
+      "id": "system",
+      "label": "مدیریت سراسری قابلیت‌های نرم‌افزار",
+      "permission": "manage_features"
+    },
     "patients": {
       "id": "patients",
       "label": "پرونده بیماران",
@@ -951,5 +865,6 @@
         }
       ]
     }
-  }
+  },
+  "permissionSchemaVersion": 17
 }
