@@ -2948,42 +2948,23 @@ function validateInsuranceClaimReceipts(claimsRaw, receiptsRaw, treatmentsRaw, p
   const previousReceiptMap = previousState
     ? recordMap(previousReceipts, 'رسید بیمه قبلی')
     : new Map();
-  const previousClaims = previousState
-    ? recordMap(parseRecordArray(previousState.claimsRaw, 'اسناد بیمه قبلی'), 'سند بیمه قبلی')
-    : new Map();
-  const previousTreatments = previousState
-    ? recordMap(parseRecordArray(previousState.treatmentsRaw, 'درمان‌های قبلی'), 'درمان قبلی')
-    : new Map();
   const totals = new Map();
 
-  // A stored receipt is grandfathered only when the immutable receipt itself
-  // and every identity field connecting it to the claim and billing treatment
-  // are unchanged. New receipts and changed links always undergo full validation.
-  const isUnchangedHistoricalReceipt = (receipt, claim, billingLine) => {
+  // Insurance receipts are append-only. Once a receipt has been persisted,
+  // the exact unchanged row is a historical snapshot: unrelated claim/treatment
+  // metadata changes must not retroactively invalidate it. New or altered receipt
+  // rows still undergo the complete relationship/date/method validation below.
+  const isUnchangedHistoricalReceipt = receipt => {
     if (!previousState) return false;
     const previousReceipt = previousReceiptMap.get(receipt.id);
-    if (!previousReceipt ||
-        JSON.stringify(stable(previousReceipt)) !== JSON.stringify(stable(receipt))) return false;
-
-    const previousClaim = previousClaims.get(receipt.claimId);
-    if (Boolean(previousClaim) !== Boolean(claim)) return false;
-    if (claim && ['id', 'treatmentId', 'fileNumber', 'patientName', 'insurerId', 'insurerName'].some(field =>
-      JSON.stringify(stable(previousClaim[field])) !== JSON.stringify(stable(claim[field]))
-    )) return false;
-
-    const previousBillingLine = previousTreatments.get(receipt.treatmentId);
-    if (Boolean(previousBillingLine) !== Boolean(billingLine)) return false;
-    if (billingLine && ['id', 'serviceRole', 'fileNumber', 'insurerId'].some(field =>
-      JSON.stringify(stable(previousBillingLine[field])) !== JSON.stringify(stable(billingLine[field]))
-    )) return false;
-
-    return true;
+    return Boolean(previousReceipt) &&
+      JSON.stringify(stable(previousReceipt)) === JSON.stringify(stable(receipt));
   };
 
   for (const receipt of receipts) {
     const claim = claimMap.get(receipt.claimId);
     const billingLine = treatments.get(receipt.treatmentId);
-    const historicalUnchanged = isUnchangedHistoricalReceipt(receipt, claim, billingLine);
+    const historicalUnchanged = isUnchangedHistoricalReceipt(receipt);
     const date = normalizeJalaliDate(receipt.dateJalali);
     const [year, month, day] = date.split('/').map(Number);
 
