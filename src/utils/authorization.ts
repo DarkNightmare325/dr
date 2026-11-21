@@ -237,7 +237,9 @@ export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan,
       dueDateJalali: '',
       amount: item.amount,
       paidAmount: item.paidAmount,
-      status: (item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid') as InstallmentPlan['installments'][number]['status'],
+      status: (includePaidForDeletion
+        ? (item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid')
+        : 'unpaid') as InstallmentPlan['installments'][number]['status'],
     }));
   return {
     id: plan.id,
@@ -301,9 +303,8 @@ export function canViewDocumentTemplate(user: PermissionSubject, template: Docum
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  return hasPermission(user, 'view_documents') ||
-    (['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const)
-      .some((template) => canPrintDocumentTemplate(user, template));
+  return (['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const)
+    .some((template) => canViewDocumentTemplate(user, template));
 }
 
 
