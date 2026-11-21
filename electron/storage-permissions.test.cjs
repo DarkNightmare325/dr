@@ -16,18 +16,25 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
-test('patient page navigation and control grants do not authorize raw patient storage reads or writes', () => {
-  for (const permission of [
-    'access_patients_page',
-    'view_patient_page_header',
-    'view_patient_search',
-    'view_patient_list',
-    'open_patient_record',
+test('page entry, page title and the data parent alone do not expose patient records', () => {
+  for (const permissions of [
+    ['access_patients_page'],
+    ['access_patients_page', 'view_patient_page_header'],
+    ['access_patients_page', 'view_patients'],
   ]) {
-    const user = { role: 'receptionist', permissions: [permission] };
-    assert.equal(hasKeyPermission(user, 'patients', 'read'), false, permission + ' must not expose patient records');
-    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, permission + ' must not authorize patient writes');
+    const user = { role: 'receptionist', permissions };
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), false, JSON.stringify(permissions));
+    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, JSON.stringify(permissions));
   }
+});
+
+test('patient collection reads require an explicit search, list or open-record child', () => {
+  for (const child of ['view_patient_search', 'view_patient_list', 'open_patient_record']) {
+    const user = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', child] };
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), true, child);
+    assert.equal(hasKeyPermission(user, 'patients', 'write'), false, child);
+  }
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_search'] }, 'patients', 'read'), false);
 });
 
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
@@ -372,29 +379,20 @@ test('patient storage writes never authorize patient deletion, including legacy 
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'patients', 'write'), true);
 });
 
-test('patient lookup reads support authorized clinical and payment workflows without granting unrelated access', () => {
-  const creatorOnly = { role: 'doctor', permissions: ['create_treatments'] };
-  const treatmentViewer = { role: 'doctor', permissions: ['view_treatments', 'create_treatments'] };
-  const appointmentCreator = { role: 'receptionist', permissions: ['create_appointments'] };
-  const paymentCreator = { role: 'receptionist', permissions: ['create_payments'] };
-  const accountantOnly = { role: 'accountant', permissions: ['view_accounting'] };
-
-  assert.equal(hasKeyPermission(creatorOnly, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(treatmentViewer, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_hidden_treatments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['manage_hidden_treatments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_insurance_only_treatments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_national_id'] }, 'patients', 'read'), false);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_appointments'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(appointmentCreator, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(paymentCreator, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_dental_chart'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['edit_dental_chart'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission(accountantOnly, 'patients', 'read'), false);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_staff'] }, 'patients', 'read'), false);
-  assert.equal(hasKeyPermission(creatorOnly, 'treatments', 'read'), false);
+test('only active patient-page controls can read patient records', () => {
+  const searcher = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'view_patient_search'] };
+  const directory = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'view_patient_list'] };
+  const opener = { role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'open_patient_record'] };
+  const creator = { role: 'receptionist', permissions: ['access_patients_page', 'create_patients'] };
+  assert.equal(hasKeyPermission(searcher, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(directory, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(opener, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'patients', 'read'), true);
+  for (const legacy of [
+    { role: 'doctor', permissions: ['view_treatments'] },
+    { role: 'receptionist', permissions: ['view_appointments'] },
+    { role: 'receptionist', permissions: ['edit_patients'] },
+  ]) assert.equal(hasKeyPermission(legacy, 'patients', 'read'), false);
 });
 
 
@@ -446,9 +444,10 @@ test('treatment-only grants can read tariff and insurer references but cannot ma
 
 
 test('patient creation grants only limited patient collection reads', () => {
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_patients'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_patients'] }, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), true);
+  const creator = { role: 'receptionist', permissions: ['access_patients_page', 'create_patients'] };
+  assert.equal(hasKeyPermission(creator, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['edit_patients'] }, 'patients', 'read'), false);
 });
 
 
