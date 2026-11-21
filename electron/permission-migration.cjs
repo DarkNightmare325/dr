@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 13;
+const PERMISSION_SCHEMA_VERSION = 14;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -64,10 +64,11 @@ function normalizePermissions(user) {
   }
 
   // Keep older receptionist accounts aligned with the current directory workflow.
-  // Schema 10 removed dashboard access and granted explicit national-ID visibility;
-  // schema 11 ensures existing receptionists can read the patient directory;
-  // schema 12 grants only the scoped patient debt/installment-balance view;
-  // schema 13 enables the complete patient directory, file printing and assistant selection.
+  // Schema 10 removed dashboard access and historically granted national-ID visibility;
+  // schema 11 enabled patient-directory reads; schema 12 added scoped ledger visibility;
+  // schema 13 enabled full patient-directory, printing and assistant selection;
+  // schema 14 removes the former default national-ID grant. Managers may still
+  // explicitly reassign it after migration when a specific receptionist needs it.
   if (user.role === 'receptionist') {
     const receptionistPermissions = [...permissions];
     if ((user.permissionSchemaVersion ?? 0) < 10) {
@@ -91,6 +92,10 @@ function normalizePermissions(user) {
       // the detailed plan/status view remains a separately granted capability.
       const installmentDetailsIndex = receptionistPermissions.indexOf('view_patient_installments');
       if (installmentDetailsIndex >= 0) receptionistPermissions.splice(installmentDetailsIndex, 1);
+    }
+    if ((user.permissionSchemaVersion ?? 0) < 14) {
+      const nationalIdIndex = receptionistPermissions.indexOf('view_national_id');
+      if (nationalIdIndex >= 0) receptionistPermissions.splice(nationalIdIndex, 1);
     }
     return receptionistPermissions;
   }
