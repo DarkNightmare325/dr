@@ -1177,18 +1177,18 @@ export const SettingsPage: React.FC = () => {
                           <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {group.items.map((item) => {
-                              const restriction = getPermissionAssignmentRestriction(item.key);
+                              const restriction = getPermissionAssignmentRestriction(item.key, user.role);
                               return (
-                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
+                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : restriction === 'role-restricted' ? 'این مجوز فقط برای نقش‌های مشخص‌شده قابل واگذاری است.' : undefined}
                                   className={`flex items-center gap-2 text-[11px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D0DD] cursor-pointer'}`}>
                                   <input type="checkbox" checked={(user.permissions || []).includes(item.key)} disabled={Boolean(restriction)} onChange={(event) => {
-                                    if (!canAssignPermission(item.key)) return;
+                                    if (!canAssignPermission(item.key, user.role)) return;
                                     const next = event.target.checked
                                       ? [...(user.permissions || []), item.key]
                                       : (user.permissions || []).filter((permission) => permission !== item.key);
-                                    updateUserPermissions(user.id, next.filter(canAssignPermission));
+                                    updateUserPermissions(user.id, next.filter((permission) => canAssignPermission(permission, user.role)));
                                   }} className="accent-[#59A7F5] disabled:cursor-not-allowed" />
-                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}</span>
+                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : restriction === 'role-restricted' ? ' · محدود به نقش' : ''}</span>
                                 </label>
                               );
                             })}
