@@ -16,6 +16,12 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
+test('accounting summary permission does not grant inventory catalogue or transaction reads', () => {
+  const accountant = { role: 'accountant', permissions: ['view_accounting'] };
+  assert.equal(hasKeyPermission(accountant, 'inventory', 'read'), false);
+  assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), false);
+});
+
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
