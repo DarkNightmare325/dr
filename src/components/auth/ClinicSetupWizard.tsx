@@ -180,7 +180,7 @@ export const ClinicSetupWizard: React.FC = () => {
 
   const fieldClass = 'mt-1.5 h-10 w-full rounded-lg bg-[#343644] border border-[#3D4050] px-3 text-sm text-white';
   return (
-    <div className="min-h-full flex items-center justify-center p-5 bg-[#171821]" dir="rtl">
+    <div className="app-auth-screen min-h-full flex items-center justify-center p-5 bg-[#171821]" dir="rtl">
       <div className="w-full max-w-5xl rounded-3xl border border-[#3D4050] bg-[#242631] p-6 sm:p-8 shadow-2xl space-y-6 text-[#F4F3F8]">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
