@@ -1849,6 +1849,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         serviceName: insuranceBillingTreatment.serviceName,
         postOpPhotoReceived: false,
         submissionStatus: 'unsubmitted',
+        grossTreatmentAmount: newTreatment.grossAmount,
         claimedAmount: tData.insuranceClaimBaseAmount!,
         expectedInsuranceAmount: tData.insuranceShare,
         acceptedAmount: 0,
