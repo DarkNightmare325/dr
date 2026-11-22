@@ -52,20 +52,20 @@ const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
     'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],
   payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
     'view_installments', 'view_all_installments', 'view_patient_installments', 'create_installment_plans',
-    'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
-  insurance: ['view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
+    'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
+  insurance: ['view_insurance', 'view_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
     'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
     'submit_insurance_claims', 'receive_insurance_payments'],
   insurance_services: ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'],
-  accounting: ['view_accounting', 'manage_expenses', 'view_expenses', 'create_expenses', 'edit_expenses',
+  accounting: ['view_accounting', 'view_expenses', 'create_expenses', 'edit_expenses',
     'delete_expenses', 'approve_expenses', 'settle_doctors', 'view_payroll',
     'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  staff: ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
-    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  staff: ['view_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments',
     'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  inventory: ['view_inventory', 'view_inventory_transactions', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory', 'export_inventory'],
+  inventory: ['view_inventory', 'view_inventory_transactions', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory', 'export_inventory'],
   reports: ['view_reports'],
 };
 
@@ -614,8 +614,8 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
 export function canReadStaffCollection(user: PermissionSubject): boolean {
   if (user?.role === 'manager') return true;
   const permissions: Permission[] = [
-    'view_staff', 'manage_staff', 'edit_staff', 'delete_staff',
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_staff', 'edit_staff', 'delete_staff',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
     'settle_doctors',
     'select_doctors', 'select_assistants',
@@ -639,13 +639,13 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
   if (user?.role === 'manager') return staff;
 
   const hasAny = (permissions: Permission[]) => permissions.some(permission => hasPermission(user, permission));
-  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'edit_staff', 'delete_staff']);
+  const canViewDirectory = hasAny(['view_staff', 'edit_staff', 'delete_staff']);
   const canViewAllPayroll = hasAny([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ]);
   const canSettleDoctors = hasPermission(user, 'settle_doctors');
   const canViewShiftRoster = hasAny([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ]);
   const canSelectDoctors = hasAny([
     'select_doctors', 'create_patients', 'edit_patients',
@@ -701,7 +701,7 @@ export function canReadPayrollShiftData(user: PermissionSubject): boolean {
 /** Redact doctor assignment and HR notes when shifts are read only for payroll calculations. */
 export function redactShiftForPayroll(user: PermissionSubject, shift: StaffShift): StaffShift {
   if (user?.role === 'manager' || ([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ] as const).some(permission => hasPermission(user, permission))) return shift;
   return {
     ...shift,
