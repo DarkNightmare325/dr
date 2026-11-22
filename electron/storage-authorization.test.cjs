@@ -1424,6 +1424,67 @@ test('insurance claims redact patient identifiers and contact details independen
 });
 
 
+test('insurance receipt-only users receive minimal claim data and preserve hidden fields on round-trip', () => {
+  const original = [{
+    id: 'claim-receive-only',
+    fileNumber: 41,
+    patientName: 'Patient Name',
+    patientNationalId: '1234567890',
+    patientPhone: '09120000000',
+    insurerId: 'ins-1',
+    insurerName: 'Insurer One',
+    treatmentId: 't-41',
+    serviceName: 'Insurance Service',
+    claimedAmount: 1200000,
+    expectedInsuranceAmount: 900000,
+    acceptedAmount: 600000,
+    rejectedAmount: 300000,
+    managerDecision: 'remain_receivable',
+    decisionAppliedToPatient: false,
+    decisionNotes: 'PRIVATE-MANAGER-DECISION',
+    submissionStatus: 'submitted',
+    submissionBatchNo: 'PRIVATE-BATCH',
+    submissionDateJalali: '1405/08/20',
+    submittedBy: 'Private Submitter',
+    preOpPhotoReceived: true,
+    postOpPhotoReceived: false,
+    cbctPhotoReceived: true,
+    uploadedDocuments: [{ name: 'PRIVATE-DOCUMENT' }],
+    status: 'accepted',
+    isInsuranceOnly: false,
+    isClosed: false,
+    createdBy: 'Private Creator',
+  }];
+  const receiver = {
+    role: 'insurance_manager',
+    userId: 'u-receive-only',
+    permissions: ['receive_insurance_payments'],
+  };
+  const projection = JSON.parse(sanitizeClaimList(original, receiver));
+  assert.deepEqual(Object.keys(projection[0]).sort(), [
+    'acceptedAmount', 'claimedAmount', 'expectedInsuranceAmount', 'fileNumber',
+    'id', 'insurerId', 'insurerName', 'isClosed', 'isInsuranceOnly',
+    'managerDecision', 'patientName', 'rejectedAmount', 'serviceName',
+    'status', 'submissionStatus', 'treatmentId',
+  ].sort());
+  assert.equal(projection[0].patientName, 'Patient Name');
+  assert.equal(projection[0].patientNationalId, undefined);
+  assert.equal(projection[0].patientPhone, undefined);
+  assert.equal(projection[0].decisionNotes, undefined);
+  assert.equal(projection[0].submissionBatchNo, undefined);
+  assert.equal(projection[0].preOpPhotoReceived, undefined);
+  assert.equal(projection[0].uploadedDocuments, undefined);
+
+  const roundTripped = JSON.parse(mergeClaims(
+    original,
+    projection,
+    receiver,
+    [],
+    [{ id: 'u-receive-only', fullName: 'Trusted Receiver', isActive: true }],
+  ));
+  assert.deepEqual(roundTripped, original, 'redacted reads must not erase or alter hidden claim history');
+});
+
 test('new insurance claims are created only with a valid linked billing line and treatment', () => {
   const parent = {
     id: 't-parent', fileNumber: 1, patientName: 'A B', doctorId: 'd-1', doctorName: 'Doctor',

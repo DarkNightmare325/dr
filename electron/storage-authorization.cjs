@@ -2092,6 +2092,34 @@ function sanitizeClaimList(raw, session) {
       expectedInsuranceAmount: claim.expectedInsuranceAmount,
     })));
   }
+  const canRecordInsuranceReceiptsOnly = !manager &&
+    permissions.has('receive_insurance_payments') &&
+    !permissions.has('view_insurance') &&
+    !permissions.has('submit_insurance_claims') &&
+    !permissions.has('approve_insurance');
+  if (canRecordInsuranceReceiptsOnly) {
+    // Receipt collection needs enough context to identify the claim and calculate
+    // the remaining receivable, but not submission history, document checklist,
+    // national ID, contact details, or management decision notes.
+    return JSON.stringify(claims.map(claim => ({
+      id: claim.id,
+      fileNumber: claim.fileNumber,
+      patientName: claim.patientName,
+      insurerId: claim.insurerId,
+      insurerName: claim.insurerName,
+      treatmentId: claim.treatmentId,
+      serviceName: claim.serviceName,
+      claimedAmount: claim.claimedAmount,
+      expectedInsuranceAmount: claim.expectedInsuranceAmount,
+      acceptedAmount: claim.acceptedAmount,
+      rejectedAmount: claim.rejectedAmount,
+      managerDecision: claim.managerDecision,
+      isInsuranceOnly: claim.isInsuranceOnly === true,
+      status: claim.status,
+      submissionStatus: claim.submissionStatus,
+      isClosed: claim.isClosed === true,
+    })));
+  }
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
   return JSON.stringify(claims.map(claim => ({

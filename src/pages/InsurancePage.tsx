@@ -1228,17 +1228,21 @@ export const InsurancePage: React.FC = () => {
 
             <div className="space-y-3">
               {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#B9B8C8]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatToman(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#B9B8C8]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatToman(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
-                  <input type="text" inputMode="numeric" value={claimAcceptedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimAcceptedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
+              {canApproveInsuranceClaims && (
+                <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
+                    <input type="text" inputMode="numeric" value={claimAcceptedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimAcceptedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
+                  </div>
+                  <div>
+                    <label className="block text-[#B9B8C8] mb-1">مبلغ ردشده / کسورات (ریال)</label>
+                    <input type="text" inputMode="numeric" value={claimRejectedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[#B9B8C8] mb-1">مبلغ ردشده / کسورات (ریال)</label>
-                  <input type="text" inputMode="numeric" value={claimRejectedAmount} disabled={!canApproveInsuranceClaims} onChange={(e) => setClaimRejectedAmount(formatCurrencyWithCommas(e.target.value))} className="w-full h-10 rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
-                </div>
-              </div>
-              <p className="text-[11px] text-[#B9B8C8]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
+                <p className="text-[11px] text-[#B9B8C8]">مجموع مبالغ تأیید و ردشده نباید از سهم خالص بیمه پس از فرانشیز بیشتر باشد؛ مبنای سند بیمه ممکن است مبلغ متفاوتی داشته باشد.</p>
+                </>
+              )}
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
@@ -1262,59 +1266,62 @@ export const InsurancePage: React.FC = () => {
                 </div>
                 <p className="text-[11px] text-[#B9B8C8]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
               </div>
-              <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
-
-              {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#59A7F5]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
-                  <input
-                    type="radio"
-                    name="claimDecision"
-                    checked={claimDecision === 'transfer_to_patient'}
-                    onChange={() => setClaimDecision('transfer_to_patient')}
-                    disabled={!canApproveInsuranceClaims || Boolean(activeClaim?.isInsuranceOnly)}
-                    className="accent-[#59A7F5]"
-                  />
-                  <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>
-                </label>
-
-                <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
-                  <input
-                    type="radio"
-                    name="claimDecision"
-                    checked={claimDecision === 'discount'}
-                    onChange={() => setClaimDecision('discount')}
+              {canApproveInsuranceClaims && (
+                <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
+  
+                {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#59A7F5]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="claimDecision"
+                      checked={claimDecision === 'transfer_to_patient'}
+                      onChange={() => setClaimDecision('transfer_to_patient')}
+                      disabled={!canApproveInsuranceClaims || Boolean(activeClaim?.isInsuranceOnly)}
+                      className="accent-[#59A7F5]"
+                    />
+                    <span>انتقال کسورات به بدهی بیمار (مطالبه از بیمار)</span>
+                  </label>
+  
+                  <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="claimDecision"
+                      checked={claimDecision === 'discount'}
+                      onChange={() => setClaimDecision('discount')}
+                      disabled={!canApproveInsuranceClaims}
+                      className="accent-[#59A7F5]"
+                    />
+                    <span>اعمال تخفیف مطب و بستن پرونده (بخشودگی)</span>
+                  </label>
+  
+                  <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
+                    <input
+                      type="radio"
+                      name="claimDecision"
+                      checked={claimDecision === 'remain_receivable'}
+                      onChange={() => setClaimDecision('remain_receivable')}
+                      disabled={!canApproveInsuranceClaims}
+                      className="accent-[#59A7F5]"
+                    />
+                    <span>باقی ماندن در مطالبات بیمه جهت اعتراض و پیگیری</span>
+                  </label>
+                </div>
+  
+                <div>
+                  <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و دلیل تصمیم مدیر</label>
+                  <textarea
+                    value={decisionNotes}
                     disabled={!canApproveInsuranceClaims}
-                    className="accent-[#59A7F5]"
+                    onChange={(e) => setDecisionNotes(e.target.value)}
+                    placeholder="دلیل تصمیم مدیریتی..."
+                    rows={2}
+                    className="w-full bg-[#343644] border border-[#3D4050] rounded-xl p-3 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed"
                   />
-                  <span>اعمال تخفیف مطب و بستن پرونده (بخشودگی)</span>
-                </label>
-
-                <label className="flex items-center gap-2 p-3 rounded-xl bg-[#343644] border border-[#3D4050] cursor-pointer">
-                  <input
-                    type="radio"
-                    name="claimDecision"
-                    checked={claimDecision === 'remain_receivable'}
-                    onChange={() => setClaimDecision('remain_receivable')}
-                    disabled={!canApproveInsuranceClaims}
-                    className="accent-[#59A7F5]"
-                  />
-                  <span>باقی ماندن در مطالبات بیمه جهت اعتراض و پیگیری</span>
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-[#B9B8C8] mb-1 font-medium">توضیحات و دلیل تصمیم مدیر</label>
-                <textarea
-                  value={decisionNotes}
-                  disabled={!canApproveInsuranceClaims}
-                  onChange={(e) => setDecisionNotes(e.target.value)}
-                  placeholder="دلیل تصمیم مدیریتی..."
-                  rows={2}
-                  className="w-full bg-[#343644] border border-[#3D4050] rounded-xl p-3 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-              </div>
-
+                </div>
+  
+  
+              )}
               <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
                 <button
                   onClick={() => setActiveClaimId(null)}
