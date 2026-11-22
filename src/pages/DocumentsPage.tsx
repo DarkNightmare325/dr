@@ -50,13 +50,6 @@ export const DocumentsPage: React.FC = () => {
       return next;
     });
   };
-  const insuranceSubmissionRows = submittedInsuranceReportGroups.flatMap((group) =>
-    group.rows.map((row) => ({ ...row, group }))
-  );
-  const insuranceSubmissionPages = Array.from(
-    { length: Math.ceil(insuranceSubmissionRows.length / 10) },
-    (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
-  );
   const canPrintSelectedTemplate = selectedTemplate !== null && (selectedTemplate === 'insurance_report_form'
     ? canPrintOfficialInsurance && Boolean(activePatient)
     : selectedTemplate === 'insurance_service_sheet'
@@ -171,6 +164,13 @@ export const DocumentsPage: React.FC = () => {
     };
   }).sort((left, right) => left.first.fileNumber - right.first.fileNumber ||
     String(left.referralNumber).localeCompare(String(right.referralNumber), 'fa'));
+  const insuranceSubmissionRows = submittedInsuranceReportGroups.flatMap((group) =>
+    group.rows.map((row) => ({ ...row, group }))
+  );
+  const insuranceSubmissionPages = Array.from(
+    { length: Math.ceil(insuranceSubmissionRows.length / 10) },
+    (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
+  );
 
   const patientAppointments = activePatient
     ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber)
