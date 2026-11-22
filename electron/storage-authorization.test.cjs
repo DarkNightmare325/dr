@@ -4695,3 +4695,35 @@ test('payment edit/delete grants receive only today's receipt rows and matching 
   assert.equal(projected[0].insuranceNumber, undefined);
   assert.equal(projected[0].nationalId, undefined);
 });
+
+
+test('restricted patient projections preserve inactive and unrelated records during linked payment or treatment writes', () => {
+  const inactivePatient = patient({
+    id: 'p-inactive-hidden', fileNumber: 2, firstName: 'Inactive',
+    isActive: false, balance: 700, installmentBalance: 100,
+  });
+  const selectedPatient = patient({
+    id: 'p-selected', fileNumber: 1, firstName: 'Selected',
+    balance: 300, installmentBalance: 0,
+  });
+  const result = JSON.parse(mergePatientUpdates(
+    [selectedPatient, inactivePatient],
+    [{ ...selectedPatient, lastVisitJalali: '1405/08/29' }],
+    { role: 'receptionist', permissions: ['access_treatments_page', 'create_treatments'] },
+  ));
+  assert.equal(result.length, 2);
+  assert.equal(result.find(item => item.id === 'p-inactive-hidden').isActive, false);
+  assert.equal(result.find(item => item.id === 'p-inactive-hidden').balance, 700);
+  assert.equal(result.find(item => item.id === 'p-selected').lastVisitJalali, '1405/08/29');
+});
+
+test('full patient collection readers cannot omit any stored patient row', () => {
+  const one = patient({ id: 'p-one', fileNumber: 1 });
+  const two = patient({ id: 'p-two', fileNumber: 2 });
+  assert.throws(
+    () => mergePatientUpdates([one, two], [one], {
+      role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_patient_search'],
+    }),
+    /حذف کامل پرونده بیمار/,
+  );
+});

@@ -1050,10 +1050,17 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
   }
+  const hasCompletePatientCollection = session.role === 'manager' ||
+    session.permissions.includes('view_patients') ||
+    session.permissions.includes('edit_patients');
   for (const patient of existing) {
-    if (!incomingIds.has(patient.id)) {
+    if (incomingIds.has(patient.id)) continue;
+    if (hasCompletePatientCollection) {
       throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
     }
+    // Action-scoped and module-scoped users receive only the patient rows
+    // needed by their workflow. Preserve every omitted authoritative record.
+    normalized.push(patient);
   }
   return JSON.stringify(normalized);
 }

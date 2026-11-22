@@ -664,3 +664,35 @@ test('omitted rows in a restricted collection projection do not trigger unrelate
   assert.doesNotThrow(() => handler({ sender: { id: 95 } }, { claims: [] }));
   assert.equal(store.read('insurers').length, 1);
 });
+
+
+test('payment action-only patient projection preserves unrelated rows while reconciling the payment ledger', () => {
+  const existingPayment = {
+    id: 'payment-edit-only', receiptNumber: 12, fileNumber: 1, patientName: 'A B',
+    grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
+    paymentMethod: 'نقدی', trackingNumber: '', dateJalali: '1405/08/29',
+    time: '10:00', notes: '', createdBy: 'Cashier',
+  };
+  const store = createFakeStore({
+    patients: [
+      { id: 'p1', fileNumber: 1, firstName: 'A', lastName: 'B', nationalId: '1234567890',
+        balance: 100, installmentBalance: 0, isActive: true, lastVisitJalali: '' },
+      { id: 'p2', fileNumber: 2, firstName: 'Inactive', lastName: 'Patient', nationalId: '9876543210',
+        balance: 700, installmentBalance: 100, isActive: false, lastVisitJalali: '' },
+    ],
+    payments: [existingPayment],
+    treatments: [], claims: [], installment_plans: [], users, audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-edit', role: 'accountant', permissions: ['access_payments_page', 'edit_payments'] },
+  });
+  assert.doesNotThrow(() => handler({ sender: { id: 96 } }, {
+    payments: [{ ...existingPayment, netAmount: 80, grossAmount: 80, cashAmount: 80 }],
+    patients: [{ ...store.read('patients')[0], balance: 120 }],
+  }));
+  assert.equal(store.read('payments')[0].netAmount, 80);
+  assert.equal(store.read('patients').length, 2);
+  assert.equal(store.read('patients').find(patient => patient.id === 'p2').balance, 700);
+  assert.equal(store.read('patients').find(patient => patient.id === 'p1').balance, 120);
+});
