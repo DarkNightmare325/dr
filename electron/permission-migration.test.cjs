@@ -34,9 +34,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 19);
+  assert.equal(result.version, 20);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 19);
+  assert.equal(store.users()[0].permissionSchemaVersion, 20);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -61,7 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 19 hierarchy rollout', () => {
+test('schema 17 rollout assignments are all cleared before the schema 20 hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -74,7 +74,7 @@ test('schema 17 rollout assignments are all cleared before the schema 19 hierarc
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 19);
+  assert.equal(store.users()[0].permissionSchemaVersion, 20);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
