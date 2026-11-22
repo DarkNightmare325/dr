@@ -221,15 +221,15 @@ export function canManageHiddenTreatments(user: PermissionSubject): boolean {
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'create_installment_plans');
+  return hasPermission(user, 'create_installment_plans');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
+  return hasPermission(user, 'pay_installments');
 }
 
 export function canViewAllInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_installments') || hasPermission(user, 'view_all_installments');
+  return hasPermission(user, 'view_installments') || hasPermission(user, 'view_all_installments');
 }
 
 /** Restricted payment entry receives only the balances required to record a payment. */
@@ -586,8 +586,8 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     hasPermission(user, 'edit_payroll') ||
     hasPermission(user, 'approve_payroll') ||
     (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
-  const canManageStaff = hasPermission(user, 'manage_staff');
-  const canViewContact = hasPermission(user, 'view_staff') || hasPermission(user, 'edit_staff') || canManageStaff;
+  const canEditStaff = hasPermission(user, 'edit_staff');
+  const canViewContact = hasPermission(user, 'view_staff') || canEditStaff;
   const canViewBankInfo = hasPermission(user, 'view_payroll') || hasPermission(user, 'edit_payroll') ||
     (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
 
@@ -595,7 +595,7 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     ...staff,
     nationalId: hasPermission(user, 'view_national_id') ? staff.nationalId : '',
     phone: canViewContact ? staff.phone : '',
-    notes: canManageStaff ? staff.notes : undefined,
+    notes: canEditStaff ? staff.notes : undefined,
     payModel: canViewPayroll ? staff.payModel : 'fixed',
     baseRate: canViewPayroll ? staff.baseRate : 0,
     overtimeRate: canViewPayroll ? staff.overtimeRate : undefined,
