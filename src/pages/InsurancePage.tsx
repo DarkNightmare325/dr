@@ -1267,6 +1267,8 @@ export const InsurancePage: React.FC = () => {
                 <p className="text-[11px] text-[#B9B8C8]">کارانه فصلی پزشک بر اساس مبلغی محاسبه می‌شود که واقعاً از بیمه وصول شده است.</p>
               </div>
               {canApproveInsuranceClaims && (
+                <>
+
                 <label className="block text-[#B9B8C8] font-medium">نحوه برخورد با مبلغ رد شده توسط بیمه:</label>
   
                 {activeClaim?.isInsuranceOnly && <p className="rounded-xl border border-[#59A7F5]/40 bg-[#59A7F5]/10 p-3 text-[11px] text-[#59A7F5]">این خدمت فقط از بیمه قابل وصول است؛ حتی در صورت رد مبلغ، هیچ بدهی برای بیمار ایجاد نمی‌شود و کسری در مطالبات بیمه باقی می‌ماند.</p>}
@@ -1321,6 +1323,8 @@ export const InsurancePage: React.FC = () => {
                 </div>
   
   
+
+                </>
               )}
               <div className="pt-3 border-t border-[#30323E] flex items-center justify-between">
                 <button
