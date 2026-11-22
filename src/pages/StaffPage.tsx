@@ -325,7 +325,7 @@ export const StaffPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>(() => {
     const grants = currentUser?.permissions || [];
     if (currentUser?.role === 'manager' || grants.some(permission =>
-      ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission))) return 'shifts';
+      ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'].includes(permission))) return 'shifts';
     if (grants.some(permission => ['view_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
     if (grants.some(permission =>
       ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
