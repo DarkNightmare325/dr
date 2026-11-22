@@ -122,18 +122,23 @@ test('insurance approval and receipt-entry permissions do not grant patient coll
   }
 });
 
-test('tariff administration does not grant patient, insurer-write, claim or insurance-receipt access', () => {
-  const tariffManager = { role: 'accountant', permissions: ['manage_tariffs'] };
-  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'read'), true);
-  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'write'), true);
-  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'read'), true); // Main returns active insurer references only.
-  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'write'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'patients', 'read'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'patients', 'write'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'claims', 'read'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'claims', 'write'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'insurance_receipts', 'read'), false);
-  assert.equal(hasKeyPermission(tariffManager, 'insurance_receipts', 'write'), false);
+test('explicit tariff permissions grant tariff work without patient or insurance-claim access', () => {
+  const tariffOperator = {
+    role: 'accountant',
+    permissions: ['view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+      'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+      'delete_insurance_services', 'approve_insurance_services'],
+  };
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'write'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'write'), false);
 });
 
 test('legacy accounting grants retain accounting reads without treatment or inventory administration', () => {

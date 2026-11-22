@@ -49,6 +49,7 @@ function normalizePermissions(user) {
         'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
         'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
         'delete_insurance_services', 'approve_insurance_services',
+        'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
       ],
       manage_staff: ['view_staff', 'create_staff', 'edit_staff', 'delete_staff'],
       manage_shifts: ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'],
