@@ -31,6 +31,7 @@ import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
 import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
+import { PermissionCrudMatrix, RESOURCE_CRUD_PERMISSION_KEYS } from '../components/auth/PermissionCrudMatrix';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
@@ -286,6 +287,13 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     ],
   },
 ];
+
+const SPECIAL_PERMISSION_GROUPS = PERMISSION_GROUPS
+  .map((group) => ({
+    ...group,
+    permissions: group.permissions.filter((permission) => !RESOURCE_CRUD_PERMISSION_KEYS.has(permission.key)),
+  }))
+  .filter((group) => group.permissions.length > 0);
 
 const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
   doctor: 'دندان‌پزشک',
@@ -1447,8 +1455,14 @@ export const StaffPage: React.FC = () => {
                           <button type="button" onClick={() => setSelectedNewPermissions(getSuggestedRolePermissions(staffRole))} disabled={!staffRole || staffRole === 'manager'} className="rounded-lg border border-[#59A7F5]/40 px-2.5 py-1 text-[10px] text-[#8FC5FA] disabled:opacity-40">اعمال الگوی پیشنهادی نقش</button>
                         </div>
                         <p className="text-[10px] leading-5 text-[#85869A] mb-2">الگوی نقش فقط نقطه شروع است؛ می‌توانید هر مجوز مستقل و قابل واگذاری را تغییر دهید. مجوزهای مدیریتی و غیرفعال قابل واگذاری نیستند.</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
-                          {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
+                        <div className="max-h-[28rem] overflow-y-auto space-y-3 p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
+                          <PermissionCrudMatrix
+                            selectedPermissions={selectedNewPermissions}
+                            onTogglePermission={handleToggleNewPermission}
+                            compact
+                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {SPECIAL_PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
                             const isChecked = selectedNewPermissions.includes(p.key);
                             const restriction = getPermissionAssignmentRestriction(p.key);
                             return (
@@ -1470,6 +1484,7 @@ export const StaffPage: React.FC = () => {
                               </label>
                             );
                           })}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1547,15 +1562,22 @@ export const StaffPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Permission Categories */}
-              {PERMISSION_GROUPS.map((group, gIdx) => (
+              {/* Form-level CRUD permissions are managed in one consistent matrix. */}
+              <PermissionCrudMatrix
+                selectedPermissions={editPermissions}
+                onTogglePermission={handleTogglePermission}
+              />
+
+              {/* Workflow-specific permissions remain independently assignable. */}
+              {SPECIAL_PERMISSION_GROUPS.map((group, gIdx) => (
                 <div key={gIdx} className="bg-[#1F212C] border border-[#3D4050]/60 rounded-2xl p-4 space-y-2">
                   <div className="flex items-center justify-between pb-2 border-b border-[#30323E]/60">
                     <h4 className="font-bold text-[#59A7F5] text-xs">{group.groupName}</h4>
                     <button
                       type="button"
                       onClick={() => {
-                        const allGroupKeys = group.permissions.map((p) => p.key);
+                        const allGroupKeys = group.permissions.map((p) => p.key).filter(canAssignPermission);
+                        if (allGroupKeys.length === 0) return;
                         setEditPermissions((previous) => {
                           const allActive = allGroupKeys.every((key) => previous.includes(key));
                           return allActive
