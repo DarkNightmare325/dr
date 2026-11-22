@@ -24,18 +24,27 @@ import {
   Square,
   UserPlus,
   Printer,
+  Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
-import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission } from '../utils/authorization';
+import { canAssignPermission, getPermissionAssignmentRestriction, hasAnyPermission, hasPermission } from '../utils/authorization';
+import permissionRegistry from '../../shared/permission-registry.json';
+import { PermissionCrudMatrix, RESOURCE_CRUD_PERMISSION_KEYS } from '../components/auth/PermissionCrudMatrix';
 
 function parseStaffRate(value: string): number {
   const digits = toEnglishDigits(value || '').replace(/[^\d]/g, '');
   const amount = Number(digits);
   return Number.isSafeInteger(amount) ? amount : 0;
 }
+
+const ROLE_PERMISSION_TEMPLATES = permissionRegistry.roleTemplates as Partial<Record<UserRole, Permission[]>>;
+const getSuggestedRolePermissions = (role: UserRole | ''): Permission[] => {
+  if (!role || role === 'manager' || role === 'software_support') return [];
+  return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(canAssignPermission);
+};
 
 // Permission groups for easy toggling
 const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; label: string }[] }[] = [
@@ -55,6 +64,10 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_national_id', label: 'مشاهده کد ملی کامل بیماران' },
       { key: 'create_patients', label: 'تشکیل پرونده بیمار جدید' },
       { key: 'edit_patients', label: 'ویرایش مشخصات پرونده' },
+      { key: 'view_referral_letters', label: 'مشاهده معرفی‌نامه‌های بیمار' },
+      { key: 'create_referral_letters', label: 'ثبت معرفی‌نامه جدید' },
+      { key: 'edit_referral_letters', label: 'ویرایش معرفی‌نامه ثبت‌شده' },
+      { key: 'delete_referral_letters', label: 'حذف معرفی‌نامه (فقط بدون سابقه درمان یا مطالبه)' },
       { key: 'view_financial_balance', label: 'مشاهده مانده‌حساب و بدهی در پرونده' },
     ],
   },
@@ -89,17 +102,15 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_payments', label: 'مشاهده پرداخت‌های روز جاری' },
       { key: 'view_patient_payment_balance', label: 'مشاهده مانده بدهی بیمار در عملیات پرداخت (بدون دسترسی به سایر اطلاعات مالی)' },
       { key: 'view_all_payments', label: 'مشاهده تمام سوابق پرداخت' },
-      { key: 'create_payments', label: 'ثبت دریافت وجه و رسید صفر' },
+      { key: 'create_payments', label: 'ثبت دریافت وجه' },
+      { key: 'create_zero_discount_receipts', label: 'ثبت رسید صفر با درج دلیل تخفیف' },
       { key: 'edit_payments', label: 'ویرایش رسیدهای پرداخت با ثبت ممیزی' },
       { key: 'manage_discounts', label: 'اعطای تخفیف با ثبت دلیل' },
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
       { key: 'view_patient_installments', label: 'مشاهده اقساط پرونده انتخاب‌شده' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
-      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' },
-      { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
       { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
-      { key: 'manage_expenses', label: 'ثبت و مدیریت هزینه‌های مطب' },
       { key: 'settle_doctors', label: 'تسویه‌حساب و کارانه پزشکان' },
       { key: 'manage_payroll_adjustments', label: 'ثبت اقلام فیش حقوقی و تصمیم درباره کسر از حقوق' },
     ],
@@ -115,13 +126,9 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     groupName: 'بیمه، پرسنل و انبار',
     permissions: [
       { key: 'view_insurance', label: 'مشاهده کارتابل بیمه و ارسال پرونده‌ها' },
-      { key: 'manage_tariffs', label: 'تنظیم و ویرایش تعرفه‌های بیمه' },
       { key: 'view_staff', label: 'مشاهده فهرست پرسنل در بخش مدیریت' },
-      { key: 'manage_shifts', label: 'ثبت و مدیریت شیفت‌های دستیاران' },
-      { key: 'manage_staff', label: 'افزودن و ویرایش پرسنل و حقوق' },
       { key: 'view_inventory', label: 'مشاهده فهرست اقلام انبار' },
       { key: 'view_inventory_transactions', label: 'مشاهده تاریخچه گردش انبار' },
-      { key: 'manage_inventory', label: 'مدیریت کامل انبار' },
     ],
   },
   {
@@ -144,7 +151,6 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     permissions: [
       { key: 'delete_appointments', label: 'حذف نوبت' },
       { key: 'print_appointments', label: 'چاپ نوبت‌ها' },
-      { key: 'approve_appointments', label: 'تأیید نوبت' },
     ],
   },
   {
@@ -170,7 +176,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   {
     groupName: 'عملیات تکمیلی صندوق',
     permissions: [
-      { key: 'void_payments', label: 'ابطال رسید پرداخت' },
+      { key: 'delete_payments', label: 'حذف رسید پرداخت با اصلاح مانده و ثبت ممیزی' },
       { key: 'print_payments', label: 'چاپ رسیدهای پرداخت' },
       { key: 'approve_payments', label: 'تأیید پرداخت' },
     ],
@@ -276,14 +282,21 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
   },
 ];
 
+const SPECIAL_PERMISSION_GROUPS = PERMISSION_GROUPS
+  .map((group) => ({
+    ...group,
+    permissions: group.permissions.filter((permission) => !RESOURCE_CRUD_PERMISSION_KEYS.has(permission.key)),
+  }))
+  .filter((group) => group.permissions.length > 0);
+
 const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
   doctor: 'دندان‌پزشک',
   assistant: 'دستیار دندان‌پزشک',
   receptionist: 'منشی و پذیرش',
   insurance_manager: 'مسئول بیمه',
-  accountant: 'حسابدار (نقش قدیمی)',
+  accountant: 'حسابدار',
   manager: 'مدیر',
-  tech_admin: 'مسئول فنی (نقش قدیمی)',
+  tech_admin: 'مسئول فنی',
 };
 
 export const StaffPage: React.FC = () => {
@@ -302,6 +315,7 @@ export const StaffPage: React.FC = () => {
     addShift,
     updateShiftPresence,
     updateShiftDate,
+    deleteShift,
     currentUser,
     users,
     addUser,
@@ -311,12 +325,9 @@ export const StaffPage: React.FC = () => {
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>(() => {
-    const grants = currentUser?.permissions || [];
-    if (currentUser?.role === 'manager' || grants.some(permission =>
-      ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission))) return 'shifts';
-    if (grants.some(permission => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
-    if (grants.some(permission =>
-      ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
+    if (hasAnyPermission(currentUser, ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'])) return 'shifts';
+    if (hasAnyPermission(currentUser, ['view_staff', 'edit_staff', 'delete_staff'])) return 'directory';
+    if (hasAnyPermission(currentUser, ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'])) return 'payroll';
     return 'users';
   });
 
@@ -369,23 +380,23 @@ export const StaffPage: React.FC = () => {
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
   const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
-  const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
-  const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
-  const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
-  const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
-  const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll', 'settle_doctors'].includes(permission)));
-  const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
-  const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
-  const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
-  const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
-  const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission)));
-  const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
-  const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
+  const canCreateStaff = hasPermission(currentUser, 'create_staff');
+  const canEditStaff = hasPermission(currentUser, 'edit_staff');
+  const canViewNationalId = hasPermission(currentUser, 'view_national_id');
+  const canViewBankInfo = hasAnyPermission(currentUser, ['view_payroll', 'settle_doctors']);
+  const canDeleteStaff = hasPermission(currentUser, 'delete_staff');
+  const canCreateShifts = hasPermission(currentUser, 'create_shifts');
+  const canEditShifts = hasPermission(currentUser, 'edit_shifts');
+  const canDeleteShifts = hasPermission(currentUser, 'delete_shifts');
+  const canViewUsers = hasPermission(currentUser, 'view_users');
+  const canViewStaffDirectory = hasAnyPermission(currentUser, ['view_staff', 'edit_staff', 'delete_staff']);
+  const canViewShifts = hasAnyPermission(currentUser, ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts']);
+  const canViewPayroll = hasPermission(currentUser, 'view_payroll');
+  const canEditPayroll = hasPermission(currentUser, 'edit_payroll');
   const canViewStaffCompensation = canViewPayroll;
-  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_payroll') && canViewPayroll;
-  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
-  const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.includes('approve_payroll'));
+  const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payroll') && canViewPayroll;
+  const canManagePayrollAdjustments = hasPermission(currentUser, 'manage_payroll_adjustments');
+  const canApprovePayroll = hasPermission(currentUser, 'approve_payroll');
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
   const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
   const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
@@ -611,7 +622,7 @@ export const StaffPage: React.FC = () => {
         updates.phone = staffPhone.trim();
         updates.role = selectedRole;
         if (canViewNationalId) updates.nationalId = toEnglishDigits(staffNationalId).trim();
-        if (canManageStaff) updates.notes = staffNotesInput.trim() || undefined;
+        if (canEditStaff) updates.notes = staffNotesInput.trim() || undefined;
       }
       if (canEditPayroll) {
         updates.payModel = selectedPayModel;
@@ -671,7 +682,7 @@ export const StaffPage: React.FC = () => {
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
       ...(canEditPayroll && staffBankInfo.trim() ? { bankInfo: staffBankInfo.trim() } : {}),
-      ...(canManageStaff && staffNotesInput.trim() ? { notes: staffNotesInput.trim() } : {}),
+      ...(canEditStaff && staffNotesInput.trim() ? { notes: staffNotesInput.trim() } : {}),
     });
     if (!newStaff) {
       alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');
@@ -777,7 +788,7 @@ export const StaffPage: React.FC = () => {
           {canCreateShifts && (
             <button
               onClick={handleOpenAddShift}
-              className="h-10 px-4 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer transition-colors"
+              className="h-10 px-4 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 cursor-pointer transition-colors"
             >
               <Plus size={16} />
               <span>ثبت شیفت دستیار</span>
@@ -865,6 +876,7 @@ export const StaffPage: React.FC = () => {
                   <th className="py-2.5">اضافه‌کاری</th>
                   <th className="py-2.5">وضعیت حضور</th>
                   <th className="py-2.5">توضیحات</th>
+                  {canDeleteShifts && <th className="py-2.5">عملیات</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -884,7 +896,7 @@ export const StaffPage: React.FC = () => {
                     </td>
                     <td className="py-3">
                       <span className={`px-2 py-0.5 rounded-md font-bold tabular-nums ${
-                        sh.shiftUnits > 1 ? 'bg-[#8B5CF6]/20 text-[#8B5CF6] border border-[#8B5CF6]/30' : 'text-[#F4F3F8]'
+                        sh.shiftUnits > 1 ? 'bg-[#59A7F5]/20 text-[#59A7F5] border border-[#59A7F5]/30' : 'text-[#F4F3F8]'
                       }`}>
                         {toPersianDigits(sh.shiftUnits)} واحد شیفت
                       </span>
@@ -907,6 +919,21 @@ export const StaffPage: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3 text-[#85869A] text-[11px]">{sh.notes || '—'}</td>
+                    {canDeleteShifts && (
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          aria-label={`حذف شیفت ${sh.staffName}`}
+                          onClick={() => {
+                            if (!window.confirm('این شیفت حذف شود؟ اگر حقوق ماه مربوطه پرداخت شده باشد، حذف مجاز نیست.')) return;
+                            if (!deleteShift(sh.id)) alert('حذف شیفت انجام نشد؛ مجوز یا وضعیت تسویه حقوق را بررسی کنید.');
+                          }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 text-[#F28B96] transition hover:bg-[#EF5B6B]/20"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -925,7 +952,7 @@ export const StaffPage: React.FC = () => {
             {canCreateStaff && (
               <button
                 onClick={handleOpenAddStaff}
-                className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer"
+                className="px-3 py-1.5 bg-[#59A7F5] text-white rounded-xl text-xs font-bold hover:bg-[#4B96E2] flex items-center gap-1 cursor-pointer"
               >
                 <Plus size={14} />
                 <span>افزودن پرسنل جدید</span>
@@ -944,7 +971,7 @@ export const StaffPage: React.FC = () => {
                   <div className="flex items-center gap-1.5">
                     <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
                       st.role === 'doctor'
-                        ? 'bg-[#352746] text-[#8B5CF6]'
+                        ? 'bg-[#2B2D39] text-[#59A7F5]'
                         : st.role === 'assistant'
                         ? 'bg-blue-500/20 text-blue-300'
                         : 'bg-emerald-500/20 text-emerald-300'
@@ -1000,7 +1027,7 @@ export const StaffPage: React.FC = () => {
                       {st.doctorCommissionRate !== undefined && (
                         <div className="flex justify-between">
                           <span>درصد کارانه دندان‌پزشک:</span>
-                          <span className="text-[#8B5CF6] font-bold tabular-nums">{toPersianDigits(st.doctorCommissionRate)}٪</span>
+                          <span className="text-[#59A7F5] font-bold tabular-nums">{toPersianDigits(st.doctorCommissionRate)}٪</span>
                         </div>
                       )}
                     </>
@@ -1033,7 +1060,7 @@ export const StaffPage: React.FC = () => {
             {isManager && (
               <button
                 onClick={handleOpenAddStaff}
-                className="px-3 py-1.5 bg-[#8B5CF6] text-white rounded-xl text-xs font-bold hover:bg-[#9B70FA] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+                className="px-3 py-1.5 bg-[#59A7F5] text-white rounded-xl text-xs font-bold hover:bg-[#4B96E2] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
               >
                 <UserPlus size={14} />
                 <span>تعریف کاربر جدید</span>
@@ -1057,9 +1084,9 @@ export const StaffPage: React.FC = () => {
                 {users.map((usr) => (
                   <tr key={usr.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-bold text-[#F4F3F8]">{usr.fullName}</td>
-                    <td className="py-3 font-mono text-[#8B5CF6]">{usr.username}</td>
+                    <td className="py-3 font-mono text-[#59A7F5]">{usr.username}</td>
                     <td className="py-3">
-                      <span className="px-2 py-0.5 rounded-md bg-[#352746] text-[#8B5CF6] text-[11px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-[#2B2D39] text-[#59A7F5] text-[11px] font-semibold">
                         {usr.roleTitle}
                       </span>
                     </td>
@@ -1095,15 +1122,14 @@ export const StaffPage: React.FC = () => {
                               بازنشانی رمز
                             </button>
                           )}
-                          <button
-                            disabled={usr.role === 'manager' || usr.id === currentUser?.id}
-                            title={usr.role === 'manager' ? 'مجوزهای حساب مدیر قابل تغییر نیستند' : usr.id === currentUser?.id ? 'امکان ویرایش مجوزهای حساب جاری وجود ندارد' : 'ویرایش مجوزها'}
+                          {usr.role !== 'manager' && usr.id !== currentUser?.id && <button
+                            type="button"
                             onClick={() => handleOpenPermissionsModal(usr)}
-                            className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] disabled:opacity-40 disabled:cursor-not-allowed text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
+                            className="px-3 py-1.5 bg-[#343644] hover:bg-[#3D4050] text-[#F4F3F8] rounded-xl font-medium transition-colors flex items-center gap-1.5 mx-auto cursor-pointer border border-[#3D4050]"
                           >
-                            <Shield size={13} className="text-[#8B5CF6]" />
-                            <span>{usr.role === 'manager' || usr.id === currentUser?.id ? 'غیرقابل ویرایش' : 'ویرایش مجوزها (چک‌باکس‌ها)'}</span>
-                          </button>
+                            <Shield size={13} className="text-[#59A7F5]" />
+                            <span>ویرایش مجوزها (چک‌باکس‌ها)</span>
+                          </button>}
                         </div>
                       ) : (
                         <span className="text-[10px] text-[#85869A]">فقط مشاهده</span>
@@ -1178,12 +1204,12 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 font-bold text-[#F4F3F8]">
                         <div>{ast.fullName}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-3">
-                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#9B70FA] hover:text-[#B79AFF]">مشاهده فیش جزئیات</button>
+                          <button type="button" onClick={() => { const paidMonths=(ast.payrollPayments||[]).map((payment)=>toEnglishDigits(payment.periodKey||'')).filter((month)=>/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)).sort(); setPayrollSlipStaffId(ast.id); setPayrollMonth(paidMonths[paidMonths.length-1]||toEnglishDigits(ast.startDateJalali).slice(0,7)); setAdjustmentDate(getCurrentJalaliDate()); setPayrollPaymentAmount(''); setPayrollPaymentMethod(payrollPaymentMethods[0] || ''); setPayrollPaymentNote(''); }} className="text-[10px] text-[#59A7F5] hover:text-[#59A7F5]">مشاهده فیش جزئیات</button>
                           {canEditPayroll && <button type="button" onClick={() => handleOpenEditStaff(ast)} className="text-[10px] text-[#F5B544] hover:text-[#F7CA72]">ویرایش نرخ حقوق</button>}
                         </div>
                       </td>
                       <td className="py-3 tabular-nums">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(singleShifts)} شیفت`}</td>
-                      <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
+                      <td className="py-3 tabular-nums font-semibold text-[#59A7F5]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{ast.payModel === 'hourly' || ast.payModel === 'fixed_overtime' ? `${toPersianDigits(workedHours.toFixed(1))} ساعت` : ast.payModel === 'fixed' ? 'ماهانه' : `${toPersianDigits(totalUnits)} واحد`}</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatCurrencyWithCommas(rate)}</td>
                       <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(finalPay))} ریال
@@ -1218,7 +1244,7 @@ export const StaffPage: React.FC = () => {
             <div className="flex items-center justify-between gap-3 border-b border-[#3D4050] pb-3">
               <div><h3 className="font-bold text-[#F4F3F8]">فیش حقوقی تفصیلی · {payrollSlipStaff.fullName}</h3><div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#85869A]"><span>ماه فیش:</span><select value={payrollMonth} onChange={(event) => setPayrollMonth(event.target.value)} className="h-8 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" dir="ltr">{payrollPaymentMonthOptions.map((month) => <option key={month} value={month}>{toPersianDigits(month)}</option>)}</select><span>· تاریخ صدور {toPersianDigits(getCurrentJalaliDate())}</span></div></div>
               <div className="no-print flex gap-2">
-                {canPrintPayrollDocuments && <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#352746] text-[#B79AFF] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>}
+                {canPrintPayrollDocuments && <button type="button" onClick={() => printElement('.staff-payroll-print-surface')} className="h-9 px-3 rounded-lg bg-[#2B2D39] text-[#59A7F5] text-xs flex items-center gap-1"><Printer size={14}/> چاپ فیش</button>}
                 <button type="button" onClick={() => setPayrollSlipStaffId(null)} className="h-9 px-3 rounded-lg bg-[#343644] text-[#F4F3F8] text-xs">بستن</button>
               </div>
             </div>
@@ -1232,7 +1258,7 @@ export const StaffPage: React.FC = () => {
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-[#F4F3F8]">سوابق واریز حقوق</h4><span className="text-[11px] text-[#85869A]">دوره {toPersianDigits(payrollMonth)}</span></div>
-              <p className="rounded-lg border border-[#8B5CF6]/25 bg-[#8B5CF6]/5 px-3 py-2 text-xs text-[#B9B8C8]">ثبت تمام واریزهای حقوق کارکنان از مسیر حسابداری ← حقوق و دستمزد انجام می‌شود تا مانده‌های انتقالی و ترتیب ماه‌ها یکپارچه کنترل شوند.</p>
+              <p className="rounded-lg border border-[#59A7F5]/25 bg-[#59A7F5]/5 px-3 py-2 text-xs text-[#B9B8C8]">ثبت تمام واریزهای حقوق کارکنان از مسیر حسابداری ← حقوق و دستمزد انجام می‌شود تا مانده‌های انتقالی و ترتیب ماه‌ها یکپارچه کنترل شوند.</p>
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ واریز</th><th>روش</th><th>مبلغ (ریال)</th><th>واریزکننده</th><th>شرح</th></tr></thead><tbody className="divide-y divide-[#30323E]">
                 {payrollSlipPayments.map((payment) => <tr key={payment.id}><td className="py-2">{toPersianDigits(payment.paidAtJalali)}</td><td>{payment.method}</td><td className="font-semibold text-[#2EC4A6]">{formatToman(payment.amount)} ریال</td><td>{payment.paidBy}</td><td>{payment.note || '—'}</td></tr>)}
                 {payrollSlipPayments.length === 0 && <tr><td colSpan={5} className="py-4 text-center text-[#85869A]">برای این ماه واریزی ثبت نشده است.</td></tr>}
@@ -1252,7 +1278,7 @@ export const StaffPage: React.FC = () => {
                 <label className="text-[#B9B8C8]">تاریخ شمسی<input value={adjustmentDate} onChange={(e)=>setAdjustmentDate(toEnglishDigits(e.target.value))} placeholder="۱۴۰۵/۰۸/۱۳" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" dir="ltr" /></label>
                 <label className="text-[#B9B8C8]">مبلغ (ریال)<input value={adjustmentAmount} onChange={(e)=>setAdjustmentAmount(formatCurrencyWithCommas(e.target.value))} placeholder="مبلغ" className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
                 <label className="text-[#B9B8C8] md:col-span-2">دلیل / شرح دقیق<input required value={adjustmentReason} onChange={(e)=>setAdjustmentReason(e.target.value)} placeholder="مثلاً هزینه ترمیم دندان فرزند کارمند یا جریمه تأخیر در تاریخ ..." className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" /></label>
-                <button type="submit" className="h-10 rounded-lg bg-[#8B5CF6] px-4 text-white font-semibold md:col-span-2">ثبت در فیش حقوقی</button>
+                <button type="submit" className="h-10 rounded-lg bg-[#59A7F5] px-4 text-white font-semibold md:col-span-2">ثبت در فیش حقوقی</button>
               </form>
             </div>}
             {canApprovePayroll && payrollSlipEmployeeDiscounts.length>0 && <div className="no-print space-y-2"><h4 className="font-bold text-sm text-[#F4F3F8]">تصمیم درباره تخفیف‌های کارکنان</h4>{payrollSlipEmployeeDiscounts.map((payment)=><div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3D4050] p-3 text-xs"><span>{payment.patientName} · {toPersianDigits(payment.dateJalali)} · {formatToman(payment.discount)} ریال</span><button type="button" onClick={()=>setEmployeeDiscountDeduction(payment.id,!payment.discountDeductFromSalary)} className={`h-8 rounded-lg px-3 ${payment.discountDeductFromSalary?'bg-[#EF5B6B]/20 text-[#EF5B6B]':'bg-[#2EC4A6]/20 text-[#2EC4A6]'}`}>{payment.discountDeductFromSalary?'کسر از حقوق فعال است · لغو تصمیم':'اطلاعاتی است · کسر از حقوق شود'}</button></div>)}</div>}
@@ -1316,7 +1342,11 @@ export const StaffPage: React.FC = () => {
                   <select
                     value={staffRole}
                     disabled={Boolean(editingStaffId && !canEditStaff)}
-                    onChange={(e) => setStaffRole(e.target.value as Staff['role'] | '')}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as Staff['role'] | '';
+                      setStaffRole(nextRole);
+                      if (createLoginUser) setSelectedNewPermissions(getSuggestedRolePermissions(nextRole));
+                    }}
                     className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] cursor-pointer"
                   >
                     <option value="">-- انتخاب نقش --</option>
@@ -1325,12 +1355,8 @@ export const StaffPage: React.FC = () => {
                     <option value="doctor">دندان‌پزشک</option>
                     <option value="insurance_manager">مسئول بیمه</option>
                     <option value="manager">مدیر کلینیک</option>
-                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'accountant' && (
-                      <option value="accountant">حسابدار (نقش قدیمی)</option>
-                    )}
-                    {editingStaffId && staffList.find((staff) => staff.id === editingStaffId)?.role === 'tech_admin' && (
-                      <option value="tech_admin">مسئول فنی (نقش قدیمی)</option>
-                    )}
+                    <option value="accountant">حسابدار</option>
+                    <option value="tech_admin">مسئول فنی</option>
                   </select>
                 </div>
 
@@ -1399,8 +1425,13 @@ export const StaffPage: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={createLoginUser}
-                      onChange={(e) => { const enabled = e.target.checked; setCreateLoginUser(enabled); if (!enabled) { setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm(''); setSelectedNewPermissions([]); } }}
-                      className="w-4 h-4 rounded text-[#8B5CF6]"
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        setCreateLoginUser(enabled);
+                        if (enabled) setSelectedNewPermissions(getSuggestedRolePermissions(staffRole));
+                        else { setNewUsername(''); setNewUserPassword(''); setNewUserPasswordConfirm(''); setSelectedNewPermissions([]); }
+                      }}
+                      className="w-4 h-4 rounded text-[#59A7F5]"
                     />
                     <span className="font-bold text-[#F4F3F8]">ایجاد حساب ورود به نرم‌افزار برای این پرسنل</span>
                   </label>
@@ -1427,9 +1458,19 @@ export const StaffPage: React.FC = () => {
                         </label>
                       </div>
                       <div>
-                        <label className="block text-[#B9B8C8] mb-2 font-medium">انتخاب اولیه مجوزها:</label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
-                          {PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <label className="block text-[#B9B8C8] font-medium">انتخاب اولیه مجوزها ({toPersianDigits(selectedNewPermissions.filter(canAssignPermission).length)} مورد):</label>
+                          <button type="button" onClick={() => setSelectedNewPermissions(getSuggestedRolePermissions(staffRole))} disabled={!staffRole || staffRole === 'manager'} className="rounded-lg border border-[#59A7F5]/40 px-2.5 py-1 text-[10px] text-[#8FC5FA] disabled:opacity-40">اعمال الگوی پیشنهادی نقش</button>
+                        </div>
+                        <p className="text-[10px] leading-5 text-[#85869A] mb-2">الگوی نقش فقط نقطه شروع است؛ می‌توانید هر مجوز مستقل و قابل واگذاری را تغییر دهید. مجوزهای مدیریتی و غیرفعال قابل واگذاری نیستند.</p>
+                        <div className="max-h-[28rem] overflow-y-auto space-y-3 p-2 bg-[#1F212C] rounded-xl border border-[#3D4050]/50">
+                          <PermissionCrudMatrix
+                            selectedPermissions={selectedNewPermissions}
+                            onTogglePermission={handleToggleNewPermission}
+                            compact
+                          />
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {SPECIAL_PERMISSION_GROUPS.flatMap((g) => g.permissions).map((p) => {
                             const isChecked = selectedNewPermissions.includes(p.key);
                             const restriction = getPermissionAssignmentRestriction(p.key);
                             return (
@@ -1443,7 +1484,7 @@ export const StaffPage: React.FC = () => {
                                   checked={isChecked}
                                   disabled={Boolean(restriction)}
                                   onChange={() => handleToggleNewPermission(p.key)}
-                                  className="w-3.5 h-3.5 rounded text-[#8B5CF6] disabled:cursor-not-allowed"
+                                  className="w-3.5 h-3.5 rounded text-[#59A7F5] disabled:cursor-not-allowed"
                                 />
                                 <span className={isChecked ? 'text-[#F4F3F8] font-medium' : 'text-[#85869A]'}>
                                   {p.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}
@@ -1451,6 +1492,7 @@ export const StaffPage: React.FC = () => {
                               </label>
                             );
                           })}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1484,7 +1526,7 @@ export const StaffPage: React.FC = () => {
           <div className="w-full max-w-3xl bg-[#242631] border border-[#3D4050] rounded-3xl p-6 shadow-2xl relative text-right text-xs space-y-4 my-8 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-[#30323E] shrink-0">
               <div className="flex items-center gap-2">
-                <Shield className="text-[#8B5CF6]" size={18} />
+                <Shield className="text-[#59A7F5]" size={18} />
                 <div>
                   <h3 className="text-sm font-bold text-[#F4F3F8]">
                     تنظیم دقیق مجوزها: {editingUser.fullName} ({editingUser.roleTitle})
@@ -1496,6 +1538,17 @@ export const StaffPage: React.FC = () => {
             </div>
 
             <div className="overflow-y-auto pr-1 space-y-4 flex-1">
+              {!['manager', 'software_support'].includes(editingUser.role) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#3D4050] bg-[#1F212C] p-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#F4F3F8]">الگوی پیشنهادی نقش {STAFF_ROLE_LABELS[editingUser.role as Staff['role']] || editingUser.role}</p>
+                    <p className="mt-1 text-[10px] leading-5 text-[#85869A]">این الگو فقط انتخاب‌های فعلی را در همین پنجره جایگزین می‌کند؛ تا زمانی که «ذخیره مجوزها» را نزنید تغییری ثبت نمی‌شود.</p>
+                  </div>
+                  <button type="button" onClick={() => setEditPermissions(getSuggestedRolePermissions(editingUser.role))} className="shrink-0 rounded-lg border border-[#59A7F5]/40 bg-[#59A7F5]/10 px-3 py-2 text-[10px] font-bold text-[#8FC5FA] hover:bg-[#59A7F5]/20">
+                    اعمال الگوی نقش
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between bg-[#2B2D39] p-3 rounded-xl border border-[#3D4050]">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-[#F4F3F8]">وضعیت حساب کاربری:</span>
@@ -1517,15 +1570,22 @@ export const StaffPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Permission Categories */}
-              {PERMISSION_GROUPS.map((group, gIdx) => (
+              {/* Form-level CRUD permissions are managed in one consistent matrix. */}
+              <PermissionCrudMatrix
+                selectedPermissions={editPermissions}
+                onTogglePermission={handleTogglePermission}
+              />
+
+              {/* Workflow-specific permissions remain independently assignable. */}
+              {SPECIAL_PERMISSION_GROUPS.map((group, gIdx) => (
                 <div key={gIdx} className="bg-[#1F212C] border border-[#3D4050]/60 rounded-2xl p-4 space-y-2">
                   <div className="flex items-center justify-between pb-2 border-b border-[#30323E]/60">
-                    <h4 className="font-bold text-[#8B5CF6] text-xs">{group.groupName}</h4>
+                    <h4 className="font-bold text-[#59A7F5] text-xs">{group.groupName}</h4>
                     <button
                       type="button"
                       onClick={() => {
-                        const allGroupKeys = group.permissions.map((p) => p.key);
+                        const allGroupKeys = group.permissions.map((p) => p.key).filter(canAssignPermission);
+                        if (allGroupKeys.length === 0) return;
                         setEditPermissions((previous) => {
                           const allActive = allGroupKeys.every((key) => previous.includes(key));
                           return allActive
@@ -1553,7 +1613,7 @@ export const StaffPage: React.FC = () => {
                           key={perm.key}
                           className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                             isChecked
-                              ? 'bg-[#352746]/70 border-[#8B5CF6]/60 text-white'
+                              ? 'bg-[#367DC3] border-[#59A7F5]/60 text-white'
                               : 'bg-[#2B2D39]/60 border-[#3D4050]/40 text-[#85869A]'
                           } ${restriction ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-[#3D4050]'}`}
                           title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : undefined}
@@ -1567,7 +1627,7 @@ export const StaffPage: React.FC = () => {
                             checked={isChecked}
                             disabled={Boolean(restriction)}
                             onChange={() => handleTogglePermission(perm.key)}
-                            className="w-4 h-4 shrink-0 rounded text-[#8B5CF6] cursor-pointer disabled:cursor-not-allowed"
+                            className="w-4 h-4 shrink-0 rounded text-[#59A7F5] cursor-pointer disabled:cursor-not-allowed"
                           />
                         </label>
                       );
@@ -1592,7 +1652,7 @@ export const StaffPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSavePermissions}
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer transition-colors"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold cursor-pointer transition-colors"
                 >
                   ذخیره مجوزها
                 </button>
@@ -1643,11 +1703,11 @@ export const StaffPage: React.FC = () => {
                         key={doc.id}
                         onClick={() => handleToggleDoctor(doc.id)}
                         className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
-                          isChecked ? 'bg-[#352746] border-[#8B5CF6] text-white' : 'bg-[#343644] border-[#3D4050] text-[#B9B8C8]'
+                          isChecked ? 'bg-[#367DC3] border-[#59A7F5] text-white' : 'bg-[#343644] border-[#3D4050] text-[#B9B8C8]'
                         }`}
                       >
                         <span className="font-semibold">{doc.fullName}</span>
-                        <input type="checkbox" checked={isChecked} readOnly className="w-4 h-4 text-[#8B5CF6] rounded" />
+                        <input type="checkbox" checked={isChecked} readOnly className="w-4 h-4 text-[#59A7F5] rounded" />
                       </div>
                     );
                   })}
@@ -1706,7 +1766,7 @@ export const StaffPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold cursor-pointer"
                 >
                   ثبت شیفت
                 </button>

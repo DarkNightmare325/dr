@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const permissionRegistry = require('../shared/permission-registry.json');
 const permissionPolicy = require('../shared/permission-policy.json');
+const { PERMISSION_SCHEMA_VERSION } = require('./permission-migration.cjs');
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
   ...permissionPolicy.unavailable,
@@ -226,7 +227,7 @@ class ClinicAuthService {
         roleTitle: 'مدیر مطب',
         permissions: Array.from(MANAGER_PERMISSIONS),
         staffId: null, // First-owner bootstrap exception; staff association follows setup.
-        permissionSchemaVersion: 7,
+        permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
         isActive: true,
         passwordHash,
         mustChangePassword: false,
@@ -325,16 +326,26 @@ class ClinicAuthService {
     this.requireManager(webContentsId);
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
-    const allowedRoles = new Set(Object.keys(permissionRegistry.roleTemplates));
+    const allowedRoles = new Set(Object.entries(permissionRegistry.roles)
+      .filter(([role, definition]) => role !== 'manager' && role !== 'software_support' && definition?.kind !== 'internal')
+      .map(([role]) => role));
     if (input.role === 'manager' || input.role === 'software_support') {
       throw new Error('ساخت حساب مدیر و حساب پشتیبان از مسیر عادی مدیریت کاربران مجاز نیست.');
     }
     if (!allowedRoles.has(input.role)) {
       throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
-    const permissions = Array.isArray(input.permissions)
-      ? [...input.permissions]
-      : [...(permissionRegistry.roleTemplates[input.role] || [])];
+    if (input.permissions !== undefined && !Array.isArray(input.permissions)) {
+      throw new Error('فهرست مجوزها معتبر نیست.');
+    }
+    const permissions = input.permissions === undefined
+      ? [...(permissionRegistry.roleTemplates[input.role] || [])]
+      : [...input.permissions];
+    if (new Set(permissions).size !== permissions.length ||
+        permissions.some(permission => typeof permission !== 'string' ||
+          !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
+      throw new Error('فهرست مجوزها معتبر نیست.');
+    }
     const requestedStaffId = typeof input.staffId === 'string' ? input.staffId.trim() : '';
     let staff = [];
     try {
@@ -357,7 +368,7 @@ class ClinicAuthService {
         input.roleTitle.length > 60 || !permissions || new Set(permissions).size !== permissions.length ||
         permissions.some(permission => typeof permission !== 'string' ||
           !ALL_PERMISSION_IDS.includes(permission) || NON_DELEGABLE_PERMISSION_IDS.has(permission))) {
-      throw new Error('اطلاعات حساب کاربری یا فهرست مجوزها معتبر نیست.');
+      throw new Error('اطلاعات حساب کاربری معتبر نیست.');
     }
     const users = this.readUsers();
     if (users.some(user => user.staffId === staffId)) throw new Error('برای این پرسنل قبلاً یک حساب کاربری متصل ثبت شده است.');
@@ -365,7 +376,7 @@ class ClinicAuthService {
     const user = {
       id: 'usr_' + crypto.randomUUID(),
       username, fullName, role: input.role, roleTitle: input.roleTitle.trim(), staffId,
-      permissionSchemaVersion: 7, permissions, isActive: true, mustChangePassword: true,
+      permissionSchemaVersion: PERMISSION_SCHEMA_VERSION, permissions, isActive: true, mustChangePassword: true,
       passwordHash: await hashPassword(input.password),
     };
     users.push(user);

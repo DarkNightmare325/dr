@@ -17,7 +17,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
-import { canPrintDocumentTemplate, hasPermission } from '../utils/authorization';
+import { canPrintDocumentTemplate, canViewDocumentTemplate, hasPermission } from '../utils/authorization';
 
 export const DocumentsPage: React.FC = () => {
   const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, patients, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
@@ -25,15 +25,21 @@ export const DocumentsPage: React.FC = () => {
   const canPrintInsuranceReport = canPrintDocumentTemplate(currentUser, 'insurance_list');
   const canPrintOfficialInsurance = canPrintDocumentTemplate(currentUser, 'insurance_report_form');
   const canPrintAppointment = canPrintDocumentTemplate(currentUser, 'appointment_card');
+  const canViewTreatmentSheet = canViewDocumentTemplate(currentUser, 'treatment_sheet');
+  const canViewInsuranceReport = canViewDocumentTemplate(currentUser, 'insurance_list');
+  const canViewOfficialInsurance = canViewDocumentTemplate(currentUser, 'insurance_report_form');
+  const canViewAppointment = canViewDocumentTemplate(currentUser, 'appointment_card');
+  const canViewAnyPatientDocument = canViewTreatmentSheet || canViewOfficialInsurance || canViewAppointment;
+  const canViewAnyDocument = canViewAnyPatientDocument || canViewInsuranceReport;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
   const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
-    canPrintInsuranceReport ? 'insurance_list' : canPrintOfficialInsurance ? 'insurance_report_form' : canPrintAppointment ? 'appointment_card' : 'insurance_report_form'
+    canViewInsuranceReport ? 'insurance_list' : canViewOfficialInsurance ? 'insurance_report_form' : canViewAppointment ? 'appointment_card' : canViewTreatmentSheet ? 'treatment_sheet' : 'insurance_report_form'
   );
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
   useEffect(() => {
-    if (selectedReferralLetter?.insurerId && canPrintOfficialInsurance) {
+    if (selectedReferralLetter?.insurerId && canViewOfficialInsurance) {
       setSelectedInsurerId(selectedReferralLetter.insurerId);
       setSelectedTemplate('insurance_report_form');
     }
@@ -183,22 +189,40 @@ export const DocumentsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {canPrintSelectedTemplate && <button
           onClick={() => printElement('.print-surface')}
-          disabled={!canPrintSelectedTemplate || (selectedTemplate === 'insurance_list' && submittedInsuranceReportGroups.length === 0)}
-          className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+          disabled={selectedTemplate === 'insurance_list' && submittedInsuranceReportGroups.length === 0}
+          className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
           <span>چاپ سند فعلی (A4)</span>
-        </button>
+        </button>}
       </div>
+
+      {!canViewAnyDocument && (
+        <div className="rounded-2xl border border-dashed border-[#55586A] bg-[#242631] p-8 text-center text-xs text-[#B9B8C8]">
+          برای پیش‌نمایش سند، علاوه بر دسترسی مشاهده اسناد، مجوز مشاهده اطلاعات مرتبط با همان سند نیز لازم است.
+        </div>
+      )}
 
       {/* Template Selector & Patient Search Bar */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
           <span className="text-[#85869A]">قالب سند:</span>
           <div className="flex gap-1.5">
-            {canPrintOfficialInsurance && (
+            {canViewTreatmentSheet && (
+              <button
+                onClick={() => setSelectedTemplate('treatment_sheet')}
+                className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
+                  selectedTemplate === 'treatment_sheet'
+                    ? 'bg-[#352746] text-[#8B5CF6] font-bold border border-[#8B5CF6]/40'
+                    : 'bg-[#343644] text-[#B9B8C8]'
+                }`}
+              >
+                برگه سوابق درمان
+              </button>
+            )}
+            {canViewOfficialInsurance && (
               <button
                 onClick={() => setSelectedTemplate('insurance_report_form')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
@@ -210,7 +234,7 @@ export const DocumentsPage: React.FC = () => {
                 فرم رسمی بیمه (معرفی‌نامه)
               </button>
             )}
-            {canPrintInsuranceReport && (
+            {canViewInsuranceReport && (
               <button
                 onClick={() => setSelectedTemplate('insurance_list')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
@@ -222,7 +246,7 @@ export const DocumentsPage: React.FC = () => {
                 گزارش ارسال‌های بیمه
               </button>
             )}
-            {canPrintAppointment && (
+            {canViewAppointment && (
               <button
                 onClick={() => setSelectedTemplate('appointment_card')}
                 className={`px-3 py-1.5 rounded-xl font-medium transition-colors ${
@@ -237,7 +261,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         </div>
 
-        {((selectedTemplate === 'insurance_list' && canPrintInsuranceReport) || (selectedTemplate === 'insurance_report_form' && canPrintOfficialInsurance)) && (
+        {((selectedTemplate === 'insurance_list' && canViewInsuranceReport) || (selectedTemplate === 'insurance_report_form' && canViewOfficialInsurance)) && (
           <label className="flex items-center gap-2 text-[#B9B8C8]">
             شرکت بیمه برای چاپ
             <select value={selectedInsurerId || selectedInsurer?.id || ''} onChange={(event) => setSelectedInsurerId(event.target.value)} className="h-9 min-w-[180px] rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-xs text-[#F4F3F8]">
@@ -247,7 +271,7 @@ export const DocumentsPage: React.FC = () => {
             </select>
           </label>
         )}
-        {selectedTemplate !== 'insurance_list' && (
+        {selectedTemplate !== 'insurance_list' && canViewAnyPatientDocument && (
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -259,7 +283,7 @@ export const DocumentsPage: React.FC = () => {
             />
             <button
               onClick={handleSearch}
-              className="h-9 px-3.5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-semibold rounded-xl shrink-0"
+              className="h-9 px-3.5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl shrink-0"
             >
               بارگذاری
             </button>
@@ -275,15 +299,15 @@ export const DocumentsPage: React.FC = () => {
 
       {/* ===================== DOCUMENT PREVIEW (Styled as authentic Iranian medical paper) ===================== */}
       <div className="bg-[#171821] p-6 rounded-2xl flex justify-center">
-        {selectedTemplate !== 'insurance_list' && !activePatient ? (
+        {canViewAnyPatientDocument && selectedTemplate !== 'insurance_list' && !activePatient ? (
           <div className="w-full max-w-3xl rounded-2xl border border-dashed border-[#55586A] bg-[#242631] p-10 text-center space-y-3">
-            <FileText size={32} className="mx-auto text-[#8B5CF6]" />
+            <FileText size={32} className="mx-auto text-[#59A7F5]" />
             <h3 className="text-sm font-bold text-[#F4F3F8]">ابتدا پرونده بیمار را انتخاب کنید</h3>
             <p className="text-xs text-[#B9B8C8]">برای جلوگیری از نمایش اطلاعات نمونه یا بیمار اشتباه، پیش‌نمایش اسناد درمان و کارت نوبت فقط پس از انتخاب پرونده نمایش داده می‌شود.</p>
           </div>
         ) : null}
         {/* TEMPLATE 1: TREATMENT SHEET */}
-        {selectedTemplate === 'treatment_sheet' && canPrintTreatment && activePatient && (
+        {selectedTemplate === 'treatment_sheet' && canViewTreatmentSheet && activePatient && (
           <div className="print-surface w-full max-w-3xl bg-white text-slate-900 rounded-2xl p-8 shadow-2xl space-y-6 font-sans">
             {/* Letterhead Header */}
             <div className="flex items-center justify-between pb-4 border-b-2 border-slate-900">
@@ -384,7 +408,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
 
-        {selectedTemplate === 'insurance_report_form' && canPrintOfficialInsurance && activePatient && (
+        {selectedTemplate === 'insurance_report_form' && canViewOfficialInsurance && activePatient && (
           <section className="print-surface insurance-report-paper w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-black shadow-2xl p-[8mm] text-[9px] font-sans" dir="rtl">
             <header className="grid grid-cols-[1fr_2fr_1fr] items-center border-b border-black pb-2 mb-2">
               <div className="w-28 h-14 justify-self-start">
@@ -520,7 +544,7 @@ export const DocumentsPage: React.FC = () => {
         )}
 
         {/* TEMPLATE 2: INSURANCE LIST */}
-        {selectedTemplate === 'insurance_list' && canPrintInsuranceReport && (
+        {selectedTemplate === 'insurance_list' && canViewInsuranceReport && (
           <div className="print-surface insurance-report-batch w-full">
             {submittedInsuranceReportGroups.length === 0 ? (
               <div className="w-full max-w-3xl mx-auto bg-white text-slate-700 p-8 text-center rounded-xl">
@@ -615,7 +639,7 @@ export const DocumentsPage: React.FC = () => {
           </div>
         )}
         {/* TEMPLATE 3: APPOINTMENT CARD */}
-        {selectedTemplate === 'appointment_card' && canPrintAppointment && activePatient && (
+        {selectedTemplate === 'appointment_card' && canViewAppointment && activePatient && (
           <div className="print-surface w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4 font-sans border-2 border-purple-300">
             <div className="text-center pb-3 border-b border-purple-200">
               <h3 className="font-extrabold text-base text-purple-900">{clinicIdentity.name}</h3>

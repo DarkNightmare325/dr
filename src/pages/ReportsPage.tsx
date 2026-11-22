@@ -69,13 +69,12 @@ export const ReportsPage: React.FC = () => {
   // report grant opens the workspace; each source remains filtered by Context
   // and Main-process permissions before it reaches this page.
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') ||
-    hasPermission(currentUser, 'manage_expenses') ||
     hasPermission(currentUser, 'view_expenses');
   const canViewOrganizationInstallmentDues = canViewAllInstallments(currentUser);
   const canViewAnyReportSource = ([
     'view_accounting', 'view_appointments', 'view_treatments', 'view_all_treatments',
     'view_payments', 'view_all_payments', 'view_financial_balance',
-    'view_expenses', 'manage_expenses', 'view_insurance', 'manage_tariffs',
+    'view_expenses', 'view_insurance',
     'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
     'view_payroll', 'settle_doctors',
   ] as const).some(permission => hasPermission(currentUser, permission)) || canViewOrganizationInstallmentDues;
@@ -152,7 +151,7 @@ export const ReportsPage: React.FC = () => {
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
   const canViewReports = hasPermission(currentUser, 'view_reports');
-  const canPrintReports = canViewReports && hasPermission(currentUser, 'print_reports');
+  const canPrintReports = hasPermission(currentUser, 'print_documents') && canViewReports && hasPermission(currentUser, 'print_reports');
   const canExportReports = canViewReports && hasPermission(currentUser, 'export_reports');
 
   const csvCell = (value: unknown) => {
@@ -275,7 +274,7 @@ export const ReportsPage: React.FC = () => {
           {canPrintReports && <button
             type="button"
             onClick={() => printElement('.report-print-surface')}
-            className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+            className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
           >
             <Printer size={15} />
             <span>چاپ رسمی این گزارش (A4)</span>
@@ -367,11 +366,11 @@ export const ReportsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-4">
             {/* Section 14.15: Doctor Selector FIRST */}
             <div className="flex items-center gap-2">
-              <span className="text-[#8B5CF6] font-bold">انتخاب دندان‌پزشک معالج *:</span>
+              <span className="text-[#59A7F5] font-bold">انتخاب دندان‌پزشک معالج *:</span>
               <select
                 value={selectedDoctorId}
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="h-10 bg-[#343644] border border-[#8B5CF6] rounded-xl px-4 text-[#F4F3F8] font-bold cursor-pointer"
+                className="h-10 bg-[#343644] border border-[#59A7F5] rounded-xl px-4 text-[#F4F3F8] font-bold cursor-pointer"
               >
                 <option value="">-- انتخاب دندان‌پزشک --</option>
                 {doctors.map((d) => (
@@ -502,8 +501,8 @@ export const ReportsPage: React.FC = () => {
                 background: #fff !important;
               }
               .report-print-surface [data-daily-table] .text-\\[\\#2EC4A6\\],
-              .report-print-surface [data-daily-table] .text-\\[\\#8B5CF6\\],
-              .report-print-surface [data-daily-table] .text-\\[\\#9B70FA\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#59A7F5\\],
+              .report-print-surface [data-daily-table] .text-\\[\\#4B96E2\\],
               .report-print-surface [data-daily-table] .text-\\[\\#59A7F5\\],
               .report-print-surface [data-daily-table] .text-amber-400,
               .report-print-surface [data-daily-table] .text-\\[\\#EF5B6B\\] {
@@ -525,7 +524,7 @@ export const ReportsPage: React.FC = () => {
           {/* Letterhead */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] flex items-center justify-center font-bold">
+              <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center font-bold">
                 DS
               </div>
               <div>
@@ -573,7 +572,7 @@ export const ReportsPage: React.FC = () => {
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۶. جمع سهم بیماران</span>
-                <div className="text-sm font-bold text-[#8B5CF6] tabular-nums">{formatToman(totalTreatmentsPatientShare)} ریال</div>
+                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatToman(totalTreatmentsPatientShare)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۷. هزینه‌های روز</span>
@@ -602,7 +601,7 @@ export const ReportsPage: React.FC = () => {
           <div data-daily-table="appointments" data-print-visible={selectedDailyTables.includes('appointments')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
-                <Clock className="text-[#8B5CF6]" size={16} />
+                <Clock className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
                   جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailyAppointments.length)} نوبت)
                 </h3>
@@ -632,7 +631,7 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyAppointments.map((apt) => (
                       <tr key={apt.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 font-bold tabular-nums text-[#8B5CF6]">{toPersianDigits(apt.time)}</td>
+                        <td className="py-2.5 font-bold tabular-nums text-[#59A7F5]">{toPersianDigits(apt.time)}</td>
                         <td className="py-2.5 tabular-nums text-[#B9B8C8]">{toPersianDigits(apt.fileNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{apt.patientName}</td>
                         <td className="py-2.5 text-[#B9B8C8]">{apt.doctorName}</td>
@@ -662,7 +661,7 @@ export const ReportsPage: React.FC = () => {
           <div data-daily-table="treatments" data-print-visible={selectedDailyTables.includes('treatments')} className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <div className="flex items-center gap-2">
-                <FileText className="text-[#8B5CF6]" size={16} />
+                <FileText className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
                   جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailyTreatments.length)} مورد)
                 </h3>
@@ -693,9 +692,9 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyTreatments.map((t) => (
                       <tr key={t.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 tabular-nums text-[#8B5CF6] font-semibold">{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-2.5 tabular-nums text-[#59A7F5] font-semibold">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{t.patientName}</td>
-                        <td className="py-2.5 font-bold text-[#9B70FA] tabular-nums">
+                        <td className="py-2.5 font-bold text-[#4B96E2] tabular-nums">
                           <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-2.5 text-[#F4F3F8]">{t.serviceName}</td>
@@ -752,7 +751,7 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyRealPayments.map((p) => (
                       <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-mono text-[#59A7F5] font-bold">{toPersianDigits(p.receiptNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
                         <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(p.fileNumber)}</td>
                         <td className="py-2.5">
@@ -805,7 +804,7 @@ export const ReportsPage: React.FC = () => {
                   ) : (
                     dailyDiscountsAndZeros.map((p) => (
                       <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                        <td className="py-2.5 font-mono text-[#8B5CF6] font-bold">{toPersianDigits(p.receiptNumber)}</td>
+                        <td className="py-2.5 font-mono text-[#59A7F5] font-bold">{toPersianDigits(p.receiptNumber)}</td>
                         <td className="py-2.5 font-bold text-[#F4F3F8]">{p.patientName}</td>
                         <td className="py-2.5">
                           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
@@ -962,15 +961,15 @@ export const ReportsPage: React.FC = () => {
       {selectedReportType === 'doctor' && (
         <div className="space-y-5">
           {/* Doctor Header & Settlement Summary */}
-          <div className="bg-[#242631] border border-[#8B5CF6]/40 rounded-2xl p-5 shadow-lg space-y-4">
+          <div className="bg-[#242631] border border-[#59A7F5]/40 rounded-2xl p-5 shadow-lg space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-[#30323E]">
               <div>
-                <span className="text-[11px] text-[#8B5CF6] font-bold">صورت عملکرد و کارانه پزشک معالج:</span>
+                <span className="text-[11px] text-[#59A7F5] font-bold">صورت عملکرد و کارانه پزشک معالج:</span>
                 <h3 className="text-base font-bold text-[#F4F3F8] mt-0.5">
                   {currentSelectedDoctor?.fullName} — {selectedMonth}
                 </h3>
                 <span className="text-xs text-[#85869A]">
-                  مدل پرداخت: کارانه درصدی معادل <strong className="text-[#8B5CF6]">{toPersianDigits(commissionPercent)}٪</strong> از خالص خدمات انجام شده
+                  مدل پرداخت: کارانه درصدی معادل <strong className="text-[#59A7F5]">{toPersianDigits(commissionPercent)}٪</strong> از خالص خدمات انجام شده
                 </span>
               </div>
 
@@ -1054,9 +1053,9 @@ export const ReportsPage: React.FC = () => {
                     doctorTreatments.map((t) => (
                       <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                         <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(t.dateJalali)}</td>
-                        <td className="py-3 tabular-nums font-semibold text-[#8B5CF6]">{toPersianDigits(t.fileNumber)}</td>
+                        <td className="py-3 tabular-nums font-semibold text-[#59A7F5]">{toPersianDigits(t.fileNumber)}</td>
                         <td className="py-3 font-bold text-[#F4F3F8]">{t.patientName}</td>
-                        <td className="py-3 font-bold text-[#9B70FA] tabular-nums">
+                        <td className="py-3 font-bold text-[#4B96E2] tabular-nums">
                           <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-3 text-[#F4F3F8]">{t.serviceName}</td>
@@ -1126,7 +1125,7 @@ export const ReportsPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {debtorPatients.map((p) => (
                   <tr key={p.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
+                    <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{p.firstName} {p.lastName}</td>
                     <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>

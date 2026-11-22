@@ -1,7 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission } from './authorization';
-import type { InstallmentPlan, User } from '../types';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasAnyPermission, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
+import type { InstallmentPlan, Patient, Permission, User } from '../types';
+type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
+
+test('inventory export permission opens catalogue access without granting inventory mutations', () => {
+  const exporter: TestPermissionSubject = { role: 'accountant', permissions: ['export_inventory'] };
+  assert.equal(canAccessClinicModule(exporter, 'inventory'), true);
+  assert.equal(canAssignPermission('export_inventory'), true);
+  assert.equal(canViewDocumentTemplate(exporter, 'treatment_sheet'), false);
+});
+
+test('insurance service permissions open the insurance workflow independently', () => {
+  for (const permission of (['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'] as const)) {
+    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance'), true, permission);
+    assert.equal(canAccessClinicModule({ role: 'insurance_manager', permissions: [permission] }, 'insurance_services'), true, permission);
+  }
+});
+
+test('view_documents grants read-only previews only when the source data is also authorized', () => {
+  const documentOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents'] };
+  assert.equal(canAccessDocumentsModule(documentOnly), true);
+  assert.equal(canViewDocumentTemplate(documentOnly, 'treatment_sheet'), false);
+  assert.equal(canPrintDocumentTemplate(documentOnly, 'treatment_sheet'), false);
+
+  const previewOnly: TestPermissionSubject = { role: 'receptionist', permissions: ['view_documents', 'view_patients', 'view_treatments', 'view_financial_balance'] };
+  assert.equal(canAccessDocumentsModule(previewOnly), true);
+  assert.equal(canViewDocumentTemplate(previewOnly, 'treatment_sheet'), true);
+  assert.equal(canPrintDocumentTemplate(previewOnly, 'treatment_sheet'), false);
+  assert.equal(canViewDocumentTemplate(previewOnly, 'appointment_card'), false);
+
+  const printer: TestPermissionSubject = { role: 'receptionist', permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'] };
+  assert.equal(canViewDocumentTemplate(printer, 'treatment_sheet'), true);
+  assert.equal(canPrintDocumentTemplate(printer, 'treatment_sheet'), true);
+});
+
+test('insurance report preview and print require patient, insurance, treatment and financial access', () => {
+  const insuranceOnly: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_documents', 'print_documents', 'print_insurance_services'] };
+  assert.equal(canViewDocumentTemplate(insuranceOnly, 'insurance_report_form'), false);
+  assert.equal(canPrintDocumentTemplate(insuranceOnly, 'insurance_report_form'), false);
+
+  const missingFinance: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_documents', 'print_documents', 'print_insurance_services'] };
+  assert.equal(canViewDocumentTemplate(missingFinance, 'insurance_report_form'), false);
+  assert.equal(canPrintDocumentTemplate(missingFinance, 'insurance_report_form'), false);
+
+  const previewOnly: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'view_documents'] };
+  assert.equal(canViewDocumentTemplate(previewOnly, 'insurance_report_form'), true);
+  assert.equal(canPrintDocumentTemplate(previewOnly, 'insurance_report_form'), false);
+
+  const printer: TestPermissionSubject = { role: 'insurance_manager', permissions: ['view_patients', 'view_insurance', 'view_treatments', 'view_financial_balance', 'print_documents', 'print_insurance_services'] };
+  assert.equal(canViewDocumentTemplate(printer, 'insurance_report_form'), true);
+  assert.equal(canPrintDocumentTemplate(printer, 'insurance_report_form'), true);
+});
+
+test('treatment action grants open the patient-record workflow while modifiers do not grant standalone access', () => {
+  for (const permission of (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const)) {
+    const user: TestPermissionSubject = { role: 'doctor', permissions: [permission] };
+    assert.equal(canAccessClinicModule(user, 'patients'), true, permission);
+    assert.equal(canAccessClinicModule(user, 'treatments'), true, permission);
+    assert.equal(canAccessPatientRecords(user), true, permission);
+  }
+  for (const permission of (['view_hidden_treatments', 'view_insurance_only_treatments', 'manage_hidden_treatments'] as const)) {
+    const user = { role: 'doctor', permissions: [permission] };
+    assert.equal(canAccessClinicModule(user, 'patients'), false, permission);
+    assert.equal(canAccessClinicModule(user, 'treatments'), false, permission);
+  }
+});
 
 test('hidden-treatment management is explicit and independent from insurance viewing', () => {
   assert.equal(canManageHiddenTreatments({ role: 'manager', permissions: [] }), true);
@@ -21,6 +85,9 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('create_users'), 'manager-only');
   assert.equal(getPermissionAssignmentRestriction('manage_settings'), 'manager-only');
   assert.equal(getPermissionAssignmentRestriction('manage_accounting'), 'unavailable');
+  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
+    assert.equal(getPermissionAssignmentRestriction(permission), null, permission + ' must be assignable');
+  }
   assert.equal(getPermissionAssignmentRestriction('record_audit_events'), 'system-only');
 });
 
@@ -52,13 +119,45 @@ test('feature supervisors can enter settings without inheriting general settings
   assert.equal(hasPermission(supervisor, 'view_users'), false);
 });
 
+test('multi-permission UI gates enforce the central permission policy', () => {
+  const employee = {
+    role: 'doctor',
+    permissions: ['approve_appointments', 'manage_settings', 'view_national_id'],
+  } as const;
+  assert.equal(hasAnyPermission(employee, ['approve_appointments', 'manage_settings']), false);
+  assert.equal(hasAnyPermission(employee, ['approve_appointments', 'view_national_id']), true);
+  assert.equal(hasAnyPermission(null, ['view_staff', 'view_shifts']), false);
+  assert.equal(hasAnyPermission({ role: 'manager', permissions: [] }, ['manage_settings']), true);
+});
+
 test('manager retains full operational access', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
+});
+
+test('retired appointment approval permission cannot open patient or appointment workflows', () => {
+  const legacyApprover = { role: 'receptionist', permissions: ['approve_appointments'] };
+  assert.equal(hasPermission(legacyApprover, 'approve_appointments'), false);
+  assert.equal(canAccessClinicModule(legacyApprover, 'appointments'), false);
+  assert.equal(canAccessPatientRecords(legacyApprover), false);
 });
 
 test('users can perform only explicitly granted actions', () => {
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'create_appointments'), true);
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'manage_expenses'), false);
+});
+
+test('stale or non-delegable management permissions fail closed', () => {
+  const stale = { role: 'accountant', permissions: [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+    'manage_settings', 'create_users', 'record_audit_events',
+  ] };
+  for (const permission of [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+    'manage_settings', 'create_users', 'record_audit_events',
+  ] as const) assert.equal(hasPermission(stale, permission), false, permission);
+  assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'manage_settings'), true);
 });
 
 test('technical administrators do not inherit financial permissions', () => {
@@ -68,7 +167,7 @@ test('technical administrators do not inherit financial permissions', () => {
 
 
 test('restricted reception access can record installment payments but cannot manage plans', () => {
-  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] };
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['pay_installments', 'create_payments'] };
   assert.equal(canRecordInstallmentPayment(receptionist), true);
   assert.equal(canManageInstallments(receptionist), false);
 });
@@ -102,20 +201,24 @@ test('restricted payment view exposes only unpaid balances and hides schedule an
     { id: 'i1', amount: 3000, paidAmount: 1000, status: 'unpaid', dueDate: '' },
     { id: 'i2', amount: 3000, paidAmount: 0, status: 'unpaid', dueDate: '' },
   ]);
+  const deletionProjection = redactInstallmentPlanForRestrictedPayment(plan, true);
+  assert.deepEqual(deletionProjection.installments.map(item => item.id), ['i1', 'i2', 'i3']);
+  assert.equal(deletionProjection.installments[2].status, 'paid');
 });
 
-test('creating installment plans does not grant permission to pay installments', () => {
+test('creating installment plans does not grant payment rights and retired flags are inert', () => {
   assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['create_installment_plans', 'create_payments'] }), false);
   assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['pay_installments', 'create_payments'] }), true);
-  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), false);
   assert.equal(canRecordInstallmentPayment({ role: 'manager', permissions: [] }), true);
 });
 
-test('installment management follows explicit permissions regardless of job title', () => {
+test('installment creation requires its explicit grant regardless of job title', () => {
   assert.equal(canManageInstallments({ role: 'accountant', permissions: [] }), false);
-  assert.equal(canManageInstallments({ role: 'accountant', permissions: ['manage_installments'] }), true);
+  assert.equal(canManageInstallments({ role: 'accountant', permissions: ['create_installment_plans'] }), true);
   assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), false);
-  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), true);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), false);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['create_installment_plans'] }), true);
 });
 
 
@@ -164,6 +267,8 @@ test('document printing requires patient access and permission for the selected 
     permissions: ['print_documents', 'print_treatments', 'view_patients', 'view_treatments', 'view_financial_balance'],
   };
   assert.equal(canAccessDocumentsModule(printerOnly), false);
+  assert.equal(canAccessDocumentsModule({ role: 'receptionist', permissions: ['view_documents', 'view_appointments'] }), false);
+  assert.equal(canAccessDocumentsModule({ role: 'receptionist', permissions: ['print_appointments', 'view_appointments'] }), false);
   assert.equal(canPrintDocumentTemplate(printerOnly, 'insurance_list'), false);
   assert.equal(canAccessDocumentsModule(appointmentReceptionist), true);
   assert.equal(canPrintDocumentTemplate(appointmentReceptionist, 'appointment_card'), true);
@@ -179,6 +284,15 @@ test('discounts require a dedicated permission for non-manager users', () => {
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'manage_discounts'), false);
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_payments', 'manage_discounts'] }, 'manage_discounts'), true);
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'manage_discounts'), true);
+});
+
+test('zero-receipt permission does not grant general discount authority', () => {
+  const receptionist: Pick<User, 'role' | 'permissions'> = {
+    role: 'receptionist',
+    permissions: ['create_payments', 'create_zero_discount_receipts'],
+  };
+  assert.equal(hasPermission(receptionist, 'create_zero_discount_receipts'), true);
+  assert.equal(hasPermission(receptionist, 'manage_discounts'), false);
 });
 
 test('viewing the complete patient list does not grant access to full national IDs', () => {
@@ -333,6 +447,7 @@ test('patient projections hide national ID, insurance, clinical and financial de
     registrationDateJalali: '1405/01/01',
     lastVisitJalali: '1405/01/02',
     balance: 250000,
+    installmentBalance: 125000,
     isActive: true,
     notes: 'یادداشت پزشکی',
   };
@@ -345,6 +460,14 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(receptionist.address, undefined);
   assert.equal(receptionist.drugAllergies, undefined);
   assert.equal(receptionist.balance, 0);
+  assert.equal(receptionist.installmentBalance, 0);
+
+  const balanceViewer = redactPatientForPermission(
+    { role: 'receptionist', permissions: ['view_patients', 'view_patient_payment_balance'] },
+    basePatient,
+  );
+  assert.equal(balanceViewer.balance, 250000);
+  assert.equal(balanceViewer.installmentBalance, 125000);
 
   const doctor = redactPatientForPermission(
     { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id'] },
@@ -434,6 +557,7 @@ test('patient context selection requires access through a patient-related module
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_appointments'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_payments'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['create_installment_plans'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['delete_payments'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_staff'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'accountant', permissions: ['view_accounting'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
@@ -528,8 +652,10 @@ test('accounting readers can reconcile claims and receipts without seeing the fu
   const accountant: Pick<User, 'role' | 'permissions'> = {
     role: 'accountant', permissions: ['view_accounting'],
   };
-  assert.equal(canViewInsuranceWorklist(accountant), true);
-  assert.equal(canViewInsuranceReceipts(accountant), true);
+  assert.equal(canViewInsuranceWorklist(accountant), false,
+    'accounting summary access does not grant the patient-level insurance claim worklist');
+  assert.equal(canViewInsuranceReceipts(accountant), true,
+    'accounting can reconcile redacted insurance receipt amounts');
   assert.equal(canViewInsuranceReferralPatients(accountant), false);
 });
 
@@ -552,18 +678,44 @@ test('claim submitters may update referral fields through the dedicated workflow
 });
 
 
-test('legacy manage_tariffs permission retains its historical insurance worklist visibility', () => {
-  const legacy: Pick<User, 'role' | 'permissions'> = {
-    role: 'accountant', permissions: ['manage_tariffs'],
-  };
-  assert.equal(canAccessPatientRecords(legacy), true);
-  assert.equal(canViewInsuranceWorklist(legacy), true);
-  assert.equal(canViewInsuranceReferralPatients(legacy), true);
-  assert.equal(canViewInsuranceReceipts(legacy), true);
+test('referral letters can be viewed, created, edited and deleted with independent permissions', () => {
+  const patient = {
+    id: 'p-ref', fileNumber: 41, nationalId: '1234567890', firstName: 'A', lastName: 'B', gender: '', mobile: '',
+    primaryDoctorId: '', primaryDoctorName: '', imagingHandedToReception: false, registrationDateJalali: '1405/08/29',
+    lastVisitJalali: '', balance: 0, isActive: true,
+    insuranceNumber: 'INS-SECRET',
+    referralLetters: [{ id: 'ref-1', number: 'R-1', insurerId: 'i-1', insurerName: 'Insurer', dateJalali: '1405/08/29' }],
+  } as unknown as import('../types').Patient;
+  const readOnly: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_referral_letters'] };
+  const creator: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['create_referral_letters'] };
+  const editor: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_referral_letters'] };
+  const deleter: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['delete_referral_letters'] };
+  for (const user of [readOnly, creator, editor, deleter]) {
+    const projected = redactPatientForPermission(user, patient);
+    assert.equal(projected.referralLetters?.[0].number, 'R-1');
+    assert.equal(projected.insuranceNumber, undefined);
+    assert.equal(projected.nationalId, '**********');
+    assert.equal(canAccessPatientRecords(user), true);
+    assert.equal(canAccessClinicModule(user, 'patients'), true);
+  }
+  assert.deepEqual(filterPatientUpdatesByPermission(readOnly, { referralLetters: [] }), {});
+  assert.deepEqual(filterPatientUpdatesByPermission(creator, { referralLetters: [] }), { referralLetters: [] });
+  assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }), { referralLetters: [] });
+  assert.deepEqual(filterPatientUpdatesByPermission(deleter, { referralLetters: [] }), { referralLetters: [] });
 });
 
+test('tariff-specific permissions open tariff workflows without patient or insurance-claim access', () => {
+  const tariffOperator: Pick<User, 'role' | 'permissions'> = {
+    role: 'accountant', permissions: ['view_tariffs'],
+  };
+  assert.equal(canAccessClinicModule(tariffOperator, 'insurance'), true);
+  assert.equal(canAccessPatientRecords(tariffOperator), false);
+  assert.equal(canViewInsuranceWorklist(tariffOperator), false);
+  assert.equal(canViewInsuranceReferralPatients(tariffOperator), false);
+  assert.equal(canViewInsuranceReceipts(tariffOperator), false);
+});
 
-test('legacy manage_tariffs permission keeps insurance referral details visible in the client projection', () => {
+test('manage_tariffs does not expose patient insurance fields or authorize referral edits', () => {
   const patient = {
     id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B',
     gender: '', mobile: '', primaryDoctorId: '', primaryDoctorName: '',
@@ -575,11 +727,11 @@ test('legacy manage_tariffs permission keeps insurance referral details visible 
       dateJalali: '1405/08/29', createdAtJalali: '1405/08/29',
     }],
   } as unknown as import('../types').Patient;
-  const projection = redactPatientForPermission({
-    role: 'accountant', permissions: ['manage_tariffs'],
-  }, patient);
-  assert.equal(projection.insuranceNumber, 'INS-1');
-  assert.equal(projection.referralLetters?.[0].number, 'R-1');
+  const tariffManager = { role: 'accountant', permissions: ['manage_tariffs'] };
+  const projection = redactPatientForPermission(tariffManager, patient);
+  assert.equal(projection.insuranceNumber, undefined);
+  assert.equal(projection.referralLetters, undefined);
+  assert.deepEqual(filterPatientUpdatesByPermission(tariffManager, { referralLetters: [] }), {});
 });
 
 
@@ -816,6 +968,10 @@ test('payment projection combines today receipts with historical payroll-only de
     { role: 'accountant', permissions: ['view_all_payments'] }, rows, '1405/08/29',
   );
   assert.deepEqual(allHistory, rows);
+  const deleteOnly = projectPaymentRecordsForPermission(
+    { role: 'receptionist', permissions: ['delete_payments'] }, rows, '۱۴۰۵/۰۸/۲۹',
+  );
+  assert.deepEqual(deleteOnly.map(item => item.id), ['today-receipt']);
 });
 
 
@@ -880,11 +1036,14 @@ test('payment-only patient balance permission does not grant accounting or full 
   const patient = {
     id: 'balance-only-patient', fileNumber: 72, nationalId: '0012345678',
     firstName: 'نام', lastName: 'بیمار', gender: 'زن', address: 'نشانی محرمانه',
-    mobile: '09120000000', balance: 425000, isActive: true,
+    mobile: '09120000000', balance: 425000, installmentBalance: 138000, isActive: true,
   } as unknown as import('../types').Patient;
 
   const projected = redactPatientForPermission(user, patient);
   assert.equal(projected.balance, 425000);
+  assert.equal(projected.installmentBalance, 138000);
+  assert.equal(canViewPatientAccountBalances(user), true);
+  assert.equal(canViewPatientAccountBalances({ role: 'receptionist', permissions: ['view_patients'] }), false);
   assert.equal(projected.address, undefined);
   assert.equal(projected.mobile, '');
   assert.equal(projected.nationalId, '**********');
@@ -892,4 +1051,61 @@ test('payment-only patient balance permission does not grant accounting or full 
   assert.equal(canAccessClinicModule(user, 'payments'), true);
   assert.equal(canAccessClinicModule(user, 'accounting'), false);
   assert.equal(canAccessClinicModule(user, 'patients'), false);
+});
+
+
+test('receptionists cannot access the dashboard even when a stale grant remains', () => {
+  const receptionist: TestPermissionSubject = {
+    role: 'receptionist',
+    permissions: ['view_dashboard', 'view_patients'],
+  };
+  assert.equal(hasPermission(receptionist, 'view_dashboard'), false);
+  assert.equal(canAccessClinicModule(receptionist, 'dashboard'), false);
+  assert.equal(canAccessClinicModule(receptionist, 'patients'), true);
+});
+
+
+test('receptionists with the new role grant can see full patient national IDs', () => {
+  const receptionist: TestPermissionSubject = {
+    role: 'receptionist',
+    permissions: ['view_patients', 'view_national_id'],
+  };
+  const patient = {
+    id: 'national-id-patient',
+    fileNumber: 19,
+    nationalId: '0012345678',
+    firstName: 'نام',
+    lastName: 'بیمار',
+    gender: 'زن',
+    isActive: true,
+    balance: 0,
+  } as unknown as import('../types').Patient;
+
+  assert.equal(redactPatientForPermission(receptionist, patient).nationalId, '0012345678');
+});
+
+
+test('insurance viewing and claim submission do not expose referral letters without referral permission', () => {
+  const patient = {
+    id: 'patient-1',
+    referralLetters: [{ id: 'letter-1', number: 'R-100', insurerId: 'insurer-1' }],
+  } as unknown as Patient;
+
+  const insuranceViewer = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['view_insurance'] },
+    patient,
+  );
+  assert.equal(Object.hasOwn(insuranceViewer, 'referralLetters'), false);
+
+  const claimsSubmitter = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['submit_insurance_claims'] },
+    patient,
+  );
+  assert.equal(Object.hasOwn(claimsSubmitter, 'referralLetters'), false);
+
+  const referralViewer = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['view_referral_letters'] },
+    patient,
+  );
+  assert.deepEqual(referralViewer.referralLetters, patient.referralLetters);
 });

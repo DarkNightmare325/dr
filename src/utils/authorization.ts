@@ -2,7 +2,7 @@ import type { Appointment, InstallmentPlan, PaymentRecord, Permission, Patient, 
 import permissionRegistry from '../../shared/permission-registry.json';
 import permissionPolicy from '../../shared/permission-policy.json';
 
-type PermissionSubject = (Pick<User, 'role'> & { permissions: readonly Permission[] }) | null | undefined;
+type PermissionSubject = ({ role: string; permissions: readonly string[] }) | null | undefined;
 
 export function isKnownPermission(permission: string): permission is Permission {
   return Object.prototype.hasOwnProperty.call(permissionRegistry.permissions, permission);
@@ -27,32 +27,53 @@ export function getPermissionAssignmentRestriction(permission: string): 'manager
   return null;
 }
 
+/** Evaluate alternative grants through the same policy gate as a single action. */
+export function hasAnyPermission(user: PermissionSubject, permissions: readonly Permission[]): boolean {
+  return permissions.some(permission => hasPermission(user, permission));
+}
+
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   if (!isKnownPermission(permission)) return false;
-  return user?.role === 'manager' || Boolean(user?.permissions?.includes(permission));
+  if (user?.role === 'manager') return true;
+  // Old/manual grants cannot bypass policy restrictions even before migration
+  // or when a renderer supplies a stale permission snapshot.
+  if (MANAGER_ONLY_PERMISSIONS.has(permission) ||
+      UNAVAILABLE_PERMISSIONS.has(permission) ||
+      SYSTEM_ONLY_PERMISSIONS.has(permission)) return false;
+  if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
+  return Boolean(user?.permissions?.includes(permission));
+}
+
+/** View only the current debt and installment balances, without granting accounting access. */
+export function canViewPatientAccountBalances(user: PermissionSubject): boolean {
+  return hasPermission(user, 'view_financial_balance') ||
+    hasPermission(user, 'view_patient_payment_balance');
 }
 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   dashboard: ['view_dashboard'],
-  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance'],
-  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
+  patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'view_treatments', 'view_all_treatments',
+    'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'],
+  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments'],
   treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
-    'view_dental_chart', 'edit_dental_chart', 'view_hidden_treatments', 'manage_hidden_treatments',
-    'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments'],
-  payments: ['view_payments', 'view_all_payments', 'create_payments', 'edit_payments', 'void_payments', 'approve_payments',
+    'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],
+  payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
     'view_installments', 'view_all_installments', 'view_patient_installments', 'create_installment_plans',
-    'manage_installments', 'manage_installments_restricted', 'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
-  insurance: ['view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
+    'pay_installments', 'void_installment_plans', 'edit_installment_plans'],
+  insurance: ['view_insurance', 'view_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance',
     'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+    'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
     'submit_insurance_claims', 'receive_insurance_payments'],
-  accounting: ['view_accounting', 'manage_expenses', 'view_expenses', 'create_expenses', 'edit_expenses',
+  insurance_services: ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'],
+  accounting: ['view_accounting', 'view_expenses', 'create_expenses', 'edit_expenses',
     'delete_expenses', 'approve_expenses', 'settle_doctors', 'view_payroll',
     'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  staff: ['view_staff', 'manage_staff', 'create_staff', 'edit_staff', 'delete_staff',
-    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+  staff: ['view_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_users', 'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments',
     'create_payroll_payments', 'edit_payroll', 'approve_payroll'],
-  inventory: ['view_inventory', 'view_inventory_transactions', 'manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'],
+  inventory: ['view_inventory', 'view_inventory_transactions', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory', 'export_inventory'],
   reports: ['view_reports'],
 };
 
@@ -130,13 +151,16 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_patients',
   'view_all_patients',
   'edit_patients',
+  'view_referral_letters',
+  'create_referral_letters',
+  'edit_referral_letters',
+  'delete_referral_letters',
   'view_financial_balance',
   'view_appointments',
   'create_appointments',
   'edit_appointments',
   'cancel_appointments',
   'delete_appointments',
-  'approve_appointments',
   'view_treatments',
   'view_all_treatments',
   'view_hidden_treatments',
@@ -153,20 +177,17 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_payments',
   'create_payments',
   'edit_payments',
-  'void_payments',
+  'delete_payments',
   'approve_payments',
   'create_installment_plans',
   'edit_installment_plans',
   'void_installment_plans',
-  'manage_installments',
-  'manage_installments_restricted',
   'view_patient_installments',
   'view_installments',
   'view_all_installments',
   'pay_installments',
   'approve_installments',
   'view_insurance',
-  'manage_tariffs',
   'submit_insurance_claims',
   'manage_discounts',
 ];
@@ -179,8 +200,6 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
 
 export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
-    hasPermission(user, 'view_accounting') ||
-    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims') ||
     hasPermission(user, 'approve_insurance') ||
     hasPermission(user, 'receive_insurance_payments');
@@ -188,14 +207,12 @@ export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
 
 export function canViewInsuranceReferralPatients(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
-    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'submit_insurance_claims');
 }
 
 export function canViewInsuranceReceipts(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
     hasPermission(user, 'view_accounting') ||
-    hasPermission(user, 'manage_tariffs') ||
     hasPermission(user, 'approve_insurance') ||
     hasPermission(user, 'receive_insurance_payments');
 }
@@ -209,28 +226,31 @@ export function canManageHiddenTreatments(user: PermissionSubject): boolean {
 }
 
 export function canManageInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'create_installment_plans');
+  return hasPermission(user, 'create_installment_plans');
 }
 
 export function canRecordInstallmentPayment(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments');
+  return hasPermission(user, 'pay_installments');
 }
 
 export function canViewAllInstallments(user: PermissionSubject): boolean {
-  return hasPermission(user, 'manage_installments') || hasPermission(user, 'view_installments') || hasPermission(user, 'view_all_installments');
+  return hasPermission(user, 'view_installments') || hasPermission(user, 'view_all_installments');
 }
 
 /** Restricted payment entry receives only the balances required to record a payment. */
-export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan): InstallmentPlan {
+export function redactInstallmentPlanForRestrictedPayment(plan: InstallmentPlan, includePaidForDeletion = false): InstallmentPlan {
   const payableInstallments = plan.installments
-    .filter((item) => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) && item.amount > item.paidAmount)
+    .filter((item) => Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) &&
+      (item.amount > item.paidAmount || (includePaidForDeletion && item.paidAmount > 0)))
     .map((item) => ({
       id: item.id,
       installmentIndex: item.installmentIndex,
       dueDateJalali: '',
       amount: item.amount,
       paidAmount: item.paidAmount,
-      status: 'unpaid' as const,
+      status: (includePaidForDeletion
+        ? (item.paidAmount >= item.amount ? 'paid' : item.paidAmount > 0 ? 'partial' : 'unpaid')
+        : 'unpaid') as InstallmentPlan['installments'][number]['status'],
     }));
   return {
     id: plan.id,
@@ -258,13 +278,33 @@ const DOCUMENT_TEMPLATE_PERMISSION: Record<DocumentTemplate, Permission> = {
   appointment_card: 'print_appointments',
 };
 
+/** The insurance report exposes patient identity, treatment details and financial shares. */
+function canReadInsuranceReportData(user: PermissionSubject): boolean {
+  return hasPermission(user, 'view_patients') &&
+    hasPermission(user, 'view_insurance') &&
+    hasPermission(user, 'view_treatments') &&
+    hasPermission(user, 'view_financial_balance');
+}
+
 /** Printing requires both a print grant and permission to read the source data. */
 export function canPrintDocumentTemplate(user: PermissionSubject, template: DocumentTemplate): boolean {
   if (!hasPermission(user, 'print_documents') || !hasPermission(user, DOCUMENT_TEMPLATE_PERMISSION[template])) return false;
   if (template === 'insurance_list') return hasPermission(user, 'view_insurance');
-  if (template === 'insurance_report_form') {
-    return hasPermission(user, 'view_patients') && hasPermission(user, 'view_insurance');
+  if (template === 'insurance_report_form') return canReadInsuranceReportData(user);
+  if (template === 'appointment_card') {
+    return hasPermission(user, 'view_patients') && hasPermission(user, 'view_appointments');
   }
+  return hasPermission(user, 'view_patients') &&
+    hasPermission(user, 'view_treatments') &&
+    hasPermission(user, 'view_financial_balance');
+}
+
+/** Previewing documents is separate from printing and still requires access to the underlying data. */
+export function canViewDocumentTemplate(user: PermissionSubject, template: DocumentTemplate): boolean {
+  if (canPrintDocumentTemplate(user, template)) return true;
+  if (!hasPermission(user, 'view_documents')) return false;
+  if (template === 'insurance_list') return hasPermission(user, 'view_insurance');
+  if (template === 'insurance_report_form') return canReadInsuranceReportData(user);
   if (template === 'appointment_card') {
     return hasPermission(user, 'view_patients') && hasPermission(user, 'view_appointments');
   }
@@ -274,9 +314,16 @@ export function canPrintDocumentTemplate(user: PermissionSubject, template: Docu
 }
 
 export function canAccessDocumentsModule(user: PermissionSubject): boolean {
-  if (hasPermission(user, 'view_documents')) return true;
-  return (['insurance_report_form', 'insurance_list', 'appointment_card'] as const)
-    .some((template) => canPrintDocumentTemplate(user, template));
+  const templates = ['treatment_sheet', 'insurance_report_form', 'insurance_list', 'appointment_card'] as const;
+  const hasDocumentSourceAccess = (
+    ['view_patients', 'view_treatments', 'view_financial_balance', 'view_appointments', 'view_insurance'] as const
+  ).some((permission) => hasPermission(user, permission));
+
+  // view_documents alone opens the read-only documents workspace, but it never
+  // exposes a preview. Once the user has source-data permissions, at least one
+  // complete template-specific data authorization is required.
+  if (hasPermission(user, 'view_documents') && !hasDocumentSourceAccess) return true;
+  return templates.some((template) => canViewDocumentTemplate(user, template));
 }
 
 
@@ -305,7 +352,8 @@ export function filterPatientUpdatesByPermission(
     Object.entries(updates).filter(([field]) => {
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
-        return hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs') || hasPermission(user, 'submit_insurance_claims');
+        return hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
+          hasPermission(user, 'delete_referral_letters') || hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
@@ -354,14 +402,17 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   if (user?.role === 'manager') return patient;
 
   const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
-  const canViewInsurance = hasPermission(user, 'view_insurance') || hasPermission(user, 'manage_tariffs');
+  const canViewInsurance = hasPermission(user, 'view_insurance');
+  const canViewReferralLetters = hasPermission(user, 'view_referral_letters') ||
+    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
+    hasPermission(user, 'delete_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
-    hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
+    hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments');
   const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
   const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
 
@@ -380,7 +431,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     acquaintance: canViewPatients ? patient.acquaintance : undefined,
     referrer: canViewPatients ? patient.referrer : undefined,
     ...(canViewInsurance && patient.insuranceNumber !== undefined ? { insuranceNumber: patient.insuranceNumber } : {}),
-    ...((canViewInsurance || hasPermission(user, 'submit_insurance_claims')) && patient.referralLetters !== undefined
+    ...(canViewReferralLetters && patient.referralLetters !== undefined
       ? { referralLetters: patient.referralLetters }
       : canViewTreatmentReferralLimits && patient.referralLetters !== undefined
         ? {
@@ -403,6 +454,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.balance : 0,
+    installmentBalance: canViewFinancialBalance || canViewPatientPaymentBalance ? patient.installmentBalance : 0,
   };
 }
 
@@ -417,7 +469,7 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 export function projectAppointmentsForPermission(user: PermissionSubject, appointments: Appointment[]): Appointment[] {
   if (user?.role === 'manager') return appointments;
   const canReadPatientAppointments = ([
-    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments',
   ] as const).some(permission => hasPermission(user, permission));
   if (canReadPatientAppointments) return appointments;
 
@@ -489,7 +541,7 @@ export function projectPaymentRecordsForPermission(
   if (canViewAll) return payments;
 
   const canViewToday = hasPermission(user, 'view_payments') || hasPermission(user, 'edit_payments') ||
-    hasPermission(user, 'void_payments') || hasPermission(user, 'approve_payments');
+    hasPermission(user, 'delete_payments') || hasPermission(user, 'approve_payments');
   const payrollDeductions = filterPayrollDiscountPayments(user, payments);
   if (!canViewToday) return payrollDeductions;
 
@@ -539,8 +591,8 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     hasPermission(user, 'edit_payroll') ||
     hasPermission(user, 'approve_payroll') ||
     (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
-  const canManageStaff = hasPermission(user, 'manage_staff');
-  const canViewContact = hasPermission(user, 'view_staff') || hasPermission(user, 'edit_staff') || canManageStaff;
+  const canEditStaff = hasPermission(user, 'edit_staff');
+  const canViewContact = hasPermission(user, 'view_staff') || canEditStaff;
   const canViewBankInfo = hasPermission(user, 'view_payroll') || hasPermission(user, 'edit_payroll') ||
     (hasPermission(user, 'settle_doctors') && staff.role === 'doctor');
 
@@ -548,7 +600,7 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
     ...staff,
     nationalId: hasPermission(user, 'view_national_id') ? staff.nationalId : '',
     phone: canViewContact ? staff.phone : '',
-    notes: canManageStaff ? staff.notes : undefined,
+    notes: canEditStaff ? staff.notes : undefined,
     payModel: canViewPayroll ? staff.payModel : 'fixed',
     baseRate: canViewPayroll ? staff.baseRate : 0,
     overtimeRate: canViewPayroll ? staff.overtimeRate : undefined,
@@ -567,14 +619,14 @@ export function redactStaffForPermission(user: PermissionSubject, staff: Staff):
 export function canReadStaffCollection(user: PermissionSubject): boolean {
   if (user?.role === 'manager') return true;
   const permissions: Permission[] = [
-    'view_staff', 'manage_staff', 'edit_staff', 'delete_staff',
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_staff', 'edit_staff', 'delete_staff',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
     'settle_doctors',
     'select_doctors', 'select_assistants',
     'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_reports', 'manage_discounts',
@@ -592,18 +644,18 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
   if (user?.role === 'manager') return staff;
 
   const hasAny = (permissions: Permission[]) => permissions.some(permission => hasPermission(user, permission));
-  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'edit_staff', 'delete_staff']);
+  const canViewDirectory = hasAny(['view_staff', 'edit_staff', 'delete_staff']);
   const canViewAllPayroll = hasAny([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ]);
   const canSettleDoctors = hasPermission(user, 'settle_doctors');
   const canViewShiftRoster = hasAny([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ]);
   const canSelectDoctors = hasAny([
     'select_doctors', 'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_reports',
@@ -654,7 +706,7 @@ export function canReadPayrollShiftData(user: PermissionSubject): boolean {
 /** Redact doctor assignment and HR notes when shifts are read only for payroll calculations. */
 export function redactShiftForPayroll(user: PermissionSubject, shift: StaffShift): StaffShift {
   if (user?.role === 'manager' || ([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ] as const).some(permission => hasPermission(user, permission))) return shift;
   return {
     ...shift,

@@ -48,10 +48,10 @@ export const AppointmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
-  const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
-  const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
-  const canPrintAppointments = hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
+  const canEditAppointments = hasPermission(currentUser, 'edit_appointments');
+  const canCancelAppointments = hasPermission(currentUser, 'cancel_appointments');
+  const canDeleteAppointments = hasPermission(currentUser, 'delete_appointments');
+  const canPrintAppointments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
 
   const todayJalali = getCurrentJalaliDate();
   const todayParts = todayJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString()).split('/').map(Number);
@@ -160,6 +160,7 @@ export const AppointmentsPage: React.FC = () => {
   };
 
   const handleOpenAddModal = () => {
+    if (!hasPermission(currentUser, 'create_appointments')) return;
     setEditingAptId(null);
     setFormData({
       fileNumber: '',
@@ -337,13 +338,13 @@ export const AppointmentsPage: React.FC = () => {
             <span>چاپ لیست</span>
           </button>}
 
-          <button
+          {hasPermission(currentUser, 'create_appointments') && <button
             onClick={handleOpenAddModal}
-            className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] active:bg-[#7442D8] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 transition-all cursor-pointer"
+            className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] active:bg-[#367DC3] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
           >
             <CalendarPlus size={16} />
             <span>ثبت نوبت جدید</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -352,7 +353,7 @@ export const AppointmentsPage: React.FC = () => {
         {/* Doctor selection */}
         <div className="lg:col-span-5 bg-[#242631] border border-[#3D4050] rounded-2xl p-5 flex flex-col justify-center gap-4">
           <div className="flex items-center gap-2">
-            <User size={18} className="text-[#8B5CF6]" />
+            <User size={18} className="text-[#59A7F5]" />
             <div>
               <h3 className="text-sm font-bold text-[#F4F3F8]">انتخاب پزشک</h3>
               <p className="text-[11px] text-[#85869A] mt-1">نوبت‌های پزشک انتخاب‌شده در تاریخ مشخص‌شده نمایش داده می‌شوند</p>
@@ -362,7 +363,7 @@ export const AppointmentsPage: React.FC = () => {
             aria-label="انتخاب پزشک برای نمایش نوبت‌ها"
             value={doctorFilter}
             onChange={(event) => setDoctorFilter(event.target.value)}
-            className="w-full h-12 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-[#F4F3F8] focus:border-[#8B5CF6] outline-none"
+            className="w-full h-12 bg-[#343644] border border-[#3D4050] rounded-xl px-4 text-sm text-[#F4F3F8] focus:border-[#59A7F5] outline-none"
           >
             {doctors.map((doctor) => (
               <option key={doctor.id} value={doctor.id}>{doctor.fullName}</option>
@@ -370,7 +371,7 @@ export const AppointmentsPage: React.FC = () => {
           </select>
           <div className="flex items-center justify-between rounded-xl bg-[#2B2D39] border border-[#3D4050]/70 px-3 py-2.5">
             <span className="text-xs text-[#B9B8C8]">نوبت‌های این روز</span>
-            <strong className="text-sm text-[#8B5CF6] tabular-nums">{toPersianDigits(filteredAppointments.length)}</strong>
+            <strong className="text-sm text-[#59A7F5] tabular-nums">{toPersianDigits(filteredAppointments.length)}</strong>
           </div>
         </div>
 
@@ -378,7 +379,7 @@ export const AppointmentsPage: React.FC = () => {
         <div className="lg:col-span-7 bg-[#242631] border border-[#3D4050] rounded-2xl p-3 flex flex-col justify-between">
           <div>
             {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#30323E] mb-3"><div className="flex items-center gap-2 shrink-0"><CalendarIcon size={17} className="text-[#8B5CF6]"/><span className="text-xs font-bold text-[#F4F3F8]">تقویم</span></div><div className="flex items-center gap-2"><select aria-label="ماه تقویم" value={currentMonth} onChange={(event)=>{const month=Number(event.target.value);setCurrentMonth(month);setSelectedDate(`${currentYear}/${String(month).padStart(2,'0')}/01`);}} className="h-8 min-w-[100px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={index+1}>{month}</option>)}</select><select aria-label="سال تقویم" value={currentYear} onChange={(event)=>{const year=Number(event.target.value);setCurrentYear(year);setSelectedDate(`${year}/${String(currentMonth).padStart(2,'0')}/01`);}} className="h-8 min-w-[78px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{Array.from({length:21},(_,index)=>1395+index).map((year)=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select></div></div>
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#30323E] mb-3"><div className="flex items-center gap-2 shrink-0"><CalendarIcon size={17} className="text-[#59A7F5]"/><span className="text-xs font-bold text-[#F4F3F8]">تقویم</span></div><div className="flex items-center gap-2"><select aria-label="ماه تقویم" value={currentMonth} onChange={(event)=>{const month=Number(event.target.value);setCurrentMonth(month);setSelectedDate(`${currentYear}/${String(month).padStart(2,'0')}/01`);}} className="h-8 min-w-[100px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{JALALI_MONTH_NAMES.map((month,index)=><option key={month} value={index+1}>{month}</option>)}</select><select aria-label="سال تقویم" value={currentYear} onChange={(event)=>{const year=Number(event.target.value);setCurrentYear(year);setSelectedDate(`${year}/${String(currentMonth).padStart(2,'0')}/01`);}} className="h-8 min-w-[78px] bg-[#343644] border border-[#3D4050] rounded-lg px-2 text-xs text-[#F4F3F8]">{Array.from({length:21},(_,index)=>1395+index).map((year)=><option key={year} value={year}>{toPersianDigits(year)}</option>)}</select></div></div>
 
             {/* Weekdays */}
             <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#85869A] mb-2">
@@ -405,7 +406,7 @@ export const AppointmentsPage: React.FC = () => {
                       !day.isCurrentMonth
                         ? (isFri ? 'opacity-50 text-[#EF5B6B] cursor-default' : 'opacity-50 text-[#85869A] cursor-default')
                         : isSelected
-                        ? 'bg-[#8B5CF6] text-white font-bold shadow-lg shadow-[#8B5CF6]/40'
+                        ? 'bg-[#59A7F5] text-white font-bold shadow-lg shadow-[#59A7F5]/40'
                         : isFri
                         ? 'text-[#EF5B6B] hover:bg-[#2B2D39]'
                         : 'text-[#F4F3F8] hover:bg-[#2B2D39]'
@@ -414,7 +415,7 @@ export const AppointmentsPage: React.FC = () => {
                     <span>{toPersianDigits(day.dayNumber)}</span>
                     {day.appointmentsCount > 0 && (
                       <span className={`text-[9px] px-1 rounded-full tabular-nums ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-[#352746] text-[#9B70FA]'
+                        isSelected ? 'bg-white/20 text-white' : 'bg-[#2B2D39] text-[#59A7F5]'
                       }`}>
                         {toPersianDigits(day.appointmentsCount)}
                       </span>
@@ -441,12 +442,12 @@ export const AppointmentsPage: React.FC = () => {
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-[#30323E] mb-3">
               <div className="flex items-center gap-2">
-                <Clock size={17} className="text-[#8B5CF6]" />
+                <Clock size={17} className="text-[#59A7F5]" />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
                   نوبت‌های روز {toPersianDigits(selectedDate)}
                 </h3>
               </div>
-              <span className="text-xs text-[#B9B8C8] bg-[#352746] px-2.5 py-0.5 rounded-lg border border-[#8B5CF6]/30">
+              <span className="text-xs text-[#B9B8C8] bg-[#2B2D39] px-2.5 py-0.5 rounded-lg border border-[#59A7F5]/30">
                 {toPersianDigits(filteredAppointments.length)} نوبت ثبت شده
               </span>
             </div>
@@ -465,35 +466,37 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.map((apt) => {
                     return (
                       <tr key={apt.id} className="h-12 hover:bg-[#2B2D39]/50 transition-colors">
-                        <td className="py-2 px-1 font-bold text-[#8B5CF6] tabular-nums whitespace-nowrap" dir="ltr"><span className="block truncate" title={apt.time || '—'}>{toPersianDigits(apt.time || '—')}</span></td>
+                        <td className="py-2 px-1 font-bold text-[#59A7F5] tabular-nums whitespace-nowrap" dir="ltr"><span className="block truncate" title={apt.time || '—'}>{toPersianDigits(apt.time || '—')}</span></td>
                         <td className="py-2 px-1 font-semibold text-[#B9B8C8] tabular-nums"><div className="w-full truncate" title={apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}>{apt.fileNumber ? toPersianDigits(apt.fileNumber) : '—'}</div></td>
                         <td className="py-2 px-1 font-semibold text-[#F4F3F8]"><div className="w-full truncate" title={apt.patientName}>{apt.patientName}</div></td>
                         <td className="py-2 px-1 font-mono text-[#B9B8C8]" dir="ltr"><div className="w-full truncate" title={apt.patientPhone || '—'}>{apt.patientPhone || '—'}</div></td>
                         <td className="py-2 px-1">
-                          <input
-                            aria-label={`علت مراجعه ${apt.patientName}`}
-                            value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
-                            disabled={!canEditAppointments}
-                            onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
-                            onBlur={() => {
-                              const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
-                              if (nextReason !== (apt.reason || '')) {
-                                const result = updateAppointment(apt.id, { reason: nextReason });
-                                if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
-                              }
-                              setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
-                            }}
-                            title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
-                            className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] text-ellipsis overflow-hidden"
-                            placeholder="علت مراجعه"
-                          />
+                          {canEditAppointments ? (
+                            <input
+                              aria-label={`علت مراجعه ${apt.patientName}`}
+                              value={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                              onChange={(event) => setReasonDrafts((previous) => ({ ...previous, [apt.id]: event.target.value }))}
+                              onBlur={() => {
+                                const nextReason = (reasonDrafts[apt.id] ?? apt.reason ?? '').trim();
+                                if (nextReason !== (apt.reason || '')) {
+                                  const result = updateAppointment(apt.id, { reason: nextReason });
+                                  if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
+                                }
+                                setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
+                              }}
+                              title={reasonDrafts[apt.id] ?? apt.reason ?? ''}
+                              className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1.5 text-[10px] text-[#F4F3F8] focus:border-[#59A7F5] text-ellipsis overflow-hidden"
+                              placeholder="علت مراجعه"
+                            />
+                          ) : <span className="block truncate text-[10px] text-[#B9B8C8]" title={apt.reason || '—'}>{apt.reason || '—'}</span>}
                           <span className="hidden print-only text-black text-[9px]">{reasonDrafts[apt.id] ?? apt.reason ?? '—'}</span>
                         </td>
                         <td className="py-2 px-1">
+                          {canEditAppointments ? (
                           <select
                             aria-label={`وضعیت نوبت ${apt.patientName}`}
                             value={apt.status}
-                            disabled={!canEditAppointments || apt.status === 'done' || apt.status === 'cancelled'}
+                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
                             onChange={(event) => {
                               const nextStatus = event.target.value as AppointmentStatus;
                               if (nextStatus === 'cancelled') {
@@ -513,26 +516,32 @@ export const AppointmentsPage: React.FC = () => {
                             <option value="waiting">در انتظار نوبت</option>
                             <option value="visiting">در حال مراجعه</option>
                             <option value="done">انجام شد</option>
-                            <option value="cancelled">لغو شده</option>
                           </select>
+                          ) : (
+                            <span className="block truncate rounded-md bg-[#343644] px-1.5 py-1 text-[10px] text-[#B9B8C8]">
+                              {{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
+                            </span>
+                          )}
                           <span className="hidden print-only text-black text-[9px]">{{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}</span>
                         </td>
                         <td className="py-2 px-1">
-                          <select
-                            value={apt.followUp || ''}
-                            disabled={apt.status === 'done' || apt.status === 'cancelled'}
-                            onChange={(e) => {
-                              const result = updateAppointment(apt.id, { followUp: e.target.value });
-                              if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
-                            }}
-                            title={apt.followUp || 'بدون پیگیری'}
-                            className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#8B5CF6] cursor-pointer truncate overflow-hidden"
-                          >
-                            <option value="">-- بدون پیگیری --</option>
-                            {followUpOptions.map((opt) => (
-                              <option key={opt.id} value={opt.label}>{opt.label}</option>
-                            ))}
-                          </select>
+                          {canEditAppointments ? (
+                            <select
+                              value={apt.followUp || ''}
+                              disabled={apt.status === 'done' || apt.status === 'cancelled'}
+                              onChange={(e) => {
+                                const result = updateAppointment(apt.id, { followUp: e.target.value });
+                                if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
+                              }}
+                              title={apt.followUp || 'بدون پیگیری'}
+                              className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#59A7F5] cursor-pointer truncate overflow-hidden"
+                            >
+                              <option value="">-- بدون پیگیری --</option>
+                              {followUpOptions.map((opt) => (
+                                <option key={opt.id} value={opt.label}>{opt.label}</option>
+                              ))}
+                            </select>
+                          ) : <span className="block truncate text-[10px] text-[#B9B8C8]" title={apt.followUp || 'بدون پیگیری'}>{apt.followUp || '—'}</span>}
                           <span className="hidden print-only text-black text-[9px]">{apt.followUp || '—'}</span>
                         </td>
                         <td className="py-2 px-1 text-[10px] text-[#85869A]"><div className="w-full truncate" title={apt.createdBy || 'منشی'}>{apt.createdBy || 'منشی'}</div></td>
@@ -546,6 +555,22 @@ export const AppointmentsPage: React.FC = () => {
                                 title="ویرایش نوبت"
                               >
                                 <Edit2 size={14} />
+                              </button>
+                            )}
+                            {canCancelAppointments && apt.status !== 'done' && apt.status !== 'cancelled' && (
+                              <button
+                                type="button"
+                                aria-label={`لغو نوبت ${apt.patientName}`}
+                                onClick={() => {
+                                  const reason = window.prompt(`دلیل لغو نوبت ${apt.patientName} را وارد کنید:`);
+                                  if (reason === null) return;
+                                  if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
+                                  if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                }}
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF8B6B] hover:bg-[#EF8B6B]/10 transition-colors cursor-pointer"
+                                title="لغو نوبت"
+                              >
+                                <X size={14} />
                               </button>
                             )}
                             {canPrintAppointments && <button
@@ -814,7 +839,7 @@ export const AppointmentsPage: React.FC = () => {
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-[#85869A]">{fut.reason || 'ویزیت'}</span>
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#352746] text-[#9B70FA] font-medium">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#2B2D39] text-[#59A7F5] font-medium">
                               {fut.status === 'registered' ? 'ثبت شده' : fut.status === 'waiting' ? 'در انتظار' : fut.status}
                             </span>
                           </div>
@@ -835,7 +860,7 @@ export const AppointmentsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold cursor-pointer shadow-md shadow-[#8B5CF6]/25"
+                  className="h-10 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold cursor-pointer shadow-md shadow-[#59A7F5]/25"
                 >
                   {editingAptId ? 'ذخیره تغییرات' : 'ثبت قطعی نوبت'}
                 </button>

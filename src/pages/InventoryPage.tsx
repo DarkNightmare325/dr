@@ -27,20 +27,16 @@ import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, 
 
 export const InventoryPage: React.FC = () => {
   const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
-  const canManageInventory = hasPermission(currentUser, 'manage_inventory');
-  const canCreateInventory = canManageInventory || hasPermission(currentUser, 'create_inventory_items');
-  const canEditInventory = canManageInventory || hasPermission(currentUser, 'edit_inventory_items');
-  const canDeleteInventory = canManageInventory || hasPermission(currentUser, 'delete_inventory_items');
-  const canAdjustInventory = canManageInventory || hasPermission(currentUser, 'adjust_inventory');
-  const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') || canManageInventory ||
-    canCreateInventory || hasPermission(currentUser, 'edit_inventory_items') ||
-    hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory') ||
-    hasPermission(currentUser, 'view_accounting');
+  const canCreateInventory = hasPermission(currentUser, 'create_inventory_items');
+  const canEditInventory = hasPermission(currentUser, 'edit_inventory_items');
+  const canDeleteInventory = hasPermission(currentUser, 'delete_inventory_items');
+  const canAdjustInventory = hasPermission(currentUser, 'adjust_inventory');
+  const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') ||
+    hasPermission(currentUser, 'export_inventory') || canCreateInventory || canEditInventory ||
+    canDeleteInventory || canAdjustInventory;
   const canExportInventory = hasPermission(currentUser, 'export_inventory') && canReadInventoryCatalogue;
-  const canViewInventoryTransactions = canManageInventory ||
-    hasPermission(currentUser, 'view_inventory_transactions') ||
-    hasPermission(currentUser, 'adjust_inventory') ||
-    hasPermission(currentUser, 'view_accounting');
+  const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') ||
+    hasPermission(currentUser, 'adjust_inventory');
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>(() =>
     !canReadInventoryCatalogue && canViewInventoryTransactions ? 'transactions' : 'all'
   );
@@ -172,7 +168,7 @@ export const InventoryPage: React.FC = () => {
         {canExportInventory && <button type="button" onClick={downloadCurrentCsv} className="h-10 px-4 bg-[#343644] hover:bg-[#3D4050] text-[#B9B8C8] text-xs font-semibold rounded-xl flex items-center gap-2 border border-[#3D4050]"><Download size={15} /> خروجی CSV</button>}
         {canCreateInventory && <button
           onClick={() => { resetItemForm(); setIsNewItemModalOpen(true); }}
-          className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#8B5CF6]/20 cursor-pointer"
+          className="h-10 px-5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 cursor-pointer"
         >
           <Plus size={16} />
           <span>افزودن کالای جدید</span>
@@ -192,7 +188,7 @@ export const InventoryPage: React.FC = () => {
               {toPersianDigits(activeInventory.length)} قلم کالا
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#352746] text-[#8B5CF6] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-[#2B2D39] text-[#59A7F5] flex items-center justify-center">
             <Package size={20} />
           </div>
         </div>
@@ -316,7 +312,7 @@ export const InventoryPage: React.FC = () => {
                       </div>
                     </td>}
                     {(canEditInventory || canDeleteInventory) && <td className="py-3 text-center"><div className="flex items-center justify-center gap-2">
-                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#8B5CF6]"><Edit2 size={15} /></button>}
+                      {canEditInventory && <button type="button" onClick={() => openEditItem(item)} title="ویرایش کالا" aria-label={`ویرایش ${item.name}`} className="text-[#B9B8C8] hover:text-[#59A7F5]"><Edit2 size={15} /></button>}
                       {canDeleteInventory && <button type="button" onClick={() => handleDeactivateItem(item)} title="غیرفعال‌سازی با حفظ سوابق" aria-label={`غیرفعال‌سازی ${item.name}`} className="text-[#B9B8C8] hover:text-[#EF5B6B]"><Trash2 size={15} /></button>}
                     </div></td>}
                   </tr>
@@ -447,7 +443,7 @@ export const InventoryPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold"
                 >
                   ثبت گردش کالا
                 </button>
@@ -529,7 +525,7 @@ export const InventoryPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+                  className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold"
                 >
                   {editingItemId ? 'ذخیره تغییرات کالا' : 'ذخیره در انبار'}
                 </button>

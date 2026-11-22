@@ -27,6 +27,7 @@ import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } fro
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission, canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
+import { PermissionCrudMatrix, RESOURCE_CRUD_PERMISSION_KEYS } from '../components/auth/PermissionCrudMatrix';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
 export const SettingsPage: React.FC = () => {
@@ -54,12 +55,12 @@ export const SettingsPage: React.FC = () => {
   type AppearanceTheme = 'midnight-lavender' | 'dark' | 'cream-silver' | 'arctic-silver' | 'sage' | 'lavender' | 'rose';
   const appearanceThemes: { id: AppearanceTheme; name: string; description: string; colors: [string, string, string, string]; sidebarColor?: string; topbarColor?: string }[] = [
     { id: 'midnight-lavender', name: 'سرمه‌ای و یاسی سلطنتی', description: 'ظریف، حرفه‌ای و چشم‌نواز برای استفاده طولانی', colors: ['#E9E8F7', '#FCFBFF', '#6D54D9', '#DCD9F0'], sidebarColor: '#171D3B', topbarColor: '#24264B' },
-    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور', colors: ['#171821', '#242631', '#8B5CF6', '#B9B8C8'] },
-    { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#907B5D', '#D4D1C8'] },
-    { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#477FAF', '#C9D5DF'] },
-    { id: 'sage', name: 'سبز مریم‌گلی', description: 'طبیعی، ملایم و متعادل', colors: ['#EEF1EA', '#FAFCF7', '#71866C', '#CFD8C9'] },
-    { id: 'lavender', name: 'یاسی و نقره‌ای', description: 'ظریف، لطیف و امروزی', colors: ['#F1EFF6', '#FCFBFF', '#8978A8', '#D8D1E3'] },
-    { id: 'rose', name: 'صورتی چرک و صدفی', description: 'گرم، شیک و متفاوت', colors: ['#F5EFED', '#FFFCFA', '#A87878', '#E1D2CD'] },
+    { id: 'dark', name: 'ذغالی و بنفش', description: 'رسمی، مدرن و کم‌نور با کنتراست بهتر', colors: ['#171821', '#242631', '#7449C8', '#A5A7B9'] },
+    { id: 'cream-silver', name: 'کرمی و نقره‌ای', description: 'گرم، آرام و کلاسیک', colors: ['#F3F0E8', '#FBFAF6', '#705C40', '#D4D1C8'] },
+    { id: 'arctic-silver', name: 'سفید یخی و آبی', description: 'تمیز، روشن و پزشکی', colors: ['#EEF3F7', '#FFFFFF', '#2F6894', '#C9D5DF'] },
+    { id: 'sage', name: 'سبز مریم‌گلی', description: 'طبیعی، ملایم و متعادل', colors: ['#EEF1EA', '#FAFCF7', '#566D50', '#CFD8C9'] },
+    { id: 'lavender', name: 'یاسی و نقره‌ای', description: 'ظریف، لطیف و امروزی', colors: ['#F1EFF6', '#FCFBFF', '#6D5B91', '#D8D1E3'] },
+    { id: 'rose', name: 'صورتی چرک و صدفی', description: 'گرم، شیک و متفاوت', colors: ['#F5EFED', '#FFFCFA', '#895B5B', '#E1D2CD'] },
   ];
   const readAppearanceTheme = (): AppearanceTheme => {
     const saved = localStorage.getItem('saadat_ui_theme');
@@ -254,15 +255,18 @@ export const SettingsPage: React.FC = () => {
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
-      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
-      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
+      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'view_expenses', label: 'مشاهده هزینه‌ها' }, { key: 'create_expenses', label: 'ثبت هزینه' },
       { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'manage_payroll_adjustments', label: 'ثبت و تصمیم‌گیری درباره جزئیات فیش حقوقی' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
-      { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
+      { key: 'view_tariffs', label: 'مشاهده تعرفه‌ها' }, { key: 'create_tariffs', label: 'ایجاد تعرفه' }, { key: 'edit_tariffs', label: 'ویرایش تعرفه' },
     ]},
     { title: 'عملیات مطب', items: [
-      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
-      { key: 'manage_staff', label: 'مدیریت کارکنان' }, { key: 'view_inventory', label: 'مشاهده انبار' },
-      { key: 'manage_inventory', label: 'مدیریت انبار' }, { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
+      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'create_staff', label: 'افزودن کارکنان' },
+      { key: 'edit_staff', label: 'ویرایش کارکنان' }, { key: 'delete_staff', label: 'غیرفعال‌سازی کارکنان' },
+      { key: 'view_shifts', label: 'مشاهده شیفت‌ها' }, { key: 'create_shifts', label: 'ثبت شیفت' },
+      { key: 'edit_shifts', label: 'ویرایش شیفت' }, { key: 'delete_shifts', label: 'حذف شیفت' },
+      { key: 'view_inventory', label: 'مشاهده انبار' }, { key: 'create_inventory_items', label: 'افزودن کالا' },
+      { key: 'edit_inventory_items', label: 'ویرایش کالا' }, { key: 'delete_inventory_items', label: 'حذف کالا' },
+      { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
       { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },
     ]},
     { title: 'مدیریت و امنیت', items: [
@@ -304,7 +308,6 @@ export const SettingsPage: React.FC = () => {
     view_all_payments: 'مشاهده تمام سوابق پرداخت',
     view_patient_installments: 'مشاهده اقساط پرونده انتخاب‌شده',
     view_all_installments: 'مشاهده تمام طرح‌های اقساط',
-    manage_installments_restricted: 'ثبت محدود پرداخت قسط',
     manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
     view_financial_balance: 'مشاهده مانده مالی',
     create_payroll_payments: 'ثبت پرداخت حقوق',
@@ -315,8 +318,13 @@ export const SettingsPage: React.FC = () => {
     adjust_inventory: 'اصلاح موجودی انبار',
     reopen_workday: 'بازگشایی روز کاری',
   };
+  const RETIRED_PERMISSION_ALIASES = new Set<Permission>([
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+  ]);
   const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
   for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
+    if (RETIRED_PERMISSION_ALIASES.has(key as Permission)) continue;
     if (existingPermissionKeys.has(key as Permission)) continue;
     const moduleKey = 'module' in definition ? definition.module : 'permissions';
     const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
@@ -336,6 +344,12 @@ export const SettingsPage: React.FC = () => {
     existingPermissionKeys.add(key as Permission);
   }
 
+  const SPECIAL_PERMISSION_GROUPS = permissionGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !RESOURCE_CRUD_PERMISSION_KEYS.has(item.key)),
+    }))
+    .filter(group => group.items.length > 0);
 
   const handleExportBackupClick = () => {
     setBackupPassword('');
@@ -710,7 +724,7 @@ export const SettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {appearanceThemes.map((theme) => (
               <button key={theme.id} type="button" onClick={() => applyTheme(theme.id)} aria-pressed={selectedTheme === theme.id}
-                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#8B5CF6] shadow-lg' : 'border-[#3D4050]'}`}>
+                className={`text-right rounded-2xl border-2 p-3 transition-all hover:-translate-y-0.5 ${selectedTheme === theme.id ? 'border-[#59A7F5] shadow-lg' : 'border-[#3D4050]'}`}>
                 <div className="h-28 rounded-xl overflow-hidden border mb-3 flex gap-1.5 p-1.5 shadow-inner" style={{ backgroundColor: theme.colors[0], borderColor: theme.colors[3] }}>
                   <div className="w-[22%] rounded-lg p-1.5 flex flex-col gap-1.5" style={{ backgroundColor: theme.sidebarColor || theme.colors[1] }}>
                     <div className="h-2 w-3/4 rounded-full" style={{ backgroundColor: theme.colors[2] }} />
@@ -732,7 +746,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#F4F3F8]">{theme.name}</span>
-                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#8B5CF6] shrink-0" />}
+                  {selectedTheme === theme.id && <CheckCircle size={16} className="text-[#59A7F5] shrink-0" />}
                 </div>
                 <span className="block text-xs text-[#B9B8C8] mt-1">{theme.description}</span>
               </button>
@@ -776,7 +790,7 @@ export const SettingsPage: React.FC = () => {
               <tbody className="divide-y divide-[#30323E]/50">
                 {featureFlags.map((flag) => (
                   <tr key={flag.id} className="hover:bg-[#2B2D39]/40">
-                    <td className="py-3 font-semibold text-[#8B5CF6]">{flag.module}</td>
+                    <td className="py-3 font-semibold text-[#59A7F5]">{flag.module}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{flag.name}</td>
                     <td className="py-3 text-[#B9B8C8] max-w-[260px]">{flag.description}</td>
                     <td className="py-3">
@@ -800,15 +814,14 @@ export const SettingsPage: React.FC = () => {
                       {toPersianDigits(flag.lastModifiedJalali)} ({flag.modifiedBy})
                     </td>
                     <td className="py-3 text-center">
-                      {!flag.isPermanent && (
+                      {canManageFeatures && !flag.isPermanent && (
                         <button
-                          disabled={!canManageFeatures}
                           onClick={() => setPendingFeatureToLock(flag)}
                           className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 mx-auto ${
                             flag.isLocked
                               ? 'bg-[#2EC4A6] hover:bg-[#2EC4A6]/80 text-[#171821]'
                               : 'bg-[#EF5B6B] hover:bg-[#EF5B6B]/80 text-white'
-                          } ${!canManageFeatures ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                          } cursor-pointer`}
                         >
                           {flag.isLocked ? (
                             <>
@@ -862,7 +875,7 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => setSelectedOptionCategory(cat.key as any)}
                 className={`px-3 py-1.5 rounded-xl transition-colors ${
                   selectedOptionCategory === cat.key
-                    ? 'bg-[#8B5CF6] text-white font-bold'
+                    ? 'bg-[#59A7F5] text-white font-bold'
                     : 'bg-[#343644] text-[#B9B8C8] hover:text-[#F4F3F8]'
                 }`}
               >
@@ -882,7 +895,7 @@ export const SettingsPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="h-10 px-5 bg-[#8B5CF6] hover:bg-[#9B70FA] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0"
+              className="h-10 px-5 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0"
             >
               <Plus size={15} />
               <span>افزودن گزینه</span>
@@ -929,7 +942,7 @@ export const SettingsPage: React.FC = () => {
                                   setEditingOptionLabel('');
                                 }
                               }}
-                              className="w-36 h-8 bg-[#343644] border border-[#8B5CF6] rounded-lg px-2 text-xs text-[#F4F3F8]"
+                              className="w-36 h-8 bg-[#343644] border border-[#59A7F5] rounded-lg px-2 text-xs text-[#F4F3F8]"
                             />
                             <button onClick={() => handleSaveOptionEdit(opt)} className="px-2 py-1 text-xs text-[#2EC4A6] hover:underline">ذخیره</button>
                             <button onClick={() => { setEditingOptionId(null); setEditingOptionLabel(''); }} className="px-2 py-1 text-xs text-[#B9B8C8] hover:underline">لغو</button>
@@ -940,7 +953,7 @@ export const SettingsPage: React.FC = () => {
                               setEditingOptionId(opt.id);
                               setEditingOptionLabel(opt.label);
                             }}
-                            className="px-2 py-1 text-xs text-[#8B5CF6] hover:underline"
+                            className="px-2 py-1 text-xs text-[#59A7F5] hover:underline"
                           >
                             ویرایش نام
                           </button>
@@ -1054,7 +1067,7 @@ export const SettingsPage: React.FC = () => {
           <div className="pt-3 border-t border-[#30323E] flex justify-end">
             <button
               type="submit"
-              className="h-10 px-6 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold cursor-pointer"
+              className="h-10 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold cursor-pointer"
             >
               ذخیره اطلاعات مطب
             </button>
@@ -1067,7 +1080,7 @@ export const SettingsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-6 space-y-5 text-xs">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <div className="flex items-center gap-2">
-              <Calendar className="text-[#8B5CF6]" size={18} />
+              <Calendar className="text-[#59A7F5]" size={18} />
               <div>
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
                   متادیتای گاه‌شماری و تقویم رسمی کشور (Official Iranian Calendar)
@@ -1102,7 +1115,7 @@ export const SettingsPage: React.FC = () => {
               <span className="text-[#85869A] font-medium block">سال‌های تحت پوشش پایگاه داده:</span>
               <div className="flex items-center gap-2">
                 {OFFICIAL_CALENDAR_METADATA.coveredYears.map((yr) => (
-                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#352746] text-[#8B5CF6] font-bold tabular-nums">
+                  <span key={yr} className="px-2.5 py-1 rounded-lg bg-[#2B2D39] text-[#59A7F5] font-bold tabular-nums">
                     سال {toPersianDigits(yr)} هجری شمسی
                   </span>
                 ))}
@@ -1169,11 +1182,22 @@ export const SettingsPage: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between">
                     <div><span className="text-xs text-[#85869A]">مجوزهای اختصاصی این کاربر</span><p className="text-[10px] text-[#77798B] mt-1">عنوان شغلی فقط مجوزهای اولیه را پیشنهاد می‌دهد؛ این فهرست مستقل است و مدیر می‌تواند هر مجوزی را برای همین کاربر فعال یا غیرفعال کند.</p></div>
-                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#A78BFA]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
+                    {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#59A7F5]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
-                    <div className="space-y-3 border-t border-[#30323E] pt-3">
-                      {permissionGroups.map((group) => (
+                    <div className="space-y-4 border-t border-[#30323E] pt-3">
+                      <PermissionCrudMatrix
+                        selectedPermissions={user.permissions || []}
+                        onTogglePermission={(permission) => {
+                          if (!canAssignPermission(permission)) return;
+                          const next = user.permissions?.includes(permission)
+                            ? user.permissions.filter(item => item !== permission)
+                            : [...(user.permissions || []), permission];
+                          updateUserPermissions(user.id, next.filter(canAssignPermission));
+                        }}
+                        compact
+                      />
+                      {SPECIAL_PERMISSION_GROUPS.map((group) => (
                         <div key={group.title}>
                           <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1188,7 +1212,7 @@ export const SettingsPage: React.FC = () => {
                                       ? [...(user.permissions || []), item.key]
                                       : (user.permissions || []).filter((permission) => permission !== item.key);
                                     updateUserPermissions(user.id, next.filter(canAssignPermission));
-                                  }} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
+                                  }} className="accent-[#59A7F5] disabled:cursor-not-allowed" />
                                   <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : ''}</span>
                                 </label>
                               );
@@ -1235,7 +1259,7 @@ export const SettingsPage: React.FC = () => {
             {/* Export Card */}
             <div className="p-5 rounded-2xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
-                <Download size={18} className="text-[#8B5CF6]" />
+                <Download size={18} className="text-[#59A7F5]" />
                 <span>تهیه نسخه پشتیبان رمزنگاری‌شده</span>
               </div>
               <p className="text-[#B9B8C8] leading-relaxed">
@@ -1243,7 +1267,7 @@ export const SettingsPage: React.FC = () => {
               </p>
               <button
                 onClick={handleExportBackupClick}
-                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold flex items-center gap-2 cursor-pointer"
+                className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold flex items-center gap-2 cursor-pointer"
               >
                 <Download size={15} />
                 <span>دانلود فایل پشتیبان کامل</span>
@@ -1288,7 +1312,7 @@ export const SettingsPage: React.FC = () => {
             <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
               <h4 className="font-bold text-[#F4F3F8]">۱. ساخت فایل الگو</h4>
               <p className="leading-6 text-[#B9B8C8]">پس از ورود تعرفه‌ها و کلمات موردنظر، فایل را بساز و برای نصب‌های دیگر نگه دار.</p>
-              <button onClick={handleExportBaseData} className="h-10 rounded-xl bg-[#8B5CF6] px-5 font-bold text-white flex items-center gap-2"><Download size={15} /> دانلود بسته اطلاعات پایه</button>
+              <button onClick={handleExportBaseData} className="h-10 rounded-xl bg-[#59A7F5] px-5 font-bold text-white flex items-center gap-2"><Download size={15} /> دانلود بسته اطلاعات پایه</button>
             </div>
             <div className="rounded-2xl border border-[#3D4050] bg-[#2B2D39] p-5 space-y-3">
               <h4 className="font-bold text-[#F4F3F8]">۲. بارگذاری در مطب دیگر</h4>
@@ -1340,7 +1364,7 @@ export const SettingsPage: React.FC = () => {
                   <tr key={log.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-2.5 tabular-nums text-[#85869A]">{toPersianDigits(log.timestampJalali)}</td>
                     <td className="py-2.5 font-bold text-[#F4F3F8]">{log.actorName}</td>
-                    <td className="py-2.5 font-semibold text-[#8B5CF6]">{log.module}</td>
+                    <td className="py-2.5 font-semibold text-[#59A7F5]">{log.module}</td>
                     <td className="py-2.5 text-[#F4F3F8]">{log.action}</td>
                     <td className="py-2.5 text-[#B9B8C8]">{log.target || '—'}</td>
                     <td className="py-2.5 text-[#B9B8C8] max-w-[280px] truncate" title={log.details}>{log.details || '—'}</td>
@@ -1376,33 +1400,33 @@ export const SettingsPage: React.FC = () => {
             </p>
             <label className="block text-xs text-[#B9B8C8]">
               رمز پشتیبان
-              <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+              <input autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPassword} onChange={(event) => setBackupPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
             </label>
             {backupDialogMode === 'restore' && (
               <>
-                <p className="rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 p-3 text-xs leading-6 text-[#D8C8FF]">
+                <p className="rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 p-3 text-xs leading-6 text-[#D2D3DE]">
                   حالت بازیابی اضطراری فعال است. برای تأیید مالکیت نسخه پشتیبان، مشخصات حساب مدیرِ موجود در زمان تهیه همین فایل را وارد کنید.
                 </p>
                 <label className="block text-xs text-[#B9B8C8]">
                   نام کاربری مدیر در نسخه پشتیبان
-                  <input autoComplete="username" required value={recoveryManagerUsername} onChange={(event) => setRecoveryManagerUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                  <input autoComplete="username" required value={recoveryManagerUsername} onChange={(event) => setRecoveryManagerUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
                 </label>
                 <label className="block text-xs text-[#B9B8C8]">
                   رمز حساب مدیر در نسخه پشتیبان
-                  <input type="password" autoComplete="current-password" required value={recoveryManagerPassword} onChange={(event) => setRecoveryManagerPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                  <input type="password" autoComplete="current-password" required value={recoveryManagerPassword} onChange={(event) => setRecoveryManagerPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
                 </label>
               </>
             )}
             {backupDialogMode === 'export' && (
               <label className="block text-xs text-[#B9B8C8]">
                 تکرار رمز پشتیبان
-                <input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPasswordConfirm} onChange={(event) => setBackupPasswordConfirm(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#8B5CF6]" dir="ltr" />
+                <input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={backupPasswordConfirm} onChange={(event) => setBackupPasswordConfirm(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-4 text-sm text-white outline-none focus:border-[#59A7F5]" dir="ltr" />
               </label>
             )}
             {backupPasswordError && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{backupPasswordError}</p>}
             <div className="flex justify-between gap-2 border-t border-[#30323E] pt-3">
               <button type="button" disabled={backupBusy} onClick={closeBackupDialog} className="h-10 px-4 rounded-xl bg-[#343644] text-[#B9B8C8] disabled:opacity-40">انصراف</button>
-              <button type="submit" disabled={backupBusy} className="h-10 px-5 rounded-xl bg-[#8B5CF6] text-white font-bold disabled:opacity-50">
+              <button type="submit" disabled={backupBusy} className="h-10 px-5 rounded-xl bg-[#59A7F5] text-white font-bold disabled:opacity-50">
                 {backupBusy ? 'در حال پردازش…' : backupDialogMode === 'export' ? 'ساخت فایل رمزنگاری‌شده' : 'بازیابی اطلاعات'}
               </button>
             </div>
@@ -1448,7 +1472,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleToggleLockConfirm}
-                className="h-10 px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#9B70FA] text-white font-bold"
+                className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] text-white font-bold"
               >
                 ثبت و اعمال تغییر
               </button>

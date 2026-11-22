@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { hasKeyPermission } = require('./storage-permissions.cjs');
+const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
+const permissionRegistry = require('../shared/permission-registry.json');
 
 test('inventory creation permission grants catalogue reads but not transaction history or unrelated data', () => {
   const creator = { role: 'inventory_operator', permissions: ['create_inventory_items'] };
@@ -15,10 +16,41 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
+test('delete-only referral access receives only the permission-scoped patient collection', () => {
+  const deleter = { role: 'receptionist', permissions: ['delete_referral_letters'] };
+  assert.equal(hasKeyPermission(deleter, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(deleter, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(deleter, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission(deleter, 'payments', 'read'), false);
+  assert.equal(permissionRegistry.resources.referral_letters.operations.delete, 'delete_referral_letters');
+});
+
+test('retired appointment approval grants no patient, appointment or staff collection access', () => {
+  const approver = { role: 'receptionist', permissions: ['approve_appointments'] };
+  assert.equal(hasKeyPermission(approver, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(approver, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission(approver, 'appointments', 'write'), false);
+  assert.equal(hasKeyPermission(approver, 'staff', 'read'), false);
+});
+
+test('accounting summary permission does not grant inventory catalogue or transaction reads', () => {
+  const accountant = { role: 'accountant', permissions: ['view_accounting'] };
+  assert.equal(hasKeyPermission(accountant, 'inventory', 'read'), false);
+  assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), false);
+});
+
 test('treatment storage reads require treatment view and distinguish all-history access', () => {
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'treatments', 'read'), true);
+});
+
+test('treatment creators can use insurer references and create claims without insurer administration write access', () => {
+  const treatmentCreator = { role: 'receptionist', permissions: ['create_treatments'] };
+  assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(treatmentCreator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'write'), true);
 });
 
 test('payment creation does not grant payment-history reads', () => {
@@ -31,6 +63,8 @@ test('patient-scoped installment grants cannot read the entire installment colle
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_installments_restricted'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_installments'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_installments'] }, 'installment_plans', 'read'), true);
 });
@@ -113,6 +147,25 @@ test('insurance approval and receipt-entry permissions do not grant patient coll
   }
 });
 
+test('explicit tariff permissions grant tariff work without patient or insurance-claim access', () => {
+  const tariffOperator = {
+    role: 'accountant',
+    permissions: ['view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+      'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+      'delete_insurance_services', 'approve_insurance_services'],
+  };
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'write'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'write'), false);
+});
+
 test('legacy accounting grants retain accounting reads without treatment or inventory administration', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), false);
@@ -124,8 +177,7 @@ test('legacy accounting grants retain accounting reads without treatment or inve
 test('atomic patient writes are permitted for the linked financial workflow permissions', () => {
   for (const permission of [
     'create_payments', 'edit_payments', 'create_treatments', 'delete_treatments', 'edit_treatment_financials',
-    'manage_tariffs', 'create_installment_plans', 'manage_installments',
-    'manage_installments_restricted', 'pay_installments', 'void_installment_plans',
+    'create_installment_plans', 'pay_installments', 'void_installment_plans',
   ]) {
     assert.equal(hasKeyPermission({ role: 'accountant', permissions: [permission] }, 'patients', 'write'), true);
   }
@@ -209,6 +261,13 @@ test('insurance submission and receipt worklists can read insurer identities but
 });
 
 
+test('inventory export permission grants catalogue read but never inventory writes', () => {
+  const exporter = { role: 'accountant', permissions: ['export_inventory'] };
+  assert.equal(hasKeyPermission(exporter, 'inventory', 'read'), true);
+  assert.equal(hasKeyPermission(exporter, 'inventory', 'write'), false);
+  assert.equal(hasKeyPermission(exporter, 'inventory_tx', 'read'), false);
+});
+
 test('granular insurer and tariff operators can read only the directories they manage', () => {
   for (const permission of ['create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance']) {
     const user = { role: 'insurance_manager', permissions: [permission] };
@@ -216,6 +275,14 @@ test('granular insurer and tariff operators can read only the directories they m
     assert.equal(hasKeyPermission(user, 'tariffs', 'read'), false, permission + ' should not read tariff directory');
     assert.equal(hasKeyPermission(user, 'claims', 'read'), permission === 'approve_insurance',
       permission + ' should read claim review data only when authorized to approve claims');
+  }
+  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services']) {
+    const user = { role: 'insurance_manager', permissions: [permission] };
+    assert.equal(hasKeyPermission(user, 'tariffs', 'read'), true, permission + ' should read the service directory');
+    assert.equal(hasKeyPermission(user, 'insurers', 'read'), true, permission + ' should read insurer references');
+    assert.equal(hasKeyPermission(user, 'claims', 'read'), false, permission + ' should not read patient claim worklists');
+    assert.equal(hasKeyPermission(user, 'insurers', 'write'), false, permission + ' must not mutate insurer companies');
+    assert.equal(hasKeyPermission(user, 'tariffs', 'write'), permission !== 'view_insurance_services', permission + ' write scope');
   }
   for (const permission of ['create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs']) {
     const user = { role: 'insurance_manager', permissions: [permission] };
@@ -242,11 +309,34 @@ test('insurer and tariff directory mutations require their exact independent gra
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_tariffs'] }, 'tariffs', 'write'), false);
 });
 
-test('legacy manage_tariffs retains read access to insurance worklists without new permission migration', () => {
-  const legacy = { role: 'accountant', permissions: ['manage_tariffs'] };
-  for (const key of ['patients', 'insurers', 'tariffs', 'claims', 'insurance_receipts']) {
-    assert.equal(hasKeyPermission(legacy, key, 'read'), true);
-  }
+test('retired CRUD manager aliases cannot authorize storage collections', () => {
+  const stale = {
+    role: 'accountant',
+    permissions: ['manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+      'manage_installments', 'manage_installments_restricted', 'manage_expenses'],
+  };
+  for (const [key, operation] of [
+    ['patients', 'read'], ['patients', 'write'], ['tariffs', 'read'], ['tariffs', 'write'],
+    ['insurers', 'read'], ['insurers', 'write'], ['claims', 'read'], ['claims', 'write'],
+    ['insurance_receipts', 'read'], ['insurance_receipts', 'write'], ['staff', 'read'], ['staff', 'write'],
+    ['shifts', 'read'], ['shifts', 'write'], ['inventory', 'read'], ['inventory', 'write'],
+    ['inventory_tx', 'read'], ['inventory_tx', 'write'], ['installment_plans', 'read'],
+    ['installment_plans', 'write'], ['expenses', 'read'], ['expenses', 'write'],
+  ]) assert.equal(hasKeyPermission(stale, key, operation), false, key + '.' + operation);
+
+  const tariffOperator = {
+    role: 'accountant',
+    permissions: ['view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+      'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+      'delete_insurance_services', 'approve_insurance_services'],
+  };
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'write'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'read'), false);
 });
 
 
@@ -274,11 +364,37 @@ test('atomic patient-ledger writes permit only the matching edit and delete gran
 });
 
 
-test('every registered permission is available in the manager permission editor', () => {
+test('referral-letter permissions unlock patient records and only the required insurer lookup', () => {
+  const creator = { role: 'receptionist', permissions: ['create_referral_letters'] };
+  const editor = { role: 'receptionist', permissions: ['edit_referral_letters'] };
+  const viewer = { role: 'receptionist', permissions: ['view_referral_letters'] };
+
+  for (const user of [creator, editor, viewer]) {
+    assert.equal(hasKeyPermission(user, 'patients', 'read'), true);
+    assert.equal(hasKeyPermission(user, 'payments', 'read'), false);
+    assert.equal(hasKeyPermission(user, 'claims', 'write'), false);
+  }
+  assert.equal(hasKeyPermission(creator, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(editor, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(viewer, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(editor, 'insurers', 'read'), false);
+  assert.equal(hasKeyPermission(viewer, 'insurers', 'read'), false);
+});
+
+test('every delegable registered permission is available in the manager permission editor', () => {
   const registry = require('../shared/permission-registry.json');
+  const policy = require('../shared/permission-policy.json');
+  const nonDelegable = new Set([
+    ...policy.managerOnly,
+    ...policy.unavailable,
+    ...(policy.systemOnly || []),
+  ]);
   const staffPage = fs.readFileSync(path.join(__dirname, '../src/pages/StaffPage.tsx'), 'utf8');
   const exposed = new Set([...staffPage.matchAll(/key:\s*'([^']+)'/g)].map(match => match[1]));
-  const missing = Object.keys(registry.permissions).filter(permission => !exposed.has(permission));
+  const assignable = Object.keys(registry.permissions).filter(permission => !nonDelegable.has(permission));
+  const missing = assignable.filter(permission => !exposed.has(permission));
   assert.deepEqual(missing, []);
 });
 
@@ -349,7 +465,7 @@ test('accounting summary does not implicitly grant treatment administration, tar
   const accounting = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accounting, 'payments', 'read'), true);
   assert.equal(hasKeyPermission(accounting, 'expenses', 'read'), true);
-  assert.equal(hasKeyPermission(accounting, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(accounting, 'claims', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'insurance_receipts', 'read'), true);
   assert.equal(hasKeyPermission(accounting, 'insurers', 'read'), false);
   assert.equal(hasKeyPermission(accounting, 'treatments', 'read'), false);
@@ -362,6 +478,7 @@ test('accounting summary does not implicitly grant treatment administration, tar
 test('treatment-only grants can read tariff and insurer references but cannot manage them', () => {
   const creator = { role: 'doctor', permissions: ['create_treatments'] };
   assert.equal(hasKeyPermission(creator, 'tariffs', 'read'), true);
+  assert.equal(canReadTreatmentTariffCatalog(creator), true);
   assert.equal(hasKeyPermission(creator, 'insurers', 'read'), true);
   assert.equal(hasKeyPermission(creator, 'tariffs', 'write'), false);
   assert.equal(hasKeyPermission(creator, 'insurers', 'write'), false);
@@ -392,4 +509,24 @@ test('staff selector grants allow read-only staff identity projections without d
   assert.equal(hasKeyPermission(doctorPicker, 'shifts', 'read'), false);
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'read'), true);
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'write'), false);
+});
+
+test('registered receptionist profile grants daily workflow storage without broad finance or insurer access', () => {
+  const receptionist = {
+    role: 'receptionist',
+    permissions: permissionRegistry.roleTemplates.receptionist,
+  };
+  for (const [key, operation] of [
+    ['patients', 'read'], ['patients', 'write'],
+    ['appointments', 'read'], ['appointments', 'write'],
+    ['payments', 'read'], ['payments', 'write'],
+    ['treatments', 'read'], ['installment_plans', 'write'], ['insurers', 'read'],
+  ]) assert.equal(hasKeyPermission(receptionist, key, operation), true, key + '.' + operation);
+
+  assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'insurers', 'write'), false);
+  assert.equal(canReadTreatmentTariffCatalog(receptionist), true);
+  assert.equal(hasKeyPermission(receptionist, 'tariffs', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'claims', 'read'), true);
+  assert.equal(hasKeyPermission(receptionist, 'audit', 'read'), false);
 });

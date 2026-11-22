@@ -4,9 +4,9 @@ const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
-const { hasKeyPermission } = require('./storage-permissions.cjs');
+const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
 const { createClinicStorageSetManyIpcHandler } = require('./storage-write-handler.cjs');
-const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate, createWorkDaySnapshotFromRecords } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -423,11 +423,23 @@ function safeWorkDay(store, session) {
 }
 
 function preserveWorkDaySnapshot(store, incoming, session) {
-  if (session.role === 'manager' || session.permissions.includes('view_accounting')) return JSON.stringify(incoming);
-  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) throw new Error('اطلاعات روز کاری معتبر نیست.');
-  let existing = null;
-  try { existing = JSON.parse(store.getItem('workday') || 'null'); } catch { throw new Error('اطلاعات روز کاری ذخیره‌شده معتبر نیست.'); }
-  return JSON.stringify({ ...incoming, ...(existing && Object.prototype.hasOwnProperty.call(existing, 'snapshot') ? { snapshot: existing.snapshot } : {}) });
+  const existingRaw = store.getItem('workday');
+  const existing = existingRaw ? JSON.parse(existingRaw) : null;
+  const today = getCurrentJalaliDateTehran();
+  const wasClosedToday = existing?.isOpen === false &&
+    String(existing.dateJalali || '').replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))) === today;
+  const authorized = JSON.parse(authorizeWorkDayUpdate(existingRaw, incoming, session, today));
+  if (authorized.isOpen === false && !wasClosedToday) {
+    authorized.snapshot = createWorkDaySnapshotFromRecords({
+      appointments: store.getItem('appointments'),
+      treatments: store.getItem('treatments'),
+      payments: store.getItem('payments'),
+      insurance_receipts: store.getItem('insurance_receipts'),
+      expenses: store.getItem('expenses'),
+      inventory_tx: store.getItem('inventory_tx'),
+    }, today);
+  }
+  return JSON.stringify(authorized);
 }
 
 function safeUserList(store, session) {
@@ -588,7 +600,7 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   if (canViewAll) return { ok: true, value: JSON.stringify(JSON.parse(rawPlans).filter(plan => plan.fileNumber === fileNumber)) };
   restrictedInstallmentSelectionBySender.set(event.sender.id, fileNumber);
   const patientName = [selectedPatient.firstName, selectedPatient.lastName].filter(Boolean).join(' ');
-  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName) };
+  return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName, session.permissions.includes('view_patient_installments') || session.permissions.includes('delete_payments')) };
 });
 
 ipcMain.on('clinic-storage:get', (event, key) => {
@@ -606,7 +618,8 @@ ipcMain.on('clinic-storage:get', (event, key) => {
       return;
     }
     const activeSession = clinicAuth.requireSession(event.sender.id);
-    if (!hasKeyPermission(activeSession, key, 'read')) { event.returnValue = { ok: true, value: null }; return; }
+    const limitedTreatmentTariffRead = key === 'tariffs' && canReadTreatmentTariffCatalog(activeSession);
+    if (!hasKeyPermission(activeSession, key, 'read') && !limitedTreatmentTariffRead) { event.returnValue = { ok: true, value: null }; return; }
     event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
@@ -760,7 +773,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
-    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'));
+    if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'), store.getItem('insurers'));
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
     if (key === 'treatments') {
       const prepared = prepareTreatmentUpdateWithAudit(
@@ -795,11 +808,16 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       store.getItem('users'), store.getItem('options'), store.getItem('workday'));
     if (key === 'claims') {
       value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
-      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'));
+      validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'), {
+        receiptsRaw: store.getItem('insurance_receipts'),
+        claimsRaw: store.getItem('claims'),
+        treatmentsRaw: store.getItem('treatments'),
+      });
     }
     if (key === 'insurance_receipts') {
       value = mergeInsuranceReceipts(store.getItem('insurance_receipts'), value, session,
-        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'));
+        store.getItem('claims'), store.getItem('treatments'), store.getItem('users'),
+        store.getItem('claims'), store.getItem('treatments'));
     }
     if (key === 'doctor_commission_payments') value = mergeDoctorCommissionPayments(
       store.getItem('doctor_commission_payments'), value, session, store.getItem('users'));

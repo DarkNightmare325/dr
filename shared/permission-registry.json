@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 12,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -22,12 +22,12 @@
       "kind": "standard"
     },
     "accountant": {
-      "label": "حسابدار (قدیمی)",
-      "kind": "legacy"
+      "label": "حسابدار",
+      "kind": "standard"
     },
     "tech_admin": {
-      "label": "مسئول فنی (قدیمی)",
-      "kind": "legacy"
+      "label": "مسئول فنی",
+      "kind": "standard"
     },
     "software_support": {
       "label": "پشتیبان نرم‌افزار",
@@ -213,11 +213,6 @@
     "edit_payments": {
       "module": "payments",
       "label": "edit payments",
-      "legacy": false
-    },
-    "void_payments": {
-      "module": "payments",
-      "label": "void payments",
       "legacy": false
     },
     "print_payments": {
@@ -681,6 +676,36 @@
       "module": "staff_selection",
       "label": "select active assistants in clinical forms",
       "legacy": false
+    },
+    "view_referral_letters": {
+      "module": "patients",
+      "label": "مشاهده معرفی‌نامه‌های بیمه",
+      "legacy": false
+    },
+    "create_referral_letters": {
+      "module": "patients",
+      "label": "ثبت معرفی‌نامه بیمه",
+      "legacy": false
+    },
+    "edit_referral_letters": {
+      "module": "patients",
+      "label": "ویرایش معرفی‌نامه بیمه",
+      "legacy": false
+    },
+    "delete_payments": {
+      "module": "payments",
+      "label": "حذف رسیدهای پرداخت",
+      "legacy": false
+    },
+    "create_zero_discount_receipts": {
+      "module": "payments",
+      "label": "ثبت رسید صفر با دلیل تخفیف",
+      "legacy": false
+    },
+    "delete_referral_letters": {
+      "module": "patients",
+      "label": "حذف معرفی‌نامه بیمه",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -727,19 +752,30 @@
   ],
   "roleTemplates": {
     "receptionist": [
-      "view_dashboard",
       "view_patients",
+      "create_patients",
+      "edit_patients",
       "view_appointments",
       "create_appointments",
       "edit_appointments",
-      "view_payments",
-      "create_payments",
-      "print_documents",
+      "cancel_appointments",
+      "delete_appointments",
       "print_appointments",
       "view_treatments",
-      "pay_installments",
+      "create_treatments",
+      "view_payments",
+      "create_payments",
+      "create_zero_discount_receipts",
+      "print_payments",
       "view_patient_payment_balance",
-      "select_doctors"
+      "create_installment_plans",
+      "pay_installments",
+      "print_documents",
+      "select_doctors",
+      "view_referral_letters",
+      "create_referral_letters",
+      "print_patients",
+      "select_assistants"
     ],
     "doctor": [
       "view_dashboard",
@@ -771,6 +807,211 @@
       "view_treatments",
       "view_dental_chart",
       "edit_dental_chart"
+    ],
+    "accountant": [
+      "view_dashboard",
+      "view_payments",
+      "view_all_payments",
+      "view_accounting",
+      "view_expenses",
+      "create_expenses",
+      "settle_doctors",
+      "view_payroll",
+      "view_all_installments",
+      "view_reports",
+      "print_documents",
+      "print_reports",
+      "print_expenses"
+    ],
+    "tech_admin": [
+      "view_dashboard",
+      "manage_features",
+      "view_audit"
     ]
+  },
+  "resources": {
+    "patients": {
+      "label": "پرونده بیماران",
+      "operations": {
+        "view": "view_patients",
+        "create": "create_patients",
+        "edit": "edit_patients",
+        "delete": null
+      }
+    },
+    "appointments": {
+      "label": "نوبت‌ها",
+      "operations": {
+        "view": "view_appointments",
+        "create": "create_appointments",
+        "edit": "edit_appointments",
+        "delete": "delete_appointments"
+      }
+    },
+    "treatments": {
+      "label": "درمان‌ها",
+      "operations": {
+        "view": "view_treatments",
+        "create": "create_treatments",
+        "edit": "edit_treatments",
+        "delete": "delete_treatments"
+      }
+    },
+    "dental_chart": {
+      "label": "چارت دندان",
+      "operations": {
+        "view": "view_dental_chart",
+        "create": null,
+        "edit": "edit_dental_chart",
+        "delete": null
+      }
+    },
+    "referral_letters": {
+      "label": "معرفی‌نامه‌های بیمه",
+      "operations": {
+        "view": "view_referral_letters",
+        "create": "create_referral_letters",
+        "edit": "edit_referral_letters",
+        "delete": "delete_referral_letters"
+      }
+    },
+    "payments": {
+      "label": "رسیدهای پرداخت",
+      "operations": {
+        "view": "view_payments",
+        "create": "create_payments",
+        "edit": "edit_payments",
+        "delete": "delete_payments"
+      }
+    },
+    "installment_plans": {
+      "label": "طرح‌های اقساط",
+      "operations": {
+        "view": "view_installments",
+        "create": "create_installment_plans",
+        "edit": "edit_installment_plans",
+        "delete": "void_installment_plans"
+      },
+      "operationLabels": {
+        "delete": "ابطال"
+      }
+    },
+    "insurance_companies": {
+      "label": "شرکت‌های بیمه",
+      "operations": {
+        "view": "view_insurance",
+        "create": "create_insurance",
+        "edit": "edit_insurance",
+        "delete": "delete_insurance"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "insurance_services": {
+      "label": "خدمات بیمه‌ای",
+      "operations": {
+        "view": "view_insurance_services",
+        "create": "create_insurance_services",
+        "edit": "edit_insurance_services",
+        "delete": "delete_insurance_services"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "tariffs": {
+      "label": "تعرفه‌های بیمه",
+      "operations": {
+        "view": "view_tariffs",
+        "create": "create_tariffs",
+        "edit": "edit_tariffs",
+        "delete": "delete_tariffs"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "expenses": {
+      "label": "هزینه‌ها",
+      "operations": {
+        "view": "view_expenses",
+        "create": "create_expenses",
+        "edit": "edit_expenses",
+        "delete": "delete_expenses"
+      }
+    },
+    "staff": {
+      "label": "پرسنل",
+      "operations": {
+        "view": "view_staff",
+        "create": "create_staff",
+        "edit": "edit_staff",
+        "delete": "delete_staff"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "shifts": {
+      "label": "شیفت‌ها",
+      "operations": {
+        "view": "view_shifts",
+        "create": "create_shifts",
+        "edit": "edit_shifts",
+        "delete": "delete_shifts"
+      }
+    },
+    "payroll": {
+      "label": "حقوق و دستمزد",
+      "operations": {
+        "view": "view_payroll",
+        "create": "create_payroll_payments",
+        "edit": "edit_payroll",
+        "delete": null
+      }
+    },
+    "inventory": {
+      "label": "اقلام انبار",
+      "operations": {
+        "view": "view_inventory",
+        "create": "create_inventory_items",
+        "edit": "edit_inventory_items",
+        "delete": "delete_inventory_items"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "users": {
+      "label": "حساب‌های کاربری",
+      "operations": {
+        "view": "view_users",
+        "create": "create_users",
+        "edit": "edit_users",
+        "delete": "deactivate_users"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
+      }
+    },
+    "documents": {
+      "label": "اسناد و قالب‌ها",
+      "operations": {
+        "view": "view_documents",
+        "create": null,
+        "edit": "manage_document_templates",
+        "delete": null
+      }
+    },
+    "reports": {
+      "label": "گزارش‌ها",
+      "operations": {
+        "view": "view_reports",
+        "create": null,
+        "edit": null,
+        "delete": null
+      }
+    }
   }
 }

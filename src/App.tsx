@@ -90,7 +90,8 @@ const AppContent: React.FC = () => {
         <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
           <section role="alert" aria-live="assertive" className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
             <div className="border-b border-rose-100 bg-rose-50 px-6 py-5 sm:px-8">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
                   <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                     <path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" strokeLinecap="round" strokeLinejoin="round" />
@@ -102,6 +103,8 @@ const AppContent: React.FC = () => {
                     {storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}
                   </h1>
                 </div>
+                </div>
+                <button type="button" onClick={() => window.location.reload()} aria-label="بستن پیام خطا و ادامه کار" title="بستن پیام خطا و ادامه کار" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-white text-2xl font-bold leading-none text-rose-700 transition hover:bg-rose-100 focus:outline-none focus:ring-4 focus:ring-rose-200">×</button>
               </div>
             </div>
 
@@ -126,12 +129,12 @@ const AppContent: React.FC = () => {
               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
                 <p className="text-sm font-bold text-amber-950">چه کاری انجام بدهی؟</p>
                 <p className="mt-2 text-sm leading-7 text-amber-900">
-                  از متن «علت گزارش‌شده» عکس بگیر یا آن را برای من بفرست. سپس برنامه را بازخوانی می‌کنیم تا آخرین اطلاعاتی که با موفقیت ذخیره شده‌اند دوباره بارگذاری شوند. فعلاً فایل پشتیبان را بازیابی نکن.
+                  با دکمهٔ × یا دکمهٔ پایین، فقط صفحهٔ داخلی برنامه بازخوانی می‌شود و خود برنامه بسته نمی‌شود. اطلاعاتی که قبلاً با موفقیت ذخیره شده‌اند دوباره بارگذاری می‌شوند؛ تغییر ناموفق اخیر ثبت نشده است. فعلاً فایل پشتیبان را بازیابی نکن.
                 </p>
               </div>
 
               <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-extrabold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-300">
-                بازخوانی برنامه و دریافت آخرین اطلاعات ذخیره‌شده
+                بستن پیام و ادامه با آخرین اطلاعات ذخیره‌شده
               </button>
             </div>
           </section>

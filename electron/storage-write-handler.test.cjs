@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+const { createClinicStorageSetManyHandler, isParentCollectionWrite } = require('./storage-write-handler.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
   const values = new Map(Object.entries(initial).map(([key, value]) => [
@@ -54,10 +54,10 @@ function makeClaim(overrides = {}) {
   };
 }
 
-function createHandler({ store, session, afterSuccessfulWrite = () => {} }) {
+function createHandler({ store, session, afterSuccessfulWrite = () => {}, restrictedInstallmentSelectionBySender = new Map() }) {
   return createClinicStorageSetManyHandler({
     requireStorage: () => ({ store, session }),
-    restrictedInstallmentSelectionBySender: new Map(),
+    restrictedInstallmentSelectionBySender,
     preserveWorkDaySnapshot: (_store, incoming) => incoming,
     afterSuccessfulWrite,
   });
@@ -131,6 +131,52 @@ function makeDownpaymentReceipt(overrides = {}) {
   };
 }
 
+test('derived reference collections bypass only the top-level write gate and remain subject to their own merger', () => {
+  assert.equal(isParentCollectionWrite('patients', { patients: [], appointments: [] }), true);
+  assert.equal(isParentCollectionWrite('patients', { patients: [], treatments: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [], shifts: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [], doctor_payroll_payments: [] }), true);
+  assert.equal(isParentCollectionWrite('insurers', { insurers: [], tariffs: [] }), true);
+  assert.equal(isParentCollectionWrite('treatments', { treatments: [], claims: [] }), true);
+  assert.equal(isParentCollectionWrite('claims', { claims: [], insurance_receipts: [] }), true);
+  assert.equal(isParentCollectionWrite('inventory', { inventory: [], inventory_tx: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [] }), false);
+  assert.equal(isParentCollectionWrite('patients', { patients: [], users: [] }), false);
+});
+
+test('shift-only permission can persist shifts with an unchanged staff reference snapshot', () => {
+  const staff = [
+    {
+      id: 'assistant-shift-1', fullName: 'Assistant Shift', nationalId: '1234567890',
+      phone: '09120000000', role: 'assistant', payModel: 'shift', baseRate: 1000,
+      status: 'active', startDateJalali: '1405/01/01',
+    },
+    {
+      id: 'doctor-shift-1', fullName: 'Doctor Shift', nationalId: '1234567891',
+      phone: '09120000001', role: 'doctor', payModel: 'percentage', baseRate: 0,
+      status: 'active', startDateJalali: '1405/01/01',
+    },
+  ];
+  const users = [{ id: 'u-shift-only', fullName: 'Shift Operator', isActive: true }];
+  const store = createFakeStore({ staff, shifts: [], users, audit: [] });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-shift-only', role: 'receptionist', permissions: ['create_shifts'] },
+  });
+  const shift = {
+    id: 'shift-created-by-main', staffId: 'assistant-shift-1', staffName: 'Assistant Shift',
+    dateJalali: '1405/08/20', startTime: '08:00', endTime: '16:00',
+    doctorIds: ['doctor-shift-1'], doctorNames: ['Doctor Shift'], shiftUnits: 1,
+    presence: 'present', overtimeHours: 0, createdBy: 'Renderer Spoof',
+  };
+
+  const result = handler({ sender: { id: 85 } }, { shifts: [shift], staff });
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(store.read('shifts')[0].createdBy, 'Shift Operator');
+  assert.equal(store.read('staff').length, 2);
+});
+
 test('Main commits a new installment plan, its downpayment receipt, both patient balances and audit in one atomic write', () => {
   const store = makeInstallmentStore();
   let completed = 0;
@@ -171,6 +217,98 @@ test('Main commits a new installment plan, its downpayment receipt, both patient
   assert.ok(audit.some(event => event.action === 'ثبت رسید دریافت وجه' && event.actorId === 'u-plan'));
 });
 
+
+test('restricted receptionists can create a new installment plan with its downpayment without an existing plan selection', () => {
+  const store = makeInstallmentStore();
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'receptionist',
+      permissions: ['create_installment_plans', 'create_payments', 'pay_installments'],
+    },
+  });
+  const result = handler({ sender: { id: 83 } }, {
+    installment_plans: [makeInstallmentPlan()],
+    payments: [makeDownpaymentReceipt()],
+    patients: [{
+      id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+      balance: 0, installmentBalance: 800, isActive: true,
+    }],
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.installmentPlanNumbers, [{ id: 'plan-main', planNumber: 201 }]);
+  assert.equal(store.read('installment_plans').length, 1);
+  assert.equal(store.read('payments')[0].installmentPaymentKind, 'downpayment');
+  assert.equal(store.read('payments')[0].notes, 'پیش‌پرداخت طرح اقساط 201');
+});
+
+test('pay_installments alone can persist one patient-scoped installment receipt atomically', () => {
+  const plan = makeInstallmentPlan();
+  const patient = {
+    id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+    balance: 0, installmentBalance: 800, isActive: true,
+  };
+  const store = createFakeStore({
+    patients: [patient],
+    installment_plans: [plan],
+    payments: [],
+    treatments: [],
+    claims: [],
+    insurance_receipts: [],
+    users: [{ id: 'u-plan', fullName: 'Installment Operator', isActive: true }],
+    audit: [],
+  });
+  const senderId = 84;
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'receptionist',
+      permissions: ['pay_installments'],
+    },
+    restrictedInstallmentSelectionBySender: new Map([[senderId, 12]]),
+  });
+  const updatedPlan = {
+    ...plan,
+    installments: plan.installments.map(item => item.id === 'inst-main-1'
+      ? { ...item, paidAmount: 100, status: 'partial', paidDateJalali: '1405/09/01' }
+      : item),
+  };
+  const receipt = {
+    id: 'pay-installment-only',
+    receiptNumber: 5002,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    grossAmount: 100,
+    discount: 0,
+    netAmount: 100,
+    cashAmount: 100,
+    cardAmount: 0,
+    paymentMethod: 'نقدی - پرداخت قسط',
+    trackingNumber: '',
+    dateJalali: '1405/09/01',
+    time: '10:00',
+    notes: 'پرداخت قسط 1 از طرح شماره 201',
+    installmentPlanId: 'plan-main',
+    installmentId: 'inst-main-1',
+    installmentPaymentKind: 'installment',
+    createdBy: 'Renderer Spoof',
+  };
+
+  const result = handler({ sender: { id: senderId } }, {
+    payments: [receipt],
+    installment_plans: [updatedPlan],
+    patients: [{ ...patient, installmentBalance: 700 }],
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(store.read('payments').length, 1);
+  assert.equal(store.read('payments')[0].createdBy, 'Installment Operator');
+  assert.equal(store.read('installment_plans')[0].installments[0].paidAmount, 100);
+  assert.equal(store.read('patients')[0].installmentBalance, 700);
+});
 
 test('create-only installment users keep hidden plans and receive only the Main-assigned new plan number', () => {
   const hiddenExistingPlan = {
@@ -270,6 +408,35 @@ test('Main rejects a transferred installment plan with no downpayment receipt or
   assert.equal(storeMismatched.writeCount, 0);
 });
 
+
+test('doctor payroll payment records are append-only and Main rejects renderer edits', () => {
+  const existing = {
+    id: 'doctor-payroll-1', doctorId: 'doctor-1', doctorName: 'Doctor One',
+    periodKey: '1405/08', paidAtJalali: '1405/09/01', paidBy: 'Manager',
+    method: 'نقدی', purpose: 'تسویه ماهانه',
+    allocations: [{ bucket: 'free', amount: 1000 }],
+  };
+  const staff = [{ id: 'doctor-1', fullName: 'Doctor One', role: 'doctor', status: 'active' }];
+  const store = createFakeStore({
+    doctor_payroll_payments: [existing],
+    doctor_commission_payments: [],
+    staff,
+    users: [{ id: 'u-doctor-payroll', fullName: 'Payroll Operator', isActive: true }],
+    options: [],
+    workday: { isOpen: true },
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-doctor-payroll', role: 'accountant', permissions: ['settle_doctors'] },
+  });
+  assert.throws(() => handler({ sender: { id: 84 } }, {
+    doctor_payroll_payments: [{ ...existing, purpose: 'Renderer changed history' }],
+    staff,
+  }), /ویرایش پرداخت حقوق پزشک ثبت‌شده مجاز نیست/);
+  assert.equal(store.writeCount, 0);
+  assert.equal(store.read('doctor_payroll_payments')[0].purpose, 'تسویه ماهانه');
+});
 
 test('registered Main IPC handler denies direct writes without the domain permission before touching SQLite', () => {
   const store = createFakeStore({
@@ -473,4 +640,150 @@ test('inventory IPC rejects a caller without any inventory write grant and leave
   }), /مجوز لازم/);
   assert.equal(store.read('inventory').length, 1);
   assert.equal(store.writeCount, 0);
+});
+
+
+test('receptionist can persist a complete insured treatment with only create_treatments despite an unrelated legacy claim overage', () => {
+  const oldClaim = {
+    id: 'claim-old-overpaid', fileNumber: 21, patientName: 'Old Patient',
+    insurerId: 'ins-old', insurerName: 'Old Insurer', treatmentId: 'billing-old',
+    referralLetterId: 'ref-old', serviceName: 'Old insured service',
+    claimedAmount: 1000, expectedInsuranceAmount: 800,
+    acceptedAmount: 100, rejectedAmount: 0, managerDecision: 'discount',
+    submissionStatus: 'submitted', status: 'submitted',
+  };
+  const oldReceipt = {
+    id: 'receipt-old-overpaid', claimId: oldClaim.id, treatmentId: 'billing-old',
+    fileNumber: 21, patientName: 'Old Patient', insurerId: 'ins-old',
+    insurerName: 'Old Insurer', doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    amount: 150, dateJalali: '1405/08/29', method: 'انتقال بانکی',
+    createdBy: 'کاربر نسخه قدیمی',
+  };
+  const oldParent = {
+    id: 'parent-old', fileNumber: 21, patientName: 'Old Patient',
+    serviceRole: 'performed', insurerId: 'ins-old', referralLetterId: 'ref-old',
+    insuranceClaimServiceCode: 'INS-OLD', insuranceClaimServiceName: 'Old insured service',
+    insuranceClaimBaseAmount: 1000, insuranceShare: 800,
+    grossAmount: 1000, patientShare: 200, discount: 0, netPayable: 200,
+    doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    dateJalali: '1405/08/20', time: '10:00', serviceCode: 'S-OLD', serviceName: 'Old treatment',
+    isInsuranceOnly: false, isHiddenFromReception: false,
+  };
+  const oldBilling = {
+    id: 'billing-old', fileNumber: 21, patientName: 'Old Patient',
+    serviceRole: 'insurance_claim', parentTreatmentId: oldParent.id,
+    insurerId: 'ins-old', referralLetterId: 'ref-old',
+    serviceCode: 'INS-OLD', serviceName: 'Old insured service',
+    insuranceClaimBaseAmount: 1000,
+    grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+    doctorId: 'doctor-old', doctorName: 'Old Doctor',
+    dateJalali: '1405/08/20', time: '10:00',
+  };
+  const newParent = {
+    id: 'treatment-parent-new', fileNumber: 22, patientName: 'New Patient',
+    serviceRole: 'performed', insurerId: 'ins-new', referralLetterId: 'ref-new',
+    insuranceClaimServiceCode: 'INS-500',
+    insuranceClaimServiceName: 'New insured service',
+    insuranceClaimBaseAmount: 500, insuranceShare: 400,
+    grossAmount: 500, patientShare: 100, discount: 0, netPayable: 100,
+    doctorId: 'doctor-new', doctorName: 'New Doctor',
+    dateJalali: '1405/08/29', time: '11:00', serviceCode: 'S-NEW', serviceName: 'New treatment',
+    franchisePercent: 20, franchiseAmount: 100,
+    isInsuranceOnly: false, isHiddenFromReception: false,
+  };
+  const newBilling = {
+    id: 'treatment-billing-new', fileNumber: 22, patientName: 'New Patient',
+    serviceRole: 'insurance_claim', parentTreatmentId: newParent.id,
+    insurerId: 'ins-new', referralLetterId: 'ref-new',
+    serviceCode: 'INS-500', serviceName: 'New insured service',
+    insuranceClaimBaseAmount: 500,
+    grossAmount: 0, insuranceShare: 0, patientShare: 0, discount: 0, netPayable: 0,
+    doctorId: 'doctor-new', doctorName: 'New Doctor',
+    dateJalali: '1405/08/29', time: '11:00',
+  };
+  const newClaim = {
+    id: 'claim-new-treatment', fileNumber: 22, patientName: 'New Patient',
+    insurerId: 'ins-new', insurerName: 'New Insurer', referralLetterId: 'ref-new',
+    letterOfIntroNumber: 'R-NEW', letterOfIntroDateJalali: '1405/08/29',
+    treatmentId: newBilling.id, serviceName: newBilling.serviceName,
+    claimedAmount: 500, expectedInsuranceAmount: 400,
+    acceptedAmount: 0, rejectedAmount: 0,
+    submissionStatus: 'unsubmitted', status: 'submitted',
+    isInsuranceOnly: false,
+  };
+  const oldPatient = {
+    id: 'patient-old', fileNumber: 21, firstName: 'Old', lastName: 'Patient',
+    nationalId: '1234567890', balance: 0, installmentBalance: 0,
+    lastVisitJalali: '', isActive: true,
+    referralLetters: [{
+      id: 'ref-old', insurerId: 'ins-old', insurerName: 'Old Insurer',
+      number: 'R-OLD', dateJalali: '1405/08/01', franchisePercent: 20,
+    }],
+  };
+  const newPatient = {
+    id: 'patient-new', fileNumber: 22, firstName: 'New', lastName: 'Patient',
+    nationalId: '9876543210', primaryDoctorId: 'doctor-new',
+    primaryDoctorName: 'New Doctor', balance: 0, installmentBalance: 0,
+    lastVisitJalali: '', isActive: true,
+    referralLetters: [{
+      id: 'ref-new', insurerId: 'ins-new', insurerName: 'New Insurer',
+      number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 20,
+    }],
+  };
+  const users = [{
+    id: 'u-reception', fullName: 'Reception User', isActive: true,
+    role: 'receptionist',
+  }];
+  const store = createFakeStore({
+    patients: [oldPatient, newPatient],
+    staff: [{
+      id: 'doctor-new', fullName: 'New Doctor', role: 'doctor', status: 'active',
+    }],
+    insurers: [
+      { id: 'ins-old', name: 'Old Insurer', isActive: true },
+      { id: 'ins-new', name: 'New Insurer', isActive: true },
+    ],
+    treatments: [oldParent, oldBilling],
+    claims: [oldClaim],
+    insurance_receipts: [oldReceipt],
+    users,
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-reception',
+      role: 'receptionist',
+      permissions: ['create_treatments'],
+    },
+  });
+  const oldClaimProjection = {
+    id: oldClaim.id,
+    fileNumber: oldClaim.fileNumber,
+    insurerId: oldClaim.insurerId,
+    referralLetterId: oldClaim.referralLetterId,
+    letterOfIntroNumber: oldClaim.letterOfIntroNumber,
+    letterOfIntroDateJalali: oldClaim.letterOfIntroDateJalali,
+    treatmentId: oldClaim.treatmentId,
+    claimedAmount: oldClaim.claimedAmount,
+    expectedInsuranceAmount: oldClaim.expectedInsuranceAmount,
+  };
+
+  assert.doesNotThrow(() => handler({ sender: { id: 91 } }, {
+    treatments: [newParent, newBilling],
+    claims: [newClaim, oldClaimProjection],
+    patients: [
+      oldPatient,
+      { ...newPatient, balance: 100, lastVisitJalali: '1405/08/29' },
+    ],
+  }));
+  assert.equal(store.writeCount, 1);
+  const persistedClaims = store.read('claims');
+  assert.equal(persistedClaims.length, 2);
+  assert.equal(persistedClaims.find(claim => claim.id === oldClaim.id).acceptedAmount, 100);
+  assert.equal(persistedClaims.find(claim => claim.id === newClaim.id).expectedInsuranceAmount, 400);
+  assert.equal(store.read('insurance_receipts')[0].amount, 150);
+  assert.equal(store.read('treatments').some(treatment => treatment.id === newParent.id), true);
+  assert.equal(store.read('treatments').some(treatment => treatment.id === newBilling.id), true);
+  assert.equal(store.read('patients').find(patient => patient.fileNumber === 22).balance, 100);
 });

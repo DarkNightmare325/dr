@@ -52,11 +52,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     <header className="app-header h-[72px] bg-[#20212B] border-b border-[#30323E] flex items-center justify-between px-6 select-none z-40 relative">
       {/* Right Zone: Logo & Clinic Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#8B5CF6]/30 to-[#352746] border border-[#8B5CF6]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#8B5CF6]/20 overflow-hidden">
+        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#59A7F5]/30 to-[#263B52] border border-[#59A7F5]/50 flex items-center justify-center text-[#F4F3F8] shadow-sm shadow-[#59A7F5]/20 overflow-hidden">
           {clinicIdentity.logoDataUrl ? (
             <img src={clinicIdentity.logoDataUrl} alt="لوگوی مطب" className="w-full h-full object-contain bg-[#20212B]" />
           ) : (
-            <svg className="w-6 h-6 text-[#9B70FA]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="w-6 h-6 text-[#4B96E2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2C7.5 2 4 4.5 4 8c0 3 1.5 6 2.5 9 1 3 2 5 3.5 5 1.5 0 1.5-3 2-5 .5 2 .5 5 2 5 1.5 0 2.5-2 3.5-5 1-3 2.5-6 2.5-9 0-3.5-3.5-6-8-6z" />
               <path d="M9 7c1 1 2 1 3 0" />
             </svg>
@@ -71,11 +71,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
       {/* Center Zone: Jalali Date & Time Clock */}
       <div className="hidden md:flex items-center gap-8 text-sm text-[#F4F3F8]">
         <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
-          <Calendar size={16} className="text-[#8B5CF6]" />
+          <Calendar size={16} className="text-[#59A7F5]" />
           <span className="font-medium text-[#F4F3F8]">{currentDate}</span>
         </div>
         <div className="flex items-center gap-2 bg-[#242631] px-4 py-1.5 rounded-lg border border-[#30323E]">
-          <Clock size={16} className="text-[#8B5CF6]" />
+          <Clock size={16} className="text-[#59A7F5]" />
           <span className="font-medium text-[#F4F3F8] tabular-nums">ساعت: {currentTime}</span>
         </div>
       </div>
@@ -129,10 +129,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                   ))}
                 </section>}
                 {todaysAppointments.length > 0 && <section className="space-y-2">
-                  <h4 className="text-[11px] font-bold text-[#8B5CF6]">نوبت‌های امروز ({toPersianDigits(todaysAppointments.length)})</h4>
+                  <h4 className="text-[11px] font-bold text-[#59A7F5]">نوبت‌های امروز ({toPersianDigits(todaysAppointments.length)})</h4>
                   {todaysAppointments.map((item) => (
-                    <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('appointments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#8B5CF6]/50 flex items-start gap-2.5">
-                      <Clock size={16} className="text-[#9B70FA] shrink-0 mt-0.5" />
+                    <button type="button" key={item.id} onClick={() => { setShowNotifications(false); setActiveModule('appointments'); }} className="w-full text-right p-3 rounded-xl bg-[#2B2D39] border border-[#3D4050] hover:border-[#59A7F5]/50 flex items-start gap-2.5">
+                      <Clock size={16} className="text-[#4B96E2] shrink-0 mt-0.5" />
                       <span><span className="block text-xs font-semibold text-[#F4F3F8]">{item.patientName}</span><span className="block text-[11px] text-[#B9B8C8] mt-0.5">ساعت {toPersianDigits(item.time)} · {item.doctorName}</span></span>
                     </button>
                   ))}
@@ -152,8 +152,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
             }}
             className="flex items-center gap-3 bg-[#242631] hover:bg-[#2B2D39] border border-[#3D4050] py-1.5 px-3 rounded-xl transition-colors text-right"
           >
-            <div className="w-8 h-8 rounded-full bg-[#352746] border border-[#8B5CF6]/40 flex items-center justify-center text-sm">
-              {currentUser?.avatar || <UserIcon size={16} className="text-[#8B5CF6]" />}
+            <div className="w-8 h-8 rounded-full bg-[#2B2D39] border border-[#59A7F5]/40 flex items-center justify-center text-sm">
+              {currentUser?.avatar || <UserIcon size={16} className="text-[#59A7F5]" />}
             </div>
             <div className="hidden sm:block">
               <div className="text-xs font-semibold text-[#F4F3F8] flex items-center gap-1.5">
@@ -173,7 +173,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
               </div>
               <div className="px-3 py-2 border-b border-[#30323E] mb-1 space-y-2">
                 <label htmlFor="tooth-number-display" className="block text-[11px] font-semibold text-[#B9B8C8]">شیوه نمایش شماره دندان</label>
-                <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} onChange={(event) => updateOwnToothNumberDisplay(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#8B5CF6]">
+                <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} onChange={(event) => updateOwnToothNumberDisplay(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5]">
                   <option value="fdi">FDI · ۲۲، ۱۴، ۳۶</option>
                   <option value="palmer">پالمر · شماره با علامت ربع فک</option>
                 </select>
@@ -185,7 +185,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                 }}
                 className="w-full text-right px-3 py-2 text-xs rounded-lg text-[#B9B8C8] hover:text-[#F4F3F8] hover:bg-[#2B2D39] flex items-center gap-2"
               >
-                <KeyRound size={14} className="text-[#8B5CF6]" />
+                <KeyRound size={14} className="text-[#59A7F5]" />
                 <span>تغییر رمز عبور</span>
               </button>
               <button
