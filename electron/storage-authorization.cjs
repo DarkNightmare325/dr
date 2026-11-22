@@ -1013,10 +1013,11 @@ function sanitizeAppointmentList(raw, session) {
     .filter(appointment => appointment.isDeleted !== true);
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canReadPatientDetails = manager || [
-    'view_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
-  ].some(permission => permissions.has(permission));
+  const hasPatientRecordContext = manager ||
+    (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+  const canReadPatientDetails = manager ||
+    (permissions.has('view_appointments') &&
+      (permissions.has('access_appointments_page') || hasPatientRecordContext));
   if (canReadPatientDetails) return JSON.stringify(appointments);
 
   if (!permissions.has('create_appointments')) return JSON.stringify([]);
@@ -1079,8 +1080,11 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_all_payments') || permissions.has('view_accounting');
-  const canViewToday = ['view_payments', 'edit_payments', 'delete_payments', 'approve_payments']
-    .some(permission => permissions.has(permission));
+  const hasPatientRecordContext = manager ||
+    (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+  const canViewToday = manager ||
+    (permissions.has('view_payments') &&
+      (permissions.has('access_payments_page') || hasPatientRecordContext));
   if (canViewAll) return JSON.stringify(payments);
 
   // Payroll users may need employee/doctor discount deductions to calculate

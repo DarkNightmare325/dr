@@ -68,9 +68,12 @@ test('treatment creators can use insurer references and create claims without in
   assert.equal(hasKeyPermission(treatmentCreator, 'claims', 'write'), true);
 });
 
-test('payment creation does not grant payment-history reads', () => {
+test('patient payment reads require an opened patient record and the payment-section view parent', () => {
+  const patientRecord = ['access_patients_page', 'view_patients', 'open_patient_record'];
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'read'), false);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...patientRecord, 'view_payments'] }, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...patientRecord, 'edit_payments'] }, 'payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_payments'] }, 'payments', 'read'), true);
 });
 
@@ -337,11 +340,15 @@ test('treatment deletion and insurance-only edits pass the storage gate only wit
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_treatments'] }, 'treatments', 'write'), false);
 });
 
-test('payment edits require the explicit edit_payments grant at the storage gate', () => {
+test('patient payment writes require record context, section view and the independent action grant', () => {
+  const patientRecord = ['access_patients_page', 'view_patients', 'open_patient_record'];
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'payments', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), true);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments'] }, 'payments', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_payments', 'edit_payments'] }, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...patientRecord, 'view_payments'] }, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: [...patientRecord, 'view_payments', 'edit_payments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_payments'] }, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['approve_payroll'] }, 'payments', 'write'), true);
 });
 
 
@@ -538,4 +545,14 @@ test('referral actions require page entry, record view, referral view and an ind
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_referral_letters'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_referral_letters'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_referral_letters', 'delete_referral_letters'] }, 'patients', 'write'), true);
+});
+
+test('patient appointment reads require an opened patient record and appointment-section view parent', () => {
+  const patientRecord = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_appointments'] }, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: [...patientRecord, 'view_appointments'] }, 'appointments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: [...patientRecord, 'edit_appointments'] }, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_appointments_page', 'view_appointments'] }, 'appointments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_appointments', 'create_appointments'] }, 'appointments', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_appointments_page', 'view_appointments', 'create_appointments'] }, 'appointments', 'write'), true);
 });

@@ -3779,6 +3779,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     hasPermission(currentUser, 'access_patients_page') &&
     hasPermission(currentUser, 'view_patients') &&
     hasPermission(currentUser, 'open_patient_record');
+  const hasActivePatientRecord = Boolean(canOpenPatientRecord && activePatient);
   const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
@@ -3902,16 +3903,45 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatients,
         addPatient,
         updatePatient,
-        appointments: exposeRecordsToClient(canExposeClinicData && canViewAppointments, projectAppointmentsForPermission(currentUser, appointments.filter((appointment) => !appointment.isDeleted))),
+        appointments: exposeRecordsToClient(
+          canExposeClinicData && canViewAppointments &&
+            (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
+          projectAppointmentsForPermission(currentUser, appointments.filter(appointment =>
+            !appointment.isDeleted && (
+              hasPermission(currentUser, 'access_appointments_page') ||
+              (hasActivePatientRecord && appointment.fileNumber === activePatient?.fileNumber)
+            )
+          )),
+        ),
         addAppointment,
         updateAppointment,
         cancelAppointment,
         deleteAppointment,
-        treatments: exposeRecordsToClient(canExposeClinicData && canViewTreatments, treatments.filter((record) => !record.isHiddenFromReception || canViewHiddenTreatments(currentUser)).map((record) => redactTreatmentForPermission(currentUser, record))),
+        treatments: exposeRecordsToClient(
+          canExposeClinicData && canViewTreatments &&
+            (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
+          treatments.filter(record =>
+            (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) && (
+              hasPermission(currentUser, 'access_treatments_page') ||
+              (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
+            )
+          ).map(record => redactTreatmentForPermission(currentUser, record)),
+        ),
         addTreatment,
         updateTreatment,
         deleteTreatment,
-        payments: exposeRecordsToClient(canExposeClinicData && (canViewPayments || canViewPayrollPaymentDeductions), clientPaymentRows),
+        payments: exposeRecordsToClient(
+          canExposeClinicData && (
+            hasPermission(currentUser, 'access_payments_page') ||
+            (canViewPayments && hasActivePatientRecord) ||
+            (canViewPayrollPaymentDeductions && !canViewPayments)
+          ),
+          clientPaymentRows.filter(payment =>
+            hasPermission(currentUser, 'access_payments_page') ||
+            (canViewPayrollPaymentDeductions && !canViewPayments) ||
+            (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
+          ),
+        ),
         addPayment,
         updatePayment,
         deletePayment,

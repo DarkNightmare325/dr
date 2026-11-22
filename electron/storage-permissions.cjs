@@ -79,6 +79,44 @@ function hasTreatmentWritePermission(session) {
     (p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments'));
 }
 
+function hasAppointmentsReadPermission(session) {
+  if (session?.role === 'manager') return true;
+  const permissions = new Set(session?.permissions || []);
+  return (hasPatientRecordContext(session) && permissions.has('view_appointments')) ||
+    (permissions.has('access_appointments_page') && permissions.has('view_appointments'));
+}
+
+function hasAppointmentsWritePermission(session) {
+  if (session?.role === 'manager') return true;
+  const permissions = new Set(session?.permissions || []);
+  return permissions.has('access_appointments_page') && permissions.has('view_appointments') &&
+    ['create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+      .some(permission => permissions.has(permission));
+}
+
+function hasPaymentsReadPermission(session) {
+  if (session?.role === 'manager') return true;
+  const permissions = new Set(session?.permissions || []);
+  const patientSectionRead = hasPatientRecordContext(session) && permissions.has('view_payments');
+  const paymentsModuleRead = permissions.has('access_payments_page') && permissions.has('view_payments');
+  const accountingOrPayrollRead = [
+    'view_all_payments', 'view_accounting', 'view_payroll', 'settle_doctors',
+    'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
+  ].some(permission => permissions.has(permission));
+  return patientSectionRead || paymentsModuleRead || accountingOrPayrollRead;
+}
+
+function hasPaymentsWritePermission(session) {
+  if (session?.role === 'manager') return true;
+  const permissions = new Set(session?.permissions || []);
+  const patientSectionWrite = hasPatientRecordContext(session) && permissions.has('view_payments') &&
+    ['edit_payments', 'delete_payments', 'approve_payments'].some(permission => permissions.has(permission));
+  const paymentsModuleWrite = permissions.has('access_payments_page') && permissions.has('view_payments') &&
+    ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments']
+      .some(permission => permissions.has(permission));
+  return patientSectionWrite || paymentsModuleWrite || permissions.has('approve_payroll');
+}
+
 function canReadTreatmentTariffCatalog(session) {
   return Boolean(session && Array.isArray(session.permissions) &&
     (session.role === 'manager' ||
@@ -93,9 +131,13 @@ function hasKeyPermission(session, key, operation) {
   if (key === 'identity') return operation === 'read' || (operation === 'write' && session.permissions.includes('manage_settings'));
   if (key === 'tariffs' && operation === 'read' && session.role !== 'receptionist' && canReadTreatmentTariffCatalog(session)) return true;
   if (key === 'patients' && operation === 'read') return hasPatientReadPermission(session);
-  if (key === 'treatments' && operation === 'read') return hasTreatmentReadPermission(session);
   if (key === 'patients' && operation === 'write') return hasPatientWritePermission(session);
+  if (key === 'treatments' && operation === 'read') return hasTreatmentReadPermission(session);
   if (key === 'treatments' && operation === 'write') return hasTreatmentWritePermission(session);
+  if (key === 'appointments' && operation === 'read') return hasAppointmentsReadPermission(session);
+  if (key === 'appointments' && operation === 'write') return hasAppointmentsWritePermission(session);
+  if (key === 'payments' && operation === 'read') return hasPaymentsReadPermission(session);
+  if (key === 'payments' && operation === 'write') return hasPaymentsWritePermission(session);
   const rule = KEY_PERMISSIONS[key];
   if (!rule) return false;
   const permissions = rule[operation];
