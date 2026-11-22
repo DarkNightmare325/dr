@@ -25,8 +25,9 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } from '../utils/jalali';
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
-import { hasPermission, canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
+import { hasPermission, canAssignPermission, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
+import { PermissionTreeEditor, type PermissionTreeNode } from '../components/auth/PermissionTreeEditor';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
 export const SettingsPage: React.FC = () => {
@@ -237,104 +238,13 @@ export const SettingsPage: React.FC = () => {
     software_support: 'پشتیبان نرم‌افزار (فقط راه‌اندازی اولیه)',
   };
 
-  const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
-    { title: 'پرونده بیماران', items: [
-      { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' }, { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' },
-      { key: 'create_patients', label: 'ایجاد پرونده' }, { key: 'edit_patients', label: 'ویرایش پرونده' },
-      { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
-    ]},
-    { title: 'نوبت‌دهی و درمان', items: [
-      { key: 'view_appointments', label: 'مشاهده نوبت‌ها' }, { key: 'create_appointments', label: 'ثبت نوبت' },
-      { key: 'edit_appointments', label: 'ویرایش نوبت' }, { key: 'cancel_appointments', label: 'لغو نوبت' },
-      { key: 'view_treatments', label: 'مشاهده درمان‌ها' }, { key: 'create_treatments', label: 'ثبت درمان' },
-      { key: 'edit_treatments', label: 'ویرایش درمان' },
-    ]},
-    { title: 'مالی و بیمه', items: [
-      { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' }, { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
-      { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
-      { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
-      { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
-      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
-      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
-      { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'manage_payroll_adjustments', label: 'ثبت و تصمیم‌گیری درباره جزئیات فیش حقوقی' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
-      { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
-    ]},
-    { title: 'عملیات مطب', items: [
-      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
-      { key: 'manage_staff', label: 'مدیریت کارکنان' }, { key: 'view_inventory', label: 'مشاهده انبار' },
-      { key: 'manage_inventory', label: 'مدیریت انبار' }, { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
-      { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },
-    ]},
-    { title: 'مدیریت و امنیت', items: [
-      { key: 'manage_settings', label: 'مدیریت تنظیمات' }, { key: 'manage_features', label: 'مدیریت قابلیت‌ها' },
-      { key: 'view_audit', label: 'مشاهده گزارش ممیزی' }, { key: 'close_workday', label: 'بستن روز کاری' },
-    ]},
-  ];
-
-  // Extend the existing permission editor from the central registry without changing its layout.
-  const permissionModuleGroups: Record<string, string> = {
-    dashboard: 'مدیریت و امنیت', patients: 'پرونده بیماران', appointments: 'نوبت‌دهی و درمان',
-    treatments: 'نوبت‌دهی و درمان', dental_chart: 'نوبت‌دهی و درمان', insurance_services: 'نوبت‌دهی و درمان',
-    hidden_treatments: 'نوبت‌دهی و درمان', payments: 'مالی و بیمه', installments: 'مالی و بیمه',
-    accounting: 'مالی و بیمه', expenses: 'مالی و بیمه', insurance: 'مالی و بیمه', tariffs: 'مالی و بیمه',
-    payroll: 'مالی و بیمه', reports: 'عملیات مطب', staff: 'عملیات مطب', shifts: 'عملیات مطب',
-    inventory: 'عملیات مطب', documents: 'عملیات مطب', settings: 'مدیریت و امنیت', users: 'مدیریت و امنیت',
-    permissions: 'مدیریت و امنیت', audit: 'مدیریت و امنیت', backup: 'مدیریت و امنیت', workday: 'مدیریت و امنیت',
-  };
-  const permissionModuleLabels: Record<string, string> = {
-    dashboard: 'داشبورد', patients: 'پرونده بیماران', appointments: 'نوبت‌ها', treatments: 'درمان‌ها',
-    dental_chart: 'دندان‌نگاری', insurance_services: 'خدمات بیمه‌ای', hidden_treatments: 'درمان‌های مخفی',
-    payments: 'پرداخت‌ها', installments: 'اقساط', accounting: 'حسابداری', expenses: 'هزینه‌ها',
-    insurance: 'بیمه', tariffs: 'تعرفه‌ها', payroll: 'حقوق', reports: 'گزارش‌ها', staff: 'پرسنل',
-    shifts: 'شیفت‌ها', inventory: 'انبار', documents: 'اسناد', settings: 'تنظیمات', users: 'کاربران',
-    permissions: 'مجوزها', audit: 'سوابق فعالیت', backup: 'پشتیبان‌گیری', workday: 'روز کاری',
-  };
-  const permissionActionLabels: Record<string, string> = {
-    view: 'مشاهده', view_all: 'مشاهده همه', create: 'ایجاد', edit: 'ویرایش', delete: 'حذف',
-    void: 'ابطال', print: 'چاپ', approve: 'تأیید', manage: 'مدیریت', export: 'خروجی',
-    submit: 'ارسال', receive: 'دریافت', pay: 'پرداخت', adjust: 'اصلاح', close: 'بستن',
-    reopen: 'بازگشایی', reset: 'بازنشانی', deactivate: 'غیرفعال‌سازی', settle: 'تسویه', record: 'ثبت',
-    view_patient: 'مشاهده اقساط بیمار', view_insurance_only: 'مشاهده خدمات صرفاً بیمه‌ای',
-    create_insurance_only: 'ثبت خدمات صرفاً بیمه‌ای',
-  };
-  const specialPermissionLabels: Partial<Record<Permission, string>> = {
-    view_hidden_treatments: 'مشاهده درمان‌های مخفی',
-    manage_hidden_treatments: 'مدیریت درمان مخفی از پذیرش',
-    edit_treatment_financials: 'ویرایش اطلاعات مالی درمان',
-    view_all_payments: 'مشاهده تمام سوابق پرداخت',
-    view_patient_installments: 'مشاهده اقساط پرونده انتخاب‌شده',
-    view_all_installments: 'مشاهده تمام طرح‌های اقساط',
-    manage_installments_restricted: 'ثبت محدود پرداخت قسط',
-    manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
-    view_financial_balance: 'مشاهده مانده مالی',
-    create_payroll_payments: 'ثبت پرداخت حقوق',
-    receive_insurance_payments: 'ثبت دریافتی بیمه',
-    submit_insurance_claims: 'ارسال اسناد و مطالبات بیمه',
-    reset_user_passwords: 'بازنشانی رمز کاربران',
-    manage_document_templates: 'مدیریت قالب اسناد',
-    adjust_inventory: 'اصلاح موجودی انبار',
-    reopen_workday: 'بازگشایی روز کاری',
-  };
-  const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
-  for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
-    if (existingPermissionKeys.has(key as Permission)) continue;
-    const moduleKey = 'module' in definition ? definition.module : 'permissions';
-    const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
-    let group = permissionGroups.find(item => item.title === groupTitle);
-    if (!group) {
-      group = { title: groupTitle, items: [] };
-      permissionGroups.push(group);
-    }
-    const action = key.startsWith('view_all_') ? 'view_all'
-      : key.startsWith('view_patient_') ? 'view_patient'
-      : key.startsWith('view_insurance_only_') ? 'view_insurance_only'
-      : key.startsWith('create_insurance_only_') ? 'create_insurance_only'
-      : key.split('_')[0];
-    const label = specialPermissionLabels[key as Permission] ||
-      ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[moduleKey] || moduleKey));
-    group.items.push({ key: key as Permission, label });
-    existingPermissionKeys.add(key as Permission);
-  }
+  const permissionTreeNodes = Object.values(permissionRegistry.permissionTree) as PermissionTreeNode[];
+  const permissionLabelMap = new Map<Permission, string>();
+  const collectPermissionLabels = (nodes: PermissionTreeNode[]) => nodes.forEach((node) => {
+    if (node.permission) permissionLabelMap.set(node.permission, node.label);
+    if (node.children) collectPermissionLabels(node.children);
+  });
+  collectPermissionLabels(permissionTreeNodes);
 
 
   const handleExportBackupClick = () => {
@@ -1172,36 +1082,23 @@ export const SettingsPage: React.FC = () => {
                   </div>
                   {isEditing && canEditPermissions ? (
                     <div className="space-y-3 border-t border-[#30323E] pt-3">
-                      {permissionGroups.map((group) => (
-                        <div key={group.title}>
-                          <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {group.items.map((item) => {
-                              const restriction = getPermissionAssignmentRestriction(item.key, user.role);
-                              return (
-                                <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی پیاده‌سازی نشده است.' : restriction === 'system-only' ? 'این مجوز داخلی است و به حساب کاربری واگذار نمی‌شود.' : restriction === 'role-restricted' ? 'این مجوز فقط برای نقش‌های مشخص‌شده قابل واگذاری است.' : undefined}
-                                  className={`flex items-center gap-2 text-[11px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D0DD] cursor-pointer'}`}>
-                                  <input type="checkbox" checked={(user.permissions || []).includes(item.key)} disabled={Boolean(restriction)} onChange={(event) => {
-                                    if (!canAssignPermission(item.key, user.role)) return;
-                                    const next = event.target.checked
-                                      ? [...(user.permissions || []), item.key]
-                                      : (user.permissions || []).filter((permission) => permission !== item.key);
-                                    updateUserPermissions(user.id, next.filter((permission) => canAssignPermission(permission, user.role)));
-                                  }} className="accent-[#59A7F5] disabled:cursor-not-allowed" />
-                                  <span>{item.label}{restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'unavailable' ? ' · غیرفعال در این نسخه' : restriction === 'system-only' ? ' · مجوز داخلی سیستم' : restriction === 'role-restricted' ? ' · محدود به نقش' : ''}</span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
+                      <PermissionTreeEditor
+                        nodes={permissionTreeNodes}
+                        selectedPermissions={user.permissions || []}
+                        role={user.role}
+                        onToggle={(permission) => {
+                          const next = togglePermissionTreeSelection(user.permissions || [], permission)
+                            .filter((item) => canAssignPermission(item, user.role));
+                          updateUserPermissions(user.id, next);
+                        }}
+                      />
                     </div>
                   ) : user.role === 'manager' ? (
                     <p className="rounded-xl border border-violet-400/25 bg-violet-400/5 px-3 py-3 text-xs font-bold text-violet-100">دسترسی کامل مدیریتی · {Object.keys(permissionRegistry.permissions).length} از {Object.keys(permissionRegistry.permissions).length} مجوز</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {(user.permissions || []).map((permission) => {
-                        const label = permissionGroups.flatMap((group) => group.items).find((item) => item.key === permission)?.label || permission;
+                        const label = permissionLabelMap.get(permission) || permission;
                         return <span key={permission} className="px-2 py-1 rounded-md bg-[#171821] text-[#B9B8C8] text-[10px]">{label}</span>;
                       })}
                     </div>
