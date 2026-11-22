@@ -187,7 +187,7 @@ export const LicenseActivation: React.FC<{ children: React.ReactNode }> = ({ chi
   if (status.licensed) return <>{children}</>;
 
   return (
-    <div className="relative w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+    <div className="app-auth-screen relative w-screen h-screen flex flex-col bg-[#10131D] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
       <WindowFrame />
       <main className="relative flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8"><div className="pointer-events-none absolute -top-28 -left-24 h-80 w-80 rounded-full bg-violet-500/10 blur-3xl" />
         <section className="relative w-full max-w-3xl rounded-[28px] border border-white/10 bg-[#202431] p-6 sm:p-9 shadow-[0_28px_90px_rgba(0,0,0,.42)] space-y-6">
