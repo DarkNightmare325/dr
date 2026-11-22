@@ -12,9 +12,9 @@ const MANAGER_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.managerOnly);
 const UNAVAILABLE_PERMISSIONS = new Set<string>(permissionPolicy.unavailable);
 const SYSTEM_ONLY_PERMISSIONS = new Set<string>(permissionPolicy.systemOnly || []);
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
-type PermissionTreeNode = { permission: string; children?: PermissionTreeNode[] };
+type PermissionTreeNode = { id: string; label: string; permission?: string; children?: PermissionTreeNode[] };
 const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
-  node.permission,
+  ...(typeof node.permission === 'string' ? [node.permission] : []),
   ...(node.children || []).flatMap(collectActivePermissionIds),
 ];
 export const ACTIVE_PERMISSION_ORDER = Object.values(permissionRegistry.permissionTree).flatMap(node =>
@@ -25,7 +25,7 @@ const PERMISSION_TREE_ROOTS = Object.values(permissionRegistry.permissionTree) a
 
 function findPermissionPath(nodes: PermissionTreeNode[], permission: string, parents: string[] = []): string[] | null {
   for (const node of nodes) {
-    const path = [...parents, node.permission];
+    const path = typeof node.permission === 'string' ? [...parents, node.permission] : parents;
     if (node.permission === permission) return path;
     const nested = node.children ? findPermissionPath(node.children, permission, path) : null;
     if (nested) return nested;
@@ -41,7 +41,7 @@ function findPermissionNode(nodes: PermissionTreeNode[], permission: string): Pe
   return null;
 }
 function collectPermissionSubtree(node: PermissionTreeNode): string[] {
-  return [node.permission, ...(node.children || []).flatMap(collectPermissionSubtree)];
+  return [...(typeof node.permission === 'string' ? [node.permission] : []), ...(node.children || []).flatMap(collectPermissionSubtree)];
 }
 export function normalizePermissionTreeSelection(permissions: readonly string[]): Permission[] {
   const selected = new Set<string>();
@@ -90,7 +90,7 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   // Receptionist accounts must never open the dashboard, including when an
   // older stored account still carries the deprecated role-template grant.
   if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
-  return Boolean(user?.permissions?.includes(permission));
+  return canAssignPermission(permission, user?.role) && Boolean(user?.permissions?.includes(permission));
 }
 
 /** View only the current debt and installment balances, without granting accounting access. */
