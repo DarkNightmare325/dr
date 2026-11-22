@@ -2215,7 +2215,7 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
       managerDecision: claim.managerDecision,
       isInsuranceOnly: claim.isInsuranceOnly,
       isClosed: claim.isClosed,
-    }))));
+    })));
   }
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
