@@ -32,9 +32,7 @@ export const DocumentsPage: React.FC = () => {
   const canViewAnyPatientDocument = canViewTreatmentSheet || canViewOfficialInsurance || canViewAppointment;
   const canViewAnyDocument = canViewAnyPatientDocument || canViewInsuranceReport;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card'>(() =>
-    canViewInsuranceReport ? 'insurance_list' : canViewOfficialInsurance ? 'insurance_report_form' : canViewAppointment ? 'appointment_card' : canViewTreatmentSheet ? 'treatment_sheet' : 'insurance_report_form'
-  );
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card' | null>(null);
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
