@@ -41,7 +41,7 @@ export const LoginScreen: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-full min-h-[600px] flex items-center justify-center bg-[#171821] p-6 select-none relative overflow-hidden">
+    <div className="app-auth-screen w-full h-full min-h-[600px] flex items-center justify-center bg-[#171821] p-6 select-none relative overflow-hidden">
       {/* Subtle ambient background glow */}
       <div className="absolute w-[500px] h-[500px] rounded-full bg-[#8B5CF6]/5 blur-[120px] pointer-events-none" />
 
