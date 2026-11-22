@@ -1184,8 +1184,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     // 2. Try national ID match
-    if (/^\d+$/.test(digitConverted)) {
-      const byNational = patients.filter((p) => toEnglishDigits(p.nationalId).includes(digitConverted));
+    if (/^\d+$/.test(digitConverted) &&
+        hasPermission(currentUser, 'view_patients') &&
+        hasPermission(currentUser, 'view_national_id')) {
+      const byNational = patients.filter((p) => toEnglishDigits(p.nationalId || '').includes(digitConverted));
       if (byNational.length > 0) {
         logAuditEvent('پرونده بیماران', 'جستجوی پرونده', 'جستجو با کد ملی؛ مقدار جستجو ثبت نشد', `یافت شده: ${byNational.length} مورد`);
         return { found: true, patients: byNational.map(projectPatientDirectoryRow) };

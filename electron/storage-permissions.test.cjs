@@ -724,3 +724,17 @@ test('financial treatment edit grants expose only the patient rows needed when l
     role: 'accountant', permissions: ['access_treatments_page', 'edit_treatment_financials'],
   }, 'patients', 'read'), false);
 });
+
+
+test('treatment creation has scoped patient-picker read access without patient-form write access', () => {
+  const creator = {
+    role: 'doctor',
+    permissions: ['access_treatments_page', 'create_treatments'],
+  };
+  assert.equal(hasKeyPermission(creator, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(
+    { role: 'doctor', permissions: ['access_treatments_page'] },
+    'patients', 'read',
+  ), false);
+});

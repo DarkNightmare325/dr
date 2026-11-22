@@ -4814,3 +4814,40 @@ test('treatment action-only users receive only patients tied to today's ordinary
   };
   assert.deepEqual(JSON.parse(sanitizePatientList(patients, noLedgerView, undefined, today, treatments)), []);
 });
+
+
+test('treatment creators receive legacy referral usage from performed treatment share without treatment history', () => {
+  const claims = [{
+    id: 'claim-legacy', fileNumber: 22, insurerId: 'ins-1',
+    referralLetterId: 'ref-legacy', treatmentId: 'billing-line',
+    claimedAmount: 1000, submissionStatus: 'unsubmitted',
+  }, {
+    id: 'claim-modern', fileNumber: 22, insurerId: 'ins-1',
+    referralLetterId: 'ref-legacy', treatmentId: 'billing-line-2',
+    claimedAmount: 900, expectedInsuranceAmount: 540,
+  }];
+  const treatments = [{
+    id: 'billing-line', fileNumber: 22, serviceRole: 'insurance_claim',
+    parentTreatmentId: 'performed-line', insuranceShare: 0,
+  }, {
+    id: 'performed-line', fileNumber: 22, serviceRole: 'performed',
+    insuranceShare: 630,
+  }, {
+    id: 'billing-line-2', fileNumber: 22, serviceRole: 'insurance_claim',
+    parentTreatmentId: 'performed-line-2',
+  }, {
+    id: 'performed-line-2', fileNumber: 22, serviceRole: 'performed',
+    insuranceShare: 540,
+  }];
+  const [legacy, modern] = JSON.parse(sanitizeClaimList(claims, {
+    role: 'doctor', permissions: ['access_treatments_page', 'create_treatments'],
+  }, treatments));
+  assert.equal(legacy.expectedInsuranceAmount, 630);
+  assert.equal(modern.expectedInsuranceAmount, 540);
+  for (const row of [legacy, modern]) {
+    assert.equal(row.patientName, undefined);
+    assert.equal(row.status, undefined);
+    assert.equal(row.submissionStatus, undefined);
+    assert.equal(row.createdBy, undefined);
+  }
+});

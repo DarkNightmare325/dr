@@ -2158,7 +2158,7 @@ function sanitizeInsurerList(raw, session) {
   })));
 }
 
-function sanitizeClaimList(raw, session) {
+function sanitizeClaimList(raw, session, treatmentsRaw) {
   const claims = parseRecordArray(raw, 'فهرست اسناد بیمه ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
@@ -2169,17 +2169,31 @@ function sanitizeClaimList(raw, session) {
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
   if (!canViewFullClaims && permissions.has('create_treatments')) {
-    return JSON.stringify(claims.map(claim => ({
-      id: claim.id,
-      fileNumber: claim.fileNumber,
-      insurerId: claim.insurerId,
-      referralLetterId: claim.referralLetterId,
-      letterOfIntroNumber: claim.letterOfIntroNumber,
-      letterOfIntroDateJalali: claim.letterOfIntroDateJalali,
-      treatmentId: claim.treatmentId,
-      claimedAmount: claim.claimedAmount,
-      expectedInsuranceAmount: claim.expectedInsuranceAmount,
-    })));
+    const treatments = treatmentsRaw == null
+      ? []
+      : parseRecordArray(treatmentsRaw, 'درمان‌های پیوندشده برای محاسبه سقف معرفی‌نامه');
+    const treatmentsById = new Map(treatments.map(treatment => [treatment.id, treatment]));
+    return JSON.stringify(claims.map(claim => {
+      let expectedInsuranceAmount = claim.expectedInsuranceAmount;
+      if (expectedInsuranceAmount === undefined || expectedInsuranceAmount === null) {
+        const linkedTreatment = treatmentsById.get(claim.treatmentId);
+        const performedTreatment = linkedTreatment?.serviceRole === 'insurance_claim' && linkedTreatment.parentTreatmentId
+          ? treatmentsById.get(linkedTreatment.parentTreatmentId)
+          : linkedTreatment;
+        expectedInsuranceAmount = performedTreatment?.insuranceShare ?? claim.claimedAmount;
+      }
+      return {
+        id: claim.id,
+        fileNumber: claim.fileNumber,
+        insurerId: claim.insurerId,
+        referralLetterId: claim.referralLetterId,
+        letterOfIntroNumber: claim.letterOfIntroNumber,
+        letterOfIntroDateJalali: claim.letterOfIntroDateJalali,
+        treatmentId: claim.treatmentId,
+        claimedAmount: claim.claimedAmount,
+        expectedInsuranceAmount,
+      };
+    }));
   }
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
