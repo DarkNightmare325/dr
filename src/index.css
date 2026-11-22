@@ -1284,3 +1284,37 @@
   cursor: not-allowed !important;
   filter: saturate(.72);
 }
+
+
+/* Full-screen authentication/setup surfaces use the chosen palette too.
+   Keep the native window title strip dark in the navy theme. */
+:root[data-theme='midnight-lavender'] .app-auth-screen {
+  background: var(--app-bg) !important;
+  color: var(--text-primary) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-card {
+  background: var(--surface-1) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#10131D]"],
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#171821]"] {
+  background-color: var(--app-bg) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#202431]"],
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#242631]"] {
+  background-color: var(--surface-1) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#191D29]"],
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#1E202A]"],
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class~="bg-[#343644]"] {
+  background-color: var(--surface-2) !important;
+  border-color: var(--border) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class*="border-white/"] {
+  border-color: var(--border) !important;
+}
+:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)
+:is([class~="text-white"],[class*="text-white/"],[class~="text-[#F4F3F8]"]):not(button):not(button *) {
+  color: var(--text-primary) !important;
+}
