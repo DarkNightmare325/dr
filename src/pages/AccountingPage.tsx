@@ -25,7 +25,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
 import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
-import { canViewAllInstallments, hasPermission } from '../utils/authorization';
+import { canViewAllInstallments, canViewInsuranceWorklist, hasPermission } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
   const {
@@ -64,8 +64,7 @@ export const AccountingPage: React.FC = () => {
     'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
     'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ] as const).some(permission => hasPermission(currentUser, permission));
-  const canViewInsuranceClaims = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'receive_insurance_payments') || canViewAccountingSummary;
+  const canViewInsuranceClaims = canViewInsuranceWorklist(currentUser);
   const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
   const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>(() => {
     if (canViewAccountingSummary) return 'summary';

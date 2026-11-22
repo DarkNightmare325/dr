@@ -652,8 +652,10 @@ test('accounting readers can reconcile claims and receipts without seeing the fu
   const accountant: Pick<User, 'role' | 'permissions'> = {
     role: 'accountant', permissions: ['view_accounting'],
   };
-  assert.equal(canViewInsuranceWorklist(accountant), true);
-  assert.equal(canViewInsuranceReceipts(accountant), true);
+  assert.equal(canViewInsuranceWorklist(accountant), false,
+    'accounting summary access does not grant the patient-level insurance claim worklist');
+  assert.equal(canViewInsuranceReceipts(accountant), true,
+    'accounting can reconcile redacted insurance receipt amounts');
   assert.equal(canViewInsuranceReferralPatients(accountant), false);
 });
 

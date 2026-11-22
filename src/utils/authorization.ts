@@ -200,7 +200,6 @@ export function canAccessPatientRecords(user: PermissionSubject): boolean {
 
 export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
   return hasPermission(user, 'view_insurance') ||
-    hasPermission(user, 'view_accounting') ||
     hasPermission(user, 'submit_insurance_claims') ||
     hasPermission(user, 'approve_insurance') ||
     hasPermission(user, 'receive_insurance_payments');

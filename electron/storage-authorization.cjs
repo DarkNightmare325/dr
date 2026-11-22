@@ -2075,23 +2075,8 @@ function sanitizeClaimList(raw, session) {
   const manager = session?.role === 'manager';
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments',
   ].some(permission => permissions.has(permission));
-  // Treatment entry needs only referral usage totals. Do not expose claim workflow,
-  // patient identity, uploaded documents or settlement decisions to treatment creators.
-  if (!canViewFullClaims && permissions.has('create_treatments')) {
-    return JSON.stringify(claims.map(claim => ({
-      id: claim.id,
-      fileNumber: claim.fileNumber,
-      insurerId: claim.insurerId,
-      referralLetterId: claim.referralLetterId,
-      letterOfIntroNumber: claim.letterOfIntroNumber,
-      letterOfIntroDateJalali: claim.letterOfIntroDateJalali,
-      treatmentId: claim.treatmentId,
-      claimedAmount: claim.claimedAmount,
-      expectedInsuranceAmount: claim.expectedInsuranceAmount,
-    })));
-  }
+
   const canRecordInsuranceReceiptsOnly = !manager &&
     permissions.has('receive_insurance_payments') &&
     !permissions.has('view_insurance') &&
@@ -2120,6 +2105,27 @@ function sanitizeClaimList(raw, session) {
       isClosed: claim.isClosed,
     })));
   }
+
+  // Treatment creators need referral usage totals only, never claim workflow
+  // details or patient identity.
+  if (!canViewFullClaims && permissions.has('create_treatments')) {
+    return JSON.stringify(claims.map(claim => ({
+      id: claim.id,
+      fileNumber: claim.fileNumber,
+      insurerId: claim.insurerId,
+      referralLetterId: claim.referralLetterId,
+      letterOfIntroNumber: claim.letterOfIntroNumber,
+      letterOfIntroDateJalali: claim.letterOfIntroDateJalali,
+      treatmentId: claim.treatmentId,
+      claimedAmount: claim.claimedAmount,
+      expectedInsuranceAmount: claim.expectedInsuranceAmount,
+    })));
+  }
+
+  // Accounting summary is not a claim-worklist permission. Accounts without
+  // a claim-specific workflow receive no claim rows.
+  if (!canViewFullClaims) return JSON.stringify([]);
+
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
   return JSON.stringify(claims.map(claim => ({

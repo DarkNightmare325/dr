@@ -1472,7 +1472,7 @@ test('insurance receipt-only users receive minimal claim data and preserve hidde
   const receiver = {
     role: 'insurance_manager',
     userId: 'u-receive-only',
-    permissions: ['receive_insurance_payments'],
+    permissions: ['receive_insurance_payments', 'create_treatments'],
   };
   const projection = JSON.parse(sanitizeClaimList(original, receiver));
   assert.deepEqual(Object.keys(projection[0]).sort(), [
