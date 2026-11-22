@@ -174,14 +174,27 @@ test('legacy patient editors without insurance access do not gain referral-lette
   assert.equal(store.users()[0].permissions.includes('edit_referral_letters'), false);
 });
 
- test('legacy patient editors with prior insurance access retain their referral-letter workflow', () => {
+ test('legacy patient editors with explicit insurance access retain their referral-letter workflow', () => {
   const store = makeStore([{
     id: 'legacy-insurance-editor', username: 'insurance-editor', role: 'receptionist', isActive: true, passwordHash: 'hash',
-    permissions: ['view_patients', 'edit_patients', 'manage_tariffs'], permissionSchemaVersion: 7,
+    permissions: ['view_patients', 'edit_patients', 'view_insurance'], permissionSchemaVersion: 7,
   }]);
   migratePermissionSchema(store);
   assert.equal(store.users()[0].permissions.includes('create_referral_letters'), true);
   assert.equal(store.users()[0].permissions.includes('edit_referral_letters'), true);
+});
+
+test('tariff management never grants referral-letter access during legacy migration', () => {
+  const store = makeStore([{
+    id: 'legacy-tariff-editor', username: 'tariff-editor', role: 'accountant', isActive: true, passwordHash: 'hash',
+    permissions: ['manage_tariffs'], permissionSchemaVersion: 15,
+  }]);
+  migratePermissionSchema(store);
+  const permissions = store.users()[0].permissions;
+  assert.equal(permissions.includes('view_referral_letters'), false);
+  assert.equal(permissions.includes('create_referral_letters'), false);
+  assert.equal(permissions.includes('edit_referral_letters'), false);
+  assert.equal(permissions.includes('view_insurance'), false);
 });
 
  test('legacy accounts without a staff link remain unlinked', () => {
@@ -214,7 +227,6 @@ test('schema 16 expands legacy management aliases into independent grants and re
     'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
     'delete_insurance_services', 'approve_insurance_services',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_staff', 'create_staff', 'edit_staff', 'delete_staff',
     'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items',
@@ -229,6 +241,7 @@ test('schema 16 expands legacy management aliases into independent grants and re
   ]) assert.equal(permissions.has(alias), false, alias);
   for (const unrelated of [
     'view_insurance', 'submit_insurance_claims', 'receive_insurance_payments',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_payroll', 'edit_payroll', 'approve_payroll', 'export_inventory',
   ]) assert.equal(permissions.has(unrelated), false, unrelated);
   assert.equal(legacy.users()[0].passwordHash, 'unchanged-hash');
