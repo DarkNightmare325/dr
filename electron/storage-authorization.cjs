@@ -2190,8 +2190,33 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
   const manager = session?.role === 'manager';
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'view_accounting',
   ].some(permission => permissions.has(permission));
+  const canReceiveClaimsOnly = !manager &&
+    permissions.has('receive_insurance_payments') &&
+    !permissions.has('view_insurance') &&
+    !permissions.has('submit_insurance_claims') &&
+    !permissions.has('approve_insurance');
+  if (canReceiveClaimsOnly) {
+    return JSON.stringify(claims.map(claim => ({
+      id: claim.id,
+      fileNumber: claim.fileNumber,
+      patientName: claim.patientName,
+      insurerId: claim.insurerId,
+      insurerName: claim.insurerName,
+      treatmentId: claim.treatmentId,
+      serviceName: claim.serviceName,
+      letterOfIntroNumber: claim.letterOfIntroNumber,
+      claimedAmount: claim.claimedAmount,
+      expectedInsuranceAmount: claim.expectedInsuranceAmount,
+      acceptedAmount: claim.acceptedAmount,
+      rejectedAmount: claim.rejectedAmount,
+      status: claim.status,
+      submissionStatus: claim.submissionStatus,
+      managerDecision: claim.managerDecision,
+      isInsuranceOnly: claim.isInsuranceOnly,
+      isClosed: claim.isClosed,
+    }))));
+  }
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
   if (!canViewFullClaims && permissions.has('create_treatments')) {
@@ -2221,6 +2246,7 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
       };
     }));
   }
+  if (!canViewFullClaims) return JSON.stringify([]);
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewPatientContact = manager || permissions.has('view_patients') || permissions.has('view_appointments');
   return JSON.stringify(claims.map(claim => ({

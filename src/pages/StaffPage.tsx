@@ -179,8 +179,8 @@ export const StaffPage: React.FC = () => {
   const canEditPayroll = hasPermission(currentUser, 'edit_payroll');
   const canViewStaffCompensation = canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payroll') && canViewPayroll;
-  const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));
-  const canApprovePayroll = isManager || Boolean(currentUser?.permissions?.includes('approve_payroll'));
+  const canManagePayrollAdjustments = hasPermission(currentUser, 'manage_payroll_adjustments');
+  const canApprovePayroll = hasPermission(currentUser, 'approve_payroll');
   const payrollSlipStaff = staffList.find((person) => person.id === payrollSlipStaffId) || null;
   const currentPayrollMonth = toEnglishDigits(getCurrentJalaliDate()).slice(0, 7);
   const payrollPaidMonths = (payrollSlipStaff?.payrollPayments || [])
