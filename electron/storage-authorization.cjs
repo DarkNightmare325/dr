@@ -22,7 +22,7 @@ function sumSafeIntegerAmounts(values) {
   }
   return total;
 }
-function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalaliDateTehran()) {
+function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalaliDateTehran(), treatmentsRaw) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
@@ -74,11 +74,21 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     (['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)) ||
       (permissions.has('edit_treatment_financials') && canViewFinancialBalance));
   if (canSelectPatientForTreatment) {
-    // Treatment forms need a patient selector, not the patient-record module.
-    // Expose only identity, primary-doctor routing, and the latest referral terms
-    // needed to calculate this treatment; never expose balance, contact, ID,
-    // medical history, insurance number, or previous treatments.
-    return JSON.stringify(patients.filter(patient => patient.isActive !== false).map(patient => ({
+    const canCreateTreatment = permissions.has('create_treatments');
+    const operationOnlyTreatmentUser = !canCreateTreatment;
+    const treatmentRows = treatmentsRaw == null ? [] : parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با دسترسی عملیاتی');
+    const treatmentFileNumbers = new Set(treatmentRows
+      .filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today &&
+        treatment.isHiddenFromReception !== true && treatment.isInsuranceOnly !== true &&
+        treatment.serviceRole !== 'insurance_claim')
+      .map(treatment => treatment.fileNumber));
+    // Creation users need a selector for any active patient. Edit/delete-only
+    // users receive only patients attached to today's ordinary treatment rows.
+    const eligiblePatients = patients.filter(patient => patient.isActive !== false &&
+      (!operationOnlyTreatmentUser || treatmentFileNumbers.has(patient.fileNumber)));
+    // Expose only identity, primary-doctor routing, and latest referral terms;
+    // never expose contact, national ID, medical history or insurance numbers.
+    return JSON.stringify(eligiblePatients.map(patient => ({
       id: patient.id,
       fileNumber: patient.fileNumber,
       firstName: patient.firstName,

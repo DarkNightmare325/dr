@@ -4780,3 +4780,37 @@ test('financial-only treatment editors receive the matching patient ledger balan
     permissions: ['access_treatments_page', 'edit_treatment_financials'],
   })), []);
 });
+
+
+test('treatment action-only users receive only patients tied to today's ordinary treatment rows', () => {
+  const today = getCurrentJalaliDateTehran();
+  const patients = [
+    patient({ id: 'p-edit-1', fileNumber: 71, firstName: 'Editable', balance: 200 }),
+    patient({ id: 'p-edit-2', fileNumber: 72, firstName: 'Historical', balance: 400 }),
+    patient({ id: 'p-edit-3', fileNumber: 73, firstName: 'Hidden', balance: 600 }),
+  ];
+  const treatments = [
+    { id: 't-edit-today', fileNumber: 71, dateJalali: today, isHiddenFromReception: false, isInsuranceOnly: false, serviceRole: 'performed' },
+    { id: 't-edit-old', fileNumber: 72, dateJalali: '1400/01/01', isHiddenFromReception: false, isInsuranceOnly: false, serviceRole: 'performed' },
+    { id: 't-edit-hidden', fileNumber: 73, dateJalali: today, isHiddenFromReception: true, isInsuranceOnly: false, serviceRole: 'performed' },
+  ];
+  const editOnly = { role: 'doctor', permissions: ['access_treatments_page', 'edit_treatments'] };
+  const result = JSON.parse(sanitizePatientList(patients, editOnly, undefined, today, treatments));
+  assert.deepEqual(result.map(patient => patient.fileNumber), [71]);
+  assert.equal(result[0].balance, undefined);
+
+  const financialOnly = {
+    role: 'accountant',
+    permissions: ['access_treatments_page', 'edit_treatment_financials', 'view_financial_balance'],
+  };
+  const financialResult = JSON.parse(sanitizePatientList(patients, financialOnly, undefined, today, treatments));
+  assert.deepEqual(financialResult.map(patient => patient.fileNumber), [71]);
+  assert.equal(financialResult[0].balance, 200);
+  assert.equal(financialResult[0].nationalId, undefined);
+  assert.equal(financialResult[0].insuranceNumber, undefined);
+
+  const noLedgerView = {
+    role: 'accountant', permissions: ['access_treatments_page', 'edit_treatment_financials'],
+  };
+  assert.deepEqual(JSON.parse(sanitizePatientList(patients, noLedgerView, undefined, today, treatments)), []);
+});
