@@ -47,16 +47,15 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const canManageTariffs = hasPermission(currentUser, 'manage_tariffs');
   const canCreateInsurers = hasPermission(currentUser, 'create_insurance');
   const canEditInsurers = hasPermission(currentUser, 'edit_insurance');
   const canDeleteInsurers = hasPermission(currentUser, 'delete_insurance');
   const canApproveInsurers = hasPermission(currentUser, 'approve_insurance');
   const canViewInsuranceServices = hasPermission(currentUser, 'view_insurance_services');
-  const canCreateTariffs = canManageTariffs || hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'create_insurance_services');
-  const canEditTariffs = canManageTariffs || hasPermission(currentUser, 'edit_tariffs') || hasPermission(currentUser, 'edit_insurance_services');
-  const canDeleteTariffs = canManageTariffs || hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'delete_insurance_services');
-  const canApproveTariffs = canManageTariffs || hasPermission(currentUser, 'approve_tariffs') || hasPermission(currentUser, 'approve_insurance_services');
+  const canCreateTariffs = hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'create_insurance_services');
+  const canEditTariffs = hasPermission(currentUser, 'edit_tariffs') || hasPermission(currentUser, 'edit_insurance_services');
+  const canDeleteTariffs = hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'delete_insurance_services');
+  const canApproveTariffs = hasPermission(currentUser, 'approve_tariffs') || hasPermission(currentUser, 'approve_insurance_services');
   const canSubmitInsuranceClaims = hasPermission(currentUser, 'submit_insurance_claims');
   const canApproveInsuranceClaims = hasPermission(currentUser, 'approve_insurance');
   const canReceiveInsurancePayments = hasPermission(currentUser, 'receive_insurance_payments');
@@ -64,7 +63,7 @@ export const InsurancePage: React.FC = () => {
     canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
     canSubmitInsuranceClaims || canApproveInsuranceClaims || canReceiveInsurancePayments;
   const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'view_tariffs') || canManageTariffs || canViewInsuranceServices ||
+    hasPermission(currentUser, 'view_tariffs') || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;

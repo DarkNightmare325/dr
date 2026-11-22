@@ -108,10 +108,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
       { key: 'view_patient_installments', label: 'مشاهده اقساط پرونده انتخاب‌شده' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
-      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' },
-      { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
       { key: 'view_accounting', label: 'مشاهده ماژول حسابداری کلینیک' },
-      { key: 'manage_expenses', label: 'ثبت و مدیریت هزینه‌های مطب' },
       { key: 'settle_doctors', label: 'تسویه‌حساب و کارانه پزشکان' },
       { key: 'manage_payroll_adjustments', label: 'ثبت اقلام فیش حقوقی و تصمیم درباره کسر از حقوق' },
     ],
@@ -127,13 +124,9 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     groupName: 'بیمه، پرسنل و انبار',
     permissions: [
       { key: 'view_insurance', label: 'مشاهده کارتابل بیمه و ارسال پرونده‌ها' },
-      { key: 'manage_tariffs', label: 'تنظیم و ویرایش تعرفه‌های بیمه' },
       { key: 'view_staff', label: 'مشاهده فهرست پرسنل در بخش مدیریت' },
-      { key: 'manage_shifts', label: 'ثبت و مدیریت شیفت‌های دستیاران' },
-      { key: 'manage_staff', label: 'افزودن و ویرایش پرسنل و حقوق' },
       { key: 'view_inventory', label: 'مشاهده فهرست اقلام انبار' },
       { key: 'view_inventory_transactions', label: 'مشاهده تاریخچه گردش انبار' },
-      { key: 'manage_inventory', label: 'مدیریت کامل انبار' },
     ],
   },
   {
@@ -333,7 +326,7 @@ export const StaffPage: React.FC = () => {
     const grants = currentUser?.permissions || [];
     if (currentUser?.role === 'manager' || grants.some(permission =>
       ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission))) return 'shifts';
-    if (grants.some(permission => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
+    if (grants.some(permission => ['view_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
     if (grants.some(permission =>
       ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
     return 'users';
@@ -388,17 +381,16 @@ export const StaffPage: React.FC = () => {
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
   const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
-  const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
-  const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
-  const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
+  const canCreateStaff = isManager || hasPermission(currentUser, 'create_staff');
+  const canEditStaff = isManager || hasPermission(currentUser, 'edit_staff');
   const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
   const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll', 'settle_doctors'].includes(permission)));
-  const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
-  const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
-  const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
+  const canDeleteStaff = isManager || hasPermission(currentUser, 'delete_staff');
+  const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['create_shifts'].includes(permission)));
+  const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['edit_shifts'].includes(permission)));
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
-  const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission)));
-  const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
+  const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'edit_staff', 'delete_staff'].includes(permission)));
+  const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
   const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
   const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
   const canViewStaffCompensation = canViewPayroll;
@@ -630,7 +622,7 @@ export const StaffPage: React.FC = () => {
         updates.phone = staffPhone.trim();
         updates.role = selectedRole;
         if (canViewNationalId) updates.nationalId = toEnglishDigits(staffNationalId).trim();
-        if (canManageStaff) updates.notes = staffNotesInput.trim() || undefined;
+        if (canEditStaff) updates.notes = staffNotesInput.trim() || undefined;
       }
       if (canEditPayroll) {
         updates.payModel = selectedPayModel;
@@ -690,7 +682,7 @@ export const StaffPage: React.FC = () => {
       status: 'active',
       startDateJalali: getCurrentJalaliDate(),
       ...(canEditPayroll && staffBankInfo.trim() ? { bankInfo: staffBankInfo.trim() } : {}),
-      ...(canManageStaff && staffNotesInput.trim() ? { notes: staffNotesInput.trim() } : {}),
+      ...(canEditStaff && staffNotesInput.trim() ? { notes: staffNotesInput.trim() } : {}),
     });
     if (!newStaff) {
       alert('ثبت پرسنل انجام نشد؛ مجوز، کد ملی، تاریخ شروع، مدل پرداخت، حقوق پایه و درصد کارانه را بررسی کنید.');

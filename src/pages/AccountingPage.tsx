@@ -56,18 +56,16 @@ export const AccountingPage: React.FC = () => {
   const canViewAccountingSummary = hasPermission(currentUser, 'view_accounting');
   const canViewFinancialBalance = hasPermission(currentUser, 'view_financial_balance');
   const canViewPatientAccount = canViewFinancialBalance;
-  const canViewExpenses = (['view_expenses', 'manage_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
+  const canViewExpenses = (['view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
     .some(permission => hasPermission(currentUser, permission)) || canViewAccountingSummary;
-  const canCreateExpenses = hasPermission(currentUser, 'create_expenses') ||
-    hasPermission(currentUser, 'manage_expenses');
+  const canCreateExpenses = hasPermission(currentUser, 'create_expenses');
   const canOpenExpenses = canViewExpenses || canCreateExpenses;
   const canViewPayroll = ([
     'view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
     'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceClaims = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'receive_insurance_payments') ||
-    hasPermission(currentUser, 'manage_tariffs') || canViewAccountingSummary;
+    hasPermission(currentUser, 'receive_insurance_payments') || canViewAccountingSummary;
   const canSeeInstallmentDashboard = canViewAllInstallments(currentUser);
   const [activeTab, setActiveTab] = useState<'summary' | 'patient_account' | 'expenses' | 'debtors' | 'settlements' | 'claims' | 'installments'>(() => {
     if (canViewAccountingSummary) return 'summary';
