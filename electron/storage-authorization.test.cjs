@@ -4394,3 +4394,15 @@ test('insurance view permission does not expose the tariff administration catalo
     role: 'insurance_manager', permissions: ['view_insurance'],
   }), JSON.stringify([]));
 });
+
+
+test('insurer-view permission does not reveal tariff catalogue data', () => {
+  const tariffs = [{
+    id: 'tariff-private', serviceCode: 'S-1', serviceName: 'Private tariff',
+    freePrice: 100, contractPrice: 80, insuranceShare: 40, patientShare: 40,
+    version: 'V1', validFromJalali: '1405/01/01', isActive: true,
+  }];
+  assert.deepEqual(sanitizeTariffList(tariffs, {
+    role: 'insurance_manager', permissions: ['view_insurance'],
+  }), JSON.stringify([]));
+});
