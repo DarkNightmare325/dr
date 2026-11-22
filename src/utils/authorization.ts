@@ -17,7 +17,7 @@ const collectActivePermissionIds = (node: PermissionTreeNode): string[] => [
   node.permission,
   ...(node.children || []).flatMap(collectActivePermissionIds),
 ];
-const ACTIVE_PERMISSION_ORDER = Object.values(permissionRegistry.permissionTree).flatMap(node =>
+export const ACTIVE_PERMISSION_ORDER = Object.values(permissionRegistry.permissionTree).flatMap(node =>
   collectActivePermissionIds(node as PermissionTreeNode)
 );
 const ACTIVE_PERMISSION_IDS = new Set<string>(ACTIVE_PERMISSION_ORDER);
