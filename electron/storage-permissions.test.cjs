@@ -4,8 +4,26 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
+const { getFormChangeEvents, getFormChangeOperations, hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
 const permissionRegistry = require('../shared/permission-registry.json');
+
+test('form change event classifier is exported for the atomic storage authorization handler', () => {
+  const before = [{ id: 'record-1', label: 'Before' }];
+  const after = [
+    { id: 'record-1', label: 'After' },
+    { id: 'record-2', label: 'New record' },
+  ];
+
+  assert.deepEqual(
+    getFormChangeEvents('options', before, after).map(({ operation, source }) => ({ operation, source })),
+    [
+      { operation: 'update', source: 'record' },
+      { operation: 'create', source: 'record' },
+    ],
+  );
+  assert.deepEqual(getFormChangeOperations('options', before, after), ['update', 'create']);
+});
+
 
 test('inventory creation permission grants catalogue reads but not transaction history or unrelated data', () => {
   const creator = { role: 'inventory_operator', permissions: ['create_inventory_items'] };
