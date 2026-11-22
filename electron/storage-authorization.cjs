@@ -1049,7 +1049,7 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
-    permissions.has('view_all_payments') || permissions.has('view_accounting');
+    permissions.has('view_all_payments');
   const canViewToday = ['view_payments', 'edit_payments', 'delete_payments', 'approve_payments']
     .some(permission => permissions.has(permission));
   if (canViewAll) return JSON.stringify(payments);
@@ -1982,7 +1982,7 @@ function sanitizeClaimList(raw, session) {
   const manager = session?.role === 'manager';
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'view_accounting',
+    'receive_insurance_payments',
   ].some(permission => permissions.has(permission));
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
