@@ -241,7 +241,7 @@ test('CRUD action selection grants page entry without granting the separate form
 });
 
 
-test('page-contained forms inherit only page entry, never another form's view permission', () => {
+test("page-contained forms inherit only page entry, never another form's view permission", () => {
   const cases = [
     ['create_tariffs', 'access_insurance_page', 'view_insurance', 'view_tariffs'],
     ['create_installment_plans', 'access_payments_page', 'view_payments', 'view_patient_installments'],

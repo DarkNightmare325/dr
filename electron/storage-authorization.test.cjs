@@ -4707,7 +4707,7 @@ test('delete_patients receives only file identity needed to select a record for 
 });
 
 
-test('payment edit/delete grants receive only today's receipt rows and matching minimal patient rows', () => {
+test("payment edit/delete grants receive only today's receipt rows and matching minimal patient rows", () => {
   const today = '1405/08/29';
   const payments = [
     { id: 'today-1', receiptNumber: 10, fileNumber: 1, patientName: 'Today Patient',
@@ -4799,7 +4799,7 @@ test('financial-only treatment editors receive the matching patient ledger balan
 });
 
 
-test('treatment action-only users receive only patients tied to today's ordinary treatment rows', () => {
+test("treatment action-only users receive only patients tied to today's ordinary treatment rows", () => {
   const today = getCurrentJalaliDateTehran();
   const patients = [
     patient({ id: 'p-edit-1', fileNumber: 71, firstName: 'Editable', balance: 200 }),

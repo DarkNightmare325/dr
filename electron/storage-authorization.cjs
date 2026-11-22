@@ -111,7 +111,7 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
             insuranceCapAmount: patient.referralLetters[patient.referralLetters.length - 1].insuranceCapAmount,
           }]
         : undefined,
-    }))));
+    })));
   }
   if (!canViewPatientContext && permissions.has('create_patients')) {
     // A creator needs file-number history only. No names, contact, IDs, balances,
