@@ -904,6 +904,9 @@
         "create": "create_insurance",
         "edit": "edit_insurance",
         "delete": "delete_insurance"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
       }
     },
     "insurance_services": {
@@ -913,6 +916,9 @@
         "create": "create_insurance_services",
         "edit": "edit_insurance_services",
         "delete": "delete_insurance_services"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
       }
     },
     "tariffs": {
@@ -922,6 +928,9 @@
         "create": "create_tariffs",
         "edit": "edit_tariffs",
         "delete": "delete_tariffs"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
       }
     },
     "expenses": {

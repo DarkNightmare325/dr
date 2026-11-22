@@ -44,6 +44,13 @@ test('one permission is not reused for multiple form operations', () => {
   }
 });
 
+test('soft-deactivation operations are labeled accurately in the form CRUD matrix', () => {
+  for (const resourceId of ['insurance_companies', 'insurance_services', 'tariffs', 'staff', 'users']) {
+    assert.equal(registry.resources[resourceId].operationLabels.delete, 'غیرفعال‌سازی', resourceId + ' must label soft deletion as deactivation');
+  }
+  assert.equal(registry.resources.installment_plans.operationLabels.delete, 'ابطال');
+});
+
 test('installment plan list visibility is distinct from patient-scoped installment detail visibility', () => {
   assert.equal(registry.resources.installment_plans.operations.view, 'view_installments');
   assert.notEqual(registry.resources.installment_plans.operations.view, 'view_patient_installments');
