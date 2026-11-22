@@ -28,6 +28,78 @@ const KEY_PERMISSIONS = Object.freeze({
   users: { read: ['view_users'], write: [] },
 });
 
+
+/**
+ * Form-level CRUD policy. A storage key represents a form/data collection;
+ * each operation is authorized independently instead of treating every write
+ * as a generic module write.
+ */
+const FORM_OPERATION_PERMISSIONS = Object.freeze({
+  patients: { read: ['view_patients'], create: ['create_patients'], update: ['edit_patients'], delete: ['delete_patients'] },
+  appointments: { read: ['view_appointments'], create: ['create_appointments'], update: ['edit_appointments'], delete: ['delete_appointments'] },
+  treatments: { read: ['view_treatments'], create: ['create_treatments'], update: ['edit_treatments'], delete: ['delete_treatments'] },
+  payments: { read: ['view_payments'], create: ['create_payments'], update: ['edit_payments'], delete: ['delete_payments'] },
+  installment_plans: { read: ['view_patient_installments', 'view_all_installments'], create: ['create_installment_plans'], update: ['edit_installment_plans', 'pay_installments'], delete: ['void_installment_plans'] },
+  insurers: { read: ['view_insurance'], create: ['create_insurance'], update: ['edit_insurance'], delete: ['delete_insurance'] },
+  tariffs: { read: ['view_tariffs'], create: ['create_tariffs'], update: ['edit_tariffs'], delete: ['delete_tariffs'] },
+  claims: { read: ['view_insurance'], create: ['submit_insurance_claims'], update: ['approve_insurance'], delete: ['approve_insurance'] },
+  insurance_receipts: { read: ['view_insurance'], create: ['receive_insurance_payments'], update: ['receive_insurance_payments'], delete: ['delete_payments'] },
+  expenses: { read: ['view_expenses'], create: ['create_expenses'], update: ['edit_expenses'], delete: ['delete_expenses'] },
+  staff: { read: ['view_staff'], create: ['create_staff'], update: ['edit_staff'], delete: ['delete_staff'] },
+  shifts: { read: ['view_shifts'], create: ['create_shifts'], update: ['edit_shifts'], delete: ['delete_shifts'] },
+  doctor_commission_payments: { read: ['view_payroll'], create: ['create_payroll_payments', 'settle_doctors'], update: ['edit_payroll'], delete: ['manage_payroll_adjustments'] },
+  doctor_payroll_payments: { read: ['view_payroll'], create: ['create_payroll_payments'], update: ['edit_payroll'], delete: ['manage_payroll_adjustments'] },
+  inventory: { read: ['view_inventory'], create: ['create_inventory_items'], update: ['edit_inventory_items', 'adjust_inventory'], delete: ['delete_inventory_items'] },
+  inventory_tx: { read: ['view_inventory_transactions'], create: ['adjust_inventory'], update: ['adjust_inventory'], delete: ['adjust_inventory'] },
+  users: { read: ['view_users'], create: ['create_users'], update: ['edit_users'], delete: ['deactivate_users'] },
+});
+
+function parseStoredValue(value) {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return value; }
+}
+
+function comparableFormValue(key, value) {
+  const parsed = parseStoredValue(value);
+  if (key === 'patients' && Array.isArray(parsed)) {
+    return parsed.map(patient => {
+      const { balance, installmentBalance, ...userFields } = patient || {};
+      return userFields;
+    }).sort((a, b) => String(a.id ?? a.fileNumber).localeCompare(String(b.id ?? b.fileNumber)));
+  }
+  if (Array.isArray(parsed)) {
+    return [...parsed].sort((a, b) => String(a?.id ?? a?.fileNumber ?? '').localeCompare(String(b?.id ?? b?.fileNumber ?? '')));
+  }
+  return parsed;
+}
+
+function getFormChangeOperations(key, previousValue, nextValue) {
+  const before = parseStoredValue(previousValue);
+  const after = parseStoredValue(nextValue);
+  if (JSON.stringify(comparableFormValue(key, before)) === JSON.stringify(comparableFormValue(key, after))) return [];
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const idOf = row => String(row?.id ?? row?.fileNumber ?? '');
+    const oldRows = new Map(before.map(row => [idOf(row), row]));
+    const newRows = new Map(after.map(row => [idOf(row), row]));
+    const operations = new Set();
+    for (const [id, row] of newRows) {
+      if (!oldRows.has(id)) operations.add('create');
+      else if (JSON.stringify(row) !== JSON.stringify(oldRows.get(id))) operations.add('update');
+    }
+    for (const id of oldRows.keys()) if (!newRows.has(id)) operations.add('delete');
+    return [...operations];
+  }
+  return ['update'];
+}
+
+function hasFormOperationPermission(session, key, operation) {
+  if (!session || !Array.isArray(session.permissions)) return false;
+  if (session.role === 'manager') return true;
+  const policy = FORM_OPERATION_PERMISSIONS[key]?.[operation];
+  if (!policy) return hasKeyPermission(session, key, 'write');
+  return policy.some(permission => ALL_PERMISSION_IDS.has(permission) && session.permissions.includes(permission));
+}
+
 function hasPatientReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
@@ -150,4 +222,4 @@ function hasKeyPermission(session, key, operation) {
     ALL_PERMISSION_IDS.has(permission) && session.permissions.includes(permission));
 }
 
-module.exports = { KEY_PERMISSIONS, hasKeyPermission, canReadTreatmentTariffCatalog };
+module.exports = { KEY_PERMISSIONS, FORM_OPERATION_PERMISSIONS, getFormChangeOperations, hasFormOperationPermission, hasKeyPermission, canReadTreatmentTariffCatalog };
