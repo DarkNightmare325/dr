@@ -47,8 +47,7 @@ function createClinicStorageSetManyHandler({
   let restrictedInstallmentValidationPayments;
   let installmentPlanNumbers = [];
   const restrictedInstallmentSession = session.role !== 'manager' &&
-    !session.permissions.includes('manage_installments') &&
-    (session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments') || session.permissions.includes('delete_payments'));
+    (session.permissions.includes('pay_installments') || session.permissions.includes('delete_payments'));
   if (Object.prototype.hasOwnProperty.call(values, 'installment_plans') && restrictedInstallmentSession) {
     const selectedFileNumber = restrictedInstallmentSelectionBySender.get(event.sender.id);
     const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
