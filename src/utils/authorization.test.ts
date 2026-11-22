@@ -128,6 +128,20 @@ test('users can perform only explicitly granted actions', () => {
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'manage_expenses'), false);
 });
 
+test('stale or non-delegable management permissions fail closed', () => {
+  const stale = { role: 'accountant', permissions: [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+    'manage_settings', 'create_users', 'record_audit_events',
+  ] };
+  for (const permission of [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+    'manage_settings', 'create_users', 'record_audit_events',
+  ] as const) assert.equal(hasPermission(stale, permission), false, permission);
+  assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'manage_settings'), true);
+});
+
 test('technical administrators do not inherit financial permissions', () => {
   assert.equal(hasPermission({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }, 'view_accounting'), false);
   assert.equal(hasPermission({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }, 'create_payments'), false);
@@ -135,7 +149,7 @@ test('technical administrators do not inherit financial permissions', () => {
 
 
 test('restricted reception access can record installment payments but cannot manage plans', () => {
-  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] };
+  const receptionist: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['pay_installments', 'create_payments'] };
   assert.equal(canRecordInstallmentPayment(receptionist), true);
   assert.equal(canManageInstallments(receptionist), false);
 });
@@ -174,18 +188,19 @@ test('restricted payment view exposes only unpaid balances and hides schedule an
   assert.equal(deletionProjection.installments[2].status, 'paid');
 });
 
-test('creating installment plans does not grant permission to pay installments', () => {
+test('creating installment plans does not grant payment rights and retired flags are inert', () => {
   assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['create_installment_plans', 'create_payments'] }), false);
   assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['pay_installments', 'create_payments'] }), true);
-  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), true);
+  assert.equal(canRecordInstallmentPayment({ role: 'receptionist', permissions: ['manage_installments_restricted', 'create_payments'] }), false);
   assert.equal(canRecordInstallmentPayment({ role: 'manager', permissions: [] }), true);
 });
 
-test('installment management follows explicit permissions regardless of job title', () => {
+test('installment creation requires its explicit grant regardless of job title', () => {
   assert.equal(canManageInstallments({ role: 'accountant', permissions: [] }), false);
-  assert.equal(canManageInstallments({ role: 'accountant', permissions: ['manage_installments'] }), true);
+  assert.equal(canManageInstallments({ role: 'accountant', permissions: ['create_installment_plans'] }), true);
   assert.equal(canManageInstallments({ role: 'tech_admin', permissions: [] }), false);
-  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), true);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['manage_installments'] }), false);
+  assert.equal(canManageInstallments({ role: 'tech_admin', permissions: ['create_installment_plans'] }), true);
 });
 
 

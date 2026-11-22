@@ -147,8 +147,7 @@ test('legacy accounting grants retain accounting reads without treatment or inve
 test('atomic patient writes are permitted for the linked financial workflow permissions', () => {
   for (const permission of [
     'create_payments', 'edit_payments', 'create_treatments', 'delete_treatments', 'edit_treatment_financials',
-    'manage_tariffs', 'create_installment_plans', 'manage_installments',
-    'manage_installments_restricted', 'pay_installments', 'void_installment_plans',
+    'create_installment_plans', 'pay_installments', 'void_installment_plans',
   ]) {
     assert.equal(hasKeyPermission({ role: 'accountant', permissions: [permission] }, 'patients', 'write'), true);
   }
@@ -280,14 +279,34 @@ test('insurer and tariff directory mutations require their exact independent gra
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_tariffs'] }, 'tariffs', 'write'), false);
 });
 
-test('manage_tariffs reads tariff data and safe insurer references, not patient or insurance workflow collections', () => {
-  const tariffManager = { role: 'accountant', permissions: ['manage_tariffs'] };
-  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'read'), true);
-  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'read'), true);
-  for (const key of ['patients', 'claims', 'insurance_receipts']) {
-    assert.equal(hasKeyPermission(tariffManager, key, 'read'), false, key);
-  }
-  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'write'), false);
+test('retired CRUD manager aliases cannot authorize storage collections', () => {
+  const stale = {
+    role: 'accountant',
+    permissions: ['manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+      'manage_installments', 'manage_installments_restricted', 'manage_expenses'],
+  };
+  for (const [key, operation] of [
+    ['patients', 'read'], ['patients', 'write'], ['tariffs', 'read'], ['tariffs', 'write'],
+    ['insurers', 'read'], ['insurers', 'write'], ['claims', 'read'], ['claims', 'write'],
+    ['insurance_receipts', 'read'], ['insurance_receipts', 'write'], ['staff', 'read'], ['staff', 'write'],
+    ['shifts', 'read'], ['shifts', 'write'], ['inventory', 'read'], ['inventory', 'write'],
+    ['inventory_tx', 'read'], ['inventory_tx', 'write'], ['installment_plans', 'read'],
+    ['installment_plans', 'write'], ['expenses', 'read'], ['expenses', 'write'],
+  ]) assert.equal(hasKeyPermission(stale, key, operation), false, key + '.' + operation);
+
+  const tariffOperator = {
+    role: 'accountant',
+    permissions: ['view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+      'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+      'delete_insurance_services', 'approve_insurance_services'],
+  };
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'tariffs', 'write'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(tariffOperator, 'insurance_receipts', 'read'), false);
 });
 
 

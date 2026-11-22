@@ -30,8 +30,11 @@ export function getPermissionAssignmentRestriction(permission: string): 'manager
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   if (!isKnownPermission(permission)) return false;
   if (user?.role === 'manager') return true;
-  // Receptionist accounts must never open the dashboard, including when an
-  // older stored account still carries the deprecated role-template grant.
+  // Old/manual grants cannot bypass policy restrictions even before migration
+  // or when a renderer supplies a stale permission snapshot.
+  if (MANAGER_ONLY_PERMISSIONS.has(permission) ||
+      UNAVAILABLE_PERMISSIONS.has(permission) ||
+      SYSTEM_ONLY_PERMISSIONS.has(permission)) return false;
   if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
   return Boolean(user?.permissions?.includes(permission));
 }

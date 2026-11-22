@@ -998,7 +998,7 @@ test('payroll adjustment creation and approval require separate permissions', ()
 
 test('staff management cannot read or change payroll configuration, bank data, or salary payments', () => {
   const original = [staffMember()];
-  const staffManager = { role: 'receptionist', permissions: ['manage_staff'] };
+  const staffManager = { role: 'receptionist', permissions: ['view_staff', 'edit_staff'] };
   const attempted = [staffMember({
     baseRate: 9000000,
     bankInfo: 'attacker-bank',
@@ -1424,7 +1424,7 @@ test('Main expenses are append-only, require active configured options and stamp
     { id: 'opt-disabled', categoryKey: 'expenseCategory', label: 'غیرفعال', isActive: false },
   ];
   const users = [{ id: 'u-exp', fullName: 'Trusted Accountant', isActive: true }];
-  const session = { role: 'accountant', userId: 'u-exp', permissions: ['manage_expenses'] };
+  const session = { role: 'accountant', userId: 'u-exp', permissions: ['view_expenses', 'create_expenses'] };
   const valid = {
     id: 'exp-1', dateJalali: today, category: 'اجاره', amount: 2500000,
     method: 'نقدی', description: 'اجاره ماهانه', createdBy: 'Renderer Spoof',
@@ -1899,7 +1899,7 @@ test('restricted installment-payment permission never receives clinic-wide insta
     { id: 'plan-1', fileNumber: 1, patientName: 'Patient One', totalAmount: 1000 },
     { id: 'plan-2', fileNumber: 2, patientName: 'Patient Two', totalAmount: 2000 },
   ];
-  assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'receptionist', permissions: ['manage_installments_restricted'] })), []);
+  assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'receptionist', permissions: ['pay_installments'] })), []);
   assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'accountant', permissions: ['view_all_installments'] })), plans);
   assert.deepEqual(JSON.parse(sanitizeInstallmentPlanList(plans, { role: 'accountant', permissions: ['view_installments'] })), plans);
 });
@@ -2189,7 +2189,7 @@ test('restricted installment payment merges only selected patient payment amount
     installments: [{ id: 'inst-a', installmentIndex: 1, amount: 3000, paidAmount: 2000, status: 'partial', paidDateJalali: '1405/08/29' }],
   }];
   const merged = JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
-    role: 'receptionist', permissions: ['manage_installments_restricted'],
+    role: 'receptionist', permissions: ['pay_installments'],
   }, 10));
   assert.equal(merged[0].totalAmount, 3000);
   assert.equal(merged[0].notes, 'private');
@@ -2197,18 +2197,18 @@ test('restricted installment payment merges only selected patient payment amount
   assert.equal(merged[0].installments[0].paidAmount, 2000);
   assert.equal(merged[1].patientName, 'Patient B');
   assert.equal(merged[1].installments[0].paidAmount, 0);
-  assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, [], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, null)), existing);
+  assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, [], { role: 'receptionist', permissions: ['pay_installments'] }, null)), existing);
   const unchangedScopedSnapshot = JSON.parse(sanitizeRestrictedInstallmentPlans(existing, 10, 'Patient A', true));
   assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, unchangedScopedSnapshot, {
     role: 'receptionist', permissions: ['pay_installments'],
   }, null)), existing);
   assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming.map(plan => ({ ...plan, installments: [{ ...plan.installments[0], paidAmount: 1000 }] })), { role: 'receptionist', permissions: ['pay_installments'] }, 10))[1], existing[1]);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
-    role: 'receptionist', permissions: ['manage_installments_restricted'],
+    role: 'receptionist', permissions: ['pay_installments'],
   }, 20), /پرونده انتخاب‌شده/);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, [{
     ...restrictedIncoming[0], installments: [{ ...restrictedIncoming[0].installments[0], paidAmount: 4000 }],
-  }], { role: 'receptionist', permissions: ['manage_installments_restricted'] }, 10), /محدوده پرداخت/);
+  }], { role: 'receptionist', permissions: ['pay_installments'] }, 10), /محدوده پرداخت/);
   assert.throws(() => mergeRestrictedInstallmentPlanUpdates(existing, restrictedIncoming, {
     role: 'receptionist', permissions: ['view_patient_installments'],
   }, 10), /مجوز محدود اقساط/);
@@ -2258,7 +2258,7 @@ test('restricted installment payments require matching new receipts and preserve
       { id: 'inst-close', installmentIndex: 1, amount: 500, paidAmount: 500, paidDateJalali: '1405/08/29' },
     ],
   }];
-  const session = { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] };
+  const session = { role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'] };
   const deltas = getRestrictedInstallmentBalanceDeltas(existingPlans, incomingPlans, session, 30);
   const paymentDeltas = getRestrictedInstallmentPaymentDeltas(existingPlans, incomingPlans, session, 30);
   assert.deepEqual([...deltas.entries()], [[30, 500]]);
@@ -2310,7 +2310,7 @@ test('restricted installment snapshots tolerate unchanged completed plans but re
       { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 1000, status: 'paid' },
     ],
   }];
-  const session = { role: 'receptionist', permissions: ['manage_installments_restricted'] };
+  const session = { role: 'receptionist', permissions: ['pay_installments'] };
   assert.deepEqual(JSON.parse(mergeRestrictedInstallmentPlanUpdates(completed, [{
     id: 'plan-done', fileNumber: 44, installments: [
       { id: 'inst-done', installmentIndex: 1, amount: 1000, paidAmount: 1000, status: 'paid' },
@@ -2363,8 +2363,8 @@ test('single-key treatment writes prepare financial audit records using the auth
 test('single-key installment writes are rejected for every role to preserve atomic patient, receipt and audit updates', () => {
   for (const session of [
     { role: 'manager', permissions: [] },
-    { role: 'accountant', permissions: ['manage_installments'] },
-    { role: 'receptionist', userId: 'u-1', permissions: ['manage_installments_restricted'] },
+    { role: 'accountant', permissions: ['create_installment_plans', 'pay_installments', 'void_installment_plans'] },
+    { role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'] },
     { role: 'receptionist', userId: 'u-1', permissions: ['pay_installments'] },
   ]) assert.throws(() => assertSingleInstallmentWriteAllowed(session), /ذخیره‌سازی اتمیک/);
 });
@@ -2499,7 +2499,7 @@ test('patient balance cannot be changed directly by operational permissions', ()
   const original = [patient({ balance: 1000 })];
   for (const permissions of [
     ['create_payments'], ['create_treatments'], ['manage_tariffs'],
-    ['manage_installments'], ['view_accounting'],
+    ['create_installment_plans'], ['view_accounting'],
   ]) {
     assert.throws(() => mergePatientUpdates(original, [patient({ balance: 500 })], {
       role: 'accountant', permissions,
@@ -3464,7 +3464,7 @@ test('staff IPC projection returns only names required by the authorized workflo
   assert.equal(directory[0].baseRate, 0);
   assert.equal(directory[0].bankInfo, undefined);
 
-  const staffManager = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['manage_staff'] }));
+  const staffManager = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['view_staff', 'edit_staff'] }));
   assert.equal(staffManager[0].bankInfo, undefined);
   assert.equal(staffManager[0].baseRate, 0);
 });
@@ -3674,7 +3674,7 @@ test('service managers and referral creators receive only active insurer referen
     { id: 'ins-service', name: 'Insurer Service', contractNumber: 'PRIVATE', validityJalali: '1406/01/01', capAmount: 900000, isActive: true, notes: 'private' },
     { id: 'ins-inactive', name: 'Inactive Insurer', contractNumber: 'PRIVATE-2', validityJalali: '1404/01/01', capAmount: 700000, isActive: false, notes: 'private' },
   ];
-  for (const permission of ['manage_tariffs', 'view_tariffs', 'create_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_referral_letters']) {
+  for (const permission of ['view_tariffs', 'create_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_referral_letters']) {
     const result = JSON.parse(sanitizeInsurerList(insurers, { role: 'insurance_manager', permissions: [permission] }));
     assert.deepEqual(result, [{ id: 'ins-service', name: 'Insurer Service', isActive: true }], permission);
   }
