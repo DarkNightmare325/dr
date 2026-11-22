@@ -114,7 +114,7 @@ for (const [key, definition] of Object.entries(permissionRegistry.permissions)) 
 type EmployeeRole = Exclude<UserRole, 'software_support' | 'manager'>;
 const roleTemplates = permissionRegistry.roleTemplates as Partial<Record<EmployeeRole, Permission[]>>;
 const getRoleTemplate = (employeeRole: EmployeeRole): Permission[] =>
-  (roleTemplates[employeeRole] || []).filter(canAssignPermission);
+  (roleTemplates[employeeRole] || []).filter((permission) => canAssignPermission(permission, employeeRole));
 
 export const ClinicSetupWizard: React.FC = () => {
   const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, updateUser, addStaff, addInsuranceCompany, insurers, addConfigurableOption, configurableOptions } = useClinic();
@@ -245,7 +245,7 @@ export const ClinicSetupWizard: React.FC = () => {
       if (createLoginUser) {
         const created = await addUser({
           username: cleanUsername, fullName: cleanName, role, roleTitle: roleLabels[role],
-          staffId: staff.id, permissions: permissions.filter(canAssignPermission), isActive: true, password, mustChangePassword: true,
+          staffId: staff.id, permissions: permissions.filter((permission) => canAssignPermission(permission, role)), isActive: true, password, mustChangePassword: true,
         });
         if (!created) {
           setError('پرونده پرسنل ثبت شد اما ساخت حساب ورود انجام نشد؛ حساب را پس از بررسی اتصال پرسنل دوباره ایجاد کنید.');
