@@ -277,6 +277,8 @@ export interface InsuranceClaim {
   submissionBatchNo?: string;
   /** Amount shown to the insurer as the equivalent service base; distinct from the net payable insurer share. */
   expectedInsuranceAmount?: number;
+  /** Full performed-treatment amount snapshot for referral-level print reports. */
+  grossTreatmentAmount?: number;
   claimedAmount: number;
   acceptedAmount: number;
   rejectedAmount: number;
