@@ -587,7 +587,7 @@ export const DocumentsPage: React.FC = () => {
                     {rows.map((row, index) => (
                       <tr key={row.claim.id}>
                         <td className="border border-black px-1">{toPersianDigits(pageIndex * 10 + index + 1)}</td>
-                        <td className="border border-black px-1">{row.treatment?.doctorName || row.group.patient?.primaryDoctorName || '—'}</td>
+                        <td className="border border-black px-1">{row.treatment?.doctorName || '—'}</td>
                         <td className="border border-black px-1">{row.group.insurerName || '—'}</td>
                         <td className="border border-black px-1">{row.group.patientName}</td>
                         <td className="border border-black px-1">{toPersianDigits(row.claim.letterOfIntroNumber || row.group.referralNumber || '—')}</td>
@@ -610,7 +610,7 @@ export const DocumentsPage: React.FC = () => {
                   </tbody>
                 </table>
                 <div className="mt-2 flex justify-between text-[8px]">
-                  <span>ثبت‌کننده: {rows[0]?.claim.submittedBy || '—'}</span>
+                  <span>ثبت‌کننده: {'—'}</span>
                   <span>مهر و امضا</span>
                 </div>
               </section>
