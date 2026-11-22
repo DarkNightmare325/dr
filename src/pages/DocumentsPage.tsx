@@ -18,6 +18,7 @@ import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { canPrintDocumentTemplate, canViewDocumentTemplate, hasPermission } from '../utils/authorization';
+import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 
 export const DocumentsPage: React.FC = () => {
   const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, patients, treatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
@@ -115,58 +116,7 @@ export const DocumentsPage: React.FC = () => {
     claim.submissionStatus === 'submitted' &&
     (selectedInsurerId === 'all' || (selectedInsurerId !== 'free' && claim.insurerId === effectiveReportInsurerId))
   );
-  const groupedSubmittedClaims = new Map<string, typeof submittedInsurerClaims>();
-  submittedInsurerClaims.forEach((claim) => {
-    const key = `${claim.fileNumber}:${claim.referralLetterId || claim.letterOfIntroNumber || 'no-referral'}:${claim.insurerId}`;
-    const group = groupedSubmittedClaims.get(key) || [];
-    group.push(claim);
-    groupedSubmittedClaims.set(key, group);
-  });
-  const submittedInsuranceReportGroups = [...groupedSubmittedClaims.entries()].map(([key, groupClaims]) => {
-    const first = groupClaims[0];
-    const patient = patients.find((item) => item.fileNumber === first.fileNumber);
-    const insurer = insurers.find((item) => item.id === first.insurerId);
-    const referralLetters = patient?.referralLetters || [];
-    const referral = referralLetters.find((item) => item.id === first.referralLetterId) ||
-      referralLetters[referralLetters.length - 1];
-    const rows = groupClaims.map((claim) => {
-      const treatment = treatments.find((item) => item.id === claim.treatmentId);
-      const grossAmount = Number.isFinite(treatment?.grossAmount) ? Math.max(0, treatment!.grossAmount) : Math.max(0, claim.claimedAmount || 0);
-      const insuranceAmount = Number.isFinite(treatment?.insuranceShare)
-        ? Math.max(0, treatment!.insuranceShare)
-        : Math.max(0, claim.expectedInsuranceAmount ?? claim.claimedAmount ?? 0);
-      const patientAmount = Number.isFinite(treatment?.patientShare)
-        ? Math.max(0, treatment!.patientShare)
-        : Math.max(0, grossAmount - insuranceAmount);
-      return { claim, treatment, grossAmount, insuranceAmount, patientAmount };
-    });
-    const franchiseValues = [...new Set(rows
-      .map((row) => row.treatment?.franchisePercent)
-      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value)))];
-    const franchisePercent = typeof referral?.franchisePercent === 'number'
-      ? referral.franchisePercent
-      : franchiseValues.length === 1 ? franchiseValues[0] : null;
-    const totals = rows.reduce((sum, row) => ({
-      gross: sum.gross + row.grossAmount,
-      patient: sum.patient + row.patientAmount,
-      insurance: sum.insurance + row.insuranceAmount,
-    }), { gross: 0, patient: 0, insurance: 0 });
-    return {
-      key, first, patient, insurer, referral, rows, totals,
-      franchiseLabel: franchisePercent == null ? '—' : `${toPersianDigits(franchisePercent)}٪`,
-      patientName: first.patientName || (patient ? `${patient.firstName} ${patient.lastName}` : '—'),
-      nationalId: first.patientNationalId || patient?.nationalId || '—',
-      phone: first.patientPhone || patient?.mobile || patient?.phone || '—',
-      primaryInsuredName: patient?.organizationName || '—',
-      insurerName: first.insurerName || insurer?.name || '—',
-      coverageCap: insurer?.capAmount,
-      referralNumber: first.letterOfIntroNumber || referral?.number || '—',
-    };
-  }).sort((left, right) => left.first.fileNumber - right.first.fileNumber ||
-    String(left.referralNumber).localeCompare(String(right.referralNumber), 'fa'));
-  const insuranceSubmissionRows = submittedInsuranceReportGroups.flatMap((group) =>
-    group.rows.map((row) => ({ ...row, group }))
-  );
+  const insuranceSubmissionRows = buildInsuranceReferralPrintRows(submittedInsurerClaims, patients, treatments);
   const insuranceSubmissionPages = Array.from(
     { length: Math.ceil(insuranceSubmissionRows.length / 10) },
     (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
@@ -201,7 +151,7 @@ export const DocumentsPage: React.FC = () => {
 
         {canPrintSelectedTemplate && <button
           onClick={() => printElement('.print-surface')}
-          disabled={selectedTemplate === 'insurance_list' && submittedInsuranceReportGroups.length === 0}
+          disabled={selectedTemplate === 'insurance_list' && insuranceSubmissionRows.length === 0}
           className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
@@ -570,7 +520,7 @@ export const DocumentsPage: React.FC = () => {
                   آمار صورتحساب‌های ارسال‌شده بیمه‌ها ـ مطب دکتر سعادت
                 </h2>
                 <div className="mb-2 flex justify-between text-[9px]">
-                  <span>بیمه: {selectedInsurerId === 'all' ? 'تمام بیمه‌ها' : rows[0]?.group.insurerName || selectedInsurer?.name || '—'}</span>
+                  <span>بیمه: {selectedInsurerId === 'all' ? 'تمام بیمه‌ها' : rows[0]?.insurerName || selectedInsurer?.name || '—'}</span>
                   <span>تعداد ردیف‌های این صفحه: {toPersianDigits(rows.length)}</span>
                   <span>تاریخ چاپ: {toPersianDigits(getCurrentJalaliDate())}</span>
                 </div>
@@ -585,21 +535,21 @@ export const DocumentsPage: React.FC = () => {
                   </thead>
                   <tbody>
                     {rows.map((row, index) => (
-                      <tr key={row.claim.id}>
+                      <tr key={row.key}>
                         <td className="border border-black px-1">{toPersianDigits(pageIndex * 10 + index + 1)}</td>
-                        <td className="border border-black px-1">{row.treatment?.doctorName || '—'}</td>
-                        <td className="border border-black px-1">{row.group.insurerName || '—'}</td>
-                        <td className="border border-black px-1">{row.group.patientName}</td>
-                        <td className="border border-black px-1">{toPersianDigits(row.claim.letterOfIntroNumber || row.group.referralNumber || '—')}</td>
-                        <td className="border border-black px-1">{toPersianDigits(row.claim.letterOfIntroDateJalali || row.group.referral?.dateJalali || '—')}</td>
+                        <td className="border border-black px-1">{row.doctorName}</td>
+                        <td className="border border-black px-1">{row.insurerName}</td>
+                        <td className="border border-black px-1">{row.patientName}</td>
+                        <td className="border border-black px-1">{toPersianDigits(row.referralNumber)}</td>
+                        <td className="border border-black px-1">{toPersianDigits(row.admissionDate)}</td>
                         <td className="border border-black px-1">
                           <label className="no-print block">
-                            <input aria-label="تاریخ ترخیص" value={insuranceDischargeDates[row.claim.id] || ''} onChange={(event) => updateInsuranceDischargeDate(row.claim.id, event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full border-0 bg-transparent text-center text-[8px] outline-none" />
+                            <input aria-label={"تاریخ ترخیص معرفی‌نامه " + row.referralNumber} value={insuranceDischargeDates[row.key] || row.claims.map((claim) => insuranceDischargeDates[claim.id]).find(Boolean) || ''} onChange={(event) => updateInsuranceDischargeDate(row.key, event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full border-0 bg-transparent text-center text-[8px] outline-none" />
                           </label>
-                          <span className="hidden print:block print-only">{toPersianDigits(insuranceDischargeDates[row.claim.id] || '—')}</span>
+                          <span className="hidden print:block print-only">{toPersianDigits(insuranceDischargeDates[row.key] || row.claims.map((claim) => insuranceDischargeDates[claim.id]).find(Boolean) || '—')}</span>
                         </td>
                         <td className="border border-black px-1">{toPersianDigits(formatToman(row.grossAmount))}</td>
-                        <td className="border border-black px-1">{row.group.franchiseLabel}</td>
+                        <td className="border border-black px-1">{toPersianDigits(row.franchiseLabel)}</td>
                         <td className="border border-black px-1">{toPersianDigits(formatToman(row.insuranceAmount))}</td>
                         <td className="border border-black px-1">&nbsp;</td>
                       </tr>
@@ -610,7 +560,7 @@ export const DocumentsPage: React.FC = () => {
                   </tbody>
                 </table>
                 <div className="mt-2 flex justify-between text-[8px]">
-                  <span>ثبت‌کننده: {'—'}</span>
+                  <span>ثبت‌کننده: {rows[0]?.submittedBy || '—'}</span>
                   <span>مهر و امضا</span>
                 </div>
               </section>
