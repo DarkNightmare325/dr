@@ -3069,15 +3069,14 @@ test('insurance workflow readers see insurer names but not internal contract dat
   const submitter = JSON.parse(sanitizeInsurerList(records, {
     role: 'insurance_manager', permissions: ['submit_insurance_claims'],
   }));
-  assert.equal(submitter[0].name, 'Insurer One');
-  assert.equal(submitter[0].contractNumber, '');
-  assert.equal(submitter[0].validityJalali, '');
-  assert.equal(submitter[0].capAmount, undefined);
-  assert.equal(submitter[0].notes, undefined);
+  const referenceOnlyProjection = [{ id: 'ins-1', name: 'Insurer One', isActive: true }];
+  assert.deepEqual(submitter, referenceOnlyProjection);
+
   const receiver = JSON.parse(sanitizeInsurerList(records, {
     role: 'insurance_manager', permissions: ['receive_insurance_payments'],
   }));
-  assert.equal(receiver[0].contractNumber, '');
+  assert.deepEqual(receiver, referenceOnlyProjection);
+
   const fullViewer = JSON.parse(sanitizeInsurerList(records, {
     role: 'insurance_manager', permissions: ['view_insurance'],
   }));
@@ -3087,11 +3086,7 @@ test('insurance workflow readers see insurer names but not internal contract dat
   const accountingOnly = JSON.parse(sanitizeInsurerList(records, {
     role: 'accountant', permissions: ['view_accounting'],
   }));
-  assert.equal(accountingOnly[0].name, 'Insurer One');
-  assert.equal(accountingOnly[0].contractNumber, '');
-  assert.equal(accountingOnly[0].validityJalali, '');
-  assert.equal(accountingOnly[0].capAmount, undefined);
-  assert.equal(accountingOnly[0].notes, undefined);
+  assert.deepEqual(accountingOnly, referenceOnlyProjection);
 });
 
 
