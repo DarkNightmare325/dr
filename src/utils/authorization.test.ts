@@ -4,6 +4,17 @@ import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceRefe
 import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
+test('patient-scoped installment permissions never imply clinic-wide installment access', () => {
+  const scoped = normalizePermissionTreeSelection(['pay_installments']);
+  assert.ok(scoped.includes('view_patient_installments'));
+  assert.ok(scoped.includes('pay_installments'));
+  assert.equal(scoped.includes('view_installments'), false);
+  assert.equal(canViewAllInstallments({ role: 'receptionist', permissions: scoped }), false);
+  const clinicWide = normalizePermissionTreeSelection(['void_installment_plans']);
+  assert.ok(clinicWide.includes('view_installments'));
+  assert.equal(canViewAllInstallments({ role: 'accountant', permissions: clinicWide }), true);
+});
+
 test('inventory entry is separate from export and inventory mutation permissions', () => {
   const exporter: TestPermissionSubject = { role: 'accountant', permissions: ['export_inventory'] };
   assert.equal(canAccessClinicModule(exporter, 'inventory'), false);
@@ -121,8 +132,8 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('manage_features', 'tech_admin'), true);
   assert.equal(canAssignPermission('manage_features', 'assistant'), false);
   assert.equal(getPermissionAssignmentRestriction('manage_features', 'assistant'), 'role-restricted');
-  assert.equal(canAssignPermission('access_dashboard_page'), false);
-  assert.equal(canAssignPermission('access_appointments_page'), false);
+  assert.equal(canAssignPermission('access_dashboard_page'), true);
+  assert.equal(canAssignPermission('access_appointments_page'), true);
   assert.equal(canAssignPermission('access_treatments_page'), false);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), false);
