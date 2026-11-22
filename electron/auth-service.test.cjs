@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { ClinicAuthService, hashPassword, verifyPassword, publicUser, ALL_PERMISSION_IDS } = require('./auth-service.cjs');
 const permissionPolicy = require('../shared/permission-policy.json');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { PERMISSION_SCHEMA_VERSION, normalizePermissionSelection } = require('./permission-migration.cjs');
+const { PERMISSION_SCHEMA_VERSION, normalizePermissionSelection, hasCompletePermissionTree } = require('./permission-migration.cjs');
 
 const TEST_BOOTSTRAP_PASSWORD = 'TestBootstrap!2026';
 const TEST_CHANGED_PASSWORD = 'ChangedBootstrap!2026';
@@ -589,28 +589,50 @@ test('new login accounts cannot be created with unregistered legacy role identif
   }
 });
 
-test('employee role templates grant only active permissions while unbuilt modules remain empty', () => {
+test('employee role templates are populated, role-safe, and include every required permission-tree parent', () => {
   const forbidden = new Set([
     ...permissionPolicy.managerOnly,
     ...permissionPolicy.unavailable,
     ...(permissionPolicy.systemOnly || []),
   ]);
-  const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
+  const { ACTIVE_PERMISSION_IDS, normalizePermissionSelection, hasCompletePermissionTree } = require('./permission-migration.cjs');
   for (const [role, permissions] of Object.entries(permissionRegistry.roleTemplates)) {
     assert.ok(permissionRegistry.roles[role], 'role must be registered: ' + role);
     assert.ok(!['manager', 'software_support'].includes(role), 'internal role must not have a staff template');
     assert.ok(Array.isArray(permissions), 'role template must be an array: ' + role);
+    assert.ok(permissions.length > 0, 'every assignable role must have a useful suggested template: ' + role);
     assert.equal(new Set(permissions).size, permissions.length, 'role template must not contain duplicates: ' + role);
+    assert.ok(hasCompletePermissionTree(permissions), 'role template must include every parent: ' + role);
+    assert.deepEqual(normalizePermissionSelection(permissions), permissions, 'role template must already be normalized: ' + role);
     for (const permission of permissions) {
       assert.ok(ALL_PERMISSION_IDS.includes(permission), 'unknown permission in ' + role + ': ' + permission);
       assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), 'inactive permission in ' + role + ': ' + permission);
       assert.ok(!forbidden.has(permission), 'non-delegable permission in ' + role + ': ' + permission);
+      const allowedRoles = permissionPolicy.roleRestricted?.[permission];
+      assert.ok(!Array.isArray(allowedRoles) || allowedRoles.includes(role), 'role-restricted permission leaked into ' + role + ': ' + permission);
     }
   }
-  for (const role of ['receptionist', 'doctor', 'insurance_manager', 'assistant', 'accountant']) {
-    assert.deepEqual(permissionRegistry.roleTemplates[role], [], role + ' must wait for its page to be rebuilt');
-  }
   assert.deepEqual(permissionRegistry.roleTemplates.tech_admin, ['manage_features']);
+});
+
+test('role templates are practical starting points but do not grant high-risk or unrelated administration', () => {
+  const templates = permissionRegistry.roleTemplates;
+  assert.ok(templates.receptionist.includes('create_appointments'));
+  assert.ok(templates.receptionist.includes('create_payments'));
+  assert.ok(templates.receptionist.includes('pay_installments'));
+  assert.ok(!templates.receptionist.includes('view_all_installments'));
+  assert.ok(!templates.receptionist.includes('view_national_id'));
+  assert.ok(templates.doctor.includes('create_treatments'));
+  assert.ok(templates.doctor.includes('view_patient_medical_history'));
+  assert.ok(!templates.doctor.includes('view_financial_balance'));
+  assert.ok(templates.assistant.includes('view_dental_chart'));
+  assert.ok(!templates.assistant.includes('edit_dental_chart'));
+  assert.ok(templates.insurance_manager.includes('submit_insurance_claims'));
+  assert.ok(templates.insurance_manager.includes('edit_referral_letters'));
+  assert.ok(!templates.insurance_manager.includes('receive_insurance_payments'));
+  assert.ok(templates.accountant.includes('view_accounting'));
+  assert.ok(templates.accountant.includes('view_all_payments'));
+  assert.ok(!templates.accountant.includes('delete_payments'));
 });
 
 test('secure account creation accepts registered employee roles accountant and tech_admin', async () => {
@@ -638,8 +660,14 @@ test('secure account creation accepts registered employee roles accountant and t
   assert.equal(store.users().length, 3);
 });
 
-test('receptionist role has no automatic module grants before each page is rebuilt', () => {
-  assert.deepEqual(permissionRegistry.roleTemplates.receptionist, []);
+test('receptionist role receives a usable, limited starting template', () => {
+  const permissions = permissionRegistry.roleTemplates.receptionist;
+  assert.ok(permissions.includes('access_patients_page'));
+  assert.ok(permissions.includes('access_appointments_page'));
+  assert.ok(permissions.includes('access_payments_page'));
+  assert.ok(permissions.includes('view_patient_installments'));
+  assert.equal(permissions.includes('view_all_installments'), false);
+  assert.equal(permissions.includes('view_national_id'), false);
 });
 
 test('legacy permissions on a stored employee are filtered before creating an authenticated session', async () => {

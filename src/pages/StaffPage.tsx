@@ -29,7 +29,7 @@ import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
 import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate } from '../utils/jalali';
 import { calculateFixedOvertimePayroll } from '../utils/financialCalculations';
-import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission, togglePermissionTreeSelection } from '../utils/authorization';
+import { canAssignPermission, getPermissionAssignmentRestriction, hasPermission, normalizePermissionTreeSelection, togglePermissionTreeSelection } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
 
 function parseStaffRate(value: string): number {
@@ -41,7 +41,8 @@ function parseStaffRate(value: string): number {
 const ROLE_PERMISSION_TEMPLATES = permissionRegistry.roleTemplates as Partial<Record<UserRole, Permission[]>>;
 const getSuggestedRolePermissions = (role: UserRole | ''): Permission[] => {
   if (!role || role === 'manager' || role === 'software_support') return [];
-  return (ROLE_PERMISSION_TEMPLATES[role] || []).filter(permission => canAssignPermission(permission, role));
+  return normalizePermissionTreeSelection(ROLE_PERMISSION_TEMPLATES[role] || [])
+    .filter(permission => canAssignPermission(permission, role));
 };
 
 // Permission groups for easy toggling
@@ -99,12 +100,12 @@ export const StaffPage: React.FC = () => {
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'shifts' | 'directory' | 'users' | 'payroll'>(() => {
-    const grants = currentUser?.permissions || [];
-    if (currentUser?.role === 'manager' || grants.some(permission =>
-      ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'].includes(permission))) return 'shifts';
-    if (grants.some(permission => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission))) return 'directory';
-    if (grants.some(permission =>
-      ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission))) return 'payroll';
+    if ((['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts'] as const)
+      .some(permission => hasPermission(currentUser, permission))) return 'shifts';
+    if ((['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'] as const)
+      .some(permission => hasPermission(currentUser, permission))) return 'directory';
+    if ((['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] as const)
+      .some(permission => hasPermission(currentUser, permission))) return 'payroll';
     return 'users';
   });
 
@@ -157,19 +158,25 @@ export const StaffPage: React.FC = () => {
   const payrollStaff = staffList.filter((s) => s.role !== 'doctor' && s.status === 'active');
   const payrollPaymentMethods = getOptionsFor('paymentMethod').map((option) => option.label);
   const isManager = currentUser?.role === 'manager';
-  const canManageStaff = isManager || Boolean(currentUser?.permissions?.includes('manage_staff'));
-  const canCreateStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('create_staff'));
-  const canEditStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('edit_staff'));
-  const canViewNationalId = isManager || Boolean(currentUser?.permissions?.includes('view_national_id'));
-  const canViewBankInfo = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'edit_payroll', 'settle_doctors'].includes(permission)));
-  const canDeleteStaff = canManageStaff || Boolean(currentUser?.permissions?.includes('delete_staff'));
-  const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'create_shifts'].includes(permission)));
-  const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['manage_shifts', 'edit_shifts'].includes(permission)));
-  const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
-  const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'].includes(permission)));
-  const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
-  const canViewPayroll = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'].includes(permission)));
-  const canEditPayroll = isManager || Boolean(currentUser?.permissions?.includes('edit_payroll'));
+  const canManageStaff = hasPermission(currentUser, 'manage_staff');
+  const canCreateStaff = canManageStaff || hasPermission(currentUser, 'create_staff');
+  const canEditStaff = canManageStaff || hasPermission(currentUser, 'edit_staff');
+  const canViewNationalId = hasPermission(currentUser, 'view_national_id');
+  const canViewBankInfo = (['view_payroll', 'edit_payroll', 'settle_doctors'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canDeleteStaff = canManageStaff || hasPermission(currentUser, 'delete_staff');
+  const canCreateShifts = (['manage_shifts', 'create_shifts'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canEditShifts = (['manage_shifts', 'edit_shifts'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canViewUsers = hasPermission(currentUser, 'view_users');
+  const canViewStaffDirectory = (['view_staff', 'manage_staff', 'edit_staff', 'delete_staff'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canViewShifts = (['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canViewPayroll = (['view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] as const)
+    .some(permission => hasPermission(currentUser, permission));
+  const canEditPayroll = hasPermission(currentUser, 'edit_payroll');
   const canViewStaffCompensation = canViewPayroll;
   const canPrintPayrollDocuments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_payroll') && canViewPayroll;
   const canManagePayrollAdjustments = isManager || Boolean(currentUser?.permissions?.includes('manage_payroll_adjustments'));

@@ -48,9 +48,9 @@ export const AppointmentsPage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const canEditAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('edit_appointments'));
-  const canCancelAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('cancel_appointments'));
-  const canDeleteAppointments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('delete_appointments'));
+  const canEditAppointments = hasPermission(currentUser, 'edit_appointments');
+  const canCancelAppointments = hasPermission(currentUser, 'cancel_appointments');
+  const canDeleteAppointments = hasPermission(currentUser, 'delete_appointments');
   const canPrintAppointments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_appointments') && hasPermission(currentUser, 'view_appointments');
 
   const todayJalali = getCurrentJalaliDate();
