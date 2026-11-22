@@ -124,7 +124,7 @@ export const PatientsPage: React.FC = () => {
     (['edit_treatments', 'delete_treatments', 'edit_treatment_financials'] as const).some((permission) => hasPermission(currentUser, permission));
   const canPrintPatientTreatments = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_treatments') && canViewTreatments;
   const canViewInsurance = hasPermission(currentUser, 'view_insurance');
-  const canViewReferralLetters = canViewInsurance || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_referral_letters') ||
+  const canViewReferralLetters = canViewInsurance || hasPermission(currentUser, 'view_referral_letters') ||
     hasPermission(currentUser, 'create_referral_letters') || hasPermission(currentUser, 'edit_referral_letters') ||
     hasPermission(currentUser, 'submit_insurance_claims');
   const canCreateReferralLetters = hasPermission(currentUser, 'create_referral_letters');

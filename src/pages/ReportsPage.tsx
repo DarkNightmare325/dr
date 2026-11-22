@@ -69,13 +69,12 @@ export const ReportsPage: React.FC = () => {
   // report grant opens the workspace; each source remains filtered by Context
   // and Main-process permissions before it reaches this page.
   const canViewExpenses = hasPermission(currentUser, 'view_accounting') ||
-    hasPermission(currentUser, 'manage_expenses') ||
     hasPermission(currentUser, 'view_expenses');
   const canViewOrganizationInstallmentDues = canViewAllInstallments(currentUser);
   const canViewAnyReportSource = ([
     'view_accounting', 'view_appointments', 'view_treatments', 'view_all_treatments',
     'view_payments', 'view_all_payments', 'view_financial_balance',
-    'view_expenses', 'manage_expenses', 'view_insurance', 'manage_tariffs',
+    'view_expenses', 'view_insurance',
     'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
     'view_payroll', 'settle_doctors',
   ] as const).some(permission => hasPermission(currentUser, permission)) || canViewOrganizationInstallmentDues;
