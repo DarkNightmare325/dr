@@ -1223,6 +1223,10 @@ test('insurance claims redact patient identifiers and contact details independen
   assert.equal(idOnly.patientNationalId, '1234567890');
   assert.equal(idOnly.patientPhone, undefined);
 
+  assert.deepEqual(JSON.parse(sanitizeClaimList([claim], {
+    role: 'accountant', permissions: ['view_accounting'],
+  })), [], 'accounting summary permission must not expose insurance claim records');
+
   const [manager] = JSON.parse(sanitizeClaimList([claim], { role: 'manager', permissions: [] }));
   assert.deepEqual(manager, claim);
 });
@@ -1737,8 +1741,9 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
   assert.deepEqual(
-    JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id),
-    ['pay-today', 'pay-old'],
+    JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')),
+    [],
+    'accounting summary permission must not expose payment receipts',
   );
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['create_payments'] }, '1405/08/29')), []);
 });
