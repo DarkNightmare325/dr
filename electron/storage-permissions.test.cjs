@@ -646,3 +646,16 @@ test('soft delete transitions are distinguished from ordinary edits', () => {
   assert.deepEqual(getFormChangeEvents('appointments', before, after).map(change => change.operation), ['delete']);
   assert.deepEqual(getFormChangeEvents('appointments', before, '[{"id":"a1","isDeleted":false,"status":"cancelled"}]').map(change => change.operation), ['update']);
 });
+
+
+test('tariff administration is not an insurer, claim or insurance receipt write permission', () => {
+  const tariffAdmin = { role: 'accountant', permissions: ['manage_tariffs'] };
+  assert.equal(hasKeyPermission(tariffAdmin, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffAdmin, 'claims', 'write'), false);
+  assert.equal(hasKeyPermission(tariffAdmin, 'insurance_receipts', 'write'), false);
+  const { FORM_OPERATION_PERMISSIONS } = require('./storage-permissions.cjs');
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.insurers.create, ['create_insurance']);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.claims.update,
+    ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments']);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.insurance_receipts.create, ['receive_insurance_payments']);
+});

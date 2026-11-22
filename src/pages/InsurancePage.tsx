@@ -47,26 +47,26 @@ export const InsurancePage: React.FC = () => {
     currentUser,
   } = useClinic();
 
-  const canManageInsurance = hasPermission(currentUser, 'manage_tariffs');
-  const canCreateInsurers = canManageInsurance || hasPermission(currentUser, 'create_insurance');
-  const canEditInsurers = canManageInsurance || hasPermission(currentUser, 'edit_insurance');
-  const canDeleteInsurers = canManageInsurance || hasPermission(currentUser, 'delete_insurance');
-  const canApproveInsurers = canManageInsurance || hasPermission(currentUser, 'approve_insurance');
+  const canManageTariffs = hasPermission(currentUser, 'manage_tariffs');
+  const canCreateInsurers = hasPermission(currentUser, 'create_insurance');
+  const canEditInsurers = hasPermission(currentUser, 'edit_insurance');
+  const canDeleteInsurers = hasPermission(currentUser, 'delete_insurance');
+  const canApproveInsurers = hasPermission(currentUser, 'approve_insurance');
   const canViewInsuranceServices = hasPermission(currentUser, 'view_insurance_services');
-  const canCreateTariffs = canManageInsurance || hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'create_insurance_services');
-  const canEditTariffs = canManageInsurance || hasPermission(currentUser, 'edit_tariffs') || hasPermission(currentUser, 'edit_insurance_services');
-  const canDeleteTariffs = canManageInsurance || hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'delete_insurance_services');
-  const canApproveTariffs = canManageInsurance || hasPermission(currentUser, 'approve_tariffs') || hasPermission(currentUser, 'approve_insurance_services');
-  const canSubmitInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('submit_insurance_claims'));
-  const canApproveInsuranceClaims = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('approve_insurance'));
-  const canReceiveInsurancePayments = currentUser?.role === 'manager' || Boolean(currentUser?.permissions?.includes('manage_tariffs') || currentUser?.permissions?.includes('receive_insurance_payments'));
+  const canCreateTariffs = canManageTariffs || hasPermission(currentUser, 'create_tariffs');
+  const canEditTariffs = canManageTariffs || hasPermission(currentUser, 'edit_tariffs');
+  const canDeleteTariffs = canManageTariffs || hasPermission(currentUser, 'delete_tariffs');
+  const canApproveTariffs = canManageTariffs || hasPermission(currentUser, 'approve_tariffs');
+  const canSubmitInsuranceClaims = hasPermission(currentUser, 'submit_insurance_claims');
+  const canApproveInsuranceClaims = hasPermission(currentUser, 'approve_insurance');
+  const canReceiveInsurancePayments = hasPermission(currentUser, 'receive_insurance_payments');
   const canViewInsurerDirectory = hasPermission(currentUser, 'view_insurance') ||
-    canManageInsurance || canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
+    canManageTariffs || canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
     hasPermission(currentUser, 'create_tariffs') || hasPermission(currentUser, 'edit_tariffs') ||
     hasPermission(currentUser, 'delete_tariffs') || hasPermission(currentUser, 'approve_tariffs') ||
     canSubmitInsuranceClaims || canApproveInsuranceClaims || canReceiveInsurancePayments;
   const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'view_tariffs') || canManageInsurance || canViewInsuranceServices ||
+    hasPermission(currentUser, 'view_tariffs') || canManageTariffs || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;

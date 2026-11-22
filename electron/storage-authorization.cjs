@@ -1131,7 +1131,7 @@ function sanitizeInsuranceReceiptList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
-  const canViewFullInsuranceReceipts = hasAny(['view_insurance', 'manage_tariffs']);
+  const canViewFullInsuranceReceipts = hasAny(['view_insurance']);
   if (canViewFullInsuranceReceipts) return JSON.stringify(receipts);
 
   const canViewInsuranceReceipts = hasAny(['receive_insurance_payments', 'approve_insurance']);
@@ -1987,17 +1987,18 @@ function sanitizeInsurerList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const fullDetails = session?.role === 'manager' ||
     [
-      'view_insurance', 'manage_tariffs',
+      'view_insurance',
       'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
-      'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     ].some(permission => permissions.has(permission));
   if (fullDetails) return JSON.stringify(insurers);
 
-  const referenceOnly = permissions.has('view_insurance_services') ||
-    permissions.has('create_insurance_services') || permissions.has('edit_insurance_services') ||
-    permissions.has('delete_insurance_services') || permissions.has('approve_insurance_services') ||
-    permissions.has('create_referral_letters') ||
-    permissions.has('create_treatments') || permissions.has('edit_treatments');
+  const referenceOnly = [
+    'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+    'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
+    'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+    'delete_insurance_services', 'approve_insurance_services',
+    'create_referral_letters', 'create_treatments', 'edit_treatments',
+  ].some(permission => permissions.has(permission));
   if (referenceOnly) {
     return JSON.stringify(insurers
       .filter(insurer => insurer.isActive === true)
@@ -2016,7 +2017,7 @@ function sanitizeClaimList(raw, session) {
   const manager = session?.role === 'manager';
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'manage_tariffs', 'view_accounting',
+    'receive_insurance_payments', 'view_accounting',
   ].some(permission => permissions.has(permission));
   // Treatment entry needs only referral usage totals. Do not expose claim workflow,
   // patient identity, uploaded documents or settlement decisions to treatment creators.
@@ -2895,12 +2896,12 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
   const manager = session.role === 'manager';
-  const canSubmit = manager || session.permissions.includes('submit_insurance_claims') || session.permissions.includes('manage_tariffs');
-  const canReview = manager || session.permissions.includes('approve_insurance') || session.permissions.includes('manage_tariffs');
-  const canReceive = manager || session.permissions.includes('receive_insurance_payments') || session.permissions.includes('manage_tariffs');
+  const canSubmit = manager || session.permissions.includes('submit_insurance_claims');
+  const canReview = manager || session.permissions.includes('approve_insurance');
+  const canReceive = manager || session.permissions.includes('receive_insurance_payments');
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'manage_tariffs', 'view_accounting',
+    'receive_insurance_payments', 'view_accounting',
   ].some(permission => session.permissions.includes(permission));
 
   for (const [id, rawNext] of after) {
@@ -3353,7 +3354,7 @@ function validateNewInsurerRecord(insurer) {
 function mergeInsurers(existingRaw, incomingRaw, session) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
+  const can = permission => manager || permissions.has(permission);
   const existing = parseRecordArray(existingRaw, 'شرکت‌های بیمه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'شرکت‌های بیمه ارسالی');
   const before = recordMap(existing, 'شرکت بیمه');
@@ -3450,13 +3451,7 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
 function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const servicePermissionForTariff = {
-    create_tariffs: 'create_insurance_services',
-    edit_tariffs: 'edit_insurance_services',
-    delete_tariffs: 'delete_insurance_services',
-    approve_tariffs: 'approve_insurance_services',
-  };
-  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission) || permissions.has(servicePermissionForTariff[permission]);
+  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');

@@ -4292,3 +4292,35 @@ test('installment downpayment receipt creation is authorized by create_installme
   assert.equal(result.length, 1);
   assert.equal(result[0].createdBy, 'Plan Creator');
 });
+
+
+test('tariff administration does not grant insurer, claim submission or insurance receipt writes', () => {
+  const tariffAdmin = { role: 'accountant', userId: 'u-tariff', permissions: ['manage_tariffs'] };
+  const insurer = {
+    id: 'ins-tariff-only', name: 'Tariff-only insurer', contractNumber: '',
+    validityJalali: '', capAmount: null, isActive: true,
+  };
+  assert.throws(
+    () => mergeInsurers([], [insurer], tariffAdmin),
+    /برای افزودن شرکت بیمه مجوز مستقل لازم است/,
+  );
+
+  const claim = {
+    id: 'claim-tariff-only', fileNumber: 1, patientName: 'Test Patient',
+    insurerId: 'ins-tariff-only', insurerName: 'Tariff-only insurer',
+    treatmentId: 't-tariff-only', claimedAmount: 100, expectedInsuranceAmount: 100,
+    acceptedAmount: 0, rejectedAmount: 0, submissionStatus: 'unsubmitted', status: 'submitted',
+  };
+  const treatment = {
+    id: 't-tariff-only', fileNumber: 1, serviceRole: 'insurance_claim',
+    insurerId: 'ins-tariff-only', grossAmount: 100, insuranceShare: 100,
+  };
+  assert.throws(
+    () => mergeClaims([], [claim], tariffAdmin, [treatment], []),
+    /ایجاد سند بیمه فقط همراه با ثبت درمان مجاز است/,
+  );
+  assert.throws(
+    () => mergeInsuranceReceipts([], [{ id: 'receipt-tariff-only' }], tariffAdmin, [], [], []),
+    /مجوز مستقل/,
+  );
+});
