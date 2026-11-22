@@ -3917,7 +3917,7 @@ function mergeShifts(existingRaw, incomingRaw, session, staffRaw, usersRaw) {
   const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ثبت‌کننده شیفت');
   const actor = users.find(user => user.id === session?.userId && user.isActive === true);
   const timeToMinutes = value => {
-    if (typeof value !== 'string' || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(value)) return null;
+    if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
     return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
   };
   const monthKey = value => normalizeJalaliDate(String(value ?? '')).slice(0, 7);

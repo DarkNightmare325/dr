@@ -2,9 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
+const { hasKeyPermission } = require('./storage-permissions.cjs');
 const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates, mergeShifts } = require('./storage-authorization.cjs');
 
 test('shift creation, edit and deletion are independently enforced in Main', () => {
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['approve_shifts'] }, 'shifts', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_shifts'] }, 'shifts', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['create_shifts'] }, 'shifts', 'write'), true);
   const staff = [
     { id: 'assistant-1', fullName: 'Assistant One', role: 'assistant', status: 'active', payrollPayments: [] },
     { id: 'doctor-1', fullName: 'Doctor One', role: 'doctor', status: 'active' },
