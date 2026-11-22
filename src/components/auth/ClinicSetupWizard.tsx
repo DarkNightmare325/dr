@@ -28,13 +28,13 @@ const permissionGroups: { title: string; items: { key: Permission; label: string
   { title: 'مالی و بیمه', items: [
     { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
     { key: 'delete_payments', label: 'حذف / ابطال رسید پرداخت' },
-    { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' }, { key: 'manage_installments', label: 'مدیریت اقساط' },
+    { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' },
  { key: 'view_accounting', label: 'مشاهده حسابداری' },
  { key: 'settle_doctors', label: 'تسویه پزشکان' },
-    { key: 'view_insurance', label: 'مشاهده بیمه' }, { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
+    { key: 'view_insurance', label: 'مشاهده بیمه' },
   ]},
   { title: 'کارکنان و عملیات', items: [
-    { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
+    { key: 'view_staff', label: 'مشاهده کارکنان' },
  { key: 'view_inventory', label: 'مشاهده انبار' },
  { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
     { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },

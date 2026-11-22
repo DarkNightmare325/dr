@@ -214,6 +214,7 @@ test('schema 16 expands legacy management aliases into independent grants and re
     'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
     'delete_insurance_services', 'approve_insurance_services',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_staff', 'create_staff', 'edit_staff', 'delete_staff',
     'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
     'view_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items',
