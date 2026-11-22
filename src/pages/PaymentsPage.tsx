@@ -93,7 +93,7 @@ export const PaymentsPage: React.FC = () => {
   const canCreatePayments = hasPermission(currentUser, 'create_payments');
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
-  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser) && canCreatePayments;
+  const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
   const canViewAllInstallmentPlans = canViewAllPlans(currentUser);
   const canViewSelectedPatientInstallments = Boolean(activePatient) && hasPermission(currentUser, 'view_patient_installments');

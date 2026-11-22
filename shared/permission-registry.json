@@ -1,5 +1,5 @@
 {
-  "version": 19,
+  "version": 20,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -1086,69 +1086,70 @@
           "id": "access_treatments_page",
           "label": "ورود به درمان‌ها",
           "permission": "access_treatments_page",
-          "children": []
-        },
-        {
-          "id": "view_treatments",
-          "label": "مشاهده درمان‌ها",
-          "permission": "view_treatments",
           "children": [
             {
-              "id": "view_all_treatments",
+              "id": "view_treatments",
               "label": "مشاهده درمان‌ها",
-              "permission": "view_all_treatments"
+              "permission": "view_treatments",
+              "children": [
+                {
+                  "id": "view_all_treatments",
+                  "label": "مشاهده درمان‌ها",
+                  "permission": "view_all_treatments"
+                },
+                {
+                  "id": "print_treatments",
+                  "label": "چاپ درمان‌ها",
+                  "permission": "print_treatments"
+                },
+                {
+                  "id": "view_insurance_only_treatments",
+                  "label": "مشاهده درمان‌ها",
+                  "permission": "view_insurance_only_treatments"
+                },
+                {
+                  "id": "manage_hidden_treatments",
+                  "label": "مدیریت درمان‌های مخفی",
+                  "permission": "manage_hidden_treatments"
+                },
+                {
+                  "id": "view_hidden_treatments",
+                  "label": "مشاهده درمان‌های مخفی",
+                  "permission": "view_hidden_treatments"
+                }
+              ]
             },
             {
-              "id": "print_treatments",
-              "label": "چاپ درمان‌ها",
-              "permission": "print_treatments"
+              "id": "create_treatments",
+              "label": "ایجاد درمان‌ها",
+              "permission": "create_treatments"
             },
             {
-              "id": "view_insurance_only_treatments",
-              "label": "مشاهده درمان‌ها",
-              "permission": "view_insurance_only_treatments"
+              "id": "edit_treatments",
+              "label": "ویرایش درمان‌ها",
+              "permission": "edit_treatments"
             },
             {
-              "id": "manage_hidden_treatments",
-              "label": "مدیریت درمان‌های مخفی",
-              "permission": "manage_hidden_treatments"
+              "id": "delete_treatments",
+              "label": "حذف درمان‌ها",
+              "permission": "delete_treatments"
             },
             {
-              "id": "view_hidden_treatments",
-              "label": "مشاهده درمان‌های مخفی",
-              "permission": "view_hidden_treatments"
+              "id": "create_insurance_only_treatments",
+              "label": "ایجاد درمان‌ها",
+              "permission": "create_insurance_only_treatments"
+            },
+            {
+              "id": "edit_treatment_financials",
+              "label": "ویرایش اطلاعات مالی درمان",
+              "permission": "edit_treatment_financials"
+            },
+            {
+              "id": "edit_insurance_only_treatments",
+              "label": "ویرایش درمان‌ها",
+              "permission": "edit_insurance_only_treatments"
             }
           ]
-        },
-        {
-          "id": "create_treatments",
-          "label": "ایجاد درمان‌ها",
-          "permission": "create_treatments"
-        },
-        {
-          "id": "edit_treatments",
-          "label": "ویرایش درمان‌ها",
-          "permission": "edit_treatments"
-        },
-        {
-          "id": "delete_treatments",
-          "label": "حذف درمان‌ها",
-          "permission": "delete_treatments"
-        },
-        {
-          "id": "create_insurance_only_treatments",
-          "label": "ایجاد درمان‌ها",
-          "permission": "create_insurance_only_treatments"
-        },
-        {
-          "id": "edit_treatment_financials",
-          "label": "ویرایش اطلاعات مالی درمان",
-          "permission": "edit_treatment_financials"
-        },
-        {
-          "id": "edit_insurance_only_treatments",
-          "label": "ویرایش درمان‌ها",
-          "permission": "edit_insurance_only_treatments"
         }
       ]
     },

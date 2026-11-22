@@ -115,20 +115,23 @@ test('hidden-treatment management is explicit and independent from insurance vie
   assert.equal(canManageHiddenTreatments({ role: 'doctor', permissions: ['manage_hidden_treatments'] }), true);
 });
 
-test('treatment page entry stays separate while patient-file treatment creation is assignable', () => {
-  assert.equal(canAssignPermission('access_treatments_page'), false);
-  assert.equal(canAssignPermission('create_treatments'), true);
-  assert.equal(canAssignPermission('create_insurance_only_treatments'), false);
-  assert.equal(canAssignPermission('view_dental_chart'), false);
-  assert.equal(canAssignPermission('edit_dental_chart'), false);
-  assert.equal(canAssignPermission('print_dental_chart'), false);
-  assert.equal(canAssignPermission('view_treatments'), true);
-  assert.equal(canAssignPermission('edit_treatments'), true);
+test('implemented treatment page and its CRUD operations are independently assignable', () => {
+  for (const permission of [
+    'access_treatments_page', 'view_treatments', 'create_treatments', 'edit_treatments',
+    'delete_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments',
+    'edit_insurance_only_treatments', 'view_dental_chart', 'edit_dental_chart', 'print_dental_chart',
+  ]) assert.equal(canAssignPermission(permission), true, permission);
+
+  assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['access_treatments_page'] }, 'treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
   const createTreatment = normalizePermissionTreeSelection(['create_treatments']);
+  assert.ok(createTreatment.includes('access_treatments_page'));
   assert.ok(createTreatment.includes('create_treatments'));
   assert.equal(createTreatment.includes('view_treatments'), false);
-  assert.equal(createTreatment.includes('access_treatments_page'), false);
+  const editTreatment = normalizePermissionTreeSelection(['edit_treatments']);
+  assert.ok(editTreatment.includes('access_treatments_page'));
+  assert.ok(editTreatment.includes('edit_treatments'));
+  assert.equal(editTreatment.includes('view_treatments'), false);
 });
 
 test('only implemented delegable permissions can be assigned to staff accounts', () => {
@@ -141,10 +144,10 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(getPermissionAssignmentRestriction('manage_features', 'assistant'), 'role-restricted');
   assert.equal(canAssignPermission('access_dashboard_page'), true);
   assert.equal(canAssignPermission('access_appointments_page'), true);
-  assert.equal(canAssignPermission('access_treatments_page'), false);
+  assert.equal(canAssignPermission('access_treatments_page'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), true);
-  assert.equal(canAssignPermission('create_insurance_only_treatments'), false);
+  assert.equal(canAssignPermission('create_insurance_only_treatments'), true);
   assert.equal(canAssignPermission('create_users'), false);
   assert.equal(canAssignPermission('manage_settings'), false);
   assert.equal(canAssignPermission('manage_accounting'), false);
