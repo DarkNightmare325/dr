@@ -33,10 +33,10 @@ export const InventoryPage: React.FC = () => {
   const canAdjustInventory = hasPermission(currentUser, 'adjust_inventory');
   const canReadInventoryCatalogue = hasPermission(currentUser, 'view_inventory') ||
     hasPermission(currentUser, 'export_inventory') || canCreateInventory || canEditInventory ||
-    canDeleteInventory || canAdjustInventory || hasPermission(currentUser, 'view_accounting');
+    canDeleteInventory || canAdjustInventory;
   const canExportInventory = hasPermission(currentUser, 'export_inventory') && canReadInventoryCatalogue;
   const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') ||
-    hasPermission(currentUser, 'adjust_inventory') || hasPermission(currentUser, 'view_accounting');
+    hasPermission(currentUser, 'adjust_inventory');
   const [activeTab, setActiveTab] = useState<'all' | 'low' | 'depleted' | 'transactions'>(() =>
     !canReadInventoryCatalogue && canViewInventoryTransactions ? 'transactions' : 'all'
   );
