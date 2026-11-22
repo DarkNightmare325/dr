@@ -1909,7 +1909,7 @@ function sanitizeTariffList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewFullTariffs = manager || [
-    'view_tariffs', 'view_insurance',
+    'view_tariffs',
     'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
   ].some(permission => permissions.has(permission));
   if (canViewFullTariffs) return JSON.stringify(tariffs);
