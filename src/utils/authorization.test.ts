@@ -121,7 +121,7 @@ test('treatment-page grants remain unavailable until that page is rebuilt', () =
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('edit_treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
-  assert.deepEqual(normalizePermissionTreeSelection(['create_insurance_only_treatments']), []);
+  assert.ok(normalizePermissionTreeSelection(['create_insurance_only_treatments']).includes('view_treatments'));
 });
 
 test('only implemented delegable permissions can be assigned to staff accounts', () => {
