@@ -1968,8 +1968,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const deductTotal = pData.isFullDiscountZeroReceipt
       ? (pData.discount || 0)
       : (pData.netAmount + (pData.discount || 0));
-    const isInstallmentReceipt = /پرداخت قسط/.test(pData.notes || '');
-    if (!isInstallmentReceipt) {
+    const isInstallmentBalanceReceipt = /پرداخت قسط/.test(pData.notes || '');
+    if (!isInstallmentBalanceReceipt) {
       setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance - deductTotal } : item));
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance - deductTotal } : prev);
     }
