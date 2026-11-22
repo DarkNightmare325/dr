@@ -699,11 +699,11 @@ test('insurance payment receivers get claim and receipt worklists without referr
   assert.equal(canViewInsuranceReceipts(receiver), true);
 });
  
-test('accounting readers can reconcile claims and receipts without seeing the full referral-patient directory', () => {
+test('accounting readers can reconcile redacted insurance receipts without opening the claim worklist', () => {
   const accountant: Pick<User, 'role' | 'permissions'> = {
     role: 'accountant', permissions: ['view_accounting'],
   };
-  assert.equal(canViewInsuranceWorklist(accountant), true);
+  assert.equal(canViewInsuranceWorklist(accountant), false);
   assert.equal(canViewInsuranceReceipts(accountant), true);
   assert.equal(canViewInsuranceReferralPatients(accountant), false);
 });

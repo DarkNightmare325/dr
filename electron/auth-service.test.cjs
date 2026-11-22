@@ -635,6 +635,32 @@ test('role templates are practical starting points but do not grant high-risk or
   assert.ok(!templates.accountant.includes('delete_payments'));
 });
 
+test('secure account creation applies the role template only when no custom permissions are supplied', async () => {
+  const store = fakeStore();
+  const service = new ClinicAuthService({ store });
+  await setupManager(service, store, {
+    username: 'owner', fullName: 'Clinic Owner', password: 'FreshOwnerPassword!2026',
+  }, 197);
+  store.setItem('staff', JSON.stringify([
+    { id: 'staff-default', fullName: 'Default Receptionist', role: 'receptionist', status: 'active' },
+    { id: 'staff-custom', fullName: 'Custom Receptionist', role: 'receptionist', status: 'active' },
+  ]));
+  const suggested = await service.createUser(197, {
+    username: 'default.receptionist', fullName: 'Default Receptionist',
+    role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-default',
+    password: 'StrongStaffPass!2026',
+  });
+  const customPermissions = ['access_patients_page', 'create_patients'];
+  const custom = await service.createUser(197, {
+    username: 'custom.receptionist', fullName: 'Custom Receptionist',
+    role: 'receptionist', roleTitle: 'منشی', staffId: 'staff-custom',
+    permissions: customPermissions, password: 'StrongStaffPass!2026',
+  });
+  assert.deepEqual(suggested.permissions, permissionRegistry.roleTemplates.receptionist);
+  assert.deepEqual(custom.permissions, customPermissions);
+  assert.notDeepEqual(suggested.permissions, custom.permissions);
+});
+
 test('secure account creation accepts registered employee roles accountant and tech_admin', async () => {
   const store = fakeStore();
   const service = new ClinicAuthService({ store });

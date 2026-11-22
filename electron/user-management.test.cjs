@@ -29,6 +29,28 @@ test('manager can independently grant only currently implemented permissions reg
   assert.equal(merged[1].role, 'accountant');
 });
 
+test('custom permissions are stored independently for accounts with the same role', () => {
+  const users = fixture();
+  users.push({
+    id: 'user-2', username: 'second-accountant', fullName: 'Second Accountant',
+    role: 'accountant', roleTitle: 'حسابدار', isActive: true,
+    permissions: normalizePermissionSelection(['view_patient_search']),
+    mustChangePassword: false, passwordHash: 'second-hash',
+  });
+  const customFirst = normalizePermissionSelection(['view_patient_search', 'view_national_id']);
+  const customSecond = normalizePermissionSelection(['view_patient_search', 'view_dental_chart']);
+  const incoming = structuredClone(users);
+  incoming[1].permissions = customFirst;
+  incoming[2].permissions = customSecond;
+  const merged = JSON.parse(mergeSafeUserUpdates(
+    JSON.stringify(users), incoming, { userId: 'manager-1', role: 'manager' }, permissions,
+  ));
+  assert.deepEqual(merged[1].permissions, customFirst);
+  assert.deepEqual(merged[2].permissions, customSecond);
+  assert.equal(merged[1].passwordHash, 'accountant-hash');
+  assert.equal(merged[2].passwordHash, 'second-hash');
+});
+
 test('renderer cannot promote a user to manager or alter identity and password state', () => {
   const users = fixture();
   assert.throws(() => updateUsers(users, incoming => { incoming[1].role = 'manager'; }), /تغییر هویت/);

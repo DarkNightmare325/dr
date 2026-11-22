@@ -2901,6 +2901,54 @@ test('treatment-only claim readers receive referral usage fields but no insuranc
   assert.deepEqual(merged, original);
 });
 
+test('accounting-only users receive no insurance claims while receipt collectors get only a settlement projection', () => {
+  const claim = {
+    id: 'claim-receiver', fileNumber: 42, patientName: 'Settlement Patient',
+    patientNationalId: '1234567890', patientPhone: '09120000000',
+    insurerId: 'ins-1', insurerName: 'Insurer One', treatmentId: 't-1',
+    serviceName: 'Restoration', referralLetterId: 'ref-42',
+    letterOfIntroNumber: 'R-42', letterOfIntroDateJalali: '1405/08/20',
+    claimedAmount: 900, expectedInsuranceAmount: 800, acceptedAmount: 700, rejectedAmount: 100,
+    status: 'accepted', submissionStatus: 'submitted', managerDecision: 'remain_receivable',
+    isInsuranceOnly: false, isClosed: false,
+    submissionBatchNo: 'PRIVATE-BATCH', submissionDateJalali: '1405/08/20',
+    decisionNotes: 'PRIVATE-DECISION', uploadedDocuments: [{ name: 'private.pdf' }],
+  };
+  const accountant = JSON.parse(sanitizeClaimList([claim], {
+    role: 'accountant', permissions: ['view_accounting'],
+  }));
+  assert.deepEqual(accountant, []);
+
+  const [receiver] = JSON.parse(sanitizeClaimList([claim], {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments'],
+  }));
+  assert.deepEqual(Object.keys(receiver).sort(), [
+    'id', 'fileNumber', 'patientName', 'insurerId', 'insurerName', 'treatmentId',
+    'serviceName', 'letterOfIntroNumber', 'claimedAmount', 'expectedInsuranceAmount',
+    'acceptedAmount', 'rejectedAmount', 'status', 'submissionStatus', 'managerDecision',
+    'isInsuranceOnly', 'isClosed',
+  ].sort());
+  assert.equal(receiver.patientNationalId, undefined);
+  assert.equal(receiver.patientPhone, undefined);
+  assert.equal(receiver.submissionBatchNo, undefined);
+  assert.equal(receiver.decisionNotes, undefined);
+  assert.equal(receiver.uploadedDocuments, undefined);
+
+  const [receiverAndTreatmentCreator] = JSON.parse(sanitizeClaimList([claim], {
+    role: 'insurance_manager', permissions: ['receive_insurance_payments', 'create_treatments'],
+  }));
+  assert.equal(receiverAndTreatmentCreator.acceptedAmount, 700);
+  assert.equal(receiverAndTreatmentCreator.submissionBatchNo, undefined);
+
+  const treatmentOnly = JSON.parse(sanitizeClaimList([claim], {
+    role: 'doctor', permissions: ['create_treatments'],
+  }));
+  assert.deepEqual(Object.keys(treatmentOnly[0]).sort(), [
+    'id', 'fileNumber', 'insurerId', 'referralLetterId', 'letterOfIntroNumber',
+    'letterOfIntroDateJalali', 'treatmentId', 'claimedAmount', 'expectedInsuranceAmount',
+  ].sort());
+});
+
 test('insurance workflow readers see insurer names but not internal contract data without view_insurance', () => {
   const records = [{
     id: 'ins-1', name: 'Insurer One', contractNumber: 'SECRET-CONTRACT',

@@ -172,10 +172,12 @@ test('insurance approval and receipt-entry permissions do not grant patient coll
   }
 });
 
-test('legacy accounting grants retain accounting reads without treatment or inventory administration', () => {
+test('legacy accounting grants retain accounting and receipt reads without claim or treatment details', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), false);
   assert.equal(hasKeyPermission(accountant, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission(accountant, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(accountant, 'insurance_receipts', 'read'), true);
   assert.equal(hasKeyPermission(accountant, 'inventory_tx', 'read'), false);
 });
 
@@ -247,12 +249,19 @@ test('legacy insurance workflow grants do not bypass the rebuilt patient page co
   assert.equal(hasKeyPermission(viewInsurance, 'claims', 'write'), false);
 });
 
-test('role templates grant only active page-tree capabilities and preserve the global technical feature lock', () => {
+test('role templates grant active role-specific page-tree capabilities and preserve the global technical feature lock', () => {
   const registry = require('../shared/permission-registry.json');
-  assert.deepEqual(registry.roleTemplates.receptionist, []);
-  assert.deepEqual(registry.roleTemplates.doctor, []);
-  assert.deepEqual(registry.roleTemplates.insurance_manager, []);
-  assert.deepEqual(registry.roleTemplates.accountant, []);
+  const mainPages = {
+    receptionist: 'access_patients_page',
+    doctor: 'access_treatments_page',
+    assistant: 'access_patients_page',
+    insurance_manager: 'access_insurance_page',
+    accountant: 'access_accounting_page',
+  };
+  for (const [role, permission] of Object.entries(mainPages)) {
+    assert.ok(registry.roleTemplates[role].length > 0, role + ' must have a usable role template');
+    assert.ok(registry.roleTemplates[role].includes(permission), role + ' must include its main page entry');
+  }
   assert.deepEqual(registry.roleTemplates.tech_admin, ['manage_features']);
 });
 
@@ -329,11 +338,13 @@ test('insurer and tariff directory mutations require their exact independent gra
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_tariffs'] }, 'tariffs', 'write'), false);
 });
 
-test('legacy manage_tariffs retains read access to insurance worklists without new permission migration', () => {
+test('legacy manage_tariffs reads only the insurer and tariff references it manages', () => {
   const legacy = { role: 'accountant', permissions: ['manage_tariffs'] };
-  for (const key of ['patients', 'insurers', 'tariffs', 'claims', 'insurance_receipts']) {
-    assert.equal(hasKeyPermission(legacy, key, 'read'), true);
-  }
+  assert.equal(hasKeyPermission(legacy, 'insurers', 'read'), true);
+  assert.equal(hasKeyPermission(legacy, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(legacy, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(legacy, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(legacy, 'insurance_receipts', 'read'), false);
 });
 
 
