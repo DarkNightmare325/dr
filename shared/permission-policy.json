@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -16,7 +16,22 @@
     "manage_document_templates",
     "edit_expenses",
     "delete_expenses",
-    "approve_expenses"
+    "approve_expenses",
+    "access_treatments_page",
+    "create_treatments",
+    "view_insurance_only_treatments",
+    "create_insurance_only_treatments",
+    "edit_insurance_only_treatments",
+    "view_dental_chart",
+    "edit_dental_chart",
+    "print_dental_chart",
+    "view_insurance_services",
+    "access_insurance_services_page",
+    "create_insurance_services",
+    "edit_insurance_services",
+    "delete_insurance_services",
+    "approve_insurance_services",
+    "print_insurance_services"
   ],
   "systemOnly": [
     "record_audit_events"
