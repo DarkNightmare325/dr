@@ -349,7 +349,7 @@ export function filterPatientUpdatesByPermission(
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
         return hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-          hasPermission(user, 'submit_insurance_claims');
+          hasPermission(user, 'delete_referral_letters') || hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       return requiredPermission === undefined || hasPermission(user, requiredPermission);

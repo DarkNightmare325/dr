@@ -445,8 +445,42 @@ test('referral letter create and edit permissions are independent and enforced i
   const edited = { ...original[0].referralLetters[0], franchisePercent: 10 };
   assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['create_referral_letters'] }), /ویرایش معرفی‌نامه/);
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }))[0].referralLetters[0].franchisePercent, 10);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }), /حذف، جابه‌جایی/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: ['edit_referral_letters'] }, undefined, undefined, undefined, undefined, [], []), /حذف معرفی‌نامه مجوز مستقل/);
   assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: ['view_referral_letters'] }), /ویرایش پرونده/);
+});
+
+test('referral letter deletion requires its own grant and refuses historical treatment or claim links', () => {
+  const letter = {
+    id: 'ref-delete-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-DEL-1',
+    dateJalali: '1405/08/01', franchisePercent: 20, insuranceCapAmount: 1000000,
+  };
+  const original = [patient({ referralLetters: [letter] })];
+  const removed = [patient({ ...original[0], referralLetters: [] })];
+  const treatmentRows = [];
+  const claimRows = [];
+  const deleteOnly = { role: 'receptionist', permissions: ['view_referral_letters', 'delete_referral_letters'] };
+
+  const deleted = JSON.parse(mergePatientUpdates(
+    original, removed, deleteOnly, undefined, undefined, undefined, undefined, treatmentRows, claimRows,
+  ));
+  assert.deepEqual(deleted[0].referralLetters, []);
+
+  assert.throws(() => mergePatientUpdates(
+    original, removed, { role: 'receptionist', permissions: ['view_referral_letters'] },
+    undefined, undefined, undefined, undefined, treatmentRows, claimRows,
+  ), /حذف معرفی‌نامه مجوز مستقل/);
+
+  assert.throws(() => mergePatientUpdates(
+    original, removed, deleteOnly, undefined, undefined, undefined, undefined,
+    [{ id: 't-linked', fileNumber: 1, referralLetterId: letter.id }], claimRows,
+  ), /به درمان یا سند مطالبه بیمه متصل/);
+
+  assert.throws(() => mergePatientUpdates(
+    original, removed, deleteOnly, undefined, undefined, undefined, undefined,
+    treatmentRows, [{ id: 'claim-linked', fileNumber: 1, insurerId: 'ins-1', referralLetterId: letter.id }],
+  ), /به درمان یا سند مطالبه بیمه متصل/);
+
+  assert.throws(() => mergePatientUpdates(original, removed, deleteOnly), /اطلاعات مرتبط در دسترس نیست/);
 });
 
 test('new patient records cannot inject insurance or clinical fields without explicit grants', () => {

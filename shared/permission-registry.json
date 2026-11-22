@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -701,6 +701,11 @@
       "module": "payments",
       "label": "ثبت رسید صفر با دلیل تخفیف",
       "legacy": false
+    },
+    "delete_referral_letters": {
+      "module": "patients",
+      "label": "delete referral letters",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -868,7 +873,7 @@
         "view": "view_referral_letters",
         "create": "create_referral_letters",
         "edit": "edit_referral_letters",
-        "delete": null
+        "delete": "delete_referral_letters"
       }
     },
     "payments": {

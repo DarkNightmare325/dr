@@ -220,6 +220,8 @@ function createClinicStorageSetManyHandler({
       store.getItem('patients'), incoming, session, installmentBalanceDeltas, patientBalanceDeltas,
       store.getItem('staff'),
       store.getItem('insurers'),
+      values.treatments ?? store.getItem('treatments') ?? '[]',
+      values.claims ?? store.getItem('claims') ?? '[]',
     ) };
   }
   for (const [key, merger] of [

@@ -611,8 +611,8 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   return changed ? merged : null;
 }
 
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw) {
-  const canManageReferralLetters = session.role === 'manager' || session.permissions.includes('create_referral_letters') || session.permissions.includes('edit_referral_letters');
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw, treatmentsRaw, claimsRaw) {
+  const canManageReferralLetters = session.role === 'manager' || session.permissions.includes('create_referral_letters') || session.permissions.includes('edit_referral_letters') || session.permissions.includes('delete_referral_letters');
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const staffRows = staffRaw === undefined || staffRaw === null
@@ -621,6 +621,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
   const insurerRows = insurersRaw === undefined || insurersRaw === null
     ? null
     : parseRecordArray(insurersRaw, 'فهرست بیمه‌ها برای اعتبارسنجی معرفی‌نامه');
+  const treatmentRows = treatmentsRaw === undefined || treatmentsRaw === null
+    ? null
+    : parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با معرفی‌نامه‌ها');
+  const claimRows = claimsRaw === undefined || claimsRaw === null
+    ? null
+    : parseRecordArray(claimsRaw, 'اسناد بیمه مرتبط با معرفی‌نامه‌ها');
 
   const normalizeNationalId = value => normalizeJalaliDate(String(value ?? '')).trim();
   const isValidNationalId = value => {
@@ -844,6 +850,51 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const demographicChanges = Array.from(changed).some(key =>
       key !== 'balance' && key !== 'installmentBalance' && key !== 'lastVisitJalali' && key !== 'isActive' && key !== 'dentalChart'
     );
+    let deletedReferralLetter = false;
+    if (changed.has('referralLetters')) {
+      const previousReferralLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
+      const nextReferralLetters = Array.isArray(candidate.referralLetters) ? candidate.referralLetters : null;
+      if (!nextReferralLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
+      const removedReferralLetters = previousReferralLetters.filter(letter =>
+        !nextReferralLetters.some(next => next && next.id === letter.id)
+      );
+      if (removedReferralLetters.length > 0) {
+        const removedLetter = removedReferralLetters[0];
+        const retainedLetters = previousReferralLetters.filter(letter => letter.id !== removedLetter.id);
+        const isSingleUnchangedRemoval = removedReferralLetters.length === 1 &&
+          nextReferralLetters.length === previousReferralLetters.length - 1 &&
+          nextReferralLetters.every((letter, index) =>
+            JSON.stringify(stable(letter)) === JSON.stringify(stable(retainedLetters[index]))
+          );
+        if (!isSingleUnchangedRemoval || typeof removedLetter.id !== 'string' || !removedLetter.id.trim()) {
+          throw new Error('در هر عملیات فقط یک معرفی‌نامه بدون تغییر سایر سوابق قابل حذف است.');
+        }
+        if (session.role !== 'manager' && !session.permissions.includes('delete_referral_letters')) {
+          throw new Error('برای حذف معرفی‌نامه مجوز مستقل لازم است.');
+        }
+        if (!Array.isArray(treatmentRows) || !Array.isArray(claimRows)) {
+          throw new Error('برای بررسی ارتباط معرفی‌نامه با سوابق درمان و بیمه، اطلاعات مرتبط در دسترس نیست؛ حذف متوقف شد.');
+        }
+        const linkedTreatment = treatmentRows.some(treatment =>
+          treatment && treatment.referralLetterId === removedLetter.id
+        );
+        const linkedClaim = claimRows.some(claim =>
+          claim && (
+            claim.referralLetterId === removedLetter.id ||
+            (!claim.referralLetterId &&
+              claim.fileNumber === previous.fileNumber &&
+              claim.insurerId === removedLetter.insurerId &&
+              claim.letterOfIntroNumber === removedLetter.number &&
+              claim.letterOfIntroDateJalali === removedLetter.dateJalali)
+          )
+        );
+        if (linkedTreatment || linkedClaim) {
+          throw new Error('این معرفی‌نامه به درمان یا سند مطالبه بیمه متصل است و برای حفظ سوابق قابل حذف نیست.');
+        }
+        candidate.referralLetters = nextReferralLetters;
+        deletedReferralLetter = true;
+      }
+    }
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
       (session.role === 'manager' || session.permissions.includes('submit_insurance_claims'));
     const referralLetterManagementOnly = changed.size === 1 && changed.has('referralLetters') && canManageReferralLetters;
@@ -853,7 +904,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!nextLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
       const materialUpdates = mergeReferralMaterialUpdates(previousLetters, nextLetters);
       const canUpdateMaterials = session.permissions.includes('submit_insurance_claims');
-      if (canUpdateMaterials) {
+      if (deletedReferralLetter) {
+        // The exact one-letter deletion and all historical references were checked above.
+      } else if (canUpdateMaterials) {
         // Submission operators may update only the material checklist. If the incoming
         // row also changes identity or other protected fields, keep the stored snapshot.
         candidate.referralLetters = materialUpdates || previousLetters;

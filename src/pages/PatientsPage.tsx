@@ -128,6 +128,7 @@ export const PatientsPage: React.FC = () => {
     hasPermission(currentUser, 'create_referral_letters') || hasPermission(currentUser, 'edit_referral_letters');
   const canCreateReferralLetters = hasPermission(currentUser, 'create_referral_letters');
   const canEditReferralLetters = hasPermission(currentUser, 'edit_referral_letters');
+  const canDeleteReferralLetters = hasPermission(currentUser, 'delete_referral_letters');
 
   const maskNationalId = (nid: string) =>
     canViewFullNationalId ? toPersianDigits(nid) : toPersianDigits(maskIranianNationalId(nid));
@@ -225,6 +226,24 @@ export const PatientsPage: React.FC = () => {
     const saved = updatePatient(activePatient.id, { referralLetters: nextLetters });
     if (!saved) {
       alert('ذخیره تنظیمات معرفی‌نامه انجام نشد. مجوز و اطلاعات واردشده را بررسی کنید.');
+      return;
+    }
+    clearReferralLetterDrafts(letterId);
+  };
+
+  const handleDeleteReferralLetter = (letterId: string) => {
+    if (!activePatient || !canDeleteReferralLetters) return;
+    const existingLetters = activePatient.referralLetters ?? [];
+    const target = existingLetters.find((letter) => letter.id === letterId);
+    if (!target) {
+      alert('معرفی‌نامه موردنظر پیدا نشد.');
+      return;
+    }
+    if (!window.confirm('معرفی‌نامه انتخاب‌شده حذف شود؟ این عملیات فقط برای معرفی‌نامه‌های فاقد سابقه درمان یا مطالبه بیمه مجاز است.')) return;
+    const nextLetters = existingLetters.filter((letter) => letter.id !== letterId);
+    const saved = updatePatient(activePatient.id, { referralLetters: nextLetters });
+    if (!saved) {
+      alert('حذف معرفی‌نامه انجام نشد؛ ممکن است به درمان یا سند بیمه متصل باشد یا مجوز حذف وجود نداشته باشد.');
       return;
     }
     clearReferralLetterDrafts(letterId);
@@ -1114,6 +1133,18 @@ export const PatientsPage: React.FC = () => {
                             >
                               <Save size={12} />
                               ذخیره
+                            </button>
+                          </div>
+                        )}
+                        {canDeleteReferralLetters && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReferralLetter(letter.id)}
+                              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 px-3 text-[10px] font-semibold text-[#F28B96] transition hover:bg-[#EF5B6B]/20"
+                            >
+                              <Trash2 size={12} />
+                              حذف معرفی‌نامه
                             </button>
                           </div>
                         )}

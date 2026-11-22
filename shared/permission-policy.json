@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "managerOnly": [
     "create_users",
     "edit_users",

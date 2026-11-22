@@ -66,6 +66,7 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
       { key: 'view_referral_letters', label: 'مشاهده معرفی‌نامه‌های بیمار' },
       { key: 'create_referral_letters', label: 'ثبت معرفی‌نامه جدید' },
       { key: 'edit_referral_letters', label: 'ویرایش معرفی‌نامه ثبت‌شده' },
+      { key: 'delete_referral_letters', label: 'حذف معرفی‌نامه (فقط بدون سابقه درمان یا مطالبه)' },
       { key: 'view_financial_balance', label: 'مشاهده مانده‌حساب و بدهی در پرونده' },
     ],
   },
