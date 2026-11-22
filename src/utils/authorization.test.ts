@@ -658,7 +658,7 @@ test('claim submitters may update referral fields through the dedicated workflow
 });
 
 
-test('referral letters can be viewed, created and edited with independent permissions', () => {
+test('referral letters can be viewed, created, edited and deleted with independent permissions', () => {
   const patient = {
     id: 'p-ref', fileNumber: 41, nationalId: '1234567890', firstName: 'A', lastName: 'B', gender: '', mobile: '',
     primaryDoctorId: '', primaryDoctorName: '', imagingHandedToReception: false, registrationDateJalali: '1405/08/29',
@@ -669,16 +669,19 @@ test('referral letters can be viewed, created and edited with independent permis
   const readOnly: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_referral_letters'] };
   const creator: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['create_referral_letters'] };
   const editor: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_referral_letters'] };
-  for (const user of [readOnly, creator, editor]) {
+  const deleter: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['delete_referral_letters'] };
+  for (const user of [readOnly, creator, editor, deleter]) {
     const projected = redactPatientForPermission(user, patient);
     assert.equal(projected.referralLetters?.[0].number, 'R-1');
     assert.equal(projected.insuranceNumber, undefined);
     assert.equal(projected.nationalId, '**********');
     assert.equal(canAccessPatientRecords(user), true);
+    assert.equal(canAccessClinicModule(user, 'patients'), true);
   }
   assert.deepEqual(filterPatientUpdatesByPermission(readOnly, { referralLetters: [] }), {});
   assert.deepEqual(filterPatientUpdatesByPermission(creator, { referralLetters: [] }), { referralLetters: [] });
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }), { referralLetters: [] });
+  assert.deepEqual(filterPatientUpdatesByPermission(deleter, { referralLetters: [] }), { referralLetters: [] });
 });
 
 test('tariff-specific permissions open tariff workflows without patient or insurance-claim access', () => {

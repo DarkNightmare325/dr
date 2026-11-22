@@ -48,7 +48,7 @@ export function canViewPatientAccountBalances(user: PermissionSubject): boolean 
 const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   dashboard: ['view_dashboard'],
   patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'view_treatments', 'view_all_treatments',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'view_treatments', 'view_all_treatments',
     'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'],
   appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
   treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
@@ -149,6 +149,7 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'view_referral_letters',
   'create_referral_letters',
   'edit_referral_letters',
+  'delete_referral_letters',
   'view_financial_balance',
   'view_appointments',
   'create_appointments',
@@ -400,7 +401,8 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance');
   const canViewReferralLetters = hasPermission(user, 'view_referral_letters') ||
-    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters');
+    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
+    hasPermission(user, 'delete_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
