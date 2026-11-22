@@ -308,7 +308,6 @@ export const SettingsPage: React.FC = () => {
     view_all_payments: 'مشاهده تمام سوابق پرداخت',
     view_patient_installments: 'مشاهده اقساط پرونده انتخاب‌شده',
     view_all_installments: 'مشاهده تمام طرح‌های اقساط',
-    manage_installments_restricted: 'ثبت محدود پرداخت قسط',
     manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
     view_financial_balance: 'مشاهده مانده مالی',
     create_payroll_payments: 'ثبت پرداخت حقوق',
