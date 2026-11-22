@@ -4296,19 +4296,29 @@ test('legacy claim zero-value normalization does not invalidate unchanged histor
   ), /وصول ثبت‌شده بیمه نمی‌تواند/);
 });
 
-test('Main appointment sanitizer requires parent view context for patient details', () => {
+test('Main appointment sanitizer separates view details from operation-only row access', () => {
   const rows = [
-    { id: 'apt-1', fileNumber: 12, patientName: 'نام بیمار', patientPhone: '09120000000', dateJalali: '1405/08/29', time: '10:00' },
+    { id: 'apt-1', fileNumber: 12, patientName: 'نام بیمار', patientPhone: '09120000000',
+      doctorId: 'doc-1', doctorName: 'Doctor', dateJalali: '1405/08/29', time: '10:00',
+      durationMinutes: 30, reason: 'پیگیری', amount: 500, status: 'registered',
+      createdBy: 'Private Creator', followUp: 'none' },
   ];
-  const noView = JSON.parse(sanitizeAppointmentList(rows, {
+  const editOnly = JSON.parse(sanitizeAppointmentList(rows, {
     role: 'assistant', permissions: ['edit_appointments'],
   }));
-  assert.deepEqual(noView, []);
+  assert.equal(editOnly.length, 1);
+  assert.equal(editOnly[0].patientName, 'نام بیمار');
+  assert.equal(editOnly[0].time, '10:00');
+  assert.equal(editOnly[0].reason, 'پیگیری');
+  assert.equal(editOnly[0].patientPhone, undefined);
+  assert.equal(editOnly[0].createdBy, undefined);
+
   const patientView = JSON.parse(sanitizeAppointmentList(rows, {
     role: 'assistant',
     permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_appointments'],
   }));
   assert.equal(patientView[0].patientName, 'نام بیمار');
+  assert.equal(patientView[0].patientPhone, '09120000000');
   const moduleView = JSON.parse(sanitizeAppointmentList(rows, {
     role: 'assistant', permissions: ['access_appointments_page', 'view_appointments'],
   }));
@@ -4589,4 +4599,26 @@ test('treatment financial editor can read the minimal treatment projection witho
   assert.equal(result.length, 1);
   assert.equal(result[0].grossAmount, 900);
   assert.equal(result[0].serviceName, 'Service');
+});
+
+
+test('appointment action-only updates preserve patient contact and audit fields omitted from their projection', () => {
+  const existing = [appointment({
+    id: 'a-operation-only', fileNumber: 12, patientName: 'Patient',
+    patientPhone: '09120000000', doctorId: 'doc-1', doctorName: 'Doctor',
+    reason: 'Before', createdBy: 'Reception', followUpBy: 'Manager',
+  })];
+  const projection = [{
+    id: 'a-operation-only', fileNumber: 12, patientName: 'Patient',
+    doctorId: 'doc-1', doctorName: 'Doctor', dateJalali: '1405/08/20',
+    time: '11:00', reason: 'After', status: 'registered',
+  }];
+  const edited = JSON.parse(mergeAppointments(existing, projection, {
+    role: 'assistant', permissions: ['edit_appointments'],
+  }));
+  assert.equal(edited[0].time, '11:00');
+  assert.equal(edited[0].reason, 'After');
+  assert.equal(edited[0].patientPhone, '09120000000');
+  assert.equal(edited[0].createdBy, 'Reception');
+  assert.equal(edited[0].followUpBy, 'Manager');
 });

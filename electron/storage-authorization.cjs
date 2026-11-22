@@ -1055,6 +1055,28 @@ function sanitizeAppointmentList(raw, session) {
       (permissions.has('access_appointments_page') || hasPatientRecordContext));
   if (canReadPatientDetails) return JSON.stringify(appointments);
 
+  const canOperate = ['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+    .some(permission => permissions.has(permission));
+  if (canOperate) {
+    // Action-only users receive the appointment fields they need to edit,
+    // cancel or archive a row, but not private contact or audit metadata.
+    return JSON.stringify(appointments.map(appointment => ({
+      id: appointment.id,
+      fileNumber: appointment.fileNumber,
+      patientName: appointment.patientName,
+      doctorId: appointment.doctorId,
+      doctorName: appointment.doctorName,
+      dateJalali: appointment.dateJalali,
+      time: appointment.time,
+      durationMinutes: appointment.durationMinutes,
+      reason: appointment.reason,
+      amount: appointment.amount,
+      status: appointment.status,
+      followUp: appointment.followUp,
+      isDeleted: appointment.isDeleted,
+    })));
+  }
+
   if (!permissions.has('create_appointments')) return JSON.stringify([]);
   return JSON.stringify(appointments.map(appointment => ({
     ...appointment,
@@ -2126,8 +2148,14 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
   const incoming = parseRecordArray(incomingRaw, 'نوبت‌های ارسالی');
   const before = recordMap(existing, 'نوبت');
   const after = recordMap(incoming, 'نوبت');
-  for (const [id, next] of after) {
+  const permissions = new Set(session.permissions || []);
+  const operationOnly = session.role !== 'manager' && !permissions.has('view_appointments') &&
+    ['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+      .some(permission => permissions.has(permission));
+  for (const [id, submitted] of after) {
     const previous = before.get(id);
+    const next = previous && operationOnly ? { ...previous, ...submitted } : submitted;
+    if (previous && operationOnly) after.set(id, next);
     if (!previous) {
       if (!session.permissions.includes('create_appointments') && session.role !== 'manager') throw new Error('برای ثبت نوبت مجوز لازم را ندارید.');
       continue;

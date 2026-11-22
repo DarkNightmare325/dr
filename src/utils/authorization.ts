@@ -467,12 +467,27 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 
 /** Schedule-only projection for appointment creation; existing patient identity stays private. */
 export function projectAppointmentsForPermission(user: PermissionSubject, appointments: Appointment[]): Appointment[] {
-  if (user?.role === 'manager') return appointments;
-  const canReadPatientAppointments = ([
-    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+  if (user?.role === 'manager' || hasPermission(user, 'view_appointments')) return appointments;
+  const canOperate = ([
+    'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
   ] as const).some(permission => hasPermission(user, permission));
-  if (canReadPatientAppointments) return appointments;
-
+  if (canOperate) {
+    return appointments.map(appointment => ({
+      id: appointment.id,
+      fileNumber: appointment.fileNumber,
+      patientName: appointment.patientName,
+      doctorId: appointment.doctorId,
+      doctorName: appointment.doctorName,
+      dateJalali: appointment.dateJalali,
+      time: appointment.time,
+      durationMinutes: appointment.durationMinutes,
+      reason: appointment.reason,
+      amount: appointment.amount,
+      status: appointment.status,
+      followUp: appointment.followUp,
+      isDeleted: appointment.isDeleted,
+    }));
+  }
   if (!hasPermission(user, 'create_appointments')) return [];
   return appointments.map(appointment => ({
     ...appointment,

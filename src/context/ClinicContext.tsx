@@ -3804,6 +3804,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const hasActivePatientRecord = Boolean(canOpenPatientRecord && activePatient);
   const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
+  const canOperateAppointments = ['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+    .some(permission => hasPermission(currentUser, permission));
+  const canCreateAppointments = hasPermission(currentUser, 'create_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
   const canOperateTreatments = hasPermission(currentUser, 'edit_treatments') ||
     hasPermission(currentUser, 'delete_treatments') ||
@@ -3932,7 +3935,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addPatient,
         updatePatient,
         appointments: exposeRecordsToClient(
-          canExposeClinicData && canViewAppointments &&
+          canExposeClinicData && (canViewAppointments || canOperateAppointments || canCreateAppointments) &&
             (hasPermission(currentUser, 'access_appointments_page') || hasActivePatientRecord),
           projectAppointmentsForPermission(currentUser, appointments.filter(appointment =>
             !appointment.isDeleted && (
