@@ -34,9 +34,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 18);
+  assert.equal(result.version, 19);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 18);
+  assert.equal(store.users()[0].permissionSchemaVersion, 19);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -74,7 +74,7 @@ test('schema 17 rollout assignments are all cleared before the clean schema 18 r
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 18);
+  assert.equal(store.users()[0].permissionSchemaVersion, 19);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -94,8 +94,7 @@ test('active permissions are derived from the page tree and every tree ID is reg
       assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), role + ' includes a permission outside the active tree');
     }
   }
-  assert.deepEqual(Object.keys(registry.permissionTree).sort(), ['patients', 'system']);
-  assert.ok(ACTIVE_PERMISSION_IDS.length < ALL_PERMISSION_IDS.length);
+  assert.deepEqual(ACTIVE_PERMISSION_IDS.slice().sort(), ALL_PERMISSION_IDS.slice().sort());
 });
 
 test('manager migration retains full system ownership while support remains isolated', () => {
@@ -163,7 +162,7 @@ test('schema 18 clears a legacy leaf grant rather than carrying it into the rebu
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 18 repairs ancestors only for permissions already saved in the new schema', () => {
+test('schema 18 preserves valid grants and repairs ancestors during schema 19 rollout', () => {
   const store = makeStore([{
     id: 'current-user', username: 'current', role: 'doctor', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 18,
@@ -173,7 +172,7 @@ test('schema 18 repairs ancestors only for permissions already saved in the new 
   assert.equal(hasCompletePermissionTree(store.users()[0].permissions), true);
 });
 
-test('schema 18 rejects incomplete permission selections at the backend boundary', () => {
+test('schema 19 rejects incomplete permission selections at the backend boundary', () => {
   assert.equal(hasCompletePermissionTree(['edit_referral_letters']), false);
   assert.equal(hasCompletePermissionTree(normalizePermissionSelection(['edit_referral_letters'])), true);
 });
