@@ -1211,12 +1211,16 @@
   [class~="text-[#A9A8B8]"],[class~="text-[#9695A7]"],[class~="text-[#D0CFDA]"],
   [class~="text-[#C4C5D1]"],[class~="text-[#D4D2DE]"],[class~="text-[#D7D6E0]"],
   [class~="text-[#D8D7E1]"],[class~="text-[#E7E6EE]"],[class~="text-[#E7E2F3]"]
-):not(button):not(button *) {
+):not(button):not(button *)
+ :not(.app-header):not(.app-header *):not(.app-sidebar):not(.app-sidebar *)
+ :not(.app-footer):not(.app-footer *):not(.app-window-frame):not(.app-window-frame *) {
   color: var(--text-secondary) !important;
 }
 :root[data-theme='midnight-lavender'] :is(
   [class~="text-[#F1BEC3]"],[class~="text-[#F4B3BA]"],[class~="text-[#EF8B96]"]
-):not(button):not(button *) {
+):not(button):not(button *)
+ :not(.app-header):not(.app-header *):not(.app-sidebar):not(.app-sidebar *)
+ :not(.app-footer):not(.app-footer *):not(.app-window-frame):not(.app-window-frame *) {
   color: #B42336 !important;
 }
 
