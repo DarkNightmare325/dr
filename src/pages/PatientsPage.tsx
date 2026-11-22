@@ -108,12 +108,16 @@ export const PatientsPage: React.FC = () => {
   const canEnterPatientModule = hasPermission(currentUser, 'access_patients_page');
   const canViewPatientPageHeader = canEnterPatientModule && hasPermission(currentUser, 'view_patient_page_header');
   const canViewPatientData = canEnterPatientModule && hasPermission(currentUser, 'view_patients');
-  const canUsePatientSearch = canViewPatientData && hasPermission(currentUser, 'view_patient_search');
-  const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
-  const canOpenPatientRecord = canViewPatientData && hasPermission(currentUser, 'open_patient_record');
   const canCreatePatients = canEnterPatientModule && hasPermission(currentUser, 'create_patients');
-  const canEditPatients = canOpenPatientRecord && hasPermission(currentUser, 'edit_patients');
-  const canDeletePatients = canOpenPatientRecord && hasPermission(currentUser, 'delete_patients');
+  const canEditPatients = canEnterPatientModule && hasPermission(currentUser, 'edit_patients');
+  const canDeletePatients = canEnterPatientModule && hasPermission(currentUser, 'delete_patients');
+  const canUsePatientSearch = canEnterPatientModule && (
+    (canViewPatientData && hasPermission(currentUser, 'view_patient_search')) ||
+    canEditPatients || canDeletePatients
+  );
+  const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
+  const canOpenPatientRecord = (canViewPatientData && hasPermission(currentUser, 'open_patient_record')) ||
+    canEditPatients || canDeletePatients;
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
   const canViewFullNationalId = canOpenPatientRecord && hasPermission(currentUser, 'view_national_id');
   const canViewFinance = canOpenPatientRecord && hasPermission(currentUser, 'view_financial_balance');

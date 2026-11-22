@@ -401,7 +401,7 @@ export function sanitizeUserForClient(user: User, includePermissions = true): Om
 export function redactPatientForPermission(user: PermissionSubject, patient: Patient): Patient {
   if (user?.role === 'manager') return patient;
 
-  const canViewPatients = hasPermission(user, 'view_patients');
+  const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance');
   const canViewReferralLetters = hasPermission(user, 'view_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');

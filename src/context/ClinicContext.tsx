@@ -1099,10 +1099,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const projectPatient = (patient: Patient): Patient => redactPatientForPermission(currentUser, patient);
+  const canEditPatientFormData = Boolean(currentUser &&
+    hasPermission(currentUser, 'access_patients_page') &&
+    hasPermission(currentUser, 'edit_patients'));
+  const canDeletePatientFormData = Boolean(currentUser &&
+    hasPermission(currentUser, 'access_patients_page') &&
+    hasPermission(currentUser, 'delete_patients'));
   const canOpenPatientRecordData = Boolean(currentUser &&
     hasPermission(currentUser, 'access_patients_page') &&
-    hasPermission(currentUser, 'view_patients') &&
-    hasPermission(currentUser, 'open_patient_record'));
+    ((hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'open_patient_record')) ||
+      canEditPatientFormData));
   const projectPatientDirectoryRow = (patient: Patient): Patient => {
     const safePatient = projectPatient(patient);
     if (canOpenPatientRecordData) return safePatient;
@@ -1119,6 +1125,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         primaryDoctorName: safePatient.primaryDoctorName,
         isActive: safePatient.isActive,
         referralLetters: safePatient.referralLetters?.slice(-1),
+      } as Patient;
+    }
+    if (canDeletePatientFormData) {
+      return {
+        id: safePatient.id,
+        fileNumber: safePatient.fileNumber,
+        firstName: safePatient.firstName,
+        lastName: safePatient.lastName,
+        isActive: safePatient.isActive,
       } as Patient;
     }
     return {
@@ -1140,6 +1155,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (hasPermission(currentUser, 'access_patients_page') &&
         hasPermission(currentUser, 'view_patients') &&
         hasPermission(currentUser, 'view_patient_search')) ||
+      (hasPermission(currentUser, 'access_patients_page') &&
+        (hasPermission(currentUser, 'edit_patients') || hasPermission(currentUser, 'delete_patients'))) ||
       (hasPermission(currentUser, 'access_treatments_page') &&
         (hasPermission(currentUser, 'create_treatments') ||
           hasPermission(currentUser, 'edit_treatments') ||
@@ -1268,11 +1285,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePatient = (patientId: string, updates: Partial<Patient>): boolean => {
-    if (!hasPermission(currentUser, 'access_patients_page') ||
-        !hasPermission(currentUser, 'view_patients') ||
-        !hasPermission(currentUser, 'open_patient_record')) return false;
     const updateKeys = Object.keys(updates);
     const softDeleteOnly = updateKeys.length === 1 && updates.isActive === false;
+    const canOpenForPatientEdit = hasPermission(currentUser, 'access_patients_page') &&
+      ((hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'open_patient_record')) ||
+        hasPermission(currentUser, 'edit_patients'));
+    const canArchivePatient = hasPermission(currentUser, 'access_patients_page') &&
+      hasPermission(currentUser, 'delete_patients');
+    if (!hasPermission(currentUser, 'access_patients_page') ||
+        (softDeleteOnly ? !canArchivePatient : !canOpenForPatientEdit)) return false;
     const referralLettersOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
     const medicalHistoryOnly = updateKeys.length > 0 && updateKeys.every(field => medicalHistoryFields.has(field));

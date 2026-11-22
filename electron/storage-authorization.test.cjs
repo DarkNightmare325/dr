@@ -4622,3 +4622,43 @@ test('appointment action-only updates preserve patient contact and audit fields 
   assert.equal(edited[0].createdBy, 'Reception');
   assert.equal(edited[0].followUpBy, 'Manager');
 });
+
+
+test('edit_patients opens an editable demographic projection without granting general record fields', () => {
+  const source = patient({
+    firstName: 'Editable', lastName: 'Patient',
+    fatherName: 'Father', mobile: '09120000000', phone: '02100000000',
+    address: 'Editable address', job: 'Job',
+    nationalId: '1234567890', insuranceNumber: 'INS-PRIVATE',
+    drugAllergies: 'Private allergy', balance: 500000,
+    referralLetters: [{ id: 'ref-private', number: 'R-1' }],
+  });
+  const [editable] = JSON.parse(sanitizePatientList([source], {
+    role: 'assistant', permissions: ['access_patients_page', 'edit_patients'],
+  }));
+  assert.equal(editable.id, source.id);
+  assert.equal(editable.firstName, 'Editable');
+  assert.equal(editable.lastName, 'Patient');
+  assert.equal(editable.fatherName, 'Father');
+  assert.equal(editable.mobile, '09120000000');
+  assert.equal(editable.address, 'Editable address');
+  assert.equal(editable.nationalId, '');
+  assert.equal(editable.insuranceNumber, undefined);
+  assert.equal(editable.drugAllergies, undefined);
+  assert.equal(editable.referralLetters, undefined);
+  assert.equal(editable.balance, 0);
+});
+
+test('delete_patients receives only file identity needed to select a record for archive', () => {
+  const source = patient({
+    id: 'p-delete-only', fileNumber: 88, firstName: 'Archive', lastName: 'Only',
+    mobile: '09120000000', nationalId: '1234567890',
+    insuranceNumber: 'INS-PRIVATE', balance: 700000,
+  });
+  const [selected] = JSON.parse(sanitizePatientList([source], {
+    role: 'assistant', permissions: ['access_patients_page', 'delete_patients'],
+  }));
+  assert.deepEqual(selected, {
+    id: 'p-delete-only', fileNumber: 88, firstName: 'Archive', lastName: 'Only', isActive: true,
+  });
+});

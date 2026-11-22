@@ -26,7 +26,7 @@ function sanitizePatientList(raw, session) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canViewPatients = manager || permissions.has('view_patients');
+  const canViewPatients = manager || permissions.has('view_patients') || permissions.has('edit_patients');
   const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
     .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
@@ -39,7 +39,18 @@ function sanitizePatientList(raw, session) {
   const canViewDentalChart = manager || permissions.has('view_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
-  const canViewPatientContext = manager || permissions.has('view_patients');
+  const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
+  const canSelectPatientForDeletion = !canViewPatientContext &&
+    permissions.has('access_patients_page') && permissions.has('delete_patients');
+  if (canSelectPatientForDeletion) {
+    return JSON.stringify(patients.filter(patient => patient.isActive !== false).map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      isActive: true,
+    })));
+  }
   const canSelectPatientForTreatment = !canViewPatientContext &&
     permissions.has('access_treatments_page') &&
     ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
@@ -81,7 +92,8 @@ function sanitizePatientList(raw, session) {
   if (!canViewPatientContext) return JSON.stringify([]);
 
   const canOpenPatientRecord = manager ||
-    (permissions.has('access_patients_page') && permissions.has('open_patient_record'));
+    (permissions.has('access_patients_page') &&
+      (permissions.has('open_patient_record') || permissions.has('edit_patients') || permissions.has('delete_patients')));
   if (!canOpenPatientRecord) {
     return JSON.stringify(patients.map(patient => ({
       id: patient.id,
