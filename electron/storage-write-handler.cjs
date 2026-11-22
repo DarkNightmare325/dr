@@ -33,6 +33,23 @@ const {
   mergeShifts,
 } = require('./storage-authorization.cjs');
 
+
+const PARENT_COLLECTION_WRITE_DEPENDENCIES = Object.freeze({
+  patients: ['appointments', 'treatments', 'payments', 'installment_plans', 'claims', 'insurance_receipts'],
+  insurers: ['tariffs', 'claims', 'insurance_receipts'],
+  treatments: ['claims', 'insurance_receipts'],
+  claims: ['insurance_receipts'],
+  staff: ['shifts', 'doctor_commission_payments', 'doctor_payroll_payments'],
+  inventory: ['inventory_tx'],
+});
+
+function isParentCollectionWrite(key, values) {
+  const dependentKeys = PARENT_COLLECTION_WRITE_DEPENDENCIES[key] || [];
+  return dependentKeys.some(dependentKey =>
+    Object.prototype.hasOwnProperty.call(values, dependentKey)
+  );
+}
+
 function createClinicStorageSetManyHandler({
   requireStorage,
   restrictedInstallmentSelectionBySender,
@@ -42,7 +59,11 @@ function createClinicStorageSetManyHandler({
   return (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
-  for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+  for (const key of Object.keys(values)) {
+    if (!hasKeyPermission(session, key, 'write') && !isParentCollectionWrite(key, values)) {
+      throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+    }
+  }
   let installmentBalanceDeltas = new Map();
   let restrictedInstallmentPaymentDeltas = new Map();
   let restrictedInstallmentValidationPayments;
@@ -357,4 +378,4 @@ function createClinicStorageSetManyIpcHandler(options) {
   };
 }
 
-module.exports = { createClinicStorageSetManyHandler, createClinicStorageSetManyIpcHandler };
+module.exports = { createClinicStorageSetManyHandler, createClinicStorageSetManyIpcHandler, isParentCollectionWrite };

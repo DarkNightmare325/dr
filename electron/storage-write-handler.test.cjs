@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+const { createClinicStorageSetManyHandler, isParentCollectionWrite } = require('./storage-write-handler.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
   const values = new Map(Object.entries(initial).map(([key, value]) => [
@@ -130,6 +130,19 @@ function makeDownpaymentReceipt(overrides = {}) {
     ...overrides,
   };
 }
+
+test('derived reference collections bypass only the top-level write gate and remain subject to their own merger', () => {
+  assert.equal(isParentCollectionWrite('patients', { patients: [], appointments: [] }), true);
+  assert.equal(isParentCollectionWrite('patients', { patients: [], treatments: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [], shifts: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [], doctor_payroll_payments: [] }), true);
+  assert.equal(isParentCollectionWrite('insurers', { insurers: [], tariffs: [] }), true);
+  assert.equal(isParentCollectionWrite('treatments', { treatments: [], claims: [] }), true);
+  assert.equal(isParentCollectionWrite('claims', { claims: [], insurance_receipts: [] }), true);
+  assert.equal(isParentCollectionWrite('inventory', { inventory: [], inventory_tx: [] }), true);
+  assert.equal(isParentCollectionWrite('staff', { staff: [] }), false);
+  assert.equal(isParentCollectionWrite('patients', { patients: [], users: [] }), false);
+});
 
 test('Main commits a new installment plan, its downpayment receipt, both patient balances and audit in one atomic write', () => {
   const store = makeInstallmentStore();
