@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Printer,
@@ -36,12 +36,6 @@ export const DocumentsPage: React.FC = () => {
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;
-  useEffect(() => {
-    if (selectedReferralLetter?.insurerId && canViewOfficialInsurance) {
-      setSelectedInsurerId(selectedReferralLetter.insurerId);
-      setSelectedTemplate('insurance_report_form');
-    }
-  }, [activePatient?.id, selectedReferralLetter?.id]);
   const selectedInsurer = selectedInsurerId === 'free' || selectedInsurerId === 'all' ? undefined : insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
