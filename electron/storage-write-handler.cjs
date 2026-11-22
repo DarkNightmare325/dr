@@ -178,13 +178,6 @@ function createClinicStorageSetManyHandler({
     );
   }
 
-  if (Object.prototype.hasOwnProperty.call(values, 'shifts')) {
-    const incoming = typeof values.shifts === 'string' ? values.shifts : JSON.stringify(values.shifts);
-    values = { ...values, shifts: mergeShifts(
-      store.getItem('shifts'), incoming, session, store.getItem('staff'), store.getItem('users'),
-    ) };
-  }
-
   if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {
     const incoming = typeof values.workday === 'string' ? JSON.parse(values.workday) : values.workday;
     values = { ...values, workday: preserveWorkDaySnapshot(store, incoming, session) };
@@ -312,6 +305,14 @@ function createClinicStorageSetManyHandler({
       values.workday ?? store.getItem('workday'),
       values.doctor_commission_payments ?? store.getItem('doctor_commission_payments'),
       getCurrentJalaliDateTehran(),
+    ) };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(values, 'shifts')) {
+    const incoming = typeof values.shifts === 'string' ? values.shifts : JSON.stringify(values.shifts);
+    values = { ...values, shifts: mergeShifts(
+      store.getItem('shifts'), incoming, session,
+      values.staff ?? store.getItem('staff'), store.getItem('users'),
     ) };
   }
 
