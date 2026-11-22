@@ -345,4 +345,4 @@ function hasKeyPermission(session, key, operation) {
     ALL_PERMISSION_IDS.has(permission) && session.permissions.includes(permission));
 }
 
-module.exports = { KEY_PERMISSIONS, FORM_OPERATION_PERMISSIONS, getFormChangeOperations, hasFormOperationPermission, hasKeyPermission, canReadTreatmentTariffCatalog };
+module.exports = { KEY_PERMISSIONS, FORM_OPERATION_PERMISSIONS, getFormChangeEvents, getFormChangeOperations, hasFormOperationPermission, hasKeyPermission, canReadTreatmentTariffCatalog };
