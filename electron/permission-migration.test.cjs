@@ -34,9 +34,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 20);
+  assert.equal(result.version, 21);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 20);
+  assert.equal(store.users()[0].permissionSchemaVersion, 21);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -61,7 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 20 hierarchy rollout', () => {
+test('schema 17 rollout assignments are all cleared before the schema 21 form hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -74,7 +74,7 @@ test('schema 17 rollout assignments are all cleared before the schema 20 hierarc
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 20);
+  assert.equal(store.users()[0].permissionSchemaVersion, 21);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -239,4 +239,21 @@ test('CRUD action selection grants page entry without granting the separate form
   const payInstallment = normalizePermissionSelection(['pay_installments']);
   assert.equal(payInstallment.includes('view_patient_installments'), false);
   assert.ok(payInstallment.includes('pay_installments'));
+});
+
+
+test('page-contained forms inherit only page entry, never another form's view permission', () => {
+  const cases = [
+    ['create_tariffs', 'access_insurance_page', 'view_insurance', 'view_tariffs'],
+    ['create_installment_plans', 'access_payments_page', 'view_payments', 'view_patient_installments'],
+    ['create_expenses', 'access_accounting_page', 'view_accounting', 'view_expenses'],
+    ['create_shifts', 'access_staff_page', 'view_staff', 'view_shifts'],
+    ['approve_insurance', 'access_insurance_page', 'view_insurance'],
+    ['approve_payments', 'access_payments_page', 'view_payments'],
+  ];
+  for (const [action, page, ...views] of cases) {
+    const selected = normalizePermissionSelection([action]);
+    assert.ok(selected.includes(page), action + ' must enter its containing page');
+    for (const view of views) assert.equal(selected.includes(view), false, action + ' must not grant ' + view);
+  }
 });

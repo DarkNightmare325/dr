@@ -1198,3 +1198,20 @@ test('patient search access does not require open-record access and keeps the re
   assert.equal(projected.firstName, 'آزمایشی');
   assert.notEqual(projected.nationalId, '0012345678');
 });
+
+
+test('form operations grant their containing page but do not imply unrelated view permissions', () => {
+  const cases = [
+    ['create_tariffs', 'access_insurance_page', ['view_tariffs', 'view_insurance']],
+    ['create_installment_plans', 'access_payments_page', ['view_payments', 'view_patient_installments']],
+    ['create_expenses', 'access_accounting_page', ['view_accounting', 'view_expenses']],
+    ['create_shifts', 'access_staff_page', ['view_staff', 'view_shifts']],
+    ['approve_insurance', 'access_insurance_page', ['view_insurance']],
+    ['approve_payments', 'access_payments_page', ['view_payments']],
+  ];
+  for (const [action, page, views] of cases) {
+    const selected = normalizePermissionTreeSelection([action]);
+    assert.ok(selected.includes(page), action);
+    for (const view of views) assert.equal(selected.includes(view), false, action + ' -> ' + view);
+  }
+});
