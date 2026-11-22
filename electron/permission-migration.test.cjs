@@ -61,7 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 21 form hierarchy rollout', () => {
+test('schema 17 rollout assignments are all cleared before the schema 22 form hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -266,4 +266,31 @@ test('patient subform actions inherit record opening but not general patient vie
     assert.ok(selected.includes('open_patient_record'), permission);
     assert.equal(selected.includes('view_patients'), false, permission);
   }
+});
+
+
+test('schema 22 removes only inherited patient directory view from open-record-only accounts', () => {
+  const store = makeStore([
+    {
+      id: 'subform-only', username: 'subform', role: 'assistant',
+      isActive: true, passwordHash: 'hash',
+      permissions: ['access_patients_page', 'view_patients', 'open_patient_record',
+        'view_patient_medical_history', 'edit_patient_medical_history'],
+      permissionSchemaVersion: 21,
+    },
+    {
+      id: 'directory-user', username: 'directory', role: 'assistant',
+      isActive: true, passwordHash: 'hash',
+      permissions: ['access_patients_page', 'view_patients', 'view_patient_search',
+        'open_patient_record', 'edit_patient_medical_history'],
+      permissionSchemaVersion: 21,
+    },
+  ]);
+  migratePermissionSchema(store);
+  const [subform, directory] = store.users();
+  assert.ok(subform.permissions.includes('open_patient_record'));
+  assert.ok(subform.permissions.includes('edit_patient_medical_history'));
+  assert.equal(subform.permissions.includes('view_patients'), false);
+  assert.ok(directory.permissions.includes('view_patients'));
+  assert.ok(directory.permissions.includes('view_patient_search'));
 });

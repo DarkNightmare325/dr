@@ -91,7 +91,7 @@ function normalizePermissions(user) {
   if (user.role === 'manager') return [...ALL_PERMISSION_IDS];
   if (user.role === 'software_support') return [];
 
-  const source = Array.isArray(user.permissions) ? [...user.permissions] : [];
+  let source = Array.isArray(user.permissions) ? [...user.permissions] : [];
   const schemaVersion = user.permissionSchemaVersion ?? 0;
   // Every pre-v18 employee account starts with zero page grants.
   // The only retained non-page capability is an explicitly granted feature lock
@@ -100,6 +100,13 @@ function normalizePermissions(user) {
     return user.role === 'tech_admin' && source.includes('manage_features')
       ? ['manage_features']
       : [];
+  }
+  if (schemaVersion < 22 && source.includes('open_patient_record')) {
+    const hasDirectoryGrant = ['view_patient_search', 'view_patient_list', 'view_all_patients']
+      .some(permission => source.includes(permission));
+    // Before schema 22, open_patient_record was nested below view_patients.
+    // Remove only the inherited view parent when no directory/search action exists.
+    if (!hasDirectoryGrant) source = source.filter(permission => permission !== 'view_patients');
   }
   return normalizePermissionSelection(source.filter(permission =>
     permissionAllowedForRole(permission, user.role) &&
