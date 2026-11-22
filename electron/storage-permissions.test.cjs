@@ -16,14 +16,21 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
-test('referral letter deletion needs its action grant and does not grant patient reads by itself', () => {
+test('delete-only referral access receives only the permission-scoped patient collection', () => {
   const deleter = { role: 'receptionist', permissions: ['delete_referral_letters'] };
-  assert.equal(hasKeyPermission(deleter, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(deleter, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(deleter, 'patients', 'write'), true);
-  assert.equal(hasKeyPermission({
-    role: 'receptionist', permissions: ['view_referral_letters', 'delete_referral_letters'],
-  }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(deleter, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission(deleter, 'payments', 'read'), false);
   assert.equal(permissionRegistry.resources.referral_letters.operations.delete, 'delete_referral_letters');
+});
+
+test('retired appointment approval grants no patient, appointment or staff collection access', () => {
+  const approver = { role: 'receptionist', permissions: ['approve_appointments'] };
+  assert.equal(hasKeyPermission(approver, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(approver, 'appointments', 'read'), false);
+  assert.equal(hasKeyPermission(approver, 'appointments', 'write'), false);
+  assert.equal(hasKeyPermission(approver, 'staff', 'read'), false);
 });
 
 test('accounting summary permission does not grant inventory catalogue or transaction reads', () => {

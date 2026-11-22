@@ -123,6 +123,13 @@ test('manager retains full operational access', () => {
   assert.equal(hasPermission({ role: 'manager', permissions: [] }, 'create_payments'), true);
 });
 
+test('retired appointment approval permission cannot open patient or appointment workflows', () => {
+  const legacyApprover = { role: 'receptionist', permissions: ['approve_appointments'] };
+  assert.equal(hasPermission(legacyApprover, 'approve_appointments'), false);
+  assert.equal(canAccessClinicModule(legacyApprover, 'appointments'), false);
+  assert.equal(canAccessPatientRecords(legacyApprover), false);
+});
+
 test('users can perform only explicitly granted actions', () => {
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'create_appointments'), true);
   assert.equal(hasPermission({ role: 'receptionist', permissions: ['create_appointments'] }, 'manage_expenses'), false);

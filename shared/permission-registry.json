@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -760,7 +760,6 @@
       "edit_appointments",
       "cancel_appointments",
       "delete_appointments",
-      "approve_appointments",
       "print_appointments",
       "view_treatments",
       "create_treatments",

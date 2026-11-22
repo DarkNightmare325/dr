@@ -50,7 +50,7 @@ const MODULE_ACCESS_PERMISSIONS: Record<string, Permission[]> = {
   patients: ['view_patients', 'view_all_patients', 'create_patients', 'edit_patients', 'view_financial_balance',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'view_treatments', 'view_all_treatments',
     'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials'],
-  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'],
+  appointments: ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments'],
   treatments: ['view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'edit_treatment_financials', 'view_dental_chart', 'edit_dental_chart'],
   payments: ['view_payments', 'view_all_payments', 'create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
@@ -156,7 +156,6 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'edit_appointments',
   'cancel_appointments',
   'delete_appointments',
-  'approve_appointments',
   'view_treatments',
   'view_all_treatments',
   'view_hidden_treatments',
@@ -409,7 +408,7 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
-    hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments') || hasPermission(user, 'approve_appointments');
+    hasPermission(user, 'cancel_appointments') || hasPermission(user, 'delete_appointments');
   const canViewPatientPaymentBalance = hasPermission(user, 'view_patient_payment_balance');
   const { insuranceNumber: _insuranceNumber, referralLetters: _referralLetters, ...patientRecord } = patient;
 
@@ -466,7 +465,7 @@ export function exposeRecordsToClient<T>(sessionReady: boolean, records: T[]): T
 export function projectAppointmentsForPermission(user: PermissionSubject, appointments: Appointment[]): Appointment[] {
   if (user?.role === 'manager') return appointments;
   const canReadPatientAppointments = ([
-    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments',
   ] as const).some(permission => hasPermission(user, permission));
   if (canReadPatientAppointments) return appointments;
 
@@ -623,7 +622,7 @@ export function canReadStaffCollection(user: PermissionSubject): boolean {
     'select_doctors', 'select_assistants',
     'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_reports', 'manage_discounts',
@@ -652,7 +651,7 @@ export function filterStaffListForPermission(user: PermissionSubject, staff: Sta
   const canSelectDoctors = hasAny([
     'select_doctors', 'create_patients', 'edit_patients',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_reports',

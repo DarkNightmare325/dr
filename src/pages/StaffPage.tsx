@@ -151,7 +151,6 @@ const PERMISSION_GROUPS: { groupName: string; permissions: { key: Permission; la
     permissions: [
       { key: 'delete_appointments', label: 'حذف نوبت' },
       { key: 'print_appointments', label: 'چاپ نوبت‌ها' },
-      { key: 'approve_appointments', label: 'تأیید نوبت' },
     ],
   },
   {

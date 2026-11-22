@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -23,7 +23,8 @@
     "manage_inventory",
     "manage_installments",
     "manage_installments_restricted",
-    "manage_expenses"
+    "manage_expenses",
+    "approve_appointments"
   ],
   "systemOnly": [
     "record_audit_events"

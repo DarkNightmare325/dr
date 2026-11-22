@@ -27,12 +27,13 @@ function sanitizePatientList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewPatients = manager || permissions.has('view_patients') || permissions.has('view_all_patients') || permissions.has('edit_patients');
-  const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+  const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments']
     .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
   const canViewInsurance = manager || permissions.has('view_insurance');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
-  const canViewReferralLetters = manager || ['view_referral_letters', 'create_referral_letters', 'edit_referral_letters'].some(permission => permissions.has(permission));
+  const canViewReferralLetterDetails = manager || ['view_referral_letters', 'create_referral_letters', 'edit_referral_letters'].some(permission => permissions.has(permission));
+  const canViewReferralLetters = canViewReferralLetterDetails || permissions.has('delete_referral_letters');
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || permissions.has('create_treatments') || permissions.has('edit_treatments');
@@ -42,12 +43,12 @@ function sanitizePatientList(raw, session) {
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || [
     'view_patients', 'view_all_patients', 'edit_patients',
-    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments',
     'view_dental_chart', 'edit_dental_chart', 'view_payments', 'create_payments', 'edit_payments', 'delete_payments',
     'view_financial_balance',
     'view_insurance', 'submit_insurance_claims',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
+    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters',
     'create_installment_plans', 'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
     'manage_discounts',
   ].some(permission => permissions.has(permission));
@@ -61,6 +62,30 @@ function sanitizePatientList(raw, session) {
     })));
   }
   if (!canViewPatientContext) return JSON.stringify([]);
+
+  const canViewReferralOnlyPatientContext = canViewReferralLetters && !canViewTreatmentReferralLimits &&
+    !canViewPatients && !canViewAppointments && !canViewInsurance && !canSubmitInsuranceClaims &&
+    !canViewTreatments && !canViewDentalChart && !canViewFinancialBalance && !canViewPaymentBalance;
+  if (canViewReferralOnlyPatientContext) {
+    return JSON.stringify(patients.map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      registrationDateJalali: patient.registrationDateJalali,
+      lastVisitJalali: patient.lastVisitJalali,
+      isActive: patient.isActive !== false,
+      referralLetters: (Array.isArray(patient.referralLetters) ? patient.referralLetters : []).map(letter =>
+        canViewReferralLetterDetails ? letter : ({
+          id: letter.id,
+          insurerId: letter.insurerId,
+          insurerName: letter.insurerName,
+          number: letter.number,
+          dateJalali: letter.dateJalali,
+        })
+      ),
+    })));
+  }
 
   // Renderer-side filtering is not a security boundary: redact sensitive patient
   // fields here, before the Main Process sends records across the IPC bridge.
@@ -82,7 +107,7 @@ function sanitizePatientList(raw, session) {
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewInsurance || canSubmitInsuranceClaims || canViewReferralLetters
+    referralLetters: canViewInsurance || canSubmitInsuranceClaims || canViewReferralLetterDetails
       ? patient.referralLetters
       : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
         ? patient.referralLetters.map(letter => ({
@@ -95,7 +120,15 @@ function sanitizePatientList(raw, session) {
             insuranceCapAmount: letter.insuranceCapAmount,
             createdAtJalali: letter.createdAtJalali,
           }))
-        : undefined,
+        : canViewReferralLetters && Array.isArray(patient.referralLetters)
+          ? patient.referralLetters.map(letter => ({
+              id: letter.id,
+              insurerId: letter.insurerId,
+              insurerName: letter.insurerName,
+              number: letter.number,
+              dateJalali: letter.dateJalali,
+            }))
+          : undefined,
     drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
@@ -863,9 +896,16 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         const retainedLetters = previousReferralLetters.filter(letter => letter.id !== removedLetter.id);
         const isSingleUnchangedRemoval = removedReferralLetters.length === 1 &&
           nextReferralLetters.length === previousReferralLetters.length - 1 &&
-          nextReferralLetters.every((letter, index) =>
-            JSON.stringify(stable(letter)) === JSON.stringify(stable(retainedLetters[index]))
-          );
+          nextReferralLetters.every((letter, index) => {
+            const storedLetter = retainedLetters[index];
+            const requiredIdentityFields = ['id', 'insurerId', 'insurerName', 'number', 'dateJalali'];
+            return letter && typeof letter === 'object' && !Array.isArray(letter) &&
+              requiredIdentityFields.every(field => letter[field] === storedLetter[field]) &&
+              Object.entries(letter).every(([field, value]) =>
+                Object.prototype.hasOwnProperty.call(storedLetter, field) &&
+                JSON.stringify(stable(value)) === JSON.stringify(storedLetter[field])
+              );
+          });
         if (!isSingleUnchangedRemoval || typeof removedLetter.id !== 'string' || !removedLetter.id.trim()) {
           throw new Error('در هر عملیات فقط یک معرفی‌نامه بدون تغییر سایر سوابق قابل حذف است.');
         }
@@ -891,7 +931,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         if (linkedTreatment || linkedClaim) {
           throw new Error('این معرفی‌نامه به درمان یا سند مطالبه بیمه متصل است و برای حفظ سوابق قابل حذف نیست.');
         }
-        candidate.referralLetters = nextReferralLetters;
+        candidate.referralLetters = retainedLetters;
         deletedReferralLetter = true;
       }
     }
@@ -1037,7 +1077,7 @@ function sanitizeAppointmentList(raw, session) {
   const manager = session?.role === 'manager';
   const canReadPatientDetails = manager || [
     'view_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
   ].some(permission => permissions.has(permission));
   if (canReadPatientDetails) return JSON.stringify(appointments);
 
@@ -1607,7 +1647,7 @@ function getPatientInstallmentAccess(session) {
     'view_patients', 'view_all_patients', 'edit_patients', 'view_financial_balance',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
     'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments',
-    'delete_appointments', 'approve_appointments',
+    'delete_appointments',
     'view_treatments', 'view_all_treatments', 'view_hidden_treatments', 'manage_hidden_treatments',
     'create_treatments', 'edit_treatments', 'delete_treatments', 'edit_treatment_financials',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
@@ -1865,7 +1905,7 @@ function sanitizeStaffList(raw, session) {
   ]);
   const canSelectDoctors = hasAny([
     'select_doctors', 'create_patients', 'edit_patients',
-    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments',
+    'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments',
     'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments',
     'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments',
     'view_reports',

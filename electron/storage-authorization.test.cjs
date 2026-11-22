@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
 const { hasKeyPermission } = require('./storage-permissions.cjs');
-const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates, mergeShifts } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates, mergeShifts } = require('./storage-authorization.cjs');
 
 test('shift creation, edit and deletion are independently enforced in Main', () => {
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['approve_shifts'] }, 'shifts', 'write'), false);
@@ -184,6 +184,65 @@ test('patient-scoped installment access includes treatment users and plan creato
 });
 
 const patient = (overrides = {}) => ({ id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B', balance: 0, isActive: true, ...overrides });
+
+test('delete-only referral users receive minimal patient and referral data from Main', () => {
+  const record = patient({
+    phone: '02100000000',
+    mobile: '09120000000',
+    address: 'Private address',
+    organizationName: 'Private employer',
+    notes: 'Private clinical note',
+    balance: 750000,
+    registrationDateJalali: '1405/08/01',
+    lastVisitJalali: '1405/08/29',
+    referralLetters: [{
+      id: 'ref-delete-only', insurerId: 'ins-1', insurerName: 'Insurer',
+      number: 'R-11', dateJalali: '1405/08/10', franchisePercent: 35,
+      insuranceCapAmount: 900000, preOpPhotoReceived: true,
+    }],
+  });
+  const result = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist', permissions: ['delete_referral_letters'],
+  }));
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0], {
+    id: 'p-1',
+    fileNumber: 1,
+    firstName: 'A',
+    lastName: 'B',
+    registrationDateJalali: '1405/08/01',
+    lastVisitJalali: '1405/08/29',
+    isActive: true,
+    referralLetters: [{
+      id: 'ref-delete-only',
+      insurerId: 'ins-1',
+      insurerName: 'Insurer',
+      number: 'R-11',
+      dateJalali: '1405/08/10',
+    }],
+  });
+
+  const treatmentOperator = JSON.parse(sanitizePatientList([record], {
+    role: 'receptionist', permissions: ['delete_referral_letters', 'create_treatments'],
+  }));
+  assert.equal(treatmentOperator[0].referralLetters[0].franchisePercent, 35);
+  assert.equal(treatmentOperator[0].referralLetters[0].insuranceCapAmount, 900000);
+  assert.equal(Object.hasOwn(treatmentOperator[0].referralLetters[0], 'preOpPhotoReceived'), false);
+  assert.equal(treatmentOperator[0].phone, undefined);
+});
+
+test('retired appointment approval grant cannot read patient details or appointments in Main', () => {
+  const legacyApprover = { role: 'receptionist', permissions: ['approve_appointments'] };
+  const appointmentRows = [{
+    id: 'apt-private', patientName: 'Private Patient', patientPhone: '09120000000',
+    fileNumber: 77, dateJalali: '1405/08/29', time: '10:00',
+  }];
+  assert.deepEqual(JSON.parse(sanitizeAppointmentList(appointmentRows, legacyApprover)), []);
+  assert.deepEqual(getPatientInstallmentAccess(legacyApprover), {
+    canViewAll: false,
+    canViewRestricted: false,
+  });
+});
 test('staff linked to any user account cannot be deleted from storage', () => {
   const staff = [{ id: 'staff-1', fullName: 'Staff', role: 'assistant', status: 'inactive', nationalId: '1234567890', phone: '09120000000', payModel: 'fixed', baseRate: 0, startDateJalali: '1405/01/01' }];
   const users = [{ id: 'user-1', staffId: 'staff-1', role: 'assistant', isActive: false }];

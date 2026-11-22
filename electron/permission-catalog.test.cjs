@@ -69,4 +69,6 @@ test('workflow and system permissions remain outside the form CRUD matrix', () =
   assert.ok(Array.isArray(policy.managerOnly));
   assert.ok(Array.isArray(policy.unavailable));
   assert.ok(Array.isArray(policy.systemOnly));
+  assert.ok(policy.unavailable.includes('approve_appointments'), 'approval stays disabled until the real workflow exists');
+  assert.equal(registry.roleTemplates.receptionist.includes('approve_appointments'), false, 'new receptionist accounts must not receive the placeholder grant');
 });
