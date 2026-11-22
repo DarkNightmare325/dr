@@ -309,6 +309,35 @@ test('Main rejects a transferred installment plan with no downpayment receipt or
 });
 
 
+test('doctor payroll payment records are append-only and Main rejects renderer edits', () => {
+  const existing = {
+    id: 'doctor-payroll-1', doctorId: 'doctor-1', doctorName: 'Doctor One',
+    periodKey: '1405/08', paidAtJalali: '1405/09/01', paidBy: 'Manager',
+    method: 'نقدی', purpose: 'تسویه ماهانه',
+    allocations: [{ bucket: 'free', amount: 1000 }],
+  };
+  const staff = [{ id: 'doctor-1', fullName: 'Doctor One', role: 'doctor', status: 'active' }];
+  const store = createFakeStore({
+    doctor_payroll_payments: [existing],
+    doctor_commission_payments: [],
+    staff,
+    users: [{ id: 'u-doctor-payroll', fullName: 'Payroll Operator', isActive: true }],
+    options: [],
+    workday: { isOpen: true },
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-doctor-payroll', role: 'accountant', permissions: ['settle_doctors'] },
+  });
+  assert.throws(() => handler({ sender: { id: 84 } }, {
+    doctor_payroll_payments: [{ ...existing, purpose: 'Renderer changed history' }],
+    staff,
+  }), /قابل ویرایش نیست|قابل حذف نیست/);
+  assert.equal(store.writeCount, 0);
+  assert.equal(store.read('doctor_payroll_payments')[0].purpose, 'تسویه ماهانه');
+});
+
 test('registered Main IPC handler denies direct writes without the domain permission before touching SQLite', () => {
   const store = createFakeStore({
     claims: [makeClaim()],

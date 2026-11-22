@@ -23,6 +23,7 @@ const {
   mergeStaffUpdates,
   mergeInsuranceReceipts,
   mergeDoctorCommissionPayments,
+  mergeDoctorPayrollPayments,
   mergeSafeAuditUpdates,
   createFinancialAuditEvents,
   createTreatmentFinancialAuditEvents,
@@ -297,6 +298,23 @@ function createClinicStorageSetManyHandler({
       values = { ...values, [key]: mergedValue };
     }
   }
+  if (Object.prototype.hasOwnProperty.call(values, 'doctor_payroll_payments')) {
+    const incoming = typeof values.doctor_payroll_payments === 'string'
+      ? values.doctor_payroll_payments
+      : JSON.stringify(values.doctor_payroll_payments);
+    values = { ...values, doctor_payroll_payments: mergeDoctorPayrollPayments(
+      store.getItem('doctor_payroll_payments'),
+      incoming,
+      session,
+      store.getItem('users'),
+      values.staff ?? store.getItem('staff'),
+      values.options ?? store.getItem('options'),
+      values.workday ?? store.getItem('workday'),
+      values.doctor_commission_payments ?? store.getItem('doctor_commission_payments'),
+      getCurrentJalaliDateTehran(),
+    ) };
+  }
+
   if (Object.prototype.hasOwnProperty.call(values, 'users')) {
     const incoming = typeof values.users === 'string' ? JSON.parse(values.users) : values.users;
     values = { ...values, users: mergeSafeUserUpdates(store.getItem('users'), incoming, session, MANAGER_PERMISSIONS) };
