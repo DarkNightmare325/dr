@@ -884,7 +884,7 @@
     "installment_plans": {
       "label": "طرح‌های اقساط",
       "operations": {
-        "view": "view_patient_installments",
+        "view": "view_installments",
         "create": "create_installment_plans",
         "edit": "edit_installment_plans",
         "delete": "void_installment_plans"
@@ -999,4 +999,4 @@
       }
     }
   }
-}
+}\n

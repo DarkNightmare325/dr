@@ -44,6 +44,12 @@ test('one permission is not reused for multiple form operations', () => {
   }
 });
 
+test('installment plan list visibility is distinct from patient-scoped installment detail visibility', () => {
+  assert.equal(registry.resources.installment_plans.operations.view, 'view_installments');
+  assert.notEqual(registry.resources.installment_plans.operations.view, 'view_patient_installments');
+  assert.ok(registry.permissions.view_patient_installments);
+});
+
 test('workflow and system permissions remain outside the form CRUD matrix', () => {
   const crudIds = new Set(
     Object.values(registry.resources).flatMap((resource) => Object.values(resource.operations).filter(Boolean))
