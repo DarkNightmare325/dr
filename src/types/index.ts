@@ -275,10 +275,11 @@ export interface InsuranceClaim {
   submissionDateJalali?: string;
   submittedBy?: string;
   submissionBatchNo?: string;
-  /** Amount shown to the insurer as the equivalent service base; distinct from the net payable insurer share. */
+  /** Expected net insurer share after referral franchise and applicable limits. */
   expectedInsuranceAmount?: number;
-  /** Full performed-treatment amount snapshot for referral-level print reports. */
+  /** Full performed-treatment gross amount captured when the insurance claim is created. */
   grossTreatmentAmount?: number;
+  /** Amount calculated from the insurance tariff and submitted as the claim base. */
   claimedAmount: number;
   acceptedAmount: number;
   rejectedAmount: number;
