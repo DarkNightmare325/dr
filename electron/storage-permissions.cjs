@@ -220,7 +220,7 @@ function hasPatientReadPermission(session) {
       (['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)) ||
         (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance')))) return true;
   if (!permissions.has('access_patients_page')) return false;
-  if (permissions.has('create_patients')) return true;
+  if (permissions.has('create_patients') || permissions.has('open_patient_record')) return true;
   // Collection reads support search and directory display. Opening a record is
   // a separate action and must not by itself enumerate every patient row.
   const paymentActionLookup = permissions.has('access_payments_page') &&

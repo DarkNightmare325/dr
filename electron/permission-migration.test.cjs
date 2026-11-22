@@ -34,9 +34,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 21);
+  assert.equal(result.version, 22);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 21);
+  assert.equal(store.users()[0].permissionSchemaVersion, 22);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -74,7 +74,7 @@ test('schema 17 rollout assignments are all cleared before the schema 21 form hi
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 21);
+  assert.equal(store.users()[0].permissionSchemaVersion, 22);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -177,20 +177,19 @@ test('schema 19 rejects incomplete permission selections at the backend boundary
   assert.equal(hasCompletePermissionTree(normalizePermissionSelection(['edit_referral_letters'])), true);
 });
 
-test('dental-chart grants remain inactive until a real patient-page control is implemented', () => {
+test('available dental-chart permissions survive the schema upgrade', () => {
   const store = makeStore([{
     id: 'legacy-dental', username: 'dental', role: 'doctor',
     isActive: true, passwordHash: 'hash',
-    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_treatments',
+    permissions: ['access_patients_page', 'open_patient_record',
       'view_dental_chart', 'edit_dental_chart', 'print_dental_chart'],
-    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION - 1,
   }]);
   migratePermissionSchema(store);
-  assert.ok(!store.users()[0].permissions.includes('view_dental_chart'));
-  assert.ok(!store.users()[0].permissions.includes('edit_dental_chart'));
-  assert.ok(!store.users()[0].permissions.includes('print_dental_chart'));
+  assert.ok(store.users()[0].permissions.includes('view_dental_chart'));
+  assert.ok(store.users()[0].permissions.includes('edit_dental_chart'));
+  assert.ok(store.users()[0].permissions.includes('print_dental_chart'));
 });
-
 
 test('selecting a CRUD action does not implicitly grant the separate view operation', () => {
   const createAppointment = normalizePermissionSelection(['create_appointments']);
@@ -255,5 +254,16 @@ test('page-contained forms inherit only page entry, never another form's view pe
     const selected = normalizePermissionSelection([action]);
     assert.ok(selected.includes(page), action + ' must enter its containing page');
     for (const view of views) assert.equal(selected.includes(view), false, action + ' must not grant ' + view);
+  }
+});
+
+
+test('patient subform actions inherit record opening but not general patient view', () => {
+  for (const permission of ['edit_patient_medical_history', 'edit_dental_chart',
+    'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters']) {
+    const selected = normalizePermissionSelection([permission]);
+    assert.ok(selected.includes('access_patients_page'), permission);
+    assert.ok(selected.includes('open_patient_record'), permission);
+    assert.equal(selected.includes('view_patients'), false, permission);
   }
 });

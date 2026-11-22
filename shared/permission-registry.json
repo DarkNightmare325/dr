@@ -1,5 +1,5 @@
 {
-  "version": 21,
+  "version": 22,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -898,94 +898,6 @@
               "permission": "view_patient_list"
             },
             {
-              "id": "open-record",
-              "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
-              "permission": "open_patient_record",
-              "children": [
-                {
-                  "id": "national-id",
-                  "label": "مشاهده کد ملی کامل",
-                  "permission": "view_national_id"
-                },
-                {
-                  "id": "patient-balance",
-                  "label": "مشاهده مانده حساب و بدهی پرونده",
-                  "permission": "view_financial_balance"
-                },
-                {
-                  "id": "patient-payment-balance",
-                  "label": "مشاهده مانده پرداخت و اقساط",
-                  "permission": "view_patient_payment_balance"
-                },
-                {
-                  "id": "print",
-                  "label": "چاپ پرونده بیمار",
-                  "permission": "print_patients"
-                },
-                {
-                  "id": "medical-history",
-                  "label": "مشاهده سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
-                  "permission": "view_patient_medical_history",
-                  "children": []
-                },
-                {
-                  "id": "referral-letters",
-                  "label": "مشاهده معرفی‌نامه‌های بیمه",
-                  "permission": "view_referral_letters",
-                  "children": [
-                    {
-                      "id": "referral-print",
-                      "label": "چاپ معرفی‌نامه بیمه",
-                      "permission": "print_referral_letters"
-                    }
-                  ]
-                },
-                {
-                  "id": "dental-chart",
-                  "label": "چارت دندان",
-                  "children": [
-                    {
-                      "id": "view_dental_chart",
-                      "label": "مشاهده سیستم",
-                      "permission": "view_dental_chart",
-                      "children": [
-                        {
-                          "id": "print_dental_chart",
-                          "label": "چاپ سیستم",
-                          "permission": "print_dental_chart"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "edit_dental_chart",
-                      "label": "ویرایش سیستم",
-                      "permission": "edit_dental_chart"
-                    }
-                  ]
-                },
-                {
-                  "id": "medical-history-edit",
-                  "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
-                  "permission": "edit_patient_medical_history"
-                },
-                {
-                  "id": "referral-create",
-                  "label": "ثبت معرفی‌نامه بیمه",
-                  "permission": "create_referral_letters"
-                },
-                {
-                  "id": "referral-edit",
-                  "label": "ویرایش معرفی‌نامه بیمه",
-                  "permission": "edit_referral_letters"
-                },
-                {
-                  "id": "referral-delete",
-                  "label": "حذف معرفی‌نامه بیمه",
-                  "permission": "delete_referral_letters"
-                }
-              ]
-            },
-            {
               "id": "view_all_patients",
               "label": "مشاهده همه پرونده‌های بیماران",
               "permission": "view_all_patients"
@@ -1007,6 +919,94 @@
           "id": "delete_patients",
           "label": "حذف پرونده بیمار",
           "permission": "delete_patients"
+        },
+        {
+          "id": "open-record",
+          "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
+          "permission": "open_patient_record",
+          "children": [
+            {
+              "id": "national-id",
+              "label": "مشاهده کد ملی کامل",
+              "permission": "view_national_id"
+            },
+            {
+              "id": "patient-balance",
+              "label": "مشاهده مانده حساب و بدهی پرونده",
+              "permission": "view_financial_balance"
+            },
+            {
+              "id": "patient-payment-balance",
+              "label": "مشاهده مانده پرداخت و اقساط",
+              "permission": "view_patient_payment_balance"
+            },
+            {
+              "id": "print",
+              "label": "چاپ پرونده بیمار",
+              "permission": "print_patients"
+            },
+            {
+              "id": "medical-history",
+              "label": "مشاهده سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
+              "permission": "view_patient_medical_history",
+              "children": []
+            },
+            {
+              "id": "referral-letters",
+              "label": "مشاهده معرفی‌نامه‌های بیمه",
+              "permission": "view_referral_letters",
+              "children": [
+                {
+                  "id": "referral-print",
+                  "label": "چاپ معرفی‌نامه بیمه",
+                  "permission": "print_referral_letters"
+                }
+              ]
+            },
+            {
+              "id": "dental-chart",
+              "label": "چارت دندان",
+              "children": [
+                {
+                  "id": "view_dental_chart",
+                  "label": "مشاهده سیستم",
+                  "permission": "view_dental_chart",
+                  "children": [
+                    {
+                      "id": "print_dental_chart",
+                      "label": "چاپ سیستم",
+                      "permission": "print_dental_chart"
+                    }
+                  ]
+                },
+                {
+                  "id": "edit_dental_chart",
+                  "label": "ویرایش سیستم",
+                  "permission": "edit_dental_chart"
+                }
+              ]
+            },
+            {
+              "id": "medical-history-edit",
+              "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
+              "permission": "edit_patient_medical_history"
+            },
+            {
+              "id": "referral-create",
+              "label": "ثبت معرفی‌نامه بیمه",
+              "permission": "create_referral_letters"
+            },
+            {
+              "id": "referral-edit",
+              "label": "ویرایش معرفی‌نامه بیمه",
+              "permission": "edit_referral_letters"
+            },
+            {
+              "id": "referral-delete",
+              "label": "حذف معرفی‌نامه بیمه",
+              "permission": "delete_referral_letters"
+            }
+          ]
         }
       ]
     },
@@ -1875,5 +1875,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 21
+  "permissionSchemaVersion": 22
 }

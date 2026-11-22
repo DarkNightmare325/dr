@@ -738,3 +738,10 @@ test('treatment creation has scoped patient-picker read access without patient-f
     'patients', 'read',
   ), false);
 });
+
+
+test('open-record permission permits a scoped patient read without general directory view', () => {
+  const scoped = { role: 'doctor', permissions: ['access_patients_page', 'open_patient_record', 'edit_patient_medical_history'] };
+  assert.equal(hasKeyPermission(scoped, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page'] }, 'patients', 'read'), false);
+});
