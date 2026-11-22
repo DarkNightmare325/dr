@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { DeviceSecurityService, getWindowsDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
+const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
@@ -192,21 +192,24 @@ function readProtectedDeviceState() {
   return state;
 }
 
+function getApplicationDeviceFingerprint() {
+  return getRuntimeDeviceFingerprint({
+    platform: process.platform,
+    developmentIdentity: app.getPath('home'),
+  });
+}
+
 function initializeOfflineLicense() {
   offlineLicenseService = new OfflineLicenseService({
     licensePath: path.join(app.getPath('userData'), 'owner-license.json'),
-    getDeviceFingerprint: () => app.isPackaged
-      ? getWindowsDeviceFingerprint()
-      : crypto.createHash('sha256').update('saadat-clinic-development:' + process.platform + ':' + app.getPath('home')).digest('hex'),
+    getDeviceFingerprint: getApplicationDeviceFingerprint,
   });
   return offlineLicenseService.getStatus();
 }
 
 function initializeDeviceSecurity() {
   deviceSecurity = new DeviceSecurityService({
-    getDeviceFingerprint: () => app.isPackaged
-      ? getWindowsDeviceFingerprint()
-      : crypto.createHash('sha256').update('saadat-clinic-development:' + process.platform + ':' + app.getPath('home')).digest('hex'),
+    getDeviceFingerprint: getApplicationDeviceFingerprint,
     readState: () => assertDeviceStatePresentForExistingInstall(
       readProtectedDeviceState(),
       [DATABASE_FILE(), DATABASE_KEY_FILE(), LEGACY_STORAGE_FILE(), SQLITE_MIGRATION_MARKER(), SQLITE_DATA_MARKER()]

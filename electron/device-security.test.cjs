@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DeviceSecurityService, createDeviceFingerprint, canonicalUnlockPayload, createDeviceLockBackup, MAX_SUPPORT_FAILURES, SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
+const { DeviceSecurityService, createDeviceFingerprint, getRuntimeDeviceFingerprint, canonicalUnlockPayload, createDeviceLockBackup, MAX_SUPPORT_FAILURES, SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
 test('bundled support public key is the configured Ed25519 key', () => {
   const publicKey = crypto.createPublicKey(SUPPORT_PUBLIC_KEY);
   assert.equal(publicKey.asymmetricKeyType, 'ed25519');
@@ -36,6 +36,31 @@ test('fingerprint is stable, one-way, and changes with hardware identity', () =>
   const c = createDeviceFingerprint('machine-guid-123', 'aabb-ccdd-0022');
   assert.equal(a, b); assert.notEqual(a, c); assert.match(a, /^[a-f0-9]{64}$/);
   assert.throws(() => createDeviceFingerprint('guid', '00000000-0000'), /شناسه پایدار/);
+});
+
+test('Windows fingerprint is identical for development and packaged runtime paths', () => {
+  const hardwareFingerprint = 'a'.repeat(64);
+  const developmentLaunch = getRuntimeDeviceFingerprint({
+    platform: 'win32',
+    getWindowsFingerprint: () => hardwareFingerprint,
+    developmentIdentity: 'C:\\\\Users\\\\ClinicUser',
+  });
+  const packagedLaunch = getRuntimeDeviceFingerprint({
+    platform: 'win32',
+    getWindowsFingerprint: () => hardwareFingerprint,
+    developmentIdentity: 'C:\\\\Users\\\\AnotherPath',
+  });
+  assert.equal(developmentLaunch, hardwareFingerprint);
+  assert.equal(packagedLaunch, hardwareFingerprint);
+  assert.equal(developmentLaunch, packagedLaunch);
+});
+
+test('non-Windows development identity is deterministic and scoped to its local identity', () => {
+  const first = getRuntimeDeviceFingerprint({ platform: 'linux', developmentIdentity: '/home/clinic' });
+  const repeat = getRuntimeDeviceFingerprint({ platform: 'linux', developmentIdentity: '/home/clinic' });
+  const other = getRuntimeDeviceFingerprint({ platform: 'linux', developmentIdentity: '/home/other' });
+  assert.equal(first, repeat);
+  assert.notEqual(first, other);
 });
 test('missing device state is rejected when clinic storage artifacts already exist', () => {
   const { assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
@@ -69,6 +94,31 @@ test('device change snapshots data before entering the locked state', () => {
   assert.equal(f.backups, 1); assert.equal(status.locked, true); assert.equal(status.lockReason, 'device_mismatch');
   assert.equal(status.supportRequest.deviceFingerprint, 'b'.repeat(64)); assert.equal(f.stored.backupStatus.created, true);
 });
+test('false device-mismatch lock clears only after the original bound device returns', () => {
+  let stored = {
+    version: 1, revision: 3, boundFingerprint: 'a'.repeat(64), failedSupportAttempts: 0,
+    locked: true, lockReason: 'device_mismatch', challengeId: 'runtime-mismatch-challenge',
+    lockedAt: '2026-11-22T15:23:00.970Z', observedFingerprint: 'b'.repeat(64),
+    lastDailyCheck: '2026-11-22', backupStatus: { created: true, reason: null, fileCount: 4 },
+  };
+  const service = new DeviceSecurityService({
+    getDeviceFingerprint: () => 'a'.repeat(64),
+    readState: () => stored,
+    writeState: value => { stored = structuredClone(value); },
+    createBackup: () => { throw new Error('no new backup should be needed'); },
+    now: () => new Date('2026-11-22T16:00:00.000Z'),
+    publicKey: crypto.generateKeyPairSync('ed25519').publicKey,
+  });
+  const status = service.initialize();
+  assert.equal(status.locked, false);
+  assert.equal(status.lockReason, null);
+  assert.equal(stored.boundFingerprint, 'a'.repeat(64));
+  assert.equal(stored.challengeId, null);
+  assert.equal(stored.observedFingerprint, null);
+  assert.equal(stored.backupStatus, null);
+  assert.equal(stored.revision, 4);
+});
+
 test('device mismatch remains locked when a safe backup fails and reports the failure to support', () => {
   let attempts = 0;
   let state = {

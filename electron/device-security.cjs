@@ -65,6 +65,25 @@ function getWindowsDeviceFingerprint() {
   const hardwareUuid = hardwareOutput.trim().split(/\r?\n/).pop()?.trim();
   return createDeviceFingerprint(machineGuid, hardwareUuid);
 }
+
+/**
+ * Keep device binding stable between the unpackaged Electron development launcher
+ * and the installed Windows application. Both must use the same hardware identity.
+ * Non-Windows development runs use a deterministic local identity.
+ */
+function getRuntimeDeviceFingerprint({
+  platform = process.platform,
+  getWindowsFingerprint = getWindowsDeviceFingerprint,
+  developmentIdentity = '',
+} = {}) {
+  if (platform === 'win32') {
+    if (typeof getWindowsFingerprint !== 'function') {
+      throw new TypeError('Windows device fingerprint provider is required.');
+    }
+    return getWindowsFingerprint();
+  }
+  return sha256('saadat-clinic-device-development-v2\\0' + String(platform) + '\\0' + String(developmentIdentity));
+}
 function localDate(now) {
   const date = now instanceof Date ? now : new Date(now);
   return String(date.getFullYear()) + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
@@ -160,6 +179,16 @@ class DeviceSecurityService {
     }
     this.state = stored;
     if (this.state.locked) {
+      // A device-mismatch lock caused by an alternate runtime identity (for example,
+      // launching the unpackaged app) can safely clear only on the original bound device.
+      // Never auto-clear integrity or support-authentication locks.
+      if (this.state.lockReason === 'device_mismatch' && this.state.boundFingerprint === fingerprint) {
+        this.state = { ...this.state, failedSupportAttempts: 0,
+          locked: false, lockReason: null, challengeId: null, lockedAt: null,
+          observedFingerprint: null, backupStatus: null, lastDailyCheck: localDate(this.now()) };
+        this.persist();
+        return this.getStatus();
+      }
       // A moved installation can also fail DPAPI decryption on the new Windows device.
       // Keep the lock and retry the encrypted snapshot on each launch until it succeeds or confirms no clinic data.
       if (['device_mismatch', 'state_integrity', 'device_identity_unavailable'].includes(this.state.lockReason) &&
@@ -267,5 +296,5 @@ class DeviceSecurityService {
     return this.getStatus();
   }
 }
-module.exports = { DeviceSecurityService, createDeviceFingerprint, getWindowsDeviceFingerprint,
+module.exports = { DeviceSecurityService, createDeviceFingerprint, getWindowsDeviceFingerprint, getRuntimeDeviceFingerprint,
   canonicalUnlockPayload, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall, SUPPORT_PUBLIC_KEY, MAX_SUPPORT_FAILURES };
