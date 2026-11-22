@@ -2114,10 +2114,10 @@ function sanitizeClaimList(raw, session) {
       acceptedAmount: claim.acceptedAmount,
       rejectedAmount: claim.rejectedAmount,
       managerDecision: claim.managerDecision,
-      isInsuranceOnly: claim.isInsuranceOnly === true,
+      isInsuranceOnly: claim.isInsuranceOnly,
       status: claim.status,
       submissionStatus: claim.submissionStatus,
-      isClosed: claim.isClosed === true,
+      isClosed: claim.isClosed,
     })));
   }
   const canViewNationalId = manager || permissions.has('view_national_id');

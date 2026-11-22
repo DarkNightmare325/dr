@@ -1454,6 +1454,20 @@ test('insurance receipt-only users receive minimal claim data and preserve hidde
     isInsuranceOnly: false,
     isClosed: false,
     createdBy: 'Private Creator',
+  }, {
+    id: 'claim-legacy-receive-only',
+    fileNumber: 42,
+    patientName: 'Legacy Patient',
+    insurerId: 'ins-1',
+    insurerName: 'Insurer One',
+    treatmentId: 't-42',
+    serviceName: 'Legacy Service',
+    claimedAmount: 500,
+    expectedInsuranceAmount: 400,
+    acceptedAmount: 0,
+    rejectedAmount: 0,
+    status: 'submitted',
+    submissionStatus: 'submitted',
   }];
   const receiver = {
     role: 'insurance_manager',
@@ -1474,6 +1488,8 @@ test('insurance receipt-only users receive minimal claim data and preserve hidde
   assert.equal(projection[0].submissionBatchNo, undefined);
   assert.equal(projection[0].preOpPhotoReceived, undefined);
   assert.equal(projection[0].uploadedDocuments, undefined);
+  assert.equal(projection[1].isInsuranceOnly, undefined);
+  assert.equal(projection[1].isClosed, undefined);
 
   const roundTripped = JSON.parse(mergeClaims(
     original,
