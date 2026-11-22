@@ -45,7 +45,7 @@ test('one permission is not reused for multiple form operations', () => {
 });
 
 test('soft-deactivation operations are labeled accurately in the form CRUD matrix', () => {
-  for (const resourceId of ['insurance_companies', 'insurance_services', 'tariffs', 'staff', 'users']) {
+  for (const resourceId of ['insurance_companies', 'insurance_services', 'tariffs', 'inventory', 'staff', 'users']) {
     assert.equal(registry.resources[resourceId].operationLabels.delete, 'غیرفعال‌سازی', resourceId + ' must label soft deletion as deactivation');
   }
   assert.equal(registry.resources.installment_plans.operationLabels.delete, 'ابطال');

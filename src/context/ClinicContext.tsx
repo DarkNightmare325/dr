@@ -189,6 +189,7 @@ interface ClinicContextType {
   addShift: (shift: Omit<StaffShift, 'id' | 'createdBy'>) => StaffShift | null;
   updateShiftPresence: (id: string, presence: StaffShift['presence']) => void;
   updateShiftDate: (id: string, dateJalali: string) => boolean;
+  deleteShift: (id: string) => boolean;
   doctorCommissionPayments: DoctorCommissionPayment[];
   doctorPayrollPayments: DoctorPayrollPayment[];
   addDoctorPayrollPayment: (doctorId: string, periodKey: string, allocations: DoctorPayrollPayment['allocations'], method: string, purpose: string) => boolean;
@@ -3089,6 +3090,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  const deleteShift = (id: string): boolean => {
+    if (!requirePermission('delete_shifts', 'مدیریت پرسنل', 'حذف شیفت')) return false;
+    const existing = shifts.find((shift) => shift.id === id);
+    if (!existing) return false;
+    const periodKey = toEnglishDigits(existing.dateJalali).slice(0, 7);
+    const assignedStaff = staffList.find((member) => member.id === existing.staffId);
+    if ((assignedStaff?.payrollPayments || []).some((payment) =>
+      toEnglishDigits(payment.periodKey || '').trim() === periodKey
+    )) {
+      logAuditEvent('مدیریت پرسنل', 'رد حذف شیفت تسویه‌شده', 'برای این ماه پرداخت حقوق ثبت شده و شیفت قابل حذف نیست.', id, 'failure');
+      return false;
+    }
+    setShifts((previous) => previous.filter((shift) => shift.id !== id));
+    logAuditEvent('مدیریت پرسنل', 'حذف شیفت کاری', `شیفت ${existing.dateJalali} برای ${existing.staffName} حذف شد.`, id);
+    return true;
+  };
+
   const addDoctorPayrollPayment = (
     doctorId: string,
     periodKey: string,
@@ -3876,6 +3894,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addShift,
         updateShiftPresence,
         updateShiftDate,
+        deleteShift,
         doctorPayrollPayments: exposeRecordsToClient(canExposeClinicData && canViewPayroll, doctorPayrollPayments),
         addDoctorPayrollPayment,
         doctorCommissionPayments: exposeRecordsToClient(canExposeClinicData && canViewCommissions, doctorCommissionPayments),

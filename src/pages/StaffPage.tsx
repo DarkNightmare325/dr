@@ -24,6 +24,7 @@ import {
   Square,
   UserPlus,
   Printer,
+  Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { Staff, StaffPayrollAdjustment, StaffShift, User, UserRole, Permission } from '../types';
@@ -315,6 +316,7 @@ export const StaffPage: React.FC = () => {
     addShift,
     updateShiftPresence,
     updateShiftDate,
+    deleteShift,
     currentUser,
     users,
     addUser,
@@ -389,6 +391,7 @@ export const StaffPage: React.FC = () => {
   const canDeleteStaff = isManager || hasPermission(currentUser, 'delete_staff');
   const canCreateShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['create_shifts'].includes(permission)));
   const canEditShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['edit_shifts'].includes(permission)));
+  const canDeleteShifts = isManager || hasPermission(currentUser, 'delete_shifts');
   const canViewUsers = isManager || Boolean(currentUser?.permissions?.includes('view_users'));
   const canViewStaffDirectory = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_staff', 'edit_staff', 'delete_staff'].includes(permission)));
   const canViewShifts = isManager || Boolean(currentUser?.permissions?.some((permission) => ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'].includes(permission)));
@@ -877,6 +880,7 @@ export const StaffPage: React.FC = () => {
                   <th className="py-2.5">اضافه‌کاری</th>
                   <th className="py-2.5">وضعیت حضور</th>
                   <th className="py-2.5">توضیحات</th>
+                  {canDeleteShifts && <th className="py-2.5">عملیات</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
@@ -919,6 +923,21 @@ export const StaffPage: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3 text-[#85869A] text-[11px]">{sh.notes || '—'}</td>
+                    {canDeleteShifts && (
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          aria-label={`حذف شیفت ${sh.staffName}`}
+                          onClick={() => {
+                            if (!window.confirm('این شیفت حذف شود؟ اگر حقوق ماه مربوطه پرداخت شده باشد، حذف مجاز نیست.')) return;
+                            if (!deleteShift(sh.id)) alert('حذف شیفت انجام نشد؛ مجوز یا وضعیت تسویه حقوق را بررسی کنید.');
+                          }}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EF5B6B]/30 bg-[#EF5B6B]/10 text-[#F28B96] transition hover:bg-[#EF5B6B]/20"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -704,7 +704,7 @@
     },
     "delete_referral_letters": {
       "module": "patients",
-      "label": "delete referral letters",
+      "label": "حذف معرفی‌نامه بیمه",
       "legacy": false
     }
   },
@@ -979,6 +979,9 @@
         "create": "create_inventory_items",
         "edit": "edit_inventory_items",
         "delete": "delete_inventory_items"
+      },
+      "operationLabels": {
+        "delete": "غیرفعال‌سازی"
       }
     },
     "users": {

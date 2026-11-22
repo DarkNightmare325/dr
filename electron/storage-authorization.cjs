@@ -3903,4 +3903,140 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+
+function mergeShifts(existingRaw, incomingRaw, session, staffRaw, usersRaw) {
+  const existing = parseRecordArray(existingRaw, 'شیفت‌های ذخیره‌شده');
+  const incoming = parseRecordArray(incomingRaw, 'شیفت‌های ارسالی');
+  const before = recordMap(existing, 'شیفت');
+  const after = recordMap(incoming, 'شیفت');
+  const manager = session?.role === 'manager';
+  const permissions = new Set(session?.permissions || []);
+  const can = permission => manager || permissions.has(permission);
+  const staff = parseRecordArray(staffRaw, 'پرسنل مرتبط با شیفت');
+  const staffById = recordMap(staff, 'پرسنل');
+  const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ثبت‌کننده شیفت');
+  const actor = users.find(user => user.id === session?.userId && user.isActive === true);
+  const timeToMinutes = value => {
+    if (typeof value !== 'string' || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(value)) return null;
+    return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  };
+  const monthKey = value => normalizeJalaliDate(String(value ?? '')).slice(0, 7);
+  const hasSettledPayroll = (staffId, dateJalali) => {
+    const member = staffById.get(staffId);
+    const period = monthKey(dateJalali);
+    return Boolean(member && Array.isArray(member.payrollPayments) &&
+      member.payrollPayments.some(payment => monthKey(payment.periodKey) === period));
+  };
+  const validateShift = (shift, previous, isNew) => {
+    const allowed = new Set([
+      'id','staffId','staffName','dateJalali','startTime','endTime',
+      'doctorIds','doctorNames','shiftUnits','presence','overtimeHours','createdBy','notes',
+    ]);
+    if (!shift || typeof shift !== 'object' || Array.isArray(shift) ||
+        Object.keys(shift).some(field => !allowed.has(field)) ||
+        typeof shift.id !== 'string' || !shift.id.trim() || shift.id.length > 128 ||
+        typeof shift.staffId !== 'string' || !shift.staffId.trim() ||
+        typeof shift.staffName !== 'string' || !shift.staffName.trim() ||
+        !isValidMainJalaliDate(shift.dateJalali) ||
+        timeToMinutes(shift.startTime) === null || timeToMinutes(shift.endTime) === null ||
+        timeToMinutes(shift.endTime) <= timeToMinutes(shift.startTime) ||
+        !Array.isArray(shift.doctorIds) || !Array.isArray(shift.doctorNames) ||
+        shift.doctorIds.length < 1 || shift.doctorIds.length > 2 ||
+        shift.doctorIds.length !== shift.doctorNames.length ||
+        new Set(shift.doctorIds).size !== shift.doctorIds.length ||
+        shift.doctorIds.some(id => typeof id !== 'string' || !id.trim()) ||
+        shift.shiftUnits !== shift.doctorIds.length ||
+        !['present','absent','leave','delay'].includes(shift.presence) ||
+        !Number.isSafeInteger(shift.overtimeHours) || shift.overtimeHours < 0 || shift.overtimeHours > 24 ||
+        typeof shift.createdBy !== 'string' || !shift.createdBy.trim() || shift.createdBy.length > 120 ||
+        (shift.notes !== undefined && (typeof shift.notes !== 'string' || shift.notes.length > 500))) {
+      throw new Error('مشخصات شیفت کاری معتبر نیست.');
+    }
+    const assistant = staffById.get(shift.staffId);
+    if (!assistant || assistant.role !== 'assistant' || (isNew && assistant.status !== 'active')) {
+      throw new Error('دستیار انتخاب‌شده برای این شیفت معتبر یا فعال نیست.');
+    }
+    const doctors = shift.doctorIds.map(id => staffById.get(id));
+    if (doctors.some(doctor => !doctor || doctor.role !== 'doctor' || (isNew && doctor.status !== 'active')) ||
+        doctors.some((doctor, index) => doctor.fullName !== shift.doctorNames[index])) {
+      throw new Error('پزشک یا نام پزشک انتخاب‌شده برای شیفت معتبر نیست.');
+    }
+    if (isNew && shift.staffName !== assistant.fullName) {
+      throw new Error('نام دستیار شیفت باید از فهرست معتبر پرسنل استخراج شود.');
+    }
+    if (previous && (
+      shift.id !== previous.id || shift.staffId !== previous.staffId ||
+      shift.staffName !== previous.staffName ||
+      JSON.stringify(shift.doctorIds) !== JSON.stringify(previous.doctorIds) ||
+      JSON.stringify(shift.doctorNames) !== JSON.stringify(previous.doctorNames) ||
+      shift.shiftUnits !== previous.shiftUnits || shift.createdBy !== previous.createdBy
+    )) {
+      throw new Error('هویت، انتساب دستیار و پزشک یا ثبت‌کننده شیفت از مسیر ویرایش قابل تغییر نیست.');
+    }
+  };
+
+  const merged = [];
+  for (const [id, rawNext] of after) {
+    const previous = before.get(id);
+    if (!previous) {
+      if (!can('create_shifts')) throw new Error('برای ثبت شیفت مجوز مستقل لازم است.');
+      if (!actor) throw new Error('حساب ثبت‌کننده شیفت معتبر نیست.');
+      const next = {
+        ...rawNext,
+        dateJalali: normalizeJalaliDate(rawNext.dateJalali),
+        createdBy: actor.fullName,
+      };
+      validateShift(next, null, true);
+      merged.push(next);
+      continue;
+    }
+
+    const changed = new Set([...Object.keys(previous), ...Object.keys(rawNext)].filter(field =>
+      JSON.stringify(stable(previous[field])) !== JSON.stringify(stable(rawNext[field]))
+    ));
+    if (changed.size) {
+      if (!can('edit_shifts')) throw new Error('برای ویرایش شیفت مجوز مستقل لازم است.');
+      if ([...changed].some(field => !['dateJalali','presence'].includes(field))) {
+        throw new Error('ویرایش شیفت فقط برای تاریخ و وضعیت حضور و غیاب مجاز است.');
+      }
+      if (!['present','absent','leave','delay'].includes(rawNext.presence)) {
+        throw new Error('وضعیت حضور و غیاب شیفت معتبر نیست.');
+      }
+      if (!isValidMainJalaliDate(rawNext.dateJalali)) throw new Error('تاریخ شیفت معتبر نیست.');
+      if (hasSettledPayroll(previous.staffId, previous.dateJalali) ||
+          hasSettledPayroll(previous.staffId, rawNext.dateJalali)) {
+        throw new Error('شیفت مربوط به دوره حقوق پرداخت‌شده است و قابل ویرایش نیست.');
+      }
+      validateShift(rawNext, previous, false);
+      merged.push({ ...rawNext, dateJalali: normalizeJalaliDate(rawNext.dateJalali) });
+    } else {
+      merged.push(previous);
+    }
+  }
+
+  for (const [id, previous] of before) {
+    if (after.has(id)) continue;
+    if (!can('delete_shifts')) throw new Error('برای حذف شیفت مجوز مستقل لازم است.');
+    if (hasSettledPayroll(previous.staffId, previous.dateJalali)) {
+      throw new Error('شیفت مربوط به دوره حقوق پرداخت‌شده است و برای حفظ سوابق حقوق قابل حذف نیست.');
+    }
+  }
+
+  for (let index = 0; index < merged.length; index += 1) {
+    const current = merged[index];
+    const start = timeToMinutes(current.startTime), end = timeToMinutes(current.endTime);
+    for (let otherIndex = index + 1; otherIndex < merged.length; otherIndex += 1) {
+      const other = merged[otherIndex];
+      if (current.staffId !== other.staffId ||
+          normalizeJalaliDate(current.dateJalali) !== normalizeJalaliDate(other.dateJalali)) continue;
+      const otherStart = timeToMinutes(other.startTime), otherEnd = timeToMinutes(other.endTime);
+      if (start !== null && end !== null && otherStart !== null && otherEnd !== null &&
+          start < otherEnd && otherStart < end) {
+        throw new Error('دستیار در این تاریخ و بازه زمانی شیفت هم‌پوشان دارد.');
+      }
+    }
+  }
+  return JSON.stringify(merged);
+}
+
+module.exports = { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates, mergeShifts };

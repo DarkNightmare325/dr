@@ -30,6 +30,7 @@ const {
   mergePatientUpdates,
   validateInsuranceClaimReceipts,
   mergeInventoryUpdates,
+  mergeShifts,
 } = require('./storage-authorization.cjs');
 
 function createClinicStorageSetManyHandler({
@@ -153,6 +154,13 @@ function createClinicStorageSetManyHandler({
       store.getItem('payments'), restrictedInstallmentValidationPayments ?? values.payments,
       restrictedInstallmentPaymentDeltas,
     );
+  }
+
+  if (Object.prototype.hasOwnProperty.call(values, 'shifts')) {
+    const incoming = typeof values.shifts === 'string' ? values.shifts : JSON.stringify(values.shifts);
+    values = { ...values, shifts: mergeShifts(
+      store.getItem('shifts'), incoming, session, store.getItem('staff'), store.getItem('users'),
+    ) };
   }
 
   if (Object.prototype.hasOwnProperty.call(values || {}, 'workday')) {

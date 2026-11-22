@@ -2,7 +2,58 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates, mergeShifts } = require('./storage-authorization.cjs');
+
+test('shift creation, edit and deletion are independently enforced in Main', () => {
+  const staff = [
+    { id: 'assistant-1', fullName: 'Assistant One', role: 'assistant', status: 'active', payrollPayments: [] },
+    { id: 'doctor-1', fullName: 'Doctor One', role: 'doctor', status: 'active' },
+  ];
+  const users = [{ id: 'user-1', fullName: 'Trusted Receptionist', isActive: true }];
+  const shift = {
+    id: 'shift-1', staffId: 'assistant-1', staffName: 'Assistant One',
+    dateJalali: '1405/08/20', startTime: '08:00', endTime: '16:00',
+    doctorIds: ['doctor-1'], doctorNames: ['Doctor One'], shiftUnits: 1,
+    presence: 'present', overtimeHours: 0, createdBy: 'Forged Renderer',
+  };
+  const created = JSON.parse(mergeShifts([], [shift], {
+    role: 'receptionist', userId: 'user-1', permissions: ['create_shifts'],
+  }, staff, users));
+  assert.equal(created[0].createdBy, 'Trusted Receptionist');
+  assert.throws(() => mergeShifts([], [shift], {
+    role: 'receptionist', userId: 'user-1', permissions: ['view_shifts'],
+  }, staff, users), /ثبت شیفت مجوز مستقل/);
+  assert.throws(() => mergeShifts([], [{ ...shift, staffId: 'unknown-assistant' }], {
+    role: 'receptionist', userId: 'user-1', permissions: ['create_shifts'],
+  }, staff, users), /دستیار انتخاب‌شده/);
+
+  const edited = { ...created[0], presence: 'absent' };
+  assert.throws(() => mergeShifts(created, [edited], {
+    role: 'receptionist', userId: 'user-1', permissions: ['view_shifts'],
+  }, staff, users), /ویرایش شیفت مجوز مستقل/);
+  assert.equal(JSON.parse(mergeShifts(created, [edited], {
+    role: 'receptionist', userId: 'user-1', permissions: ['edit_shifts'],
+  }, staff, users))[0].presence, 'absent');
+  assert.throws(() => mergeShifts(created, [{ ...created[0], staffId: 'doctor-1', presence: 'absent' }], {
+    role: 'receptionist', userId: 'user-1', permissions: ['edit_shifts'],
+  }, staff, users), /فقط برای تاریخ و وضعیت/);
+
+  assert.throws(() => mergeShifts(created, [], {
+    role: 'receptionist', userId: 'user-1', permissions: ['edit_shifts'],
+  }, staff, users), /حذف شیفت مجوز مستقل/);
+  assert.equal(JSON.parse(mergeShifts(created, [], {
+    role: 'receptionist', userId: 'user-1', permissions: ['delete_shifts'],
+  }, staff, users)).length, 0);
+
+  const paidStaff = [{ ...staff[0], payrollPayments: [{ id: 'salary-1', periodKey: '1405/08' }] }, staff[1]];
+  assert.throws(() => mergeShifts(created, [], {
+    role: 'receptionist', userId: 'user-1', permissions: ['delete_shifts'],
+  }, paidStaff, users), /حقوق پرداخت‌شده/);
+  assert.throws(() => mergeShifts(created, [edited], {
+    role: 'receptionist', userId: 'user-1', permissions: ['edit_shifts'],
+  }, paidStaff, users), /حقوق پرداخت‌شده/);
+});
+
 test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
   const today = '1405/08/29';
   const snapshot = createWorkDaySnapshotFromRecords({
