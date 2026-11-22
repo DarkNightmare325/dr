@@ -4753,3 +4753,30 @@ test('full patient collection readers cannot omit any stored patient row', () =>
     /حذف کامل پرونده بیمار/,
   );
 });
+
+
+test('financial-only treatment editors receive the matching patient ledger balance without patient-record details', () => {
+  const record = patient({
+    id: 'patient-financial-treatment', fileNumber: 71,
+    nationalId: '1234567890', balance: 650000,
+    insuranceNumber: 'INS-PRIVATE', drugAllergies: 'Private allergy',
+    notes: 'Private notes',
+  });
+  const financialEditor = {
+    role: 'accountant',
+    permissions: ['access_treatments_page', 'edit_treatment_financials', 'view_financial_balance'],
+  };
+  const [projected] = JSON.parse(sanitizePatientList([record], financialEditor));
+  assert.equal(projected.id, record.id);
+  assert.equal(projected.fileNumber, 71);
+  assert.equal(projected.balance, 650000);
+  assert.equal(projected.nationalId, undefined);
+  assert.equal(projected.insuranceNumber, undefined);
+  assert.equal(projected.drugAllergies, undefined);
+  assert.equal(projected.notes, undefined);
+
+  assert.deepEqual(JSON.parse(sanitizePatientList([record], {
+    role: 'accountant',
+    permissions: ['access_treatments_page', 'edit_treatment_financials'],
+  })), []);
+});

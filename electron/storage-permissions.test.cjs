@@ -711,3 +711,16 @@ test('payment CRUD map contains only payment-form actions and expenses remain ap
   assert.deepEqual(FORM_OPERATION_PERMISSIONS.expenses.update, []);
   assert.deepEqual(FORM_OPERATION_PERMISSIONS.expenses.delete, []);
 });
+
+
+test('financial treatment edit grants expose only the patient rows needed when ledger view is also granted', () => {
+  const financialEditor = {
+    role: 'accountant',
+    permissions: ['access_treatments_page', 'edit_treatment_financials', 'view_financial_balance'],
+  };
+  assert.equal(hasKeyPermission(financialEditor, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(financialEditor, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({
+    role: 'accountant', permissions: ['access_treatments_page', 'edit_treatment_financials'],
+  }, 'patients', 'read'), false);
+});

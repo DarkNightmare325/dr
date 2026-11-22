@@ -71,7 +71,8 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
   }
   const canSelectPatientForTreatment = !canViewPatientContext &&
     permissions.has('access_treatments_page') &&
-    ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
+    (['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)) ||
+      (permissions.has('edit_treatment_financials') && canViewFinancialBalance));
   if (canSelectPatientForTreatment) {
     // Treatment forms need a patient selector, not the patient-record module.
     // Expose only identity, primary-doctor routing, and the latest referral terms
@@ -85,6 +86,7 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
       primaryDoctorId: patient.primaryDoctorId,
       primaryDoctorName: patient.primaryDoctorName,
       isActive: true,
+      ...(canViewFinancialBalance ? { balance: patient.balance } : {}),
       referralLetters: canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters) && patient.referralLetters.length
         ? [{
             id: patient.referralLetters[patient.referralLetters.length - 1].id,
