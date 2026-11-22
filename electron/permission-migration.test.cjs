@@ -94,6 +94,7 @@ test('active permissions are derived from the page tree and every tree ID is reg
       assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), role + ' includes a permission outside the active tree');
     }
   }
+  assert.deepEqual(Object.keys(registry.permissionTree).sort(), ['patients', 'system']);
   assert.ok(ACTIVE_PERMISSION_IDS.length < ALL_PERMISSION_IDS.length);
 });
 

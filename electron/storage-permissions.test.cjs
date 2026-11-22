@@ -52,10 +52,12 @@ test('patient collection reads require search or directory; opening a record alo
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_search'] }, 'patients', 'read'), false);
 });
 
-test('treatment storage reads require treatment view and distinguish all-history access', () => {
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['create_treatments'] }, 'treatments', 'read'), false);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_all_treatments'] }, 'treatments', 'read'), true);
+test('treatment records inside a patient file require the full patient record parent chain', () => {
+  const parent = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...parent, 'view_treatments'] }, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: [...parent, 'view_treatments', 'view_all_treatments'] }, 'treatments', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_treatments_page', 'view_treatments'] }, 'treatments', 'read'), false);
 });
 
 test('treatment creators can use insurer references and create claims without insurer administration write access', () => {
