@@ -2857,7 +2857,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const canReceive = manager || session.permissions.includes('receive_insurance_payments');
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'view_accounting',
+    'receive_insurance_payments',
   ].some(permission => session.permissions.includes(permission));
 
   for (const [id, rawNext] of after) {
@@ -3489,8 +3489,7 @@ function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, 
   const incoming = parseRecordArray(incomingRaw, 'هزینه‌های ارسالی');
   const before = recordMap(existing, 'هزینه');
   const incomingById = recordMap(incoming, 'هزینه');
-  const canViewExpenseHistory = manager || permissions.has('view_accounting') ||
-    permissions.has('view_expenses');
+  const canViewExpenseHistory = manager || permissions.has('view_expenses');
   let merged;
   let additions;
   if (canViewExpenseHistory) {
