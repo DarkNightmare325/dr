@@ -31,7 +31,7 @@ export const PasswordChangeScreen: React.FC<PasswordChangeScreenProps> = ({ onCa
 
   return (
     <div dir="rtl" className="min-h-full flex items-center justify-center bg-[#171821] p-6">
-      <div className="w-full max-w-[460px] rounded-3xl border border-[#3D4050] bg-[#242631] p-8 shadow-2xl">
+      <div className="app-auth-screen app-auth-card w-full max-w-[460px] rounded-3xl border border-[#3D4050] bg-[#242631] p-8 shadow-2xl">
         <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#8B5CF6]/40 bg-[#352746] text-[#B79AFF]">
           <ShieldCheck size={28} />
         </div>
