@@ -2525,9 +2525,11 @@ function getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, incomingPayment
   const afterPayments = recordMap(parseRecordArray(incomingPaymentsRaw, 'پرداخت‌های ارسالی'), 'رسید پرداخت');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canDelete = manager || permissions.has('delete_payments');
-  const canViewAll = manager || permissions.has('view_all_payments');
-  const canViewToday = canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
+  const canAccessPayments = manager || permissions.has('access_payments_page');
+  const canDelete = manager || (canAccessPayments && permissions.has('delete_payments'));
+  const canViewAll = manager || (canAccessPayments && permissions.has('view_all_payments'));
+  const canViewToday = canAccessPayments &&
+    (canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
   const canSee = payment => canViewToday && (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   if (existingPlansRaw === undefined || incomingPlansRaw === undefined) {
     for (const [id, payment] of beforePayments) {
@@ -2606,9 +2608,10 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const after = recordMap(incoming, 'پرداخت');
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const canViewAll = manager || permissions.has('view_all_payments');
-  const canViewToday = canViewAll || (permissions.has('access_payments_page') &&
-    ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
+  const canAccessPayments = manager || permissions.has('access_payments_page');
+  const canViewAll = manager || (canAccessPayments && permissions.has('view_all_payments'));
+  const canViewToday = canAccessPayments &&
+    (canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
   const canSeeExistingPayment = payment => canViewToday &&
     (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');

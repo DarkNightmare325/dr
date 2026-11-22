@@ -53,7 +53,7 @@ const FORM_OPERATION_PERMISSIONS = Object.freeze({
   },
   payments: {
     read: ['view_payments'], create: ['create_payments', 'pay_installments', 'create_installment_plans'],
-    update: ['edit_payments', 'approve_payroll'], delete: ['delete_payments'],
+    update: ['edit_payments'], delete: ['delete_payments'],
   },
   installment_plans: {
     read: ['view_patient_installments', 'view_all_installments'],
@@ -83,7 +83,7 @@ const FORM_OPERATION_PERMISSIONS = Object.freeze({
   expenses: {
     read: ['view_expenses', 'view_accounting'],
     create: ['create_expenses', 'manage_expenses', 'create_payroll_payments', 'settle_doctors'],
-    update: ['edit_expenses', 'manage_expenses'], delete: ['delete_expenses', 'manage_expenses'],
+    update: [], delete: [],
   },
   staff: {
     read: ['view_staff', 'manage_staff'], create: ['create_staff', 'manage_staff'],

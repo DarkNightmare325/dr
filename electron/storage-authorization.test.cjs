@@ -765,7 +765,7 @@ test('payment deletion has its own grant and is independent from creation and ed
   assert.throws(() => mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, today), /مجوز مستقل حذف/);
   assert.throws(() => mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'edit_payments'] }, today), /مجوز مستقل حذف/);
   assert.deepEqual(JSON.parse(mergePayments(receipt, [], { role: 'receptionist', permissions: ['view_payments', 'delete_payments'] }, today)), []);
-  assert.deepEqual(JSON.parse(mergePayments(receipt, [], { role: 'receptionist', permissions: ['delete_payments'] }, today)), []);
+  assert.deepEqual(JSON.parse(mergePayments(receipt, [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] }, today)), []);
   const created = { ...receipt[0], id: 'pay-created' };
   assert.equal(JSON.parse(mergePayments([], [created], { role: 'receptionist', permissions: ['create_payments'] }, today)).length, 1);
 });
@@ -3860,7 +3860,7 @@ test('patient balance is visible only inside an opened record with the balance c
 
 test('delete_payments alone can reverse a selected installment receipt without changing ordinary patient debt', () => {
   const today = getCurrentJalaliDateTehran();
-  const session = { role: 'receptionist', permissions: ['delete_payments'] };
+  const session = { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] };
   const oldPlan = {
     id: 'plan-delete', fileNumber: 41, status: 'completed',
     installments: [{
@@ -3885,6 +3885,10 @@ test('delete_payments alone can reverse a selected installment receipt without c
     [receipt], [], session, 41, today, [oldPlan], [nextPlan],
   );
   assert.deepEqual([...deleted.entries()], [[JSON.stringify(['plan-delete', 'inst-delete']), { fileNumber: 41, amount: 600 }]]);
+  assert.deepEqual(getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] },
+    41, today, [oldPlan], [nextPlan],
+  ), new Map());
   assert.deepEqual([...getInstallmentBalanceDeltas([oldPlan], [nextPlan], deleted)], [[41, -600]]);
   const mergedRestricted = JSON.parse(mergeRestrictedInstallmentPlanUpdates(
     [oldPlan, { id: 'other-plan', fileNumber: 42, status: 'active', installments: [] }],
@@ -3926,22 +3930,26 @@ test('installment receipt deletion rejects missing permission, downpayments and 
   ), /مجوز مستقل حذف پرداخت/);
   assert.throws(() => getDeletedInstallmentReceiptDeltas(
     [{ ...receipt, installmentPaymentKind: 'downpayment', notes: 'پیش‌پرداخت طرح اقساط 1' }], [],
-    { role: 'receptionist', permissions: ['delete_payments'] }, 51, today, plans, nextPlans,
+    { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] }, 51, today, plans, nextPlans,
   ), /پیش‌پرداخت/);
   assert.throws(() => getDeletedInstallmentReceiptDeltas(
-    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 52, today, plans, nextPlans,
+    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] }, 52, today, plans, nextPlans,
   ), /پرونده/);
   assert.throws(() => getDeletedInstallmentReceiptDeltas(
-    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 51, today,
+    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] }, 51, today,
     plans, [{ ...nextPlan, installments: [{ ...nextPlan.installments[0], paidAmount: 100, status: 'partial' }] }],
   ), /دقیقاً مبلغ همان قسط/);
   assert.throws(() => getDeletedInstallmentReceiptDeltas(
-    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] }, 51, today,
+    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] }, 51, today,
     plans, [{ ...nextPlan, fileNumber: 52 }],
   ), /طرح مرتبط/);
   assert.throws(() => mergePayments([receipt], [], {
-    role: 'receptionist', permissions: ['delete_payments'],
+    role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'],
   }, today), /اصلاح اتمیک همان طرح/);
+  assert.deepEqual(getDeletedInstallmentReceiptDeltas(
+    [receipt], [], { role: 'receptionist', permissions: ['delete_payments'] },
+    51, today, plans, nextPlans,
+  ), new Map());
 });
 
 test('delete_payments cannot be used to record new installment payments', () => {

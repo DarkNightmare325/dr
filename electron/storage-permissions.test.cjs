@@ -702,3 +702,12 @@ test('payment action permissions can read only the payments form data they opera
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), false);
 });
+
+
+test('payment CRUD map contains only payment-form actions and expenses remain append-only', () => {
+  const { FORM_OPERATION_PERMISSIONS } = require('./storage-permissions.cjs');
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.payments.update, ['edit_payments']);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.payments.delete, ['delete_payments']);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.expenses.update, []);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.expenses.delete, []);
+});
