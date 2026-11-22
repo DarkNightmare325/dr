@@ -291,7 +291,7 @@ export const DocumentsPage: React.FC = () => {
 
       {/* ===================== DOCUMENT PREVIEW (Styled as authentic Iranian medical paper) ===================== */}
       <div className="bg-[#171821] p-6 rounded-2xl flex justify-center">
-        {canViewAnyPatientDocument && selectedTemplate !== 'insurance_list' && !activePatient ? (
+        {canViewAnyPatientDocument && selectedTemplate !== null && selectedTemplate !== 'insurance_list' && !activePatient ? (
           <div className="w-full max-w-3xl rounded-2xl border border-dashed border-[#55586A] bg-[#242631] p-10 text-center space-y-3">
             <FileText size={32} className="mx-auto text-[#59A7F5]" />
             <h3 className="text-sm font-bold text-[#F4F3F8]">ابتدا پرونده بیمار را انتخاب کنید</h3>
