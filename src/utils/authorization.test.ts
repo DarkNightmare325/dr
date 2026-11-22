@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
-import type { InstallmentPlan, Permission, User } from '../types';
+import type { InstallmentPlan, Patient, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
 test('inventory export permission opens catalogue access without granting inventory mutations', () => {
@@ -1059,4 +1059,30 @@ test('receptionists with the new role grant can see full patient national IDs', 
   } as unknown as import('../types').Patient;
 
   assert.equal(redactPatientForPermission(receptionist, patient).nationalId, '0012345678');
+});
+
+
+test('insurance viewing and claim submission do not expose referral letters without referral permission', () => {
+  const patient = {
+    id: 'patient-1',
+    referralLetters: [{ id: 'letter-1', number: 'R-100', insurerId: 'insurer-1' }],
+  } as unknown as Patient;
+
+  const insuranceViewer = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['view_insurance'] },
+    patient,
+  );
+  assert.equal(Object.hasOwn(insuranceViewer, 'referralLetters'), false);
+
+  const claimsSubmitter = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['submit_insurance_claims'] },
+    patient,
+  );
+  assert.equal(Object.hasOwn(claimsSubmitter, 'referralLetters'), false);
+
+  const referralViewer = redactPatientForPermission(
+    { role: 'insurance_manager', permissions: ['view_referral_letters'] },
+    patient,
+  );
+  assert.deepEqual(referralViewer.referralLetters, patient.referralLetters);
 });
