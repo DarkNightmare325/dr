@@ -40,7 +40,7 @@ export const StorageRecovery: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center p-5 bg-[#171821]">
+    <div className="app-auth-screen min-h-full flex items-center justify-center p-5 bg-[#171821]">
       <div className="w-full max-w-xl rounded-3xl border border-[#EF5B6B]/30 bg-[#242631] p-7 sm:p-9 shadow-2xl space-y-5" dir="rtl">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#EF5B6B]/10 text-[#EF8B96] flex items-center justify-center"><AlertTriangle size={24} /></div>
