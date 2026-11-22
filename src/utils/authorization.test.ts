@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, normalizePermissionTreeSelection, togglePermissionTreeSelection, hasCompletePermissionTreeSelection, ACTIVE_PERMISSION_ORDER, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canViewAllInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
-import type { InstallmentPlan, Permission, User } from '../types';
+import type { InstallmentPlan, Permission, Patient, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
 test('installment payments and plan downpayments do not require ordinary payment creation', () => {
@@ -1217,7 +1217,7 @@ test('patient search access does not require open-record access and keeps the re
 
 
 test('form operations grant their containing page but do not imply unrelated view permissions', () => {
-  const cases = [
+  const cases: Array<[Permission, Permission, Permission[]]> = [
     ['create_tariffs', 'access_insurance_page', ['view_tariffs', 'view_insurance']],
     ['create_installment_plans', 'access_payments_page', ['view_payments', 'view_patient_installments']],
     ['create_expenses', 'access_accounting_page', ['view_accounting', 'view_expenses']],

@@ -475,6 +475,7 @@ export function projectAppointmentsForPermission(user: PermissionSubject, appoin
       id: appointment.id,
       fileNumber: appointment.fileNumber,
       patientName: appointment.patientName,
+      patientPhone: '',
       doctorId: appointment.doctorId,
       doctorName: appointment.doctorName,
       dateJalali: appointment.dateJalali,
@@ -484,6 +485,8 @@ export function projectAppointmentsForPermission(user: PermissionSubject, appoin
       amount: appointment.amount,
       status: appointment.status,
       followUp: appointment.followUp,
+      createdBy: '',
+      createdAtJalali: '',
       isDeleted: appointment.isDeleted,
     }));
   }

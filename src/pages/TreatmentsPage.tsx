@@ -23,7 +23,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
-import { Patient } from '../types';
+import { Patient, TreatmentRecord } from '../types';
 import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, filterClinicActivityForUser, hasPermission } from '../utils/authorization';

@@ -1113,7 +1113,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const safePatient = projectPatient(patient);
     if (canOpenPatientRecordData) return safePatient;
     const canUseTreatmentPatientLookup = hasPermission(currentUser, 'access_treatments_page') &&
-      ['create_treatments', 'edit_treatments', 'delete_treatments']
+      (['create_treatments', 'edit_treatments', 'delete_treatments'] as const)
         .some(permission => hasPermission(currentUser, permission));
     if (canUseTreatmentPatientLookup) {
       return {
@@ -3852,7 +3852,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const hasActivePatientRecord = Boolean(canOpenPatientRecord && activePatient);
   const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
-  const canOperateAppointments = ['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
+  const canOperateAppointments = (['edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canCreateAppointments = hasPermission(currentUser, 'create_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
