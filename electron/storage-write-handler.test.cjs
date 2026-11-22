@@ -689,7 +689,7 @@ test('payment action-only patient projection preserves unrelated rows while reco
   });
   assert.doesNotThrow(() => handler({ sender: { id: 96 } }, {
     payments: [{ ...existingPayment, netAmount: 80, grossAmount: 80, cashAmount: 80 }],
-    patients: [{ ...store.read('patients')[0], balance: 120 }],
+    patients: [{ ...store.read('patients')[0], balance: 20 }],
   }));
   assert.equal(store.read('payments')[0].netAmount, 80);
   assert.equal(store.read('patients').length, 2);
