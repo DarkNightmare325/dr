@@ -248,7 +248,8 @@ function hasPatientWritePermission(session) {
 function hasPatientRecordContext(session) {
   if (session?.role === 'manager') return true;
   const p = new Set(session?.permissions || []);
-  return p.has('access_patients_page') && p.has('view_patients') && p.has('open_patient_record');
+  return p.has('access_patients_page') &&
+    (p.has('view_patients') || p.has('open_patient_record'));
 }
 
 function hasTreatmentReadPermission(session) {

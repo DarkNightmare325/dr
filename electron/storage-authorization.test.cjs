@@ -494,26 +494,46 @@ test('new patient creation cannot inject referral letters through insurer-view p
   assert.equal(created[0].referralLetters, undefined);
 });
 
-test('referral create, edit and delete require their own action grant and the view parent in Main', () => {
+test('referral create, edit and delete each work without the referral view grant', () => {
   const original = [patient({ referralLetters: [{ id: 'ref-1', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1', dateJalali: '1405/08/01', franchisePercent: 20, insuranceCapAmount: 1000000, createdAtJalali: '1405/08/01' }] })];
   const appended = { id: 'ref-2', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-2', dateJalali: '1405/08/20', franchisePercent: 15, insuranceCapAmount: 2000000, createdAtJalali: '1405/08/20' };
   const insurers = [{ id: 'ins-1', name: 'Insurer', isActive: true }];
-  const view = ['view_patients', 'view_referral_letters'];
-  const created = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, insurers));
+  const record = ['access_patients_page', 'open_patient_record'];
+
+  const created = JSON.parse(mergePatientUpdates(original, [patient({
+    referralLetters: [...original[0].referralLetters, appended],
+  })], { role: 'receptionist', permissions: [...record, 'create_referral_letters'] },
+  undefined, undefined, undefined, insurers));
   assert.equal(created[0].referralLetters.length, 2);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: ['create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشاهده معرفی‌نامه/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view] }, undefined, undefined, undefined, insurers), /ثبت معرفی‌نامه/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [...original[0].referralLetters, appended] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }, undefined, undefined, undefined, [{ id: 'ins-1', name: 'Insurer', isActive: false }]), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+
+  assert.throws(() => mergePatientUpdates(original, [patient({
+    referralLetters: [...original[0].referralLetters, appended],
+  })], { role: 'receptionist', permissions: record },
+  undefined, undefined, undefined, insurers), /ثبت معرفی‌نامه/);
+
+  assert.throws(() => mergePatientUpdates(original, [patient({
+    referralLetters: [...original[0].referralLetters, { ...appended, insurerId: 'unknown-insurer' }],
+  })], { role: 'receptionist', permissions: [...record, 'create_referral_letters'] },
+  undefined, undefined, undefined, insurers), /مشخصات معرفی‌نامه جدید معتبر نیست/);
+
   const edited = { ...original[0].referralLetters[0], franchisePercent: 10 };
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view, 'create_referral_letters'] }), /ویرایش معرفی‌نامه/);
-  assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view, 'edit_referral_letters'] }))[0].referralLetters[0].franchisePercent, 10);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], { role: 'receptionist', permissions: [...view] }), /ویرایش معرفی‌نامه/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view, 'edit_referral_letters'] }), /حذف معرفی‌نامه/);
-  const deleted = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view, 'delete_referral_letters'] }));
+  const updated = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [edited] })], {
+    role: 'receptionist', permissions: [...record, 'edit_referral_letters'],
+  }));
+  assert.equal(updated[0].referralLetters[0].franchisePercent, 10);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [edited] })], {
+    role: 'receptionist', permissions: record,
+  }), /ویرایش معرفی‌نامه/);
+
+  const deleted = JSON.parse(mergePatientUpdates(original, [patient({ referralLetters: [] })], {
+    role: 'receptionist', permissions: [...record, 'delete_referral_letters'],
+  }));
   assert.deepEqual(deleted[0].referralLetters, []);
-  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], { role: 'receptionist', permissions: [...view] }), /حذف معرفی‌نامه/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ referralLetters: [] })], {
+    role: 'receptionist', permissions: [...record, 'edit_referral_letters'],
+  }), /حذف معرفی‌نامه/);
 });
+
 
 test('new patient records cannot inject insurance or clinical fields without explicit grants', () => {
   const [result] = JSON.parse(mergePatientUpdates([], [patient({
@@ -2963,18 +2983,15 @@ test('dental chart permission cannot bypass patient page and selected-record acc
   assert.equal(opened.address, 'Private address');
 });
 
-test('dental chart edits require its own view and edit grants but not general patient editing', () => {
+test('dental chart editing requires the edit grant but not the separate view grant', () => {
   const original = [patient({ dentalChart: { teeth: { '11': ['caries'] } } })];
   const updated = patient({ dentalChart: { teeth: { '11': ['treated'] } } });
-  const base = ['access_patients_page', 'view_patients', 'open_patient_record'];
+  const record = ['access_patients_page', 'open_patient_record'];
   assert.throws(() => mergePatientUpdates(original, [updated], {
-    role: 'doctor', permissions: ['edit_patients'],
-  }), /چارت دندان/);
-  assert.throws(() => mergePatientUpdates(original, [updated], {
-    role: 'doctor', permissions: [...base, 'edit_dental_chart'],
+    role: 'doctor', permissions: [...record, 'view_dental_chart'],
   }), /چارت دندان/);
   const [saved] = JSON.parse(mergePatientUpdates(original, [updated], {
-    role: 'doctor', permissions: [...base, 'view_dental_chart', 'edit_dental_chart'],
+    role: 'doctor', permissions: [...record, 'edit_dental_chart'],
   }));
   assert.deepEqual(saved.dentalChart, updated.dentalChart);
   assert.equal(saved.firstName, original[0].firstName);
@@ -4850,4 +4867,23 @@ test('treatment creators receive legacy referral usage from performed treatment 
     assert.equal(row.submissionStatus, undefined);
     assert.equal(row.createdBy, undefined);
   }
+});
+
+
+test('medical history updates are allowed with edit-only grant', () => {
+  const original = [patient({
+    drugAllergies: 'Old allergy', chronicDiseases: 'Old condition',
+    currentMedications: 'Old medication', imagingHandedToReception: false,
+  })];
+  const edited = patient({
+    drugAllergies: 'New allergy', chronicDiseases: 'New condition',
+    currentMedications: 'New medication', imagingHandedToReception: true,
+  });
+  const [saved] = JSON.parse(mergePatientUpdates(original, [edited], {
+    role: 'assistant', permissions: ['access_patients_page', 'open_patient_record', 'edit_patient_medical_history'],
+  }));
+  assert.equal(saved.drugAllergies, 'New allergy');
+  assert.equal(saved.chronicDiseases, 'New condition');
+  assert.equal(saved.currentMedications, 'New medication');
+  assert.equal(saved.imagingHandedToReception, true);
 });

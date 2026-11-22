@@ -44,14 +44,14 @@ test('page entry, page title and the data parent alone do not expose patient rec
   }
 });
 
-test('patient collection reads require search or directory; opening a record alone cannot enumerate patients', () => {
+test('opening a patient record grants a scoped read without granting the patient directory', () => {
   for (const child of ['view_patient_search', 'view_patient_list']) {
     const user = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', child] };
     assert.equal(hasKeyPermission(user, 'patients', 'read'), true, child);
     assert.equal(hasKeyPermission(user, 'patients', 'write'), false, child);
   }
-  const openOnly = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record'] };
-  assert.equal(hasKeyPermission(openOnly, 'patients', 'read'), false);
+  const openOnly = { role: 'receptionist', permissions: ['access_patients_page', 'open_patient_record'] };
+  assert.equal(hasKeyPermission(openOnly, 'patients', 'read'), true);
   assert.equal(hasKeyPermission(openOnly, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_search'] }, 'patients', 'read'), false);
 });
@@ -421,7 +421,7 @@ test('the user directory is not readable without the explicit view_users permiss
 test('legacy patient deletion is not assignable and demographic edits need page, view and edit parents', () => {
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_patients'] }, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_patients', 'edit_patients'] }, 'patients', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'edit_patients'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'edit_patients'] }, 'patients', 'write'), true);
   assert.equal(hasKeyPermission({ role: 'manager', permissions: [] }, 'patients', 'write'), true);
 });
 
@@ -533,11 +533,12 @@ test('receptionist template has no storage access until its modules are rebuilt'
   assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });
 
-test('medical-history edits require page entry, record access and both view/edit grants', () => {
+test('medical-history editing requires its edit grant, not the separate view grant', () => {
   assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['view_patient_medical_history'] }, 'patients', 'read'), false);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'view_patient_medical_history'] }, 'patients', 'read'), true);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'edit_patient_medical_history'] }, 'patients', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'view_patients', 'view_patient_medical_history', 'edit_patient_medical_history'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'open_patient_record', 'view_patient_medical_history'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'open_patient_record', 'edit_patient_medical_history'] }, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'open_patient_record', 'edit_patient_medical_history'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'doctor', permissions: ['access_patients_page', 'open_patient_record', 'view_patient_medical_history'] }, 'patients', 'write'), false);
 });
 
 test('patient demographic edits require page entry, record view and edit grants', () => {
@@ -545,10 +546,10 @@ test('patient demographic edits require page entry, record view and edit grants'
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'edit_patients'] }, 'patients', 'write'), true);
 });
 
-test('referral actions require page entry, record view, referral view and an independent action grant', () => {
+test('referral actions require record opening and their own action grant, not referral view', () => {
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['delete_referral_letters'] }, 'patients', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_referral_letters'] }, 'patients', 'write'), false);
-  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_referral_letters', 'delete_referral_letters'] }, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'open_patient_record', 'view_referral_letters'] }, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_patients_page', 'open_patient_record', 'delete_referral_letters'] }, 'patients', 'write'), true);
 });
 
 test('patient appointment reads require an opened patient record and appointment-section view parent', () => {

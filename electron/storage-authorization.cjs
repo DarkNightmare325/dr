@@ -809,8 +809,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
         throw new Error('پرونده جدید باید فعال ایجاد شود؛ غیرفعال‌سازی یا حذف پرونده مجاز نیست.');
       }
       // Enforce field-level write permissions even when a caller bypasses the UI.
-      if (session.role !== 'manager' &&
-          !(session.permissions.includes('view_dental_chart') && session.permissions.includes('edit_dental_chart'))) delete candidate.dentalChart;
+      if (session.role !== 'manager' && !session.permissions.includes('edit_dental_chart')) delete candidate.dentalChart;
       // A creator must submit a valid national ID, but does not gain permission
       // to read other patients' national IDs after the record is stored.
       if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
@@ -820,8 +819,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       // Letters must be added through the dedicated, validated referral workflow after
       // the patient exists, regardless of a caller's insurer-view permission.
       if (session.role !== 'manager') delete candidate.referralLetters;
-      if (session.role !== 'manager' &&
-          !(session.permissions.includes('view_patient_medical_history') && session.permissions.includes('edit_patient_medical_history'))) {
+      if (session.role !== 'manager' && !session.permissions.includes('edit_patient_medical_history')) {
         for (const field of ['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']) delete candidate[field];
       }
       if (session.role !== 'manager' && !session.permissions.includes('view_treatments')) delete candidate.notes;

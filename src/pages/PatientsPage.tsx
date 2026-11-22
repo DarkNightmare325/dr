@@ -1351,7 +1351,7 @@ export const PatientsPage: React.FC = () => {
           )}
 
           {/* TAB 4: PAYMENTS */}
-          {activeTab === 'payments' && canViewPayments && (
+          {activeTab === 'payments' && canAccessPaymentRecords && (
             <div className="space-y-3">
               {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
               <div className="print-surface patient-payment-history-print-surface overflow-x-auto">

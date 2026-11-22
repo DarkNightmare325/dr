@@ -1132,7 +1132,7 @@ test('receptionists with the new role grant can see full patient national IDs', 
   assert.equal(redactPatientForPermission(receptionist, patient).nationalId, '0012345678');
 });
 
-test('patient medical history visibility and editing are separate from treatment history permissions', () => {
+test('patient medical history view and edit operations remain independent from treatment history permissions', () => {
   const patient = {
     id: 'medical-1', fileNumber: 12, nationalId: '0012345678', firstName: 'نمونه', lastName: 'بیمار',
     gender: 'زن', mobile: '09120000000', primaryDoctorId: 'doc-1', primaryDoctorName: 'پزشک',
@@ -1150,29 +1150,30 @@ test('patient medical history visibility and editing are separate from treatment
   assert.equal(redactPatientForPermission(medicalEditor, patient).chronicDiseases, 'دیابت');
   const attemptedEdit = { drugAllergies: 'آسپرین', chronicDiseases: 'فشار خون' };
   assert.deepEqual(filterPatientUpdatesByPermission(medicalViewer, attemptedEdit), {});
-  assert.deepEqual(filterPatientUpdatesByPermission(medicalEditorOnly, attemptedEdit), {});
+  assert.deepEqual(filterPatientUpdatesByPermission(medicalEditorOnly, attemptedEdit), attemptedEdit);
   assert.deepEqual(filterPatientUpdatesByPermission(medicalEditor, attemptedEdit), attemptedEdit);
   assert.deepEqual(filterPatientCreationFieldsByPermission(medicalViewer, attemptedEdit), {});
-  assert.deepEqual(filterPatientCreationFieldsByPermission(medicalEditorOnly, attemptedEdit), {});
+  assert.deepEqual(filterPatientCreationFieldsByPermission(medicalEditorOnly, attemptedEdit), attemptedEdit);
   assert.deepEqual(filterPatientCreationFieldsByPermission(medicalEditor, attemptedEdit), attemptedEdit);
 });
 
-test('referral letters require their own view permission and separate operation grants', () => {
+test('referral view and create/edit/delete operations are independent', () => {
   const referralPatient = {
     id: 'referral-1', fileNumber: 21, nationalId: '0012345678', firstName: 'نمونه', lastName: 'بیمار',
     gender: 'زن', mobile: '09120000000', primaryDoctorId: 'doc-1', primaryDoctorName: 'پزشک',
     registrationDateJalali: '1405/01/01', lastVisitJalali: '1405/01/01', balance: 0, isActive: true,
     referralLetters: [{ id: 'letter-1', insurerId: 'ins-1', insurerName: 'بیمه', number: '123', dateJalali: '1405/01/01', createdAtJalali: '1405/01/01' }],
   } as unknown as import('../types').Patient;
-  const actionOnly = { role: 'assistant', permissions: ['view_patients', 'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'print_referral_letters'] } as const;
-  const viewer = { role: 'assistant', permissions: ['view_patients', 'view_referral_letters'] } as const;
-  const editor = { role: 'assistant', permissions: ['view_patients', 'view_referral_letters', 'edit_referral_letters'] } as const;
-  assert.equal(redactPatientForPermission(actionOnly, referralPatient).referralLetters, undefined);
+  const actionOnly = { role: 'assistant', permissions: ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'] } as const;
+  const viewer = { role: 'assistant', permissions: ['view_referral_letters'] } as const;
+  const editor = { role: 'assistant', permissions: ['edit_referral_letters'] } as const;
+  assert.equal(redactPatientForPermission(actionOnly, referralPatient).referralLetters?.length, 1);
   assert.equal(redactPatientForPermission(viewer, referralPatient).referralLetters?.length, 1);
-  assert.equal(filterPatientUpdatesByPermission(actionOnly, { referralLetters: [] }).referralLetters, undefined);
+  assert.deepEqual(filterPatientUpdatesByPermission(actionOnly, { referralLetters: [] }).referralLetters, []);
   assert.equal(filterPatientUpdatesByPermission(viewer, { referralLetters: [] }).referralLetters, undefined);
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }).referralLetters, []);
 });
+
 
 test('active permission tree contains unique permission IDs', () => {
   assert.equal(new Set(ACTIVE_PERMISSION_ORDER).size, ACTIVE_PERMISSION_ORDER.length);
