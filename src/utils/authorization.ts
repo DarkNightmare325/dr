@@ -27,6 +27,11 @@ export function getPermissionAssignmentRestriction(permission: string): 'manager
   return null;
 }
 
+/** Evaluate alternative grants through the same policy gate as a single action. */
+export function hasAnyPermission(user: PermissionSubject, permissions: readonly Permission[]): boolean {
+  return permissions.some(permission => hasPermission(user, permission));
+}
+
 export function hasPermission(user: PermissionSubject, permission: Permission): boolean {
   if (!isKnownPermission(permission)) return false;
   if (user?.role === 'manager') return true;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
+import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, canAccessClinicModule, hasAnyPermission, hasPermission, isKnownPermission, canAssignPermission, getPermissionAssignmentRestriction, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, redactInstallmentPlanForRestrictedPayment, canAccessDocumentsModule, canPrintDocumentTemplate, canViewDocumentTemplate, filterClinicActivityForUser, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, filterPayrollDiscountPayments, projectPaymentRecordsForPermission, canViewPatientAccountBalances } from './authorization';
 import type { InstallmentPlan, Patient, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
@@ -117,6 +117,17 @@ test('feature supervisors can enter settings without inheriting general settings
   assert.equal(hasPermission(supervisor, 'manage_features'), true);
   assert.equal(hasPermission(supervisor, 'manage_settings'), false);
   assert.equal(hasPermission(supervisor, 'view_users'), false);
+});
+
+test('multi-permission UI gates enforce the central permission policy', () => {
+  const employee = {
+    role: 'doctor',
+    permissions: ['approve_appointments', 'manage_settings', 'view_national_id'],
+  } as const;
+  assert.equal(hasAnyPermission(employee, ['approve_appointments', 'manage_settings']), false);
+  assert.equal(hasAnyPermission(employee, ['approve_appointments', 'view_national_id']), true);
+  assert.equal(hasAnyPermission(null, ['view_staff', 'view_shifts']), false);
+  assert.equal(hasAnyPermission({ role: 'manager', permissions: [] }, ['manage_settings']), true);
 });
 
 test('manager retains full operational access', () => {
