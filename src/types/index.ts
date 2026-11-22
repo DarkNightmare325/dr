@@ -51,6 +51,8 @@ export interface PatientReferralLetter {
 export interface Patient {
   id: string;
   fileNumber: number; // sequential, never recycled
+  /** Structured tooth/surface chart data, protected by dedicated dental-chart permissions. */
+  dentalChart?: ToothSurfaceSelection[];
   nationalId: string; // unique 10 digits
   firstName: string;
   lastName: string;
