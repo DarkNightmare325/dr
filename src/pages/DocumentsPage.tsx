@@ -39,7 +39,7 @@ export const DocumentsPage: React.FC = () => {
   const selectedInsurer = selectedInsurerId === 'free' || selectedInsurerId === 'all' ? undefined : insurers.find((insurer) => insurer.id === selectedInsurerId) || insurers.find((insurer) => insurer.isActive) || insurers[0];
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState('');
-  const canPrintSelectedTemplate = selectedTemplate === 'insurance_report_form'
+  const canPrintSelectedTemplate = selectedTemplate !== null && (selectedTemplate === 'insurance_report_form'
     ? canPrintOfficialInsurance && Boolean(activePatient)
     : selectedTemplate === 'insurance_service_sheet'
       ? canPrintOfficialInsurance && Boolean(activePatient)
@@ -47,7 +47,7 @@ export const DocumentsPage: React.FC = () => {
         ? canPrintInsuranceReport
         : selectedTemplate === 'appointment_card'
           ? canPrintAppointment && Boolean(activePatient)
-          : canPrintTreatment && Boolean(activePatient);
+          : canPrintTreatment && Boolean(activePatient));
 
   const handleSearch = () => {
     setSearchError('');
