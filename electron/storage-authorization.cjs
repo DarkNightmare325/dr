@@ -2208,6 +2208,7 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
       letterOfIntroNumber: claim.letterOfIntroNumber,
       claimedAmount: claim.claimedAmount,
       expectedInsuranceAmount: claim.expectedInsuranceAmount,
+      grossTreatmentAmount: claim.grossTreatmentAmount,
       acceptedAmount: claim.acceptedAmount,
       rejectedAmount: claim.rejectedAmount,
       status: claim.status,
