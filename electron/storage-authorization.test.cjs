@@ -875,10 +875,10 @@ test('insurance claim reviewers can apply approved balance adjustments without e
   const original = [patient()];
   const adjusted = [patient({ balance: 250 })];
   assert.equal(JSON.parse(mergePatientUpdates(original, adjusted, {
-    role: 'accountant', permissions: ['manage_tariffs'],
+    role: 'accountant', permissions: ['approve_insurance'],
   }, new Map(), new Map([[1, 250]])))[0].balance, 250);
   assert.throws(() => mergePatientUpdates(original, [patient({ balance: 250, mobile: '09120000000' })], {
-    role: 'accountant', permissions: ['manage_tariffs'],
+    role: 'accountant', permissions: ['approve_insurance'],
   }), /ویرایش پرونده/);
 });
 
@@ -3039,6 +3039,30 @@ test('manage_tariffs cannot read patient, claim, receipt, or full insurer admini
   assert.deepEqual(JSON.parse(sanitizeInsurerList(insurers, tariffManager)), [
     { id: 'ins-77', name: 'Active insurer', isActive: true },
   ]);
+});
+
+test('manage_tariffs cannot update referral materials or patient insurance-profile fields', () => {
+  const originalLetter = {
+    id: 'ref-tariff', insurerId: 'ins-1', insurerName: 'Insurer', number: 'R-1',
+    dateJalali: '1405/08/29', franchisePercent: 20, insuranceCapAmount: 100000,
+    createdAtJalali: '1405/08/29', preOpPhotoReceived: false,
+  };
+  const original = [patient({
+    id: 'p-tariff-update', fileNumber: 78, insuranceNumber: 'PRIVATE-POLICY',
+    insuranceExpiry: '1406/01/01', referralLetters: [originalLetter],
+  })];
+  const requested = [patient({
+    ...original[0],
+    insuranceNumber: 'FORGED-POLICY',
+    insuranceExpiry: '1407/01/01',
+    referralLetters: [{ ...originalLetter, preOpPhotoReceived: true }],
+  })];
+  const [result] = JSON.parse(mergePatientUpdates(original, requested, {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }));
+  assert.equal(result.insuranceNumber, 'PRIVATE-POLICY');
+  assert.equal(result.insuranceExpiry, '1406/01/01');
+  assert.deepEqual(result.referralLetters, [originalLetter]);
 });
 
 test('manage_tariffs cannot submit or review insurance claims', () => {

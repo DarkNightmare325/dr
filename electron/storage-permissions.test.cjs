@@ -280,11 +280,14 @@ test('insurer and tariff directory mutations require their exact independent gra
   assert.equal(hasKeyPermission({ role: 'insurance_manager', permissions: ['view_tariffs'] }, 'tariffs', 'write'), false);
 });
 
-test('legacy manage_tariffs retains read access to insurance worklists without new permission migration', () => {
-  const legacy = { role: 'accountant', permissions: ['manage_tariffs'] };
-  for (const key of ['patients', 'insurers', 'tariffs', 'claims', 'insurance_receipts']) {
-    assert.equal(hasKeyPermission(legacy, key, 'read'), true);
+test('manage_tariffs reads tariff data and safe insurer references, not patient or insurance workflow collections', () => {
+  const tariffManager = { role: 'accountant', permissions: ['manage_tariffs'] };
+  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'read'), true);
+  for (const key of ['patients', 'claims', 'insurance_receipts']) {
+    assert.equal(hasKeyPermission(tariffManager, key, 'read'), false, key);
   }
+  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'write'), false);
 });
 
 

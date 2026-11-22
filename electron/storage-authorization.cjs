@@ -2862,7 +2862,7 @@ function mergeClaims(existingRaw, incomingRaw, session, treatmentsRaw, usersRaw)
   const canReceive = manager || session.permissions.includes('receive_insurance_payments');
   const canViewFullClaims = manager || [
     'view_insurance', 'submit_insurance_claims', 'approve_insurance',
-    'receive_insurance_payments', 'manage_tariffs', 'view_accounting',
+    'receive_insurance_payments', 'view_accounting',
   ].some(permission => session.permissions.includes(permission));
 
   for (const [id, rawNext] of after) {
