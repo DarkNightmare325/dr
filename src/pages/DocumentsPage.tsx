@@ -205,7 +205,7 @@ export const DocumentsPage: React.FC = () => {
           className="h-10 px-5 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 transition-all cursor-pointer"
         >
           <Printer size={16} />
-          <span>چاپ سند فعلی (A4)</span>
+          <span>{selectedTemplate === 'insurance_list' ? 'چاپ گزارش بیمه (افقی)' : 'چاپ سند فعلی (A4)'}</span>
         </button>}
       </div>
 
