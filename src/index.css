@@ -1318,3 +1318,35 @@
 :is([class~="text-white"],[class*="text-white/"],[class~="text-[#F4F3F8]"]):not(.app-window-frame):not(.app-window-frame *):not(button):not(button *) {
   color: var(--text-primary) !important;
 }
+
+
+/* Pale cyan accent labels need a darker ink on the ice and navy canvases. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+:is([class~="text-[#8FC5FA]"],[class~="text-[#9CCBFA]"]):not(button):not(button *) {
+  color: #245F91 !important;
+}
+:root[data-theme='midnight-lavender']
+:is([class~="text-[#8FC5FA]"],[class~="text-[#9CCBFA]"]):not(button):not(button *) {
+  color: #2F66BA !important;
+}
+:root[data-theme='midnight-lavender']
+:is([class~="text-[#C4B5FD]"],[class~="text-[#CFC3F4]"]):not(button):not(button *) {
+  color: #5842B9 !important;
+}
+
+/* Neutral secondary buttons should use dark ink on the light palettes,
+   rather than retaining white labels from the original charcoal UI. */
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+button:is(
+  [class~="bg-[#343644]"],[class~="bg-[#3D4050]"],[class~="bg-[#2B2D39]"],
+  [class~="bg-[#242631]"],[class~="bg-[#202431]"],[class~="bg-[#1E202A]"]
+):is([class~="text-white"],[class*="text-white/"]) {
+  color: var(--text-primary) !important;
+}
+:root:is([data-theme='cream-silver'],[data-theme='arctic-silver'],[data-theme='sage'],[data-theme='lavender'],[data-theme='rose'])
+button:is(
+  [class~="bg-[#343644]"],[class~="bg-[#3D4050]"],[class~="bg-[#2B2D39]"],
+  [class~="bg-[#242631]"],[class~="bg-[#202431]"],[class~="bg-[#1E202A]"]
+):is([class~="text-white"],[class*="text-white/"]) :is([class~="text-white"],[class*="text-white/"]) {
+  color: var(--text-primary) !important;
+}
