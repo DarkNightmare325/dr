@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 18;
+const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 19;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 
 function collectPermissionIds(node) {
@@ -19,11 +19,10 @@ const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
 const PERMISSION_PARENT_IDS = new Map();
 
 function collectPermissionParents(node, parents = []) {
-  if (!node || typeof node !== 'object' || typeof node.permission !== 'string') return;
-  PERMISSION_PARENT_IDS.set(node.permission, [...parents]);
-  for (const child of Array.isArray(node.children) ? node.children : []) {
-    collectPermissionParents(child, [...parents, node.permission]);
-  }
+  if (!node || typeof node !== 'object') return;
+  const nextParents = typeof node.permission === 'string' ? [...parents, node.permission] : parents;
+  if (typeof node.permission === 'string') PERMISSION_PARENT_IDS.set(node.permission, [...parents]);
+  for (const child of Array.isArray(node.children) ? node.children : []) collectPermissionParents(child, nextParents);
 }
 Object.values(permissionRegistry.permissionTree || {}).forEach(node => collectPermissionParents(node));
 
@@ -97,7 +96,7 @@ function normalizePermissions(user) {
   // Every pre-v18 employee account starts with zero page grants.
   // The only retained non-page capability is an explicitly granted feature lock
   // on a technical manager account.
-  if (schemaVersion < PERMISSION_SCHEMA_VERSION) {
+  if (schemaVersion < 18) {
     return user.role === 'tech_admin' && source.includes('manage_features')
       ? ['manage_features']
       : [];
