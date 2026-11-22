@@ -786,7 +786,7 @@ export const InsurancePage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
                   <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatToman(batch.totalExpected)} ریال</span>
-                  <button type="button" onClick={() => setSelectedPrintBatchKey(selectedPrintBatchKey === batch.key ? null : batch.key)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5]">
+                  <button type="button" disabled={!canPrintInsuranceServices} title={!canPrintInsuranceServices ? "مجوز چاپ گزارش بیمه فعال نیست" : undefined} onClick={() => setSelectedPrintBatchKey(selectedPrintBatchKey === batch.key ? null : batch.key)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5] disabled:opacity-40">
                     <Printer size={13} /> {selectedPrintBatchKey === batch.key ? 'بستن پیش‌نمایش' : 'پیش‌نمایش و چاپ'}
                   </button>
                 </div>
