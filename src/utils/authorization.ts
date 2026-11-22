@@ -174,8 +174,6 @@ const PATIENT_RECORD_ACCESS_PERMISSIONS: Permission[] = [
   'create_installment_plans',
   'edit_installment_plans',
   'void_installment_plans',
-  'manage_installments',
-  'manage_installments_restricted',
   'view_patient_installments',
   'view_installments',
   'view_all_installments',

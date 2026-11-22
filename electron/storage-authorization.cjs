@@ -1546,8 +1546,7 @@ function getPatientInstallmentAccess(session) {
   const permissions = new Set(session?.permissions || []);
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_installments') ||
-    permissions.has('view_all_installments') ||
-    false;
+    permissions.has('view_all_installments');
   // Keep this list aligned with PATIENT_RECORD_ACCESS_PERMISSIONS in the
   // renderer: these grants can select a patient, but do not grant clinic-wide
   // installment visibility by themselves.
@@ -2783,7 +2782,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
       delete previousComparable.phone;
       delete nextComparable.phone;
     }
-    if (!canManageStaff) {
+    if (!canEditStaff) {
       delete previousComparable.notes;
       delete nextComparable.notes;
     }
