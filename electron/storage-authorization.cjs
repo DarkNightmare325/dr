@@ -797,6 +797,14 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if (!canManageReferralLetters && !session.permissions.includes('submit_insurance_claims')) {
         const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
         if (attemptedReferralChange && session.permissions.includes('view_referral_letters') && Object.prototype.hasOwnProperty.call(patient, 'referralLetters')) {
+          const previousLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
+          const incomingLetters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
+          const attemptsDeletion = previousLetters.some(letter =>
+            !incomingLetters.some(incoming => incoming && incoming.id === letter.id)
+          );
+          if (attemptsDeletion) {
+            throw new Error('برای حذف معرفی‌نامه مجوز مستقل لازم است.');
+          }
           throw new Error('برای ویرایش پرونده از مسیر معرفی‌نامه، مجوز مستقل ایجاد یا ویرایش معرفی‌نامه لازم است.');
         }
         if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
@@ -2064,8 +2072,9 @@ function sanitizeInsurerList(raw, session) {
   }
 
   return JSON.stringify(insurers.map(insurer => ({
-    ...insurer, contractNumber: '', validityJalali: '',
-    capAmount: undefined, notes: undefined,
+    id: insurer.id,
+    name: insurer.name,
+    ...(typeof insurer.isActive === 'boolean' ? { isActive: insurer.isActive } : {}),
   })));
 }
 

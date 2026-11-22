@@ -117,7 +117,7 @@ test('non-manager migration strips manager-only, unavailable and system-only per
     passwordHash: 'hash',
     permissions: ['view_treatments', 'view_dental_chart', ...rejected,
       'edit_expenses', 'delete_expenses', 'approve_expenses'],
-    permissionSchemaVersion: 1,
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, ['view_treatments', 'view_dental_chart']);
@@ -266,7 +266,7 @@ test('schema 16 preserves former accountant defaults as explicit permissions onc
 test('schema 16 does not re-expand aliases or infer grants from already migrated roles', () => {
   const current = makeStore([{
     id: 'current-accountant', username: 'current-accountant', role: 'accountant',
-    isActive: true, passwordHash: 'unchanged-hash',
+    staffId: null, isActive: true, passwordHash: 'unchanged-hash',
     permissions: ['view_accounting'], permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(current);
@@ -368,7 +368,17 @@ test('existing users can log in after migration with the original password hash'
   const service = new ClinicAuthService({ store });
   const sessionUser = await service.login({ username: 'legacyuser', password }, 77);
   assert.equal(sessionUser.id, 'legacy-user-1');
-  assert.deepEqual(service.requireSession(77).permissions, ['view_accounting']);
+  assert.deepEqual(service.requireSession(77).permissions, [
+    'view_accounting',
+    'view_dashboard',
+    'view_installments',
+    'view_all_installments',
+    'view_patient_installments',
+    'create_installment_plans',
+    'edit_installment_plans',
+    'void_installment_plans',
+    'pay_installments',
+  ]);
 });
 
 

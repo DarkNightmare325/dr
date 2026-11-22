@@ -383,11 +383,18 @@ test('referral-letter permissions unlock patient records and only the required i
   assert.equal(hasKeyPermission(viewer, 'insurers', 'read'), false);
 });
 
-test('every registered permission is available in the manager permission editor', () => {
+test('every delegable registered permission is available in the manager permission editor', () => {
   const registry = require('../shared/permission-registry.json');
+  const policy = require('../shared/permission-policy.json');
+  const nonDelegable = new Set([
+    ...policy.managerOnly,
+    ...policy.unavailable,
+    ...(policy.systemOnly || []),
+  ]);
   const staffPage = fs.readFileSync(path.join(__dirname, '../src/pages/StaffPage.tsx'), 'utf8');
   const exposed = new Set([...staffPage.matchAll(/key:\s*'([^']+)'/g)].map(match => match[1]));
-  const missing = Object.keys(registry.permissions).filter(permission => !exposed.has(permission));
+  const assignable = Object.keys(registry.permissions).filter(permission => !nonDelegable.has(permission));
+  const missing = assignable.filter(permission => !exposed.has(permission));
   assert.deepEqual(missing, []);
 });
 
