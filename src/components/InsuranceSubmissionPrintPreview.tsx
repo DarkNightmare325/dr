@@ -47,7 +47,7 @@ export const InsuranceSubmissionPrintPreview: React.FC<Props> = ({ batch, patien
         <div className="text-xs text-[#B9B8C8]">پیش‌نمایش گزارش همین ارسال · تاریخ ترخیص را برای هر ردیف وارد کنید.</div>
         <button type="button" onClick={() => printElement('.insurance-submission-print')} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white"><Printer size={14}/> چاپ گزارش</button>
       </div>
-      <div className="insurance-submission-print space-y-0">
+      <div className="print-surface insurance-submission-print space-y-0">
         {pages.map((rows, pageIndex) => (
           <section key={pageIndex} className="insurance-submission-paper mx-auto mb-4 w-full bg-white p-4 text-black" dir="rtl">
             <div className="mb-2 flex items-center justify-between text-[10px]">
@@ -73,7 +73,7 @@ export const InsuranceSubmissionPrintPreview: React.FC<Props> = ({ batch, patien
                   <td className="border border-black px-1">{toPersianDigits(row.admissionDate)}</td>
                   <td className="border border-black px-1">
                     <label className="no-print block"><input aria-label="تاریخ ترخیص" value={dischargeDates[row.claim.id] || ''} onChange={(event) => updateDischargeDate(row.claim.id, event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full border-0 bg-transparent text-center text-[8px] outline-none"/></label>
-                    <span className="print-only">{toPersianDigits(dischargeDates[row.claim.id] || '—')}</span>
+                    <span className="hidden print:block print-only">{toPersianDigits(dischargeDates[row.claim.id] || '—')}</span>
                   </td>
                   <td className="border border-black px-1">{toPersianDigits(formatToman(row.gross))}</td>
                   <td className="border border-black px-1">{row.franchise}</td>
