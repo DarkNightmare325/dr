@@ -113,6 +113,7 @@ export const PatientsPage: React.FC = () => {
   const canOpenPatientRecord = canViewPatientData && hasPermission(currentUser, 'open_patient_record');
   const canCreatePatients = canEnterPatientModule && hasPermission(currentUser, 'create_patients');
   const canEditPatients = canOpenPatientRecord && hasPermission(currentUser, 'edit_patients');
+  const canDeletePatients = canOpenPatientRecord && hasPermission(currentUser, 'delete_patients');
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
   const canViewFullNationalId = canOpenPatientRecord && hasPermission(currentUser, 'view_national_id');
   const canViewFinance = canOpenPatientRecord && hasPermission(currentUser, 'view_financial_balance');
@@ -402,6 +403,24 @@ export const PatientsPage: React.FC = () => {
     setIsCreatingNew(false);
     setSearchInput('');
     setSearchError('');
+  };
+
+  const handleArchivePatient = () => {
+    if (!activePatient || !activePatient.isActive || !canDeletePatients) return;
+    const confirmed = confirm(
+      `پرونده ${toPersianDigits(activePatient.fileNumber)} بایگانی شود؟ اطلاعات پرونده و سوابق مالی/درمانی حذف فیزیکی نمی‌شوند؛ فقط پرونده از چرخه فعال خارج می‌شود.`
+    );
+    if (!confirmed) return;
+    const archived = updatePatient(activePatient.id, { isActive: false });
+    if (!archived) {
+      alert('بایگانی پرونده انجام نشد؛ مجوز حذف یا وضعیت پرونده را بررسی کنید.');
+      return;
+    }
+    setActivePatient(null);
+    setSearchResults(null);
+    setIsCreatingNew(false);
+    setSearchError('');
+    alert('پرونده با موفقیت بایگانی شد؛ سوابق آن حفظ شده‌اند.');
   };
 
   // Save new patient or update existing
@@ -941,6 +960,14 @@ export const PatientsPage: React.FC = () => {
               className="no-print px-3.5 py-2 bg-[#2B2D39] hover:bg-[#343644] text-[#B9B8C8] text-xs font-semibold rounded-xl border border-[#3D4050] transition-colors flex items-center gap-1.5 shrink-0">
               <Printer size={13} />
               <span>چاپ پرونده</span>
+            </button>
+          )}
+
+          {canDeletePatients && activePatient.isActive && !isCreatingNew && (
+            <button type="button" onClick={handleArchivePatient}
+              className="no-print px-3.5 py-2 bg-[#EF5B6B]/10 hover:bg-[#EF5B6B]/20 text-[#F08A96] text-xs font-semibold rounded-xl border border-[#EF5B6B]/30 transition-colors flex items-center gap-1.5 shrink-0">
+              <Trash2 size={13} />
+              <span>حذف / بایگانی پرونده</span>
             </button>
           )}
 

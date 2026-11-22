@@ -143,10 +143,32 @@ test('active staff linked to an active user cannot be deactivated through storag
   }, users), /ابتدا حساب ورود پرسنل را غیرفعال کنید/);
 });
 
-test('patient records cannot be deleted or deactivated even by a manager', () => {
-  const original = [patient()];
-  assert.throws(() => mergePatientUpdates(original, [], { role: 'manager', permissions: [] }), /حذف کامل پرونده بیمار/);
-  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], { role: 'manager', permissions: [] }), /غیرفعال‌سازی یا حذف پرونده بیمار/);
+test('patient archive uses the delete permission while physical record removal remains prohibited', () => {
+  const original = [patient({ balance: 0, installmentBalance: 0, isActive: true })];
+  assert.throws(
+    () => mergePatientUpdates(original, [], { role: 'manager', permissions: [] }),
+    /حذف کامل پرونده بیمار/,
+  );
+  const archivedByManager = JSON.parse(mergePatientUpdates(
+    original, [patient({ balance: 0, installmentBalance: 0, isActive: false })],
+    { role: 'manager', permissions: [] },
+  ));
+  assert.equal(archivedByManager[0].isActive, false);
+  const archivedByOperator = JSON.parse(mergePatientUpdates(
+    original, [patient({ balance: 0, installmentBalance: 0, isActive: false })],
+    { role: 'assistant', permissions: ['delete_patients'] },
+  ));
+  assert.equal(archivedByOperator[0].isActive, false);
+  assert.throws(
+    () => mergePatientUpdates(original, [patient({ isActive: false })],
+      { role: 'assistant', permissions: ['edit_patients'] }),
+    /مجوز مستقل/,
+  );
+  assert.throws(
+    () => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })],
+      { role: 'assistant', permissions: ['delete_patients'] }),
+    /بایگانی پرونده باید به‌تنهایی/,
+  );
   assert.equal(JSON.parse(mergePatientUpdates(original, [patient({ lastName: 'Updated' })], {
     role: 'manager', permissions: [],
   }))[0].lastName, 'Updated');
@@ -515,26 +537,30 @@ test('new patient records cannot be created in an inactive or soft-deleted state
   }
 });
 
-test('patient records cannot be soft-deleted even by managers or legacy delete grants', () => {
+test('patient archive is a standalone delete operation and cannot be combined with edits or used to reactivate records', () => {
   const original = [patient({ isActive: true })];
-  for (const session of [
-    { role: 'manager', permissions: [] },
-    { role: 'assistant', permissions: ['delete_patients'] },
-    { role: 'assistant', permissions: ['delete_patients', 'edit_patients'] },
-  ]) {
-    assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], session), /غیرفعال‌سازی یا حذف پرونده/);
-    assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], session), /غیرفعال‌سازی یا حذف پرونده/);
-  }
+  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false })], {
+    role: 'assistant', permissions: ['edit_patients'],
+  }), /مجوز مستقل/);
+  assert.throws(() => mergePatientUpdates(original, [patient({ isActive: false, firstName: 'Changed' })], {
+    role: 'assistant', permissions: ['delete_patients'],
+  }), /بایگانی پرونده باید به‌تنهایی/);
   assert.throws(() => mergePatientUpdates([patient({ isActive: false })], [patient({ isActive: true })], {
     role: 'assistant', permissions: ['delete_patients', 'edit_patients'],
   }), /فعال‌سازی مجدد/);
 });
 
-test('patient create and edit permissions remain independent while delete is prohibited', () => {
+test('patient create, edit and delete permissions remain independently enforced', () => {
   const created = [patient(), patient({ id: 'p-2', fileNumber: 2, nationalId: '9876543210' })];
   assert.equal(JSON.parse(mergePatientUpdates([patient()], created, { role: 'assistant', permissions: ['create_patients'] })).length, 2);
   assert.equal(JSON.parse(mergePatientUpdates([patient()], [patient({ lastName: 'Edited' })], { role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'edit_patients'] }))[0].lastName, 'Edited');
-  assert.throws(() => mergePatientUpdates([patient()], [], { role: 'assistant', permissions: ['delete_patients'] }), /حذف کامل پرونده/);
+  const archived = JSON.parse(mergePatientUpdates([patient()], [patient({ isActive: false })], {
+    role: 'assistant', permissions: ['delete_patients'],
+  }));
+  assert.equal(archived[0].isActive, false);
+  assert.throws(() => mergePatientUpdates([patient()], [], {
+    role: 'assistant', permissions: ['delete_patients'],
+  }), /حذف کامل پرونده/);
 });
 
 test('duplicate and malformed patient identifiers are rejected', () => {

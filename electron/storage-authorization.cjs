@@ -697,9 +697,6 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     incomingIds.add(patient.id);
     const previous = existingById.get(patient.id);
-    if (previous && previous.isActive !== false && patient.isActive === false) {
-      throw new Error('غیرفعال‌سازی یا حذف پرونده بیمار از این مسیر مطلقاً مجاز نیست.');
-    }
     const canUpdateVisit = session.role === 'manager' || session.permissions.includes('create_treatments');
     if (!previous) {
       if (!session.permissions.includes('create_patients') && session.role !== 'manager') throw new Error('برای ایجاد پرونده بیمار مجوز لازم را ندارید.');
@@ -854,6 +851,15 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     const changed = new Set([...Object.keys(previous), ...Object.keys(candidate)].filter(key =>
       JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(candidate[key]))
     ));
+    const isArchiveTransition = previous.isActive !== false && candidate.isActive === false;
+    if (isArchiveTransition) {
+      if (session.role !== 'manager' && !session.permissions.includes('delete_patients')) {
+        throw new Error('برای حذف یا بایگانی پرونده بیمار مجوز مستقل لازم است.');
+      }
+      if ([...changed].some(field => field !== 'isActive')) {
+        throw new Error('بایگانی پرونده باید به‌تنهایی انجام شود؛ هم‌زمان اطلاعات پرونده را تغییر ندهید.');
+      }
+    }
     const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
     const medicalHistoryChanges = Array.from(changed).some(key => medicalHistoryFields.has(key));
     const demographicChanges = Array.from(changed).some(key =>

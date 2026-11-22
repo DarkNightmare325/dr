@@ -775,7 +775,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       inventory_tx: ['inventory'],
     };
     const insurerCollectionWritePermissions: Permission[] = [
-      'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
+      'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
     ];
     const canWriteInsurerCollection = currentUser?.role === 'manager' ||
       insurerCollectionWritePermissions.some(permission => hasPermission(currentUser, permission));
@@ -861,7 +861,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'approve_insurance' | 'receive_insurance_payments', module: string, action: string): boolean => {
-    if (canExposeClinicData && (hasPermission(currentUser, permission) || hasPermission(currentUser, 'manage_tariffs'))) return true;
+    if (canExposeClinicData && hasPermission(currentUser, permission)) return true;
     logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
     return false;
   };
@@ -1252,6 +1252,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !hasPermission(currentUser, 'view_patients') ||
         !hasPermission(currentUser, 'open_patient_record')) return false;
     const updateKeys = Object.keys(updates);
+    const softDeleteOnly = updateKeys.length === 1 && updates.isActive === false;
     const referralLettersOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const medicalHistoryFields = new Set(['drugAllergies', 'chronicDiseases', 'currentMedications', 'imagingHandedToReception']);
     const medicalHistoryOnly = updateKeys.length > 0 && updateKeys.every(field => medicalHistoryFields.has(field));
@@ -1260,7 +1261,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const hasReferralLetterUpdate = Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
     const existingPatient = patients.find((patient) => patient.id === patientId);
     if ((hasReferralLetterUpdate && !referralLettersOnly) || (hasDentalChartUpdate && !dentalChartOnly)) return false;
-    if (referralLettersOnly) {
+    if (softDeleteOnly) {
+      if (!requirePermission('delete_patients', 'پرونده بیماران', 'بایگانی پرونده')) return false;
+    } else if (referralLettersOnly) {
       if (!hasPermission(currentUser, 'view_referral_letters')) return false;
       const previousLetters = existingPatient?.referralLetters ?? [];
       const nextLetters = Array.isArray(updates.referralLetters) ? updates.referralLetters : [];
@@ -1273,7 +1276,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return Boolean(letter && nextLetter && letter.id === nextLetter.id &&
           JSON.stringify(stripMaterialFlags(letter)) === JSON.stringify(stripMaterialFlags(nextLetter)));
       });
-      const canUpdateReferralMaterials = hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'submit_insurance_claims');
+      const canUpdateReferralMaterials = hasPermission(currentUser, 'submit_insurance_claims');
       if (!materialOnlyUpdate || !canUpdateReferralMaterials) {
         const previousIds = new Set(previousLetters.map(letter => letter.id));
         const nextIds = new Set(nextLetters.map(letter => letter.id));
@@ -1303,14 +1306,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [
-      'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
+      'isActive', 'nationalId', 'firstName', 'lastName', 'fatherName', 'birthDateJalali', 'gender',
       'phone', 'mobile', 'address', 'organizationName', 'job', 'education', 'maritalStatus', 'acquaintance',
       'referrer', 'primaryDoctorId', 'primaryDoctorName',
       'insuranceExpiry', 'referralLetters', 'dentalChart', 'drugAllergies', 'chronicDiseases', 'currentMedications',
       'imagingHandedToReception', 'notes',
     ];
     // Enforce field-level permissions even when a caller bypasses the visible form.
-    const permittedUpdates = filterPatientUpdatesByPermission(currentUser, updates);
+    const permittedUpdates = softDeleteOnly ? updates : filterPatientUpdatesByPermission(currentUser, updates);
     const normalizedUpdates = Object.fromEntries(
       editableFields.filter((field) => Object.prototype.hasOwnProperty.call(permittedUpdates, field))
         .map((field) => [field, permittedUpdates[field]])
@@ -1449,7 +1452,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (activePatient && activePatient.id === patientId) {
       setActivePatient((prev) => (prev ? { ...prev, ...normalizedUpdates } : null));
     }
-    logAuditEvent('پرونده بیماران', 'ویرایش پرونده', `به‌روزرسانی اطلاعات بیمار`, `شناسه ${patientId}`);
+    logAuditEvent('پرونده بیماران', softDeleteOnly ? 'بایگانی پرونده بیمار' : 'ویرایش پرونده',
+      softDeleteOnly ? 'پرونده از چرخه فعال خارج شد و سوابق آن حفظ شد.' : 'به‌روزرسانی اطلاعات بیمار',
+      `شناسه ${patientId}`);
     return true;
   };
 
@@ -2402,7 +2407,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Insurance
   const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>): boolean => {
-    if (!requireAnyPermission(['create_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
+    if (!requirePermission('create_insurance', 'شرکت بیمه', 'افزودن شرکت بیمه')) return false;
     const name = typeof insData.name === 'string' ? insData.name.trim() : '';
     const contractNumber = typeof insData.contractNumber === 'string' ? insData.contractNumber.trim() : '';
     const validity = toEnglishDigits(String(insData.validityJalali || '')).trim();
@@ -2433,8 +2438,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
       const permission = updates.isActive === true ? 'approve_insurance' : 'delete_insurance';
-      if (!requireAnyPermission([permission, 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی شرکت بیمه' : 'غیرفعال‌سازی شرکت بیمه')) return false;
-    } else if (!requireAnyPermission(['edit_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) {
+      if (!requirePermission(permission, 'شرکت بیمه', updates.isActive ? 'فعال‌سازی شرکت بیمه' : 'غیرفعال‌سازی شرکت بیمه')) return false;
+    } else if (!requirePermission('edit_insurance', 'شرکت بیمه', 'ویرایش شرکت بیمه')) {
       return false;
     }
     const name = typeof updates.name === 'string' ? updates.name.trim() : existing.name;
@@ -2466,7 +2471,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
-    if (!requireAnyPermission(['create_tariffs', 'create_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    if (!requireAnyPermission(['create_tariffs', 'manage_tariffs'], 'تعرفه‌ها', 'ثبت تعرفه')) return false;
     const resolvedTariffType = tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const);
     const normalized = {
       ...tData,
@@ -2516,8 +2521,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
       const permission = updates.isActive === true ? 'approve_insurance_services' : 'delete_insurance_services';
-      if (!requireAnyPermission([permission, updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
-    } else if (!requireAnyPermission(['edit_tariffs', 'edit_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
+      if (!requireAnyPermission([updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'تعرفه‌ها', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    } else if (!requireAnyPermission(['edit_tariffs', 'manage_tariffs'], 'تعرفه‌ها', 'ویرایش نسخه تعرفه')) {
       return false;
     }
     const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
@@ -2576,7 +2581,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateTariff = (id: string): boolean => {
-    if (!requireAnyPermission(['delete_tariffs', 'delete_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    if (!requireAnyPermission(['delete_tariffs', 'manage_tariffs'], 'تعرفه‌ها', 'غیرفعال‌سازی نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
     setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, isActive: false } : item));
@@ -3788,14 +3793,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
-  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_insurance_services') || hasPermission(currentUser, 'create_insurance_services') || hasPermission(currentUser, 'edit_insurance_services') || hasPermission(currentUser, 'delete_insurance_services') || hasPermission(currentUser, 'approve_insurance_services');
+  const canViewTariffCatalogue = ([
+    'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+  ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewTreatmentTariffs = hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const canViewInsuranceDirectory = ([
-    'view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance',
-    'delete_insurance', 'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs',
-    'approve_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
+    'view_insurance', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
+  ] as const).some(permission => hasPermission(currentUser, permission));
+  const canViewInsurerReferences = canViewInsuranceDirectory || ([
+    'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
     'submit_insurance_claims', 'receive_insurance_payments', 'create_treatments', 'edit_treatments',
-    'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
+    'create_referral_letters',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
   const clientInsuranceReferralPatients = exposeRecordsToClient(
@@ -3958,8 +3966,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createInstallmentPlanWithDownpayment,
         payInstallment,
         voidInstallmentPlan,
-        insurers: exposeRecordsToClient(canExposeClinicData && canViewInsuranceDirectory, insurers),
-        tariffs: exposeRecordsToClient(canExposeClinicData && (canViewInsurance || canViewTreatmentTariffs), tariffs),
+        insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurerReferences, insurers),
+        tariffs: exposeRecordsToClient(canExposeClinicData && (canViewTariffCatalogue || canViewTreatmentTariffs), tariffs),
         claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims.filter((claim) => {
           const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
           return !linkedTreatment?.isHiddenFromReception || canViewHiddenTreatments(currentUser);
