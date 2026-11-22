@@ -48,8 +48,7 @@ function sanitizePatientList(raw, session) {
     'view_financial_balance',
     'view_insurance', 'submit_insurance_claims',
     'view_referral_letters', 'create_referral_letters', 'edit_referral_letters',
-    'create_installment_plans', 'manage_installments', 'manage_installments_restricted',
-    'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
+    'create_installment_plans', 'view_patient_installments', 'view_installments', 'view_all_installments', 'pay_installments',
     'manage_discounts',
   ].some(permission => permissions.has(permission));
   if (!canViewPatientContext && permissions.has('create_patients')) {
@@ -170,7 +169,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
       throw new Error('شماره طرح اقساط از محدوده عددی مجاز خارج شده است.');
     }
     const patient = patientsByFile.get(plan.fileNumber);
-    if (!manager && !permissions.has('create_installment_plans') && !permissions.has('manage_installments')) {
+    if (!manager && !permissions.has('create_installment_plans')) {
       throw new Error('برای ایجاد طرح اقساط مجوز مستقل لازم است.');
     }
     if (!validInitialPlan(plan, patient)) {
@@ -206,7 +205,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
       throw new Error('مشخصات و مبالغ پایه طرح اقساط پس از ثبت قابل تغییر نیست.');
     }
     if (plan.status === 'voided') {
-      if (!manager && !permissions.has('void_installment_plans') && !permissions.has('manage_installments')) {
+      if (!manager && !permissions.has('void_installment_plans')) {
         throw new Error('برای لغو طرح اقساط مجوز مستقل لازم است.');
       }
       if (changedFields.some(field => field !== 'status') ||
@@ -261,8 +260,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
       const paidDateJalali = paymentDelta > 0 ? getCurrentJalaliDateTehran(now) : nextItem.paidAmount > 0 ? (oldItem.paidDateJalali || nextItem.paidDateJalali) : undefined;
       mergedItems.push({ ...oldItem, paidAmount: nextItem.paidAmount, status, ...(paidDateJalali ? { paidDateJalali } : { paidDateJalali: undefined }) });
     }
-    if (paymentChanged && !manager && !permissions.has('pay_installments') &&
-        !permissions.has('manage_installments_restricted') && !permissions.has('manage_installments')) {
+    if (paymentChanged && !manager && !permissions.has('pay_installments')) {
       throw new Error('برای ثبت پرداخت قسط مجوز مستقل لازم است.');
     }
     const allPaid = mergedItems.every(item => item.paidAmount === item.amount);
@@ -271,7 +269,7 @@ function mergeInstallmentPlanUpdates(existingRaw, incomingRaw, session, usersRaw
     return { ...previous, installments: mergedItems, status: expectedStatus };
   });
 
-  const canSeeAllPlans = manager || permissions.has('manage_installments') || permissions.has('view_all_installments');
+  const canSeeAllPlans = manager || permissions.has('view_installments') || permissions.has('view_all_installments');
   for (const [id, previous] of before) {
     if (after.has(id)) continue;
     if (canSeeAllPlans) throw new Error('حذف فیزیکی طرح اقساط مجاز نیست؛ طرح باید با سابقه ابطال شود.');
@@ -1150,7 +1148,7 @@ function sanitizeInsuranceReceiptList(raw, session) {
 function sanitizeInstallmentPlanList(raw, session) {
   const plans = parseRecordArray(raw, 'طرح‌های اقساط ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewAll = session?.role === 'manager' || permissions.has('view_installments') || permissions.has('view_all_installments') || permissions.has('manage_installments');
+  const canViewAll = session?.role === 'manager' || permissions.has('view_installments') || permissions.has('view_all_installments');
   // A restricted payment grant is not a clinic-wide read grant. Patient-scoped
   // reads must use a dedicated Main-process operation; never return every plan.
   return JSON.stringify(canViewAll ? plans : []);
@@ -1549,7 +1547,7 @@ function getPatientInstallmentAccess(session) {
   const canViewAll = session?.role === 'manager' ||
     permissions.has('view_installments') ||
     permissions.has('view_all_installments') ||
-    permissions.has('manage_installments');
+    false;
   // Keep this list aligned with PATIENT_RECORD_ACCESS_PERMISSIONS in the
   // renderer: these grants can select a patient, but do not grant clinic-wide
   // installment visibility by themselves.
@@ -1564,13 +1562,13 @@ function getPatientInstallmentAccess(session) {
     'view_dental_chart', 'edit_dental_chart',
     'view_payments', 'create_payments', 'edit_payments', 'delete_payments', 'approve_payments',
     'create_installment_plans', 'edit_installment_plans', 'void_installment_plans',
-    'manage_installments', 'manage_installments_restricted', 'view_patient_installments',
+    'view_patient_installments',
     'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments',
     'view_insurance', 'submit_insurance_claims',
     'manage_discounts',
   ].some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
-    ['view_patient_installments', 'manage_installments_restricted', 'pay_installments', 'create_installment_plans', 'delete_payments']
+    ['view_patient_installments', 'pay_installments', 'create_installment_plans', 'delete_payments']
       .some(permission => permissions.has(permission));
   return { canViewAll, canViewRestricted };
 }
@@ -1724,7 +1722,7 @@ function assertSingleInstallmentWriteAllowed() {
 }
 
 function mergeRestrictedInstallmentPlanUpdates(existingRaw, incomingRaw, session, selectedFileNumber, deletedInstallmentReceiptDeltas = new Map()) {
-  const canPay = session.permissions.includes('manage_installments_restricted') || session.permissions.includes('pay_installments');
+  const canPay = session.permissions.includes('pay_installments');
   const canDeleteReceipts = session.permissions.includes('delete_payments') && deletedInstallmentReceiptDeltas.size > 0;
   const existing = parseRecordArray(existingRaw, 'طرح‌های اقساط ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'طرح‌های اقساط ارسالی');
@@ -1805,13 +1803,13 @@ function sanitizeStaffList(raw, session) {
   const manager = session?.role === 'manager';
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
 
-  const canViewDirectory = hasAny(['view_staff', 'manage_staff', 'edit_staff', 'delete_staff']);
+  const canViewDirectory = hasAny(['view_staff', 'edit_staff', 'delete_staff']);
   const canViewAllPayroll = hasAny([
     'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ]);
   const canSettleDoctors = hasAny(['settle_doctors']);
   const canViewShiftRoster = hasAny([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ]);
   const canSelectDoctors = hasAny([
     'select_doctors', 'create_patients', 'edit_patients',
@@ -1857,15 +1855,15 @@ function sanitizeStaffList(raw, session) {
     const canViewPayroll = canViewAllPayroll || isScopedDoctorSettlement;
     const canViewBankInfo = permissions.has('view_payroll') || permissions.has('edit_payroll') || isScopedDoctorSettlement;
     const canViewNationalId = permissions.has('view_national_id');
-    const canViewStaffContact = permissions.has('view_staff') || permissions.has('edit_staff') || permissions.has('manage_staff');
-    const canManageStaff = permissions.has('manage_staff');
+    const canViewStaffContact = permissions.has('view_staff') || permissions.has('edit_staff');
+    const canEditStaff = permissions.has('edit_staff');
     return {
       ...member,
       nationalId: canViewNationalId ? member.nationalId : '',
       ...(Object.prototype.hasOwnProperty.call(member, 'phone')
         ? { phone: canViewStaffContact ? member.phone : '' }
         : {}),
-      notes: canManageStaff ? member.notes : undefined,
+      notes: canEditStaff ? member.notes : undefined,
       payModel: canViewPayroll ? member.payModel : 'fixed',
       baseRate: canViewPayroll ? member.baseRate : 0,
       overtimeRate: canViewPayroll ? member.overtimeRate : undefined,
@@ -1887,7 +1885,7 @@ function sanitizeShiftList(raw, session) {
   const manager = session?.role === 'manager';
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
   const canViewFullShiftDetails = hasAny([
-    'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
   ]);
   if (manager || canViewFullShiftDetails) return JSON.stringify(shifts);
 
@@ -1912,7 +1910,7 @@ function sanitizeTariffList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewFullTariffs = manager || [
-    'view_tariffs', 'view_insurance', 'manage_tariffs',
+    'view_tariffs', 'view_insurance',
     'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
   ].some(permission => permissions.has(permission));
   if (canViewFullTariffs) return JSON.stringify(tariffs);
@@ -1960,8 +1958,7 @@ function sanitizeInsurerList(raw, session) {
     ].some(permission => permissions.has(permission));
   if (fullDetails) return JSON.stringify(insurers);
 
-  const referenceOnly = permissions.has('manage_tariffs') ||
-    permissions.has('view_tariffs') || permissions.has('create_tariffs') ||
+  const referenceOnly = permissions.has('view_tariffs') || permissions.has('create_tariffs') ||
     permissions.has('edit_tariffs') || permissions.has('delete_tariffs') || permissions.has('approve_tariffs') ||
     permissions.has('view_insurance_services') ||
     permissions.has('create_insurance_services') || permissions.has('edit_insurance_services') ||
@@ -2595,10 +2592,9 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const isManager = session.role === 'manager';
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
-  const canManageStaff = isManager || session.permissions.includes('manage_staff');
-  const canCreateStaff = canManageStaff || session.permissions.includes('create_staff');
-  const canEditStaff = canManageStaff || session.permissions.includes('edit_staff');
-  const canDeleteStaff = canManageStaff || session.permissions.includes('delete_staff');
+  const canCreateStaff = isManager || session.permissions.includes('create_staff');
+  const canEditStaff = isManager || session.permissions.includes('edit_staff');
+  const canDeleteStaff = isManager || session.permissions.includes('delete_staff');
   const canManagePayroll = isManager || session.permissions.includes('manage_payroll_adjustments');
   const canApprovePayroll = isManager || session.permissions.includes('approve_payroll');
   const canCreatePayrollPayments = isManager || session.permissions.includes('create_payroll_payments');
@@ -2608,7 +2604,7 @@ function mergeStaffUpdates(existingRaw, incomingRaw, session, usersRaw) {
   const canEditPayroll = isManager || session.permissions.includes('edit_payroll');
   const canViewBankInfo = isManager || session.permissions.includes('view_payroll') || session.permissions.includes('edit_payroll');
   const canViewStaffContact = isManager || session.permissions.includes('view_staff') ||
-    session.permissions.includes('edit_staff') || session.permissions.includes('manage_staff');
+    session.permissions.includes('edit_staff');
   const canViewNationalId = isManager || session.permissions.includes('view_national_id');
   const payrollProfileFields = [
     'payModel', 'baseRate', 'overtimeRate', 'doctorCommissionRate', 'doctorCommissionRates',
@@ -3413,7 +3409,7 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
     delete_tariffs: 'delete_insurance_services',
     approve_tariffs: 'approve_insurance_services',
   };
-  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission) || permissions.has(servicePermissionForTariff[permission]);
+  const can = permission => manager || permissions.has(permission) || permissions.has(servicePermissionForTariff[permission]);
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
@@ -3484,7 +3480,7 @@ function workDayAllowsNewExpense(workdayRaw, today) {
 function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, workdayRaw, today = getCurrentJalaliDateTehran()) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
-  const canCreateExpense = manager || permissions.has('manage_expenses') || permissions.has('create_expenses');
+  const canCreateExpense = manager || permissions.has('create_expenses');
   const canCreatePayrollPayment = manager || permissions.has('create_payroll_payments');
   const canSettleDoctors = manager || permissions.has('settle_doctors');
   if (!canCreateExpense && !canCreatePayrollPayment && !canSettleDoctors) {
@@ -3495,7 +3491,7 @@ function mergeExpenses(existingRaw, incomingRaw, session, usersRaw, optionsRaw, 
   const before = recordMap(existing, 'هزینه');
   const incomingById = recordMap(incoming, 'هزینه');
   const canViewExpenseHistory = manager || permissions.has('view_accounting') ||
-    permissions.has('view_expenses') || permissions.has('manage_expenses');
+    permissions.has('view_expenses');
   let merged;
   let additions;
   if (canViewExpenseHistory) {
@@ -3714,7 +3710,7 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   const afterTransactions = recordMap(incomingTransactions, 'گردش انبار');
   const manager = session?.role === 'manager';
   const permissions = new Set(session?.permissions || []);
-  const can = permission => manager || permissions.has('manage_inventory') || permissions.has(permission);
+  const can = permission => manager || permissions.has(permission);
   const users = usersRaw === undefined ? null : parseRecordArray(usersRaw, 'حساب‌های کاربری انبار');
   const actor = users?.find(user => user.id === session?.userId && user.isActive === true);
   const knownItemFields = new Set([
