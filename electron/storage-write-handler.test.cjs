@@ -144,6 +144,39 @@ test('derived reference collections bypass only the top-level write gate and rem
   assert.equal(isParentCollectionWrite('patients', { patients: [], users: [] }), false);
 });
 
+test('shift-only permission can persist shifts with an unchanged staff reference snapshot', () => {
+  const staff = [
+    {
+      id: 'assistant-shift-1', fullName: 'Assistant Shift', nationalId: '1234567890',
+      phone: '09120000000', role: 'assistant', payModel: 'shift', baseRate: 1000,
+      status: 'active', startDateJalali: '1405/01/01',
+    },
+    {
+      id: 'doctor-shift-1', fullName: 'Doctor Shift', nationalId: '1234567891',
+      phone: '09120000001', role: 'doctor', payModel: 'percentage', baseRate: 0,
+      status: 'active', startDateJalali: '1405/01/01',
+    },
+  ];
+  const users = [{ id: 'u-shift-only', fullName: 'Shift Operator', isActive: true }];
+  const store = createFakeStore({ staff, shifts: [], users, audit: [] });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-shift-only', role: 'receptionist', permissions: ['create_shifts'] },
+  });
+  const shift = {
+    id: 'shift-created-by-main', staffId: 'assistant-shift-1', staffName: 'Assistant Shift',
+    dateJalali: '1405/08/20', startTime: '08:00', endTime: '16:00',
+    doctorIds: ['doctor-shift-1'], doctorNames: ['Doctor Shift'], shiftUnits: 1,
+    presence: 'present', overtimeHours: 0, createdBy: 'Renderer Spoof',
+  };
+
+  const result = handler({ sender: { id: 85 } }, { shifts: [shift], staff });
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(store.read('shifts')[0].createdBy, 'Shift Operator');
+  assert.equal(store.read('staff').length, 2);
+});
+
 test('Main commits a new installment plan, its downpayment receipt, both patient balances and audit in one atomic write', () => {
   const store = makeInstallmentStore();
   let completed = 0;
