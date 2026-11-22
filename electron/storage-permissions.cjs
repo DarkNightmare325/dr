@@ -33,8 +33,10 @@ function hasPatientReadPermission(session) {
   const permissions = new Set(session?.permissions || []);
   if (!permissions.has('access_patients_page')) return false;
   if (permissions.has('create_patients')) return true;
+  // Collection reads support search and directory display. Opening a record is
+  // a separate action and must not by itself enumerate every patient row.
   return permissions.has('view_patients') &&
-    ['view_patient_search', 'view_patient_list', 'open_patient_record'].some(permission => permissions.has(permission));
+    ['view_patient_search', 'view_patient_list'].some(permission => permissions.has(permission));
 }
 
 function hasPatientWritePermission(session) {

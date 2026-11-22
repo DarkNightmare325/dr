@@ -33,3 +33,15 @@ test('existing supported staff roles remain accepted after adding insurance_mana
     assert.ok(result, `role ${role} should remain accepted`);
   }
 });
+
+test('patient search permission can search and receive directory projections without opening patient records', () => {
+  const patient = {
+    id: 'search-only-patient', fileNumber: 41, nationalId: '0012345678',
+    firstName: 'آزمایشی', lastName: 'جستجو', gender: 'زن', mobile: '09120000000',
+    primaryDoctorId: 'doc-1', primaryDoctorName: 'پزشک', isActive: true,
+  } as unknown as Patient;
+  const user = { role: 'assistant', permissions: ['access_patients_page', 'view_patients', 'view_patient_search'] } as User;
+  const projected = redactPatientForPermission(user, patient);
+  assert.equal(projected.firstName, 'آزمایشی');
+  assert.equal(projected.nationalId, '');
+});

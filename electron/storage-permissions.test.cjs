@@ -40,12 +40,15 @@ test('page entry, page title and the data parent alone do not expose patient rec
   }
 });
 
-test('patient collection reads require an explicit search, list or open-record child', () => {
-  for (const child of ['view_patient_search', 'view_patient_list', 'open_patient_record']) {
+test('patient collection reads require search or directory; opening a record alone cannot enumerate patients', () => {
+  for (const child of ['view_patient_search', 'view_patient_list']) {
     const user = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', child] };
     assert.equal(hasKeyPermission(user, 'patients', 'read'), true, child);
     assert.equal(hasKeyPermission(user, 'patients', 'write'), false, child);
   }
+  const openOnly = { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record'] };
+  assert.equal(hasKeyPermission(openOnly, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(openOnly, 'patients', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_search'] }, 'patients', 'read'), false);
 });
 

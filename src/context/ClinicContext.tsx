@@ -1124,8 +1124,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const canSearchPatientRecords = canExposeClinicData &&
       hasPermission(currentUser, 'access_patients_page') &&
       hasPermission(currentUser, 'view_patients') &&
-      hasPermission(currentUser, 'view_patient_search') &&
-      canAccessPatientRecords(currentUser);
+      hasPermission(currentUser, 'view_patient_search');
     if (!canSearchPatientRecords) {
       logAuditEvent('پرونده بیماران', 'رد جستجوی بدون مجوز', 'این حساب مجوز مشاهده پرونده یا استفاده از ماژول وابسته به بیمار را ندارد.', undefined, 'failure');
       return { found: false, patients: [], error: 'دسترسی به جستجوی پرونده برای این حساب فعال نیست.' };
