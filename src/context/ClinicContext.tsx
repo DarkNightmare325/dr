@@ -1107,8 +1107,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     hasPermission(currentUser, 'delete_patients'));
   const canOpenPatientRecordData = Boolean(currentUser &&
     hasPermission(currentUser, 'access_patients_page') &&
-    ((hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'open_patient_record')) ||
-      canEditPatientFormData));
+    (hasPermission(currentUser, 'view_patients') || hasPermission(currentUser, 'open_patient_record') ||
+      canEditPatientFormData || canDeletePatientFormData));
   const projectPatientDirectoryRow = (patient: Patient): Patient => {
     const safePatient = projectPatient(patient);
     if (canOpenPatientRecordData) return safePatient;
@@ -1156,7 +1156,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         hasPermission(currentUser, 'view_patients') &&
         hasPermission(currentUser, 'view_patient_search')) ||
       (hasPermission(currentUser, 'access_patients_page') &&
-        (hasPermission(currentUser, 'edit_patients') || hasPermission(currentUser, 'delete_patients'))) ||
+        (hasPermission(currentUser, 'open_patient_record') ||
+          hasPermission(currentUser, 'edit_patients') || hasPermission(currentUser, 'delete_patients'))) ||
       (hasPermission(currentUser, 'access_treatments_page') &&
         (hasPermission(currentUser, 'create_treatments') ||
           hasPermission(currentUser, 'edit_treatments') ||
@@ -1290,8 +1291,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const updateKeys = Object.keys(updates);
     const softDeleteOnly = updateKeys.length === 1 && updates.isActive === false;
     const canOpenForPatientEdit = hasPermission(currentUser, 'access_patients_page') &&
-      ((hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'open_patient_record')) ||
-        hasPermission(currentUser, 'edit_patients'));
+      (hasPermission(currentUser, 'open_patient_record') ||
+        hasPermission(currentUser, 'view_patients') || hasPermission(currentUser, 'edit_patients'));
     const canArchivePatient = hasPermission(currentUser, 'access_patients_page') &&
       hasPermission(currentUser, 'delete_patients');
     if (!hasPermission(currentUser, 'access_patients_page') ||
@@ -1307,7 +1308,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (softDeleteOnly) {
       if (!requirePermission('delete_patients', 'پرونده بیماران', 'بایگانی پرونده')) return false;
     } else if (referralLettersOnly) {
-      if (!hasPermission(currentUser, 'view_referral_letters')) return false;
       const previousLetters = existingPatient?.referralLetters ?? [];
       const nextLetters = Array.isArray(updates.referralLetters) ? updates.referralLetters : [];
       const materialFlags = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
@@ -1338,14 +1338,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (!requirePermission(permission, 'معرفی‌نامه بیمار', actionLabel)) return false;
       }
     } else if (medicalHistoryOnly) {
-      if (!hasPermission(currentUser, 'view_patient_medical_history') ||
-          !requirePermission('edit_patient_medical_history', 'سوابق پزشکی بیمار', 'ویرایش سوابق پزشکی')) return false;
+      if (!requirePermission('edit_patient_medical_history', 'سوابق پزشکی بیمار', 'ویرایش سوابق پزشکی')) return false;
     } else if (dentalChartOnly) {
-      if (!hasPermission(currentUser, 'view_dental_chart') ||
-          !requirePermission('edit_dental_chart', 'چارت دندان', 'ویرایش چارت دندان')) return false;
+      if (!requirePermission('edit_dental_chart', 'چارت دندان', 'ویرایش چارت دندان')) return false;
     } else {
-      if (!hasPermission(currentUser, 'view_patients') ||
-          !requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
+      if (!requirePermission('edit_patients', 'پرونده بیماران', 'ویرایش پرونده')) return false;
     }
     if (!existingPatient || !existingPatient.isActive) return false;
     const editableFields: (keyof Patient)[] = [

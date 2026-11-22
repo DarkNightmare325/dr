@@ -113,11 +113,11 @@ export const PatientsPage: React.FC = () => {
   const canDeletePatients = canEnterPatientModule && hasPermission(currentUser, 'delete_patients');
   const canUsePatientSearch = canEnterPatientModule && (
     (canViewPatientData && hasPermission(currentUser, 'view_patient_search')) ||
-    canEditPatients || canDeletePatients
+    hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients
   );
   const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
-  const canOpenPatientRecord = (canViewPatientData && hasPermission(currentUser, 'open_patient_record')) ||
-    canEditPatients || canDeletePatients;
+  const canOpenPatientRecord = canEnterPatientModule &&
+    (canViewPatientData || hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients);
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
   const canViewFullNationalId = canOpenPatientRecord && hasPermission(currentUser, 'view_national_id');
   const canViewFinance = canOpenPatientRecord && hasPermission(currentUser, 'view_financial_balance');
@@ -126,24 +126,27 @@ export const PatientsPage: React.FC = () => {
   const canViewTreatments = canOpenPatientRecord && hasPermission(currentUser, 'view_treatments');
   const canViewPayments = canOpenPatientRecord && hasPermission(currentUser, 'view_payments');
   const canViewPatientMedicalHistory = canOpenPatientRecord && hasPermission(currentUser, 'view_patient_medical_history');
-  const canEditPatientMedicalHistory = canViewPatientMedicalHistory && hasPermission(currentUser, 'edit_patient_medical_history');
+  const canEditPatientMedicalHistory = canOpenPatientRecord && hasPermission(currentUser, 'edit_patient_medical_history');
+  const canAccessPatientMedicalHistory = canViewPatientMedicalHistory || canEditPatientMedicalHistory;
   const canEditTreatments = canOpenPatientRecord && hasPermission(currentUser, 'edit_treatments');
   const canDeleteTreatments = canOpenPatientRecord && hasPermission(currentUser, 'delete_treatments');
   const canEditTreatmentFinancials = canOpenPatientRecord && hasPermission(currentUser, 'edit_treatment_financials') && hasPermission(currentUser, 'view_financial_balance');
   const canEditHiddenTreatmentFlags = canOpenPatientRecord && hasPermission(currentUser, 'view_hidden_treatments') && hasPermission(currentUser, 'manage_hidden_treatments');
   const canEditInsuranceTreatmentFlags = canOpenPatientRecord && hasPermission(currentUser, 'view_insurance_only_treatments') && hasPermission(currentUser, 'edit_insurance_only_treatments');
   const canEditTreatmentRecord = canEditTreatments || canEditTreatmentFinancials || canEditHiddenTreatmentFlags || canEditInsuranceTreatmentFlags;
-  const canEditPayments = canViewPayments && hasPermission(currentUser, 'edit_payments');
-  const canDeletePayments = canViewPayments && hasPermission(currentUser, 'delete_payments');
+  const canEditPayments = canOpenPatientRecord && hasPermission(currentUser, 'edit_payments');
+  const canDeletePayments = canOpenPatientRecord && hasPermission(currentUser, 'delete_payments');
+  const canAccessPaymentRecords = canViewPayments || canEditPayments || canDeletePayments;
   const canAccessTreatmentRecords = canViewTreatments || canEditTreatmentRecord || canDeleteTreatments;
   const canPrintPatientTreatments = canViewTreatments && hasPermission(currentUser, 'print_treatments');
   const canPrintPatientAppointments = canViewAppointments && hasPermission(currentUser, 'print_appointments');
   const canPrintPatientPayments = canViewPayments && hasPermission(currentUser, 'print_payments');
   const canViewInsurance = canViewTreatments && hasPermission(currentUser, 'view_insurance');
   const canViewReferralLetters = canOpenPatientRecord && hasPermission(currentUser, 'view_referral_letters');
-  const canCreateReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'create_referral_letters');
-  const canEditReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'edit_referral_letters');
-  const canDeleteReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'delete_referral_letters');
+  const canCreateReferralLetters = canOpenPatientRecord && hasPermission(currentUser, 'create_referral_letters');
+  const canEditReferralLetters = canOpenPatientRecord && hasPermission(currentUser, 'edit_referral_letters');
+  const canDeleteReferralLetters = canOpenPatientRecord && hasPermission(currentUser, 'delete_referral_letters');
+  const canAccessReferralLetters = canViewReferralLetters || canCreateReferralLetters || canEditReferralLetters || canDeleteReferralLetters;
   const canPrintReferralLetters = canViewReferralLetters && hasPermission(currentUser, 'print_referral_letters');
 
   const maskNationalId = (nid: string) =>
@@ -1019,7 +1022,7 @@ export const PatientsPage: React.FC = () => {
               درمان‌ها ({toPersianDigits(patientTreatments.length)})
             </button>
             )}
-            {canViewPayments && (
+            {canAccessPaymentRecords && (
             <button
               onClick={() => setActiveTab('payments')}
               className={`px-4 py-2 rounded-xl transition-colors ${
@@ -1046,7 +1049,7 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               {/* Medical Warnings Card */}
-              {canViewPatientMedicalHistory && (
+              {canAccessPatientMedicalHistory && (
               <div className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#F5B544]">
                   <AlertTriangle size={16} />
@@ -1077,7 +1080,7 @@ export const PatientsPage: React.FC = () => {
                 </div>
               </div>
             </div>
-            {canViewReferralLetters && (
+            {canAccessReferralLetters && (
               <section className="print-surface patient-referral-letters-print-surface mt-5 overflow-hidden rounded-2xl border border-[#3D4050] bg-[#242631] shadow-[0_12px_36px_rgba(0,0,0,0.16)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#3D4050] bg-[#2B2D39] px-4 py-4">
                   {canPrintReferralLetters && <button type="button" onClick={() => printElement('.patient-referral-letters-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#242631] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ معرفی‌نامه‌ها</button>}
@@ -1683,7 +1686,7 @@ export const PatientsPage: React.FC = () => {
           </div>
 
           {/* Section 5: Medical History */}
-          {canViewPatientMedicalHistory && (
+          {canAccessPatientMedicalHistory && (
           <div>
             <h4 className="text-xs font-bold text-[#59A7F5] mb-3">۵. سوابق پزشکی و حساسیت‌ها</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">

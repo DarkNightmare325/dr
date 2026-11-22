@@ -1260,3 +1260,28 @@ test('edit-only patient access exposes editable demographics but keeps other for
   assert.equal(projected.notes, undefined);
   assert.equal(projected.balance, 0);
 });
+
+
+test('patient subform edit permissions do not require their matching view grants', () => {
+  const patient = {
+    id: 'p-subform', fileNumber: 17, firstName: 'Subform', lastName: 'Only',
+    nationalId: '1234567890', phone: '02111111111', address: 'Private address',
+    balance: 900000, drugAllergies: 'Allergy', chronicDiseases: 'Condition',
+    dentalChart: [{ toothNumber: 11, surfaces: ['O'] }],
+    referralLetters: [{ id: 'ref-1', number: 'R-1', insurerId: 'ins-1', insurerName: 'Insurer' }],
+  } as unknown as Patient;
+  const medical = redactPatientForPermission({
+    role: 'assistant', permissions: ['edit_patient_medical_history'],
+  }, patient);
+  assert.equal(medical.drugAllergies, 'Allergy');
+  assert.equal(medical.phone, undefined);
+  assert.equal(medical.address, undefined);
+  const dental = redactPatientForPermission({
+    role: 'assistant', permissions: ['edit_dental_chart'],
+  }, patient);
+  assert.deepEqual(dental.dentalChart, patient.dentalChart);
+  const referral = redactPatientForPermission({
+    role: 'assistant', permissions: ['edit_referral_letters'],
+  }, patient);
+  assert.equal(referral.referralLetters?.[0].number, 'R-1');
+});

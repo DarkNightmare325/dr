@@ -334,19 +334,16 @@ export function filterPatientUpdatesByPermission(
     Object.entries(updates).filter(([field]) => {
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       if (field === 'referralLetters') {
-        return (hasPermission(user, 'view_referral_letters') && (
-          hasPermission(user, 'create_referral_letters') ||
+        return hasPermission(user, 'create_referral_letters') ||
           hasPermission(user, 'edit_referral_letters') ||
-          hasPermission(user, 'delete_referral_letters')
-        ));
+          hasPermission(user, 'delete_referral_letters');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       if (requiredPermission === 'edit_patient_medical_history') {
-        return hasPermission(user, 'view_patient_medical_history') &&
-          hasPermission(user, 'edit_patient_medical_history');
+        return hasPermission(user, 'edit_patient_medical_history');
       }
       if (requiredPermission === 'edit_dental_chart') {
-        return hasPermission(user, 'view_dental_chart') && hasPermission(user, 'edit_dental_chart');
+        return hasPermission(user, 'edit_dental_chart');
       }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -375,11 +372,10 @@ export function filterPatientCreationFieldsByPermission<T extends Partial<Patien
       if (!PATIENT_RECORD_FIELDS.has(field as keyof Patient)) return false;
       const requiredPermission = fieldPermissions[field as keyof Patient];
       if (requiredPermission === 'edit_patient_medical_history') {
-        return hasPermission(user, 'view_patient_medical_history') &&
-          hasPermission(user, 'edit_patient_medical_history');
+        return hasPermission(user, 'edit_patient_medical_history');
       }
       if (requiredPermission === 'edit_dental_chart') {
-        return hasPermission(user, 'view_dental_chart') && hasPermission(user, 'edit_dental_chart');
+        return hasPermission(user, 'edit_dental_chart');
       }
       return requiredPermission === undefined || hasPermission(user, requiredPermission);
     }),
@@ -403,11 +399,14 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
 
   const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance');
-  const canViewReferralLetters = hasPermission(user, 'view_referral_letters');
+  const canViewReferralLetters = hasPermission(user, 'view_referral_letters') ||
+    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
+    hasPermission(user, 'delete_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
-  const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history');
-  const canViewDentalChart = hasPermission(user, 'view_dental_chart');
+  const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history') ||
+    hasPermission(user, 'edit_patient_medical_history');
+  const canViewDentalChart = hasPermission(user, 'view_dental_chart') || hasPermission(user, 'edit_dental_chart');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
   const canViewAppointments = hasPermission(user, 'view_appointments') || hasPermission(user, 'create_appointments') || hasPermission(user, 'edit_appointments') ||
