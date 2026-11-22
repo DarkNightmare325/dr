@@ -25,11 +25,15 @@ import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { hasPermission } from '../utils/authorization';
+import { InsuranceSubmissionPrintPreview } from '../components/InsuranceSubmissionPrintPreview';
 
 export const InsurancePage: React.FC = () => {
   const {
     insurers,
     tariffs,
+    patients,
+    treatments,
+    clinicIdentity,
     insuranceReferralPatients,
     claims,
     insuranceReceipts,
@@ -75,6 +79,7 @@ export const InsurancePage: React.FC = () => {
         ? 'insurers'
         : 'tariffs';
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
+  const [selectedPrintBatchKey, setSelectedPrintBatchKey] = useState<string | null>(null);
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -781,8 +786,8 @@ export const InsurancePage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
                   <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatToman(batch.totalExpected)} ریال</span>
-                  <button type="button" disabled title="قالب چاپ پس از دریافت فایل نمونه شما اضافه می‌شود" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#41404E] bg-[#30313D] px-3 text-[11px] font-semibold text-[#B9B8C8] opacity-70 cursor-not-allowed">
-                    <Printer size={13} /> قالب فرم و چاپ
+                  <button type="button" onClick={() => setSelectedPrintBatchKey(selectedPrintBatchKey === batch.key ? null : batch.key)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5]">
+                    <Printer size={13} /> {selectedPrintBatchKey === batch.key ? 'بستن پیش‌نمایش' : 'پیش‌نمایش و چاپ'}
                   </button>
                 </div>
               </div>
@@ -819,6 +824,7 @@ export const InsurancePage: React.FC = () => {
                   </tfoot>
                 </table>
               </div>
+              {selectedPrintBatchKey === batch.key && <div className="border-t border-[#3D4050] p-3"><InsuranceSubmissionPrintPreview batch={batch} patients={patients} treatments={treatments} clinicIdentity={clinicIdentity} /></div>}
             </section>
           ))}
           {submissionHistory.length === 0 && (
