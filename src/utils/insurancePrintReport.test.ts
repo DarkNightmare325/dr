@@ -69,3 +69,23 @@ test('claim snapshots keep amounts populated when linked treatment amounts are r
   assert.equal(row.grossAmount, 2400);
   assert.equal(row.insuranceAmount, 1500);
 });
+
+
+test('legacy claims read gross amount from the performed treatment linked to the insurance billing child', () => {
+  const legacyClaim = makeClaim({
+    grossTreatmentAmount: undefined,
+    claimedAmount: 1700,
+    expectedInsuranceAmount: undefined,
+  });
+  const billing = {
+    id: 'billing-1', serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1',
+    grossAmount: 0, insuranceShare: 0,
+  } as TreatmentRecord;
+  const performed = {
+    id: 'performed-1', grossAmount: 2300, insuranceShare: 1200,
+  } as TreatmentRecord;
+
+  const [row] = buildInsuranceReferralPrintRows([legacyClaim], [] as Patient[], [billing, performed]);
+  assert.equal(row.grossAmount, 2300);
+  assert.equal(row.insuranceAmount, 1200);
+});
