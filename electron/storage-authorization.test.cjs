@@ -3984,10 +3984,28 @@ test('treatment record visibility and mutation permissions remain granular and c
   const insuranceOnly = { ...ordinary, id: 't-insurance-scope', isInsuranceOnly: true, insurerId: 'ins-1', referralLetterId: 'ref-1' };
   const rows = [ordinary, hidden, insuranceOnly];
 
-  assert.deepEqual(
-    JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['edit_treatments'] }, today)),
-    [],
-  );
+  const editOnlySession = {
+    role: 'doctor', permissions: ['access_treatments_page', 'edit_treatments'],
+  };
+  const editOnlyRows = JSON.parse(sanitizeTreatmentList(rows, editOnlySession, today));
+  assert.deepEqual(editOnlyRows.map(row => row.id), ['t-ordinary-scope']);
+  assert.equal(editOnlyRows[0].grossAmount, undefined);
+  assert.equal(editOnlyRows[0].insurerId, undefined);
+  const editOnlyResult = JSON.parse(mergeTreatments(
+    rows, [{ ...editOnlyRows[0], notes: 'updated without viewing treatment history' }],
+    editOnlySession, undefined, today,
+  ));
+  assert.equal(editOnlyResult.find(row => row.id === ordinary.id).notes, 'updated without viewing treatment history');
+  assert.equal(editOnlyResult.find(row => row.id === hidden.id).notes, hidden.notes);
+  assert.equal(editOnlyResult.find(row => row.id === insuranceOnly.id).notes, insuranceOnly.notes);
+
+  const deleteOnlySession = {
+    role: 'doctor', permissions: ['access_treatments_page', 'delete_treatments'],
+  };
+  const deleteOnlyRows = JSON.parse(sanitizeTreatmentList(rows, deleteOnlySession, today));
+  assert.deepEqual(deleteOnlyRows.map(row => row.id), ['t-ordinary-scope']);
+  const deletedOrdinary = JSON.parse(mergeTreatments(rows, [], deleteOnlySession, undefined, today));
+  assert.deepEqual(deletedOrdinary.map(row => row.id), ['t-hidden-scope', 't-insurance-scope']);
   assert.deepEqual(
     JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, today)).map(row => row.id),
     ['t-ordinary-scope'],

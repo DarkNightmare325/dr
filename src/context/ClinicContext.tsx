@@ -1894,31 +1894,37 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if ((changed.includes('discount') || changed.includes('discountReason')) && existing.discount > 0 &&
         !hasPermission(currentUser, 'manage_discounts')) return false;
 
-    const doctorId = updates.doctorId ?? existing.doctorId;
-    const doctor = staffList.find((member) => member.id === doctorId && member.role === 'doctor' && member.status === 'active');
-    if (!doctor) return false;
-    const assistantId = updates.assistantId === undefined ? existing.assistantId : updates.assistantId;
-    const assistant = assistantId
-      ? staffList.find((member) => member.id === assistantId && member.role === 'assistant' && member.status === 'active')
+    const doctorWasChanged = updates.doctorId !== undefined && updates.doctorId !== existing.doctorId;
+    const doctor = doctorWasChanged
+      ? staffList.find((member) => member.id === updates.doctorId && member.role === 'doctor' && member.status === 'active')
       : undefined;
-    if (assistantId && !assistant) return false;
+    if (doctorWasChanged && !doctor) return false;
+    const assistantWasChanged = Object.prototype.hasOwnProperty.call(updates, 'assistantId') &&
+      updates.assistantId !== existing.assistantId;
+    const assistant = assistantWasChanged && updates.assistantId
+      ? staffList.find((member) => member.id === updates.assistantId && member.role === 'assistant' && member.status === 'active')
+      : undefined;
+    if (assistantWasChanged && updates.assistantId && !assistant) return false;
 
+    const canViewTreatmentFinancials = hasPermission(currentUser, 'view_financial_balance');
     const grossAmount = updates.grossAmount ?? existing.grossAmount;
     const discount = updates.discount ?? existing.discount;
-    const patientShare = grossAmount - existing.insuranceShare;
+    const patientShare = canViewTreatmentFinancials ? grossAmount - existing.insuranceShare : existing.patientShare;
     const next: TreatmentRecord = {
       ...existing,
       ...updates,
-      doctorId: doctor.id,
-      doctorName: doctor.fullName,
-      assistantId: assistant?.id,
-      assistantName: assistant?.fullName,
-      grossAmount,
-      patientShare,
-      discount,
-      netPayable: (updates.isInsuranceOnly ?? existing.isInsuranceOnly) || existing.isFreeByZeroFranchise ? 0 : patientShare - discount,
-      isFullDiscount: patientShare > 0 && discount === patientShare,
-      discountReason: discount > 0 ? (updates.discountReason ?? existing.discountReason ?? '').trim() : undefined,
+      doctorId: doctorWasChanged ? doctor!.id : existing.doctorId,
+      doctorName: doctorWasChanged ? doctor!.fullName : existing.doctorName,
+      assistantId: assistantWasChanged ? assistant?.id : existing.assistantId,
+      assistantName: assistantWasChanged ? assistant?.fullName : existing.assistantName,
+      ...(canViewTreatmentFinancials ? {
+        grossAmount,
+        patientShare,
+        discount,
+        netPayable: (updates.isInsuranceOnly ?? existing.isInsuranceOnly) || existing.isFreeByZeroFranchise ? 0 : patientShare - discount,
+        isFullDiscount: patientShare > 0 && discount === patientShare,
+        discountReason: discount > 0 ? (updates.discountReason ?? existing.discountReason ?? '').trim() : undefined,
+      } : {}),
     };
 
     if (!next.serviceCode.trim() || !next.serviceName.trim() ||
@@ -1938,10 +1944,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     }
 
-    const balanceDelta = next.netPayable - existing.netPayable;
-    if (!Number.isSafeInteger(patient.balance + balanceDelta)) return false;
+    const balanceDelta = canViewTreatmentFinancials ? next.netPayable - existing.netPayable : 0;
+    if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
     setTreatments((previous) => previous.map((treatment) => treatment.id === treatmentId ? next : treatment));
-    if (balanceDelta !== 0) {
+    if (canViewTreatmentFinancials && balanceDelta !== 0) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
         ? { ...item, balance: item.balance + balanceDelta } : item));
       setActivePatient((previous) => previous?.id === patient.id
@@ -1966,12 +1972,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
-    if (!patient || !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
+    if (!patient) return false;
+    const canViewTreatmentFinancials = hasPermission(currentUser, 'view_financial_balance');
+    if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
     setTreatments((previous) => previous.filter((treatment) => treatment.id !== treatmentId));
-    setPatients((previous) => previous.map((item) => item.id === patient.id
-      ? { ...item, balance: item.balance - existing.netPayable } : item));
-    setActivePatient((previous) => previous?.id === patient.id
-      ? { ...previous, balance: previous.balance - existing.netPayable } : previous);
+    if (canViewTreatmentFinancials) {
+      setPatients((previous) => previous.map((item) => item.id === patient.id
+        ? { ...item, balance: item.balance - existing.netPayable } : item));
+      setActivePatient((previous) => previous?.id === patient.id
+        ? { ...previous, balance: previous.balance - existing.netPayable } : previous);
+    }
     logAuditEvent('ثبت درمان', 'حذف درمان ثبت‌شده', 'درمان آزاد حذف شد و اثر آن بر مانده پرونده اصلاح گردید.', treatmentId);
     return true;
   };

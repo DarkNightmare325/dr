@@ -7,6 +7,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Search,
+  Pencil,
+  Trash2,
   Check,
   X,
   AlertTriangle,
@@ -35,6 +37,8 @@ export const TreatmentsPage: React.FC = () => {
     treatments,
     claims,
     addTreatment,
+    updateTreatment,
+    deleteTreatment,
     staffList,
     insurers,
     tariffs,
@@ -52,6 +56,15 @@ export const TreatmentsPage: React.FC = () => {
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
   const [lookupResults, setLookupResults] = useState<Patient[]>([]);
+  const [editingTreatment, setEditingTreatment] = useState<TreatmentRecord | null>(null);
+  const [treatmentEditForm, setTreatmentEditForm] = useState({
+    serviceName: '', serviceCode: '', toothNumber: '', dateJalali: '',
+    time: '', doctorId: '', notes: '', grossAmount: '',
+  });
+  const canEditTreatmentRecords = hasPermission(currentUser, 'edit_treatments');
+  const canDeleteTreatmentRecords = hasPermission(currentUser, 'delete_treatments');
+  const canEditTreatmentFinancials = canViewFinancialBalance &&
+    hasPermission(currentUser, 'edit_treatment_financials');
 
   // Selected tooth
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
@@ -125,6 +138,72 @@ export const TreatmentsPage: React.FC = () => {
       setLookupResults([]);
       setLookupError(result.error || 'پرونده فعال بیمار پیدا نشد.');
     }
+  };
+
+  const beginEditTreatment = (treatment: TreatmentRecord) => {
+    setEditingTreatment(treatment);
+    setTreatmentEditForm({
+      serviceName: treatment.serviceName || '',
+      serviceCode: treatment.serviceCode || '',
+      toothNumber: String(treatment.toothNumber || ''),
+      dateJalali: treatment.dateJalali || '',
+      time: treatment.time || '',
+      doctorId: treatment.doctorId || '',
+      notes: treatment.notes || '',
+      grossAmount: Number.isSafeInteger(treatment.grossAmount) ? String(treatment.grossAmount) : '',
+    });
+  };
+
+  const handleSaveTreatmentEdit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingTreatment) return;
+    const updates: Partial<Pick<TreatmentRecord,
+      'serviceName' | 'serviceCode' | 'toothNumber' | 'dateJalali' | 'time' | 'doctorId' | 'notes' | 'grossAmount'
+    >> = {};
+    if (canEditTreatmentRecords) {
+      updates.serviceName = treatmentEditForm.serviceName.trim();
+      updates.serviceCode = treatmentEditForm.serviceCode.trim();
+      updates.toothNumber = Number(treatmentEditForm.toothNumber);
+      updates.dateJalali = treatmentEditForm.dateJalali.trim();
+      updates.time = treatmentEditForm.time.trim();
+      updates.doctorId = treatmentEditForm.doctorId;
+      updates.notes = treatmentEditForm.notes.trim();
+    }
+    const protectedTreatment = editingTreatment.insurerId === '__protected__' ||
+      Boolean(editingTreatment.insurerId || editingTreatment.isInsuranceOnly ||
+        editingTreatment.isFreeByZeroFranchise || editingTreatment.insuranceClaimBaseAmount ||
+        (editingTreatment.insuranceShare || 0) > 0);
+    if (canEditTreatmentFinancials && !protectedTreatment && treatmentEditForm.grossAmount.trim()) {
+      const amount = Number(treatmentEditForm.grossAmount.replace(/[,٬\s]/g, ''));
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        alert('مبلغ درمان باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+        return;
+      }
+      updates.grossAmount = amount;
+    }
+    if (!Object.keys(updates).length || !updateTreatment(editingTreatment.id, updates)) {
+      alert('ویرایش درمان انجام نشد؛ مجوزها یا اطلاعات واردشده را بررسی کنید.');
+      return;
+    }
+    setEditingTreatment(null);
+    alert('اطلاعات درمان با موفقیت اصلاح شد.');
+  };
+
+  const handleDeleteTreatmentRecord = (treatment: TreatmentRecord) => {
+    if (!canDeleteTreatmentRecords) return;
+    const protectedTreatment = treatment.insurerId === '__protected__' ||
+      Boolean(treatment.insurerId || treatment.isInsuranceOnly || treatment.isFreeByZeroFranchise ||
+        treatment.insuranceClaimBaseAmount || (treatment.insuranceShare || 0) > 0);
+    if (protectedTreatment || treatment.serviceRole === 'insurance_claim') {
+      alert('این درمان به اطلاعات بیمه یا سند مطالبه مرتبط است و از مسیر حذف عادی قابل حذف نیست.');
+      return;
+    }
+    if (!confirm(`درمان «${treatment.serviceName}» برای پرونده ${toPersianDigits(treatment.fileNumber)} حذف شود؟ مانده بیمار در Main Process به‌صورت امن اصلاح می‌شود.`)) return;
+    if (!deleteTreatment(treatment.id)) {
+      alert('حذف درمان انجام نشد؛ ممکن است رکورد محافظت‌شده باشد یا مانده قابل تطبیق نباشد.');
+      return;
+    }
+    alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
 
   const handleClearPatient = () => {
@@ -844,6 +923,96 @@ export const TreatmentsPage: React.FC = () => {
         </div>
       )}
 
+      {editingTreatment && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-[#30323E] pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش درمان</h3>
+                <p className="mt-1 text-[11px] text-[#B9B8C8]">
+                  {editingTreatment.patientName} · پرونده {toPersianDigits(editingTreatment.fileNumber)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setEditingTreatment(null)}
+                className="rounded-lg px-2 py-1 text-[#B9B8C8] hover:bg-[#343644]">بستن</button>
+            </div>
+            <form onSubmit={handleSaveTreatmentEdit} className="space-y-3 text-xs">
+              {canEditTreatmentRecords && (
+                <>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-[#B9B8C8]">عنوان خدمت
+                      <input value={treatmentEditForm.serviceName}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, serviceName: event.target.value }))}
+                        maxLength={160} required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                    </label>
+                    <label className="block text-[#B9B8C8]">کد خدمت
+                      <input value={treatmentEditForm.serviceCode}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, serviceCode: event.target.value }))}
+                        maxLength={80} required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-[#B9B8C8]">شماره دندان
+                      <input type="number" value={treatmentEditForm.toothNumber}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, toothNumber: event.target.value }))}
+                        min={11} max={85} required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                    </label>
+                    <label className="block text-[#B9B8C8]">پزشک انجام‌دهنده
+                      <select value={treatmentEditForm.doctorId}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, doctorId: event.target.value }))}
+                        required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]">
+                        <option value="">انتخاب پزشک</option>
+                        {treatmentEditForm.doctorId && !doctors.some(doctor => doctor.id === treatmentEditForm.doctorId) &&
+                          <option value={treatmentEditForm.doctorId}>{editingTreatment.doctorName || 'پزشک قبلی'}</option>}
+                        {doctors.map(doctor => <option key={doctor.id} value={doctor.id}>{doctor.fullName}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-[#B9B8C8]">تاریخ
+                      <input value={treatmentEditForm.dateJalali}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, dateJalali: event.target.value }))}
+                        dir="ltr" required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                    </label>
+                    <label className="block text-[#B9B8C8]">ساعت
+                      <input value={treatmentEditForm.time}
+                        onChange={event => setTreatmentEditForm(prev => ({ ...prev, time: event.target.value }))}
+                        dir="ltr" required
+                        className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                    </label>
+                  </div>
+                  <label className="block text-[#B9B8C8]">یادداشت
+                    <input value={treatmentEditForm.notes}
+                      onChange={event => setTreatmentEditForm(prev => ({ ...prev, notes: event.target.value }))}
+                      maxLength={1000}
+                      className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                  </label>
+                </>
+              )}
+              {canEditTreatmentFinancials && !editingTreatment.insurerId &&
+                !editingTreatment.isInsuranceOnly && !editingTreatment.isFreeByZeroFranchise && (
+                <label className="block text-[#B9B8C8]">مبلغ کل درمان (ریال)
+                  <input type="number" min={1} value={treatmentEditForm.grossAmount}
+                    onChange={event => setTreatmentEditForm(prev => ({ ...prev, grossAmount: event.target.value }))}
+                    className="mt-1 h-10 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-[#F4F3F8]" />
+                </label>
+              )}
+              <div className="flex justify-end gap-2 border-t border-[#30323E] pt-3">
+                <button type="button" onClick={() => setEditingTreatment(null)}
+                  className="rounded-xl border border-[#3D4050] px-4 py-2 text-[#B9B8C8]">انصراف</button>
+                <button type="submit"
+                  className="rounded-xl bg-[#367DC3] px-5 py-2 font-bold text-white">ذخیره تغییرات</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ===================== TREATMENTS HISTORY TABLE ===================== */}
       <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5">
         <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E] mb-3">
@@ -865,6 +1034,8 @@ export const TreatmentsPage: React.FC = () => {
                 {canViewFinancialBalance && <th className="py-2.5 font-medium">تخفیف</th>}
                 {canViewFinancialBalance && <th className="py-2.5 font-medium">سهم خالص بیمار</th>}
                 <th className="py-2.5 font-medium">تعرفه</th>
+                {(canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) &&
+                  <th className="py-2.5 font-medium text-center">عملیات</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
@@ -896,7 +1067,29 @@ export const TreatmentsPage: React.FC = () => {
                       )}
                     </td>
                   )}
-                  <td className="py-3 text-[#B9B8C8] text-[11px]">{t.tariffVersion}</td>
+                  <td className="py-3 text-[#B9B8C8] text-[11px]">{t.tariffVersion || '—'}</td>
+                  {(canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) && (
+                    <td className="py-3 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        {(canEditTreatmentRecords || (canEditTreatmentFinancials && t.insurerId !== '__protected__' && !t.insurerId)) && (
+                          <button type="button" onClick={() => beginEditTreatment(t)}
+                            className="rounded-lg p-1.5 text-[#59A7F5] hover:bg-[#343644]"
+                            title="ویرایش درمان">
+                            <Pencil size={14} />
+                          </button>
+                        )}
+                        {canDeleteTreatmentRecords && !t.insurerId && !t.isInsuranceOnly &&
+                          !t.isFreeByZeroFranchise && !(t.insuranceShare > 0) &&
+                          !t.insuranceClaimBaseAmount && (
+                          <button type="button" onClick={() => handleDeleteTreatmentRecord(t)}
+                            className="rounded-lg p-1.5 text-[#EF8B96] hover:bg-[#4A2932]"
+                            title="حذف درمان">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
