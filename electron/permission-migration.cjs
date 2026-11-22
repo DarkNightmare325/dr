@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = 15;
+const PERMISSION_SCHEMA_VERSION = 16;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 const KNOWN_PERMISSION_IDS = new Set(ALL_PERMISSION_IDS);
 const permissionPolicy = require('../shared/permission-policy.json');
@@ -41,7 +41,44 @@ function normalizePermissions(user) {
   if (user.role === 'software_support') return [];
 
   const source = Array.isArray(user.permissions) ? [...user.permissions] : [];
-  if ((user.permissionSchemaVersion ?? 0) < 8) {
+  const sourceSchemaVersion = user.permissionSchemaVersion ?? 0;
+  if (sourceSchemaVersion < PERMISSION_SCHEMA_VERSION) {
+    // Expand historical one-bit management grants before retiring them.
+    const legacyCrudExpansions = {
+      manage_tariffs: [
+        'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+        'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+        'delete_insurance_services', 'approve_insurance_services',
+      ],
+      manage_staff: ['view_staff', 'create_staff', 'edit_staff', 'delete_staff'],
+      manage_shifts: ['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'],
+      manage_inventory: [
+        'view_inventory', 'create_inventory_items', 'edit_inventory_items',
+        'delete_inventory_items', 'adjust_inventory', 'view_inventory_transactions',
+      ],
+      manage_installments: [
+        'view_installments', 'view_all_installments', 'view_patient_installments',
+        'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'pay_installments',
+      ],
+      manage_installments_restricted: ['pay_installments'],
+      manage_expenses: ['view_expenses', 'create_expenses'],
+    };
+    for (const [legacyPermission, expandedPermissions] of Object.entries(legacyCrudExpansions)) {
+      if (source.includes(legacyPermission)) source.push(...expandedPermissions);
+    }
+
+    // Previous renderer code implicitly granted these defaults to every
+    // accountant. Persist them once as explicit capabilities, not role bypasses.
+    if (user.role === 'accountant') {
+      source.push(
+        'view_dashboard',
+        'view_installments', 'view_all_installments', 'view_patient_installments',
+        'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'pay_installments',
+      );
+    }
+  }
+
+  if (sourceSchemaVersion < 8) {
     if (source.includes('void_payments') && !source.includes('delete_payments')) source.push('delete_payments');
     if (source.includes('edit_patients') && (source.includes('view_insurance') || source.includes('manage_tariffs'))) {
       source.push('create_referral_letters', 'edit_referral_letters');
@@ -68,8 +105,9 @@ function normalizePermissions(user) {
   // schema 11 enabled patient-directory reads; schema 12 added scoped ledger visibility;
   // schema 13 added the historical clinic-wide patient grant, patient printing
   // and assistant selection; schema 14 removed default national-ID visibility;
-  // schema 15 removes the legacy clinic-wide history grant. Explicit grants made
-  // after schema 15 are retained on subsequent migrations.
+  // schema 15 removes the legacy clinic-wide history grant; schema 16 expands
+  // legacy management aliases into explicit form/action grants. Explicit grants
+  // made after each migration are retained on subsequent migrations.
   if (user.role === 'receptionist') {
     const receptionistPermissions = [...permissions];
     if ((user.permissionSchemaVersion ?? 0) < 10) {

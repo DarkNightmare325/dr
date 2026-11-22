@@ -197,6 +197,86 @@ test('legacy patient editors without insurance access do not gain referral-lette
   assert.equal(store.users()[0].staffId, null);
 });
 
+test('schema 16 expands legacy management aliases into independent grants and removes the aliases', () => {
+  const legacy = makeStore([{
+    id: 'legacy-operators', username: 'legacy-operators', role: 'accountant',
+    isActive: true, passwordHash: 'unchanged-hash',
+    permissions: [
+      'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+      'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+    ],
+    permissionSchemaVersion: 15,
+  }]);
+  const result = migratePermissionSchema(legacy);
+  const permissions = new Set(legacy.users()[0].permissions);
+  assert.equal(result.version, 16);
+  for (const permission of [
+    'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+    'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
+    'delete_insurance_services', 'approve_insurance_services',
+    'view_staff', 'create_staff', 'edit_staff', 'delete_staff',
+    'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
+    'view_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items',
+    'adjust_inventory', 'view_inventory_transactions',
+    'view_installments', 'view_all_installments', 'view_patient_installments',
+    'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'pay_installments',
+    'view_expenses', 'create_expenses',
+  ]) assert.equal(permissions.has(permission), true, permission);
+  for (const alias of [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+  ]) assert.equal(permissions.has(alias), false, alias);
+  for (const unrelated of [
+    'view_insurance', 'submit_insurance_claims', 'receive_insurance_payments',
+    'view_payroll', 'edit_payroll', 'approve_payroll', 'export_inventory',
+  ]) assert.equal(permissions.has(unrelated), false, unrelated);
+  assert.equal(legacy.users()[0].passwordHash, 'unchanged-hash');
+  assert.equal(legacy.users()[0].permissionSchemaVersion, 16);
+});
+
+test('schema 16 preserves former accountant defaults as explicit permissions once', () => {
+  const legacy = makeStore([{
+    id: 'legacy-accountant', username: 'legacy-accountant', role: 'accountant',
+    isActive: true, passwordHash: 'unchanged-hash',
+    permissions: ['view_accounting'], permissionSchemaVersion: 15,
+  }]);
+  migratePermissionSchema(legacy);
+  const permissions = legacy.users()[0].permissions;
+  for (const permission of [
+    'view_dashboard', 'view_installments', 'view_all_installments', 'view_patient_installments',
+    'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'pay_installments',
+  ]) assert.equal(permissions.includes(permission), true, permission);
+  assert.equal(permissions.includes('manage_installments'), false);
+});
+
+test('schema 16 does not re-expand aliases or infer grants from already migrated roles', () => {
+  const current = makeStore([{
+    id: 'current-accountant', username: 'current-accountant', role: 'accountant',
+    isActive: true, passwordHash: 'unchanged-hash',
+    permissions: ['view_accounting'], permissionSchemaVersion: 16,
+  }]);
+  const result = migratePermissionSchema(current);
+  assert.equal(result.changed, false);
+  assert.deepEqual(current.users()[0].permissions, ['view_accounting']);
+});
+
+test('retired CRUD management aliases are non-delegable and absent from role templates', () => {
+  const registry = require('../shared/permission-registry.json');
+  const protectedIds = new Set([
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ]);
+  for (const permission of [
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+  ]) assert.equal(protectedIds.has(permission), true, permission);
+  for (const permission of registry.roleTemplates.accountant) {
+    assert.ok(registry.permissions[permission]);
+    assert.equal(protectedIds.has(permission), false, permission);
+  }
+});
+
 test('migration is idempotent and does not rewrite users after current schema version', () => {
   const store = makeStore([{
     id: 'doctor-1',
@@ -312,7 +392,7 @@ test('schema 15 removes legacy national-ID and clinic-wide patient grants', () =
 
   const result = migratePermissionSchema(store);
   const user = store.users()[0];
-  assert.equal(result.version, 15);
+  assert.equal(result.version, PERMISSION_SCHEMA_VERSION);
   assert.equal(user.permissions.includes('view_dashboard'), false);
   assert.equal(user.permissions.includes('view_national_id'), false);
   assert.equal(user.permissions.includes('view_patients'), true);
@@ -325,7 +405,7 @@ test('schema 15 removes legacy national-ID and clinic-wide patient grants', () =
   assert.equal(user.permissions.includes('view_all_installments'), false);
   assert.equal(user.permissions.includes('view_patient_installments'), false);
   assert.equal(user.passwordHash, 'unchanged-hash');
-  assert.equal(user.permissionSchemaVersion, 15);
+  assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 test('schema 15 keeps directory, print and assistant selection without broad history or accounting access', () => {
@@ -348,7 +428,7 @@ test('schema 15 keeps directory, print and assistant selection without broad his
   assert.equal(user.permissions.includes('view_all_patients'), false);
   assert.equal(user.permissions.includes('print_patients'), true);
   assert.equal(user.permissions.includes('select_assistants'), true);
-  assert.equal(user.permissionSchemaVersion, 15);
+  assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
   assert.equal(user.passwordHash, 'unchanged-hash');
 });
 
@@ -362,7 +442,7 @@ test('schema 15 does not re-grant manually revoked receptionist permissions afte
   migratePermissionSchema(store);
   const user = store.users()[0];
   assert.deepEqual(user.permissions, ['view_patients']);
-  assert.equal(user.permissionSchemaVersion, 15);
+  assert.equal(user.permissionSchemaVersion, PERMISSION_SCHEMA_VERSION);
 });
 
 
@@ -379,7 +459,7 @@ test('schema 15 removes the legacy clinic-wide patient grant but preserves later
   const explicitlyGrantedStore = makeStore([{
     id: 'receptionist-explicit-wide', username: 'reception-explicit-wide', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
-    permissions: ['view_patients', 'view_all_patients'], permissionSchemaVersion: 15,
+    permissions: ['view_patients', 'view_all_patients'], permissionSchemaVersion: 16,
   }]);
   migratePermissionSchema(explicitlyGrantedStore);
   assert.deepEqual(explicitlyGrantedStore.users()[0].permissions, ['view_patients', 'view_all_patients']);
@@ -389,7 +469,7 @@ test('schema 15 retains national-ID visibility only when explicitly granted afte
   const store = makeStore([{
     id: 'receptionist-explicit-id', username: 'reception-explicit-id', role: 'receptionist',
     isActive: true, passwordHash: 'unchanged-hash',
-    permissions: ['view_patients', 'view_national_id'], permissionSchemaVersion: 15,
+    permissions: ['view_patients', 'view_national_id'], permissionSchemaVersion: 16,
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, ['view_patients', 'view_national_id']);

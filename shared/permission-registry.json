@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -811,7 +811,6 @@
       "view_accounting",
       "view_expenses",
       "create_expenses",
-      "manage_expenses",
       "settle_doctors",
       "view_payroll",
       "view_all_installments",

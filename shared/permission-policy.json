@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -16,7 +16,14 @@
     "manage_document_templates",
     "edit_expenses",
     "delete_expenses",
-    "approve_expenses"
+    "approve_expenses",
+    "manage_tariffs",
+    "manage_staff",
+    "manage_shifts",
+    "manage_inventory",
+    "manage_installments",
+    "manage_installments_restricted",
+    "manage_expenses"
   ],
   "systemOnly": [
     "record_audit_events"
