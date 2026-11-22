@@ -1314,7 +1314,7 @@
 :root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)[class*="border-white/"] {
   border-color: var(--border) !important;
 }
-:root[data-theme='midnight-lavender'] .app-auth-screen :not(.app-window-frame):not(.app-window-frame *)
-:is([class~="text-white"],[class*="text-white/"],[class~="text-[#F4F3F8]"]):not(button):not(button *) {
+:root[data-theme='midnight-lavender'] .app-auth-screen
+:is([class~="text-white"],[class*="text-white/"],[class~="text-[#F4F3F8]"]):not(.app-window-frame):not(.app-window-frame *):not(button):not(button *) {
   color: var(--text-primary) !important;
 }
