@@ -412,7 +412,9 @@ export const TreatmentsPage: React.FC = () => {
               value={lookupQuery}
               onChange={(e) => { setLookupQuery(e.target.value); setActivePatient(null); setLookupError(''); setLookupResults([]); }}
               onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
-              placeholder="شماره پرونده، کد ملی یا نام بیمار..."
+              placeholder={hasPermission(currentUser, 'view_patients') && hasPermission(currentUser, 'view_national_id')
+                ? "شماره پرونده، کد ملی یا نام بیمار..."
+                : "شماره پرونده یا نام بیمار..."}
               className="w-full sm:w-[220px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button

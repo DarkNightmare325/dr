@@ -1793,16 +1793,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? [newTreatment, insuranceBillingTreatment, ...prev]
       : [newTreatment, ...prev]);
 
-    // Update patient balance & last visit
+    // Main derives the authoritative patient-ledger delta from this treatment.
+    // Never do arithmetic with a balance that IPC deliberately redacted.
     const treatmentDate = getCurrentJalaliDate();
+    const canViewPatientLedgerBalance = hasPermission(currentUser, 'view_financial_balance') ||
+      hasPermission(currentUser, 'view_patient_payment_balance');
     setPatients((prev) => prev.map((item) => item.id === patient.id ? {
       ...item,
-      balance: item.balance + tData.netPayable,
+      ...(canViewPatientLedgerBalance
+        ? { balance: (item.balance ?? 0) + tData.netPayable }
+        : {}),
       lastVisitJalali: treatmentDate,
     } : item));
     setActivePatient((prev) => prev?.id === patient.id ? {
       ...prev,
-      balance: prev.balance + tData.netPayable,
+      ...(canViewPatientLedgerBalance
+        ? { balance: (prev.balance ?? 0) + tData.netPayable }
+        : {}),
       lastVisitJalali: treatmentDate,
     } : prev);
 

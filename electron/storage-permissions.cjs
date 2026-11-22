@@ -23,7 +23,7 @@ const KEY_PERMISSIONS = Object.freeze({
   features: { read: ['manage_features'], write: ['manage_features'], allowAuthenticatedRead: true },
   audit: { read: ['view_audit', 'export_audit'], write: ['record_audit_events'], allowAuthenticatedWrite: true },
   options: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
-  workday: { read: ['view_dashboard', 'close_workday', 'reopen_workday'], write: ['close_workday', 'reopen_workday'], allowAuthenticatedRead: true },
+  workday: { read: ['view_dashboard', 'close_workday', 'reopen_workday', 'create_treatments'], write: ['close_workday', 'reopen_workday'], allowAuthenticatedRead: true },
   identity: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
   users: { read: ['view_users'], write: [] },
 });

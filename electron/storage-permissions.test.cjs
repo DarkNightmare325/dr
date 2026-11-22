@@ -672,3 +672,10 @@ test('patient delete is accepted as an independent patient-form write operation'
   assert.equal(hasKeyPermission(deletionOperator, 'payments', 'write'), false);
   assert.equal(hasKeyPermission(deletionOperator, 'insurers', 'write'), false);
 });
+
+
+test('treatment creation can read current workday state without getting workday management permissions', () => {
+  const creator = { role: 'doctor', permissions: ['access_treatments_page', 'create_treatments'] };
+  assert.equal(hasKeyPermission(creator, 'workday', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'workday', 'write'), false);
+});
