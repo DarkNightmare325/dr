@@ -62,8 +62,7 @@ export const InsurancePage: React.FC = () => {
   const canViewInsurerDirectory = hasPermission(currentUser, 'view_insurance') ||
     canCreateInsurers || canEditInsurers || canDeleteInsurers || canApproveInsurers ||
     canSubmitInsuranceClaims || canApproveInsuranceClaims || canReceiveInsurancePayments;
-  const canViewTariffDirectory = hasPermission(currentUser, 'view_insurance') ||
-    hasPermission(currentUser, 'view_tariffs') || canViewInsuranceServices ||
+  const canViewTariffDirectory = hasPermission(currentUser, 'view_tariffs') || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
