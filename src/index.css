@@ -1286,6 +1286,11 @@
 }
 
 
+/* White-alpha borders were designed for dark cards; use the theme border on light setup cards. */
+:root[data-theme]:not([data-theme='dark']) .app-auth-screen [class*="border-white/"] {
+  border-color: var(--border) !important;
+}
+
 /* Full-screen authentication/setup surfaces use the chosen palette too.
    Keep the native window title strip dark in the navy theme. */
 :root[data-theme='midnight-lavender'] .app-auth-screen {
