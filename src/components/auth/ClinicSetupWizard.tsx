@@ -4,6 +4,7 @@ import { useClinic } from '../../context/ClinicContext';
 import { Permission, Staff, UserRole } from '../../types';
 import permissionRegistry from '../../../shared/permission-registry.json';
 import { canAssignPermission, getPermissionAssignmentRestriction } from '../../utils/authorization';
+import { PermissionCrudMatrix, RESOURCE_CRUD_PERMISSION_KEYS } from './PermissionCrudMatrix';
 import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId, formatCurrencyWithCommas } from '../../utils/jalali';
 import { isValidJalaliDate } from '../../utils/financialValidation';
 
@@ -111,6 +112,13 @@ for (const [key, definition] of Object.entries(permissionRegistry.permissions)) 
   group.items.push({ key: key as Permission, label });
   existingPermissionKeys.add(key as Permission);
 }
+
+const specialPermissionGroups = permissionGroups
+  .map(group => ({
+    ...group,
+    items: group.items.filter(item => !RESOURCE_CRUD_PERMISSION_KEYS.has(item.key)),
+  }))
+  .filter(group => group.items.length > 0);
 type EmployeeRole = Exclude<UserRole, 'software_support' | 'manager'>;
 const roleTemplates = permissionRegistry.roleTemplates as Partial<Record<EmployeeRole, Permission[]>>;
 const getRoleTemplate = (employeeRole: EmployeeRole): Permission[] =>
@@ -377,8 +385,15 @@ export const ClinicSetupWizard: React.FC = () => {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-bold">مجوزهای اولیه حساب</h3><span className="text-[10px] text-[#A8A8B8]">{permissions.length} از {permissionCount}</span></div>
                     <p className="text-[10px] text-[#A8A8B8]">نقش فقط الگوی شروع است؛ مدیر بعداً می‌تواند مجوزها را تغییر دهد.</p>
+                    <PermissionCrudMatrix
+                      selectedPermissions={permissions}
+                      onTogglePermission={(permission) => setPermissions(previous => previous.includes(permission)
+                        ? previous.filter(key => key !== permission)
+                        : [...previous, permission])}
+                      compact
+                    />
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {permissionGroups.map(group => <div key={group.title} className="rounded-lg bg-[#1E202A] p-3 space-y-2">
+                      {specialPermissionGroups.map(group => <div key={group.title} className="rounded-lg bg-[#1E202A] p-3 space-y-2">
                         <h4 className="text-[11px] font-bold text-[#A78BFA]">{group.title}</h4>
                         {group.items.map(item => {
                           const restriction = getPermissionAssignmentRestriction(item.key);
