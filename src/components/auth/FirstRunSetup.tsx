@@ -43,7 +43,7 @@ export const FirstRunSetup: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center p-5 bg-[#10131D]">
+    <div className="app-auth-screen min-h-full flex items-center justify-center p-5 bg-[#10131D]">
       <form onSubmit={handleSubmit} className="w-full max-w-2xl rounded-[28px] border border-white/10 bg-[#202431] p-7 sm:p-10 shadow-[0_28px_90px_rgba(0,0,0,.42)] space-y-6">
         <div className="flex items-center gap-3">
           <div className="h-12 w-12 rounded-2xl bg-[#8B5CF6]/15 text-[#A78BFA] flex items-center justify-center"><Stethoscope size={25} /></div>
