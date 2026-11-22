@@ -556,3 +556,41 @@ test('patient appointment reads require an opened patient record and appointment
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['view_appointments', 'create_appointments'] }, 'appointments', 'write'), false);
   assert.equal(hasKeyPermission({ role: 'assistant', permissions: ['access_appointments_page', 'view_appointments', 'create_appointments'] }, 'appointments', 'write'), true);
 });
+
+
+test('form CRUD permissions are independent and classify actual record changes', () => {
+  const { FORM_OPERATION_PERMISSIONS, getFormChangeOperations, hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const user = { role: 'receptionist', permissions: ['create_appointments'] };
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.appointments.create, ['create_appointments']);
+  assert.equal(hasFormOperationPermission(user, 'appointments', 'create'), true);
+  assert.equal(hasFormOperationPermission(user, 'appointments', 'update'), false);
+  assert.equal(hasFormOperationPermission(user, 'appointments', 'delete'), false);
+  assert.deepEqual(getFormChangeOperations('appointments', '[]', '[{"id":"a"}]'), ['create']);
+  assert.deepEqual(getFormChangeOperations('appointments', '[{"id":"a","status":"new"}]', '[{"id":"a","status":"done"}]'), ['update']);
+  assert.deepEqual(getFormChangeOperations('appointments', '[{"id":"a"}]', '[]'), ['delete']);
+  assert.deepEqual(getFormChangeOperations('appointments', '[{"id":"a"}]', '[{"id":"a"}]'), []);
+});
+
+test('derived patient ledger balances do not masquerade as patient-form edits', () => {
+  const { getFormChangeOperations } = require('./storage-permissions.cjs');
+  assert.deepEqual(
+    getFormChangeOperations('patients',
+      '[{"id":"p1","name":"Sara","balance":100,"installmentBalance":50}]',
+      '[{"id":"p1","name":"Sara","balance":80,"installmentBalance":30}]'),
+    [],
+  );
+  assert.deepEqual(
+    getFormChangeOperations('patients',
+      '[{"id":"p1","name":"Sara","balance":100}]',
+      '[{"id":"p1","name":"Mary","balance":100}]'),
+    ['update'],
+  );
+});
+
+test('a form grant does not grant CRUD operations on related forms', () => {
+  const { hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const treatmentCreator = { role: 'doctor', permissions: ['create_treatments'] };
+  assert.equal(hasFormOperationPermission(treatmentCreator, 'treatments', 'create'), true);
+  assert.equal(hasFormOperationPermission(treatmentCreator, 'insurers', 'update'), false);
+  assert.equal(hasFormOperationPermission(treatmentCreator, 'claims', 'create'), false);
+});
