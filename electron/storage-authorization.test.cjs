@@ -4264,3 +4264,20 @@ test('legacy claim zero-value normalization does not invalidate unchanged histor
     { claimsRaw: [oldClaim], receiptsRaw: [oldReceipt], treatmentsRaw: [billing] },
   ), /وصول ثبت‌شده بیمه نمی‌تواند/);
 });
+
+
+test('view_insurance does not grant tariff-list access', () => {
+  const tariffs = [{
+    id: 'tar-insurance-only', insuranceId: 'ins-1', tariffType: 'insurance',
+    serviceCode: 'S-1', serviceName: 'Service', freePrice: 1000, contractPrice: 800,
+    insuranceShare: 600, patientShare: 200, version: 'V1', isActive: true,
+  }];
+  assert.deepEqual(JSON.parse(sanitizeTariffList(tariffs, {
+    role: 'insurance_manager', permissions: ['view_insurance'],
+  })), []);
+  const tariffViewer = JSON.parse(sanitizeTariffList(tariffs, {
+    role: 'insurance_manager', permissions: ['view_tariffs'],
+  }));
+  assert.equal(tariffViewer.length, 1);
+  assert.equal(tariffViewer[0].insuranceShare, 600);
+});
