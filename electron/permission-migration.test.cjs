@@ -61,7 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the clean schema 18 rebuild', () => {
+test('schema 17 rollout assignments are all cleared before the schema 19 hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -80,7 +80,7 @@ test('schema 17 rollout assignments are all cleared before the clean schema 18 r
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
   const flattened = [];
   const visit = node => {
-    flattened.push(node.permission);
+    if (typeof node.permission === 'string') flattened.push(node.permission);
     (node.children || []).forEach(visit);
   };
   Object.values(registry.permissionTree).forEach(visit);
@@ -153,7 +153,7 @@ test('invalid future schema versions are rejected without rewriting users', () =
   assert.equal(JSON.stringify(store.users()), before);
 });
 
-test('schema 18 clears a legacy leaf grant rather than carrying it into the rebuilt page', () => {
+test('pre-v18 migration clears a legacy leaf grant rather than carrying it into the rebuilt page', () => {
   const store = makeStore([{
     id: 'nested-user', username: 'nested', role: 'doctor', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 17,
