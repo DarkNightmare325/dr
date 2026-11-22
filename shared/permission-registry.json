@@ -1,5 +1,5 @@
 {
-  "version": 18,
+  "version": 19,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -955,8 +955,33 @@
                           "permission": "print_dental_chart"
                         }
                       ]
+                    },
+                    {
+                      "id": "edit_dental_chart",
+                      "label": "ویرایش سیستم",
+                      "permission": "edit_dental_chart"
                     }
                   ]
+                },
+                {
+                  "id": "medical-history-edit",
+                  "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
+                  "permission": "edit_patient_medical_history"
+                },
+                {
+                  "id": "referral-create",
+                  "label": "ثبت معرفی‌نامه بیمه",
+                  "permission": "create_referral_letters"
+                },
+                {
+                  "id": "referral-edit",
+                  "label": "ویرایش معرفی‌نامه بیمه",
+                  "permission": "edit_referral_letters"
+                },
+                {
+                  "id": "referral-delete",
+                  "label": "حذف معرفی‌نامه بیمه",
+                  "permission": "delete_referral_letters"
                 }
               ]
             },
@@ -982,31 +1007,6 @@
           "id": "delete_patients",
           "label": "حذف پرونده بیمار",
           "permission": "delete_patients"
-        },
-        {
-          "id": "medical-history-edit",
-          "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
-          "permission": "edit_patient_medical_history"
-        },
-        {
-          "id": "referral-create",
-          "label": "ثبت معرفی‌نامه بیمه",
-          "permission": "create_referral_letters"
-        },
-        {
-          "id": "referral-edit",
-          "label": "ویرایش معرفی‌نامه بیمه",
-          "permission": "edit_referral_letters"
-        },
-        {
-          "id": "referral-delete",
-          "label": "حذف معرفی‌نامه بیمه",
-          "permission": "delete_referral_letters"
-        },
-        {
-          "id": "edit_dental_chart",
-          "label": "ویرایش سیستم",
-          "permission": "edit_dental_chart"
         }
       ]
     },
@@ -1053,28 +1053,28 @@
                   "permission": "approve_appointments"
                 }
               ]
+            },
+            {
+              "id": "create_appointments",
+              "label": "ایجاد نوبت‌ها",
+              "permission": "create_appointments"
+            },
+            {
+              "id": "edit_appointments",
+              "label": "ویرایش نوبت‌ها",
+              "permission": "edit_appointments"
+            },
+            {
+              "id": "cancel_appointments",
+              "label": "دسترسی نوبت‌ها",
+              "permission": "cancel_appointments"
+            },
+            {
+              "id": "delete_appointments",
+              "label": "حذف نوبت‌ها",
+              "permission": "delete_appointments"
             }
           ]
-        },
-        {
-          "id": "create_appointments",
-          "label": "ایجاد نوبت‌ها",
-          "permission": "create_appointments"
-        },
-        {
-          "id": "edit_appointments",
-          "label": "ویرایش نوبت‌ها",
-          "permission": "edit_appointments"
-        },
-        {
-          "id": "cancel_appointments",
-          "label": "دسترسی نوبت‌ها",
-          "permission": "cancel_appointments"
-        },
-        {
-          "id": "delete_appointments",
-          "label": "حذف نوبت‌ها",
-          "permission": "delete_appointments"
         }
       ]
     },
@@ -1233,28 +1233,28 @@
                   "permission": "view_all_payments"
                 }
               ]
+            },
+            {
+              "id": "create_payments",
+              "label": "ایجاد پرداخت‌ها",
+              "permission": "create_payments"
+            },
+            {
+              "id": "edit_payments",
+              "label": "ویرایش پرداخت‌ها",
+              "permission": "edit_payments"
+            },
+            {
+              "id": "delete_payments",
+              "label": "حذف پرداخت‌ها",
+              "permission": "delete_payments"
+            },
+            {
+              "id": "create_zero_discount_receipts",
+              "label": "ثبت رسید صفر با دلیل تخفیف",
+              "permission": "create_zero_discount_receipts"
             }
           ]
-        },
-        {
-          "id": "create_payments",
-          "label": "ایجاد پرداخت‌ها",
-          "permission": "create_payments"
-        },
-        {
-          "id": "edit_payments",
-          "label": "ویرایش پرداخت‌ها",
-          "permission": "edit_payments"
-        },
-        {
-          "id": "delete_payments",
-          "label": "حذف پرداخت‌ها",
-          "permission": "delete_payments"
-        },
-        {
-          "id": "create_zero_discount_receipts",
-          "label": "ثبت رسید صفر با دلیل تخفیف",
-          "permission": "create_zero_discount_receipts"
         }
       ]
     },
@@ -1277,6 +1277,16 @@
                   "permission": "manage_installments_restricted"
                 }
               ]
+            },
+            {
+              "id": "create_installment_plans",
+              "label": "ایجاد اقساط",
+              "permission": "create_installment_plans"
+            },
+            {
+              "id": "pay_installments",
+              "label": "پرداخت اقساط",
+              "permission": "pay_installments"
             }
           ]
         },
@@ -1310,28 +1320,18 @@
                   "permission": "manage_installments"
                 }
               ]
+            },
+            {
+              "id": "edit_installment_plans",
+              "label": "ویرایش اقساط",
+              "permission": "edit_installment_plans"
+            },
+            {
+              "id": "void_installment_plans",
+              "label": "دسترسی اقساط",
+              "permission": "void_installment_plans"
             }
           ]
-        },
-        {
-          "id": "create_installment_plans",
-          "label": "ایجاد اقساط",
-          "permission": "create_installment_plans"
-        },
-        {
-          "id": "pay_installments",
-          "label": "پرداخت اقساط",
-          "permission": "pay_installments"
-        },
-        {
-          "id": "edit_installment_plans",
-          "label": "ویرایش اقساط",
-          "permission": "edit_installment_plans"
-        },
-        {
-          "id": "void_installment_plans",
-          "label": "دسترسی اقساط",
-          "permission": "void_installment_plans"
         }
       ]
     },
@@ -1438,23 +1438,23 @@
                   "permission": "receive_insurance_payments"
                 }
               ]
+            },
+            {
+              "id": "create_insurance",
+              "label": "ایجاد بیمه",
+              "permission": "create_insurance"
+            },
+            {
+              "id": "edit_insurance",
+              "label": "ویرایش بیمه",
+              "permission": "edit_insurance"
+            },
+            {
+              "id": "delete_insurance",
+              "label": "حذف بیمه",
+              "permission": "delete_insurance"
             }
           ]
-        },
-        {
-          "id": "create_insurance",
-          "label": "ایجاد بیمه",
-          "permission": "create_insurance"
-        },
-        {
-          "id": "edit_insurance",
-          "label": "ویرایش بیمه",
-          "permission": "edit_insurance"
-        },
-        {
-          "id": "delete_insurance",
-          "label": "حذف بیمه",
-          "permission": "delete_insurance"
         }
       ]
     },
@@ -1556,23 +1556,23 @@
                   "permission": "select_assistants"
                 }
               ]
+            },
+            {
+              "id": "create_staff",
+              "label": "ایجاد کارکنان",
+              "permission": "create_staff"
+            },
+            {
+              "id": "edit_staff",
+              "label": "ویرایش کارکنان",
+              "permission": "edit_staff"
+            },
+            {
+              "id": "delete_staff",
+              "label": "حذف کارکنان",
+              "permission": "delete_staff"
             }
           ]
-        },
-        {
-          "id": "create_staff",
-          "label": "ایجاد کارکنان",
-          "permission": "create_staff"
-        },
-        {
-          "id": "edit_staff",
-          "label": "ویرایش کارکنان",
-          "permission": "edit_staff"
-        },
-        {
-          "id": "delete_staff",
-          "label": "حذف کارکنان",
-          "permission": "delete_staff"
         }
       ]
     },
@@ -1692,23 +1692,23 @@
                   "permission": "view_inventory_transactions"
                 }
               ]
+            },
+            {
+              "id": "create_inventory_items",
+              "label": "ایجاد انبار",
+              "permission": "create_inventory_items"
+            },
+            {
+              "id": "edit_inventory_items",
+              "label": "ویرایش انبار",
+              "permission": "edit_inventory_items"
+            },
+            {
+              "id": "delete_inventory_items",
+              "label": "حذف انبار",
+              "permission": "delete_inventory_items"
             }
           ]
-        },
-        {
-          "id": "create_inventory_items",
-          "label": "ایجاد انبار",
-          "permission": "create_inventory_items"
-        },
-        {
-          "id": "edit_inventory_items",
-          "label": "ویرایش انبار",
-          "permission": "edit_inventory_items"
-        },
-        {
-          "id": "delete_inventory_items",
-          "label": "حذف انبار",
-          "permission": "delete_inventory_items"
         }
       ]
     },

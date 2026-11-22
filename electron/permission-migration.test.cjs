@@ -208,3 +208,30 @@ test('selecting a CRUD action does not implicitly grant the separate view operat
   assert.ok(deletePayment.includes('delete_payments'));
   assert.equal(deletePayment.includes('view_payments'), false);
 });
+
+
+test('CRUD action selection grants page entry without granting the separate form-view operation', () => {
+  const createAppointment = normalizePermissionSelection(['create_appointments']);
+  assert.ok(createAppointment.includes('access_appointments_page'));
+  assert.ok(createAppointment.includes('create_appointments'));
+  assert.equal(createAppointment.includes('view_appointments'), false);
+
+  const editTreatment = normalizePermissionSelection(['edit_treatments']);
+  assert.ok(editTreatment.includes('access_treatments_page'));
+  assert.ok(editTreatment.includes('edit_treatments'));
+  assert.equal(editTreatment.includes('view_treatments'), false);
+
+  const deletePayment = normalizePermissionSelection(['delete_payments']);
+  assert.ok(deletePayment.includes('access_payments_page'));
+  assert.ok(deletePayment.includes('delete_payments'));
+  assert.equal(deletePayment.includes('view_payments'), false);
+
+  const editMedicalHistory = normalizePermissionSelection(['edit_patient_medical_history']);
+  assert.ok(editMedicalHistory.includes('access_patients_page'));
+  assert.ok(editMedicalHistory.includes('open_patient_record'));
+  assert.equal(editMedicalHistory.includes('view_patient_medical_history'), false);
+
+  const payInstallment = normalizePermissionSelection(['pay_installments']);
+  assert.equal(payInstallment.includes('view_patient_installments'), false);
+  assert.ok(payInstallment.includes('pay_installments'));
+});

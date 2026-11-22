@@ -41,7 +41,18 @@ function createClinicStorageSetManyHandler({
   return (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
+  const domainAuthorizedFormKeys = new Set([
+    'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
+    'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses',
+    'staff', 'inventory', 'inventory_tx', 'doctor_commission_payments',
+    'users', 'audit',
+  ]);
   for (const key of Object.keys(values)) {
+    // Rich collections have dedicated Main-process mergers which classify create,
+    // edit, delete, redacted projections, and linked side effects at record level.
+    // A second generic preflight would mistake a linked claim or redacted row for
+    // a separate user-initiated CRUD action.
+    if (domainAuthorizedFormKeys.has(key)) continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     for (const change of changes) {
       // Omitted rows are not an instruction by themselves: restricted readers
