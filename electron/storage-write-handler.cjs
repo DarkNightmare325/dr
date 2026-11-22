@@ -1,6 +1,6 @@
 'use strict';
 
-const { hasKeyPermission } = require('./storage-permissions.cjs');
+const { hasKeyPermission, getFormChangeOperations, hasFormOperationPermission } = require('./storage-permissions.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { MANAGER_PERMISSIONS } = require('./auth-service.cjs');
 const {
@@ -41,7 +41,15 @@ function createClinicStorageSetManyHandler({
   return (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
-  for (const key of Object.keys(values)) if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+  for (const key of Object.keys(values)) {
+    const changedOperations = getFormChangeOperations(key, store.getItem(key), values[key]);
+    for (const operation of changedOperations) {
+      if (!hasFormOperationPermission(session, key, operation)) {
+        const operationLabel = operation === 'create' ? 'ایجاد' : operation === 'update' ? 'ویرایش' : 'حذف';
+        throw new Error('مجوز ' + operationLabel + ' در فرم «' + key + '» وجود ندارد.');
+      }
+    }
+  }
   let installmentBalanceDeltas = new Map();
   let restrictedInstallmentPaymentDeltas = new Map();
   let restrictedInstallmentValidationPayments;
