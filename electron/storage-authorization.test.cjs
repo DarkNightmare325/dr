@@ -996,7 +996,7 @@ test('payroll adjustment creation and approval require separate permissions', ()
   assert.throws(() => mergeStaffUpdates(appended, [staffMember({ payrollAdjustments: [payrollDeduction({ deductFromSalary: true, reason: 'تغییر شرح' })] })], approvalOnly), /فیش حقوقی پس از ثبت قابل ویرایش نیست/);
 });
 
-test('staff management cannot read or change payroll configuration, bank data, or salary payments', () => {
+test('payroll operation permissions do not grant full payroll roster or salary-history reads', () => {
   const original = [staffMember()];
   const staffManager = { role: 'receptionist', permissions: ['view_staff', 'edit_staff'] };
   const attempted = [staffMember({
@@ -1102,8 +1102,13 @@ test('staff directory does not expose payroll, commission, or bank details by de
   assert.equal(restricted.payrollAdjustments, undefined);
   assert.equal(restricted.payrollPayments, undefined);
 
+  for (const permission of ['manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll']) {
+    assert.deepEqual(JSON.parse(sanitizeStaffList([member], {
+      role: 'accountant', permissions: [permission],
+    })), [], `${permission} must not grant full payroll roster reads`);
+  }
   const [payrollAuthorized] = JSON.parse(sanitizeStaffList([member], {
-    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+    role: 'accountant', permissions: ['view_payroll'],
   }));
   assert.equal(payrollAuthorized.baseRate, 250000);
   assert.deepEqual(payrollAuthorized.payrollAdjustments, member.payrollAdjustments);
@@ -1134,10 +1139,10 @@ test('staff payroll visibility requires staff management or doctor settlement pe
   }));
   assert.deepEqual(settlement, { ...member, nationalId: '' });
   const [payrollOnly] = JSON.parse(sanitizeStaffList([member], {
-    role: 'accountant', permissions: ['manage_payroll_adjustments'],
+    role: 'accountant', permissions: ['view_payroll'],
   }));
   assert.equal(payrollOnly.baseRate, 300000);
-  assert.equal(payrollOnly.bankInfo, undefined);
+  assert.equal(payrollOnly.bankInfo, 'bank-details');
   assert.equal(payrollOnly.nationalId, '');
   const [management] = JSON.parse(sanitizeStaffList([member], {
     role: 'manager',
