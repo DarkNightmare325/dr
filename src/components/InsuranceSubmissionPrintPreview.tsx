@@ -28,7 +28,7 @@ export const InsuranceSubmissionPrintPreview: React.FC<Props> = ({ batch, patien
         insurerShare: treatment?.insuranceShare ?? claim.expectedInsuranceAmount ?? claim.claimedAmount,
       };
     });
-    const result: typeof rows[] = [];
+    const result: Array<typeof rows> = [];
     for (let index = 0; index < rows.length; index += 10) result.push(rows.slice(index, index + 10));
     return result;
   }, [batch.claims, patients, treatments]);
