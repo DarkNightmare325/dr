@@ -1214,3 +1214,33 @@ test('form operations grant their containing page but do not imply unrelated vie
     for (const view of views) assert.equal(selected.includes(view), false, action + ' -> ' + view);
   }
 });
+
+
+test('edit-only patient access exposes editable demographics but keeps other form data permissioned', () => {
+  const patient = {
+    id: 'p-edit-only', fileNumber: 18, nationalId: '1234567890',
+    firstName: 'Edit', lastName: 'Only', fatherName: 'Father',
+    birthDateJalali: '1370/01/01', gender: 'زن', phone: '02112345678',
+    mobile: '09121234567', address: 'Private address', job: 'Job',
+    education: 'University', maritalStatus: 'متأهل', acquaintance: 'معرف',
+    referrer: 'معرف', primaryDoctorId: 'doctor-1', primaryDoctorName: 'دکتر',
+    insuranceNumber: 'INS-PRIVATE', insuranceExpiry: '1406/01/01',
+    drugAllergies: 'Private allergy', chronicDiseases: 'Private condition',
+    currentMedications: 'Private medication', imagingHandedToReception: true,
+    registrationDateJalali: '1405/01/01', lastVisitJalali: '1405/01/02',
+    balance: 500000, installmentBalance: 250000, isActive: true,
+    notes: 'Private note',
+  } as import('../types').Patient;
+  const projected = redactPatientForPermission({
+    role: 'assistant', permissions: ['edit_patients'],
+  }, patient);
+  assert.equal(projected.firstName, 'Edit');
+  assert.equal(projected.lastName, 'Only');
+  assert.equal(projected.fatherName, 'Father');
+  assert.equal(projected.address, 'Private address');
+  assert.equal(projected.nationalId, '**********');
+  assert.equal(projected.insuranceNumber, undefined);
+  assert.equal(projected.drugAllergies, undefined);
+  assert.equal(projected.notes, undefined);
+  assert.equal(projected.balance, 0);
+});
