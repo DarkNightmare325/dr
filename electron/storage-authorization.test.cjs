@@ -4250,3 +4250,36 @@ test('Main payment sanitizer never treats edit-only grants as payment-history vi
   }, '1405/08/29'));
   assert.equal(pageView.length, 1);
 });
+
+
+test('installment receipt creation is authorized by pay_installments without create_payments', () => {
+  const users = [{ id: 'u-installment', fullName: 'Installment Operator', isActive: true }];
+  const receipt = {
+    id: 'installment-receipt-1', fileNumber: 12, patientName: 'Test Patient',
+    grossAmount: 500, discount: 0, netAmount: 500, cashAmount: 500, cardAmount: 0,
+    paymentMethod: 'نقدی', dateJalali: '1405/08/29', time: '10:00',
+    notes: 'پرداخت قسط ۱', createdBy: 'forged',
+    installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'item-1',
+  };
+  const result = JSON.parse(mergePayments([], [receipt], {
+    userId: 'u-installment', role: 'receptionist', permissions: ['pay_installments'],
+  }, '1405/08/29', users, [], []));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].createdBy, 'Installment Operator');
+});
+
+test('installment downpayment receipt creation is authorized by create_installment_plans without create_payments', () => {
+  const users = [{ id: 'u-plan', fullName: 'Plan Creator', isActive: true }];
+  const receipt = {
+    id: 'downpayment-receipt-1', fileNumber: 12, patientName: 'Test Patient',
+    grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0,
+    paymentMethod: 'نقدی', dateJalali: '1405/08/29', time: '10:00',
+    notes: 'پیش‌پرداخت طرح اقساط ۲۰۱', createdBy: 'forged',
+    installmentPaymentKind: 'downpayment', installmentPlanId: 'plan-1',
+  };
+  const result = JSON.parse(mergePayments([], [receipt], {
+    userId: 'u-plan', role: 'receptionist', permissions: ['create_installment_plans'],
+  }, '1405/08/29', users, [], []));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].createdBy, 'Plan Creator');
+});

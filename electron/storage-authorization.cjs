@@ -2549,8 +2549,15 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
           typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() || payment.installmentId !== undefined))) {
       throw new Error('پیوند رسید به طرح اقساط یا قسط معتبر نیست.');
     }
-    if (session.role !== 'manager' && !session.permissions.includes('create_payments')) {
-      throw new Error('برای ثبت دریافت وجه مجوز لازم را ندارید.');
+    if (session.role !== 'manager') {
+      const canCreateOrdinaryReceipt = permissions.has('create_payments');
+      const canCreateInstallmentReceipt = payment.installmentPaymentKind === 'installment' &&
+        (permissions.has('pay_installments') || permissions.has('manage_installments_restricted') || permissions.has('manage_installments'));
+      const canCreateDownpaymentReceipt = payment.installmentPaymentKind === 'downpayment' &&
+        (permissions.has('create_installment_plans') || permissions.has('manage_installments'));
+      if (!canCreateOrdinaryReceipt && !canCreateInstallmentReceipt && !canCreateDownpaymentReceipt) {
+        throw new Error('برای ثبت این نوع دریافت وجه، مجوز مستقل همان فرم لازم است.');
+      }
     }
     const amounts = [payment.grossAmount, payment.discount, payment.netAmount, payment.cashAmount, payment.cardAmount];
     if (!amounts.every(value => Number.isSafeInteger(value) && value >= 0) ||

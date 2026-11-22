@@ -645,3 +645,22 @@ test('receptionist can persist a complete insured treatment with only create_tre
   assert.equal(store.read('treatments').some(treatment => treatment.id === newBilling.id), true);
   assert.equal(store.read('patients').find(patient => patient.fileNumber === 22).balance, 100);
 });
+
+
+test('omitted rows in a restricted collection projection do not trigger unrelated delete permission checks', () => {
+  const store = createFakeStore({
+    insurers: [{ id: 'ins-1', name: 'A', isActive: true }],
+    treatments: [],
+    claims: [],
+    users,
+    audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-insurance', role: 'insurance_manager', permissions: ['create_treatments'] },
+  });
+  // This projection contains no insurer mutation. The store keeps the hidden
+  // insurer record; collection-specific mergers still validate any real change.
+  assert.doesNotThrow(() => handler({ sender: { id: 95 } }, { claims: [] }));
+  assert.equal(store.read('insurers').length, 1);
+});

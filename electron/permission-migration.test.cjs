@@ -190,3 +190,21 @@ test('dental-chart grants remain inactive until a real patient-page control is i
   assert.ok(!store.users()[0].permissions.includes('edit_dental_chart'));
   assert.ok(!store.users()[0].permissions.includes('print_dental_chart'));
 });
+
+
+test('selecting a CRUD action does not implicitly grant the separate view operation', () => {
+  const createAppointment = normalizePermissionSelection(['create_appointments']);
+  assert.ok(createAppointment.includes('access_appointments_page'));
+  assert.ok(createAppointment.includes('create_appointments'));
+  assert.equal(createAppointment.includes('view_appointments'), false);
+
+  const editPatient = normalizePermissionSelection(['edit_patients']);
+  assert.ok(editPatient.includes('access_patients_page'));
+  assert.ok(editPatient.includes('edit_patients'));
+  assert.equal(editPatient.includes('view_patients'), false);
+
+  const deletePayment = normalizePermissionSelection(['delete_payments']);
+  assert.ok(deletePayment.includes('access_payments_page'));
+  assert.ok(deletePayment.includes('delete_payments'));
+  assert.equal(deletePayment.includes('view_payments'), false);
+});

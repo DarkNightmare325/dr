@@ -35,23 +35,86 @@ const KEY_PERMISSIONS = Object.freeze({
  * as a generic module write.
  */
 const FORM_OPERATION_PERMISSIONS = Object.freeze({
-  patients: { read: ['view_patients'], create: ['create_patients'], update: ['edit_patients'], delete: ['delete_patients'] },
-  appointments: { read: ['view_appointments'], create: ['create_appointments'], update: ['edit_appointments'], delete: ['delete_appointments'] },
-  treatments: { read: ['view_treatments'], create: ['create_treatments'], update: ['edit_treatments'], delete: ['delete_treatments'] },
-  payments: { read: ['view_payments'], create: ['create_payments'], update: ['edit_payments'], delete: ['delete_payments'] },
-  installment_plans: { read: ['view_patient_installments', 'view_all_installments'], create: ['create_installment_plans'], update: ['edit_installment_plans', 'pay_installments'], delete: ['void_installment_plans'] },
-  insurers: { read: ['view_insurance'], create: ['create_insurance'], update: ['edit_insurance'], delete: ['delete_insurance'] },
-  tariffs: { read: ['view_tariffs'], create: ['create_tariffs'], update: ['edit_tariffs'], delete: ['delete_tariffs'] },
-  claims: { read: ['view_insurance'], create: ['submit_insurance_claims'], update: ['approve_insurance'], delete: ['approve_insurance'] },
-  insurance_receipts: { read: ['view_insurance'], create: ['receive_insurance_payments'], update: ['receive_insurance_payments'], delete: ['delete_payments'] },
-  expenses: { read: ['view_expenses'], create: ['create_expenses'], update: ['edit_expenses'], delete: ['delete_expenses'] },
-  staff: { read: ['view_staff'], create: ['create_staff'], update: ['edit_staff'], delete: ['delete_staff'] },
-  shifts: { read: ['view_shifts'], create: ['create_shifts'], update: ['edit_shifts'], delete: ['delete_shifts'] },
-  doctor_commission_payments: { read: ['view_payroll'], create: ['create_payroll_payments', 'settle_doctors'], update: ['edit_payroll'], delete: ['manage_payroll_adjustments'] },
-  doctor_payroll_payments: { read: ['view_payroll'], create: ['create_payroll_payments'], update: ['edit_payroll'], delete: ['manage_payroll_adjustments'] },
-  inventory: { read: ['view_inventory'], create: ['create_inventory_items'], update: ['edit_inventory_items', 'adjust_inventory'], delete: ['delete_inventory_items'] },
-  inventory_tx: { read: ['view_inventory_transactions'], create: ['adjust_inventory'], update: ['adjust_inventory'], delete: ['adjust_inventory'] },
-  users: { read: ['view_users'], create: ['create_users'], update: ['edit_users'], delete: ['deactivate_users'] },
+  patients: {
+    read: ['view_patients'], create: ['create_patients'],
+    update: ['edit_patients', 'edit_patient_medical_history', 'edit_dental_chart',
+      'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters', 'create_treatments'],
+    delete: ['delete_patients'],
+  },
+  appointments: {
+    read: ['view_appointments'], create: ['create_appointments'],
+    update: ['edit_appointments', 'cancel_appointments', 'approve_appointments'],
+    delete: ['delete_appointments', 'cancel_appointments'],
+  },
+  treatments: {
+    read: ['view_treatments'], create: ['create_treatments', 'create_insurance_only_treatments'],
+    update: ['edit_treatments', 'edit_insurance_only_treatments', 'edit_treatment_financials', 'manage_hidden_treatments'],
+    delete: ['delete_treatments'],
+  },
+  payments: {
+    read: ['view_payments'], create: ['create_payments', 'pay_installments', 'create_installment_plans'],
+    update: ['edit_payments', 'approve_payroll'], delete: ['delete_payments'],
+  },
+  installment_plans: {
+    read: ['view_patient_installments', 'view_all_installments'],
+    create: ['create_installment_plans'],
+    update: ['edit_installment_plans', 'pay_installments', 'manage_installments_restricted', 'manage_installments'],
+    delete: ['void_installment_plans'],
+  },
+  insurers: {
+    read: ['view_insurance'], create: ['create_insurance', 'manage_tariffs'],
+    update: ['edit_insurance', 'manage_tariffs'], delete: ['delete_insurance', 'manage_tariffs'],
+  },
+  tariffs: {
+    read: ['view_tariffs'], create: ['create_tariffs', 'manage_tariffs', 'create_insurance_services'],
+    update: ['edit_tariffs', 'manage_tariffs', 'edit_insurance_services'],
+    delete: ['delete_tariffs', 'manage_tariffs', 'delete_insurance_services'],
+  },
+  claims: {
+    read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'create_treatments'],
+    create: ['create_treatments', 'submit_insurance_claims'],
+    update: ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'manage_tariffs'],
+    delete: [],
+  },
+  insurance_receipts: {
+    read: ['view_insurance', 'receive_insurance_payments'],
+    create: ['receive_insurance_payments', 'manage_tariffs'], update: [], delete: [],
+  },
+  expenses: {
+    read: ['view_expenses', 'view_accounting'],
+    create: ['create_expenses', 'manage_expenses', 'create_payroll_payments', 'settle_doctors'],
+    update: ['edit_expenses', 'manage_expenses'], delete: ['delete_expenses', 'manage_expenses'],
+  },
+  staff: {
+    read: ['view_staff', 'manage_staff'], create: ['create_staff', 'manage_staff'],
+    update: ['edit_staff', 'manage_staff', 'edit_payroll', 'manage_payroll_adjustments'],
+    delete: ['delete_staff', 'manage_staff'],
+  },
+  shifts: {
+    read: ['view_shifts', 'manage_shifts'], create: ['create_shifts', 'manage_shifts'],
+    update: ['edit_shifts', 'manage_shifts', 'approve_shifts'],
+    delete: ['delete_shifts', 'manage_shifts'],
+  },
+  doctor_commission_payments: {
+    read: ['view_payroll', 'settle_doctors'], create: ['settle_doctors'],
+    update: ['settle_doctors', 'edit_payroll'], delete: ['manage_payroll_adjustments'],
+  },
+  doctor_payroll_payments: {
+    read: ['view_payroll'], create: ['create_payroll_payments'],
+    update: ['edit_payroll'], delete: ['manage_payroll_adjustments'],
+  },
+  inventory: {
+    read: ['view_inventory'], create: ['create_inventory_items', 'manage_inventory'],
+    update: ['edit_inventory_items', 'adjust_inventory', 'manage_inventory'],
+    delete: ['delete_inventory_items', 'manage_inventory'],
+  },
+  inventory_tx: {
+    read: ['view_inventory_transactions'], create: ['adjust_inventory', 'manage_inventory'],
+    update: ['adjust_inventory', 'manage_inventory'], delete: [],
+  },
+  users: {
+    read: ['view_users'], create: ['create_users'], update: ['edit_users'], delete: ['deactivate_users'],
+  },
 });
 
 function parseStoredValue(value) {
@@ -63,7 +126,7 @@ function comparableFormValue(key, value) {
   const parsed = parseStoredValue(value);
   if (key === 'patients' && Array.isArray(parsed)) {
     return parsed.map(patient => {
-      const { balance, installmentBalance, ...userFields } = patient || {};
+      const { balance, installmentBalance, lastVisitJalali, ...userFields } = patient || {};
       return userFields;
     }).sort((a, b) => String(a.id ?? a.fileNumber).localeCompare(String(b.id ?? b.fileNumber)));
   }
@@ -73,31 +136,81 @@ function comparableFormValue(key, value) {
   return parsed;
 }
 
-function getFormChangeOperations(key, previousValue, nextValue) {
+function isSoftDeleteTransition(key, previous, next) {
+  if (!previous || !next) return false;
+  if (key === 'appointments') return previous.isDeleted !== true && next.isDeleted === true;
+  if (key === 'installment_plans') return previous.status !== 'voided' && next.status === 'voided';
+  if (['insurers', 'tariffs', 'inventory', 'users'].includes(key)) {
+    return previous.isActive !== false && next.isActive === false;
+  }
+  if (key === 'staff') {
+    return (previous.status === 'active' || previous.isActive === true) &&
+      (next.status === 'inactive' || next.isActive === false);
+  }
+  return false;
+}
+
+/**
+ * Distinguishes intentional record changes from renderer projections.
+ * Omitted rows are tagged separately: the collection-specific Main-process
+ * merger decides whether the caller may remove them or whether they are merely
+ * outside that caller's visibility scope.
+ */
+function getFormChangeEvents(key, previousValue, nextValue) {
   const before = parseStoredValue(previousValue);
   const after = parseStoredValue(nextValue);
   if (JSON.stringify(comparableFormValue(key, before)) === JSON.stringify(comparableFormValue(key, after))) return [];
   if (Array.isArray(before) && Array.isArray(after)) {
-    const idOf = row => String(row?.id ?? row?.fileNumber ?? '');
-    const oldRows = new Map(before.map(row => [idOf(row), row]));
-    const newRows = new Map(after.map(row => [idOf(row), row]));
-    const operations = new Set();
-    for (const [id, row] of newRows) {
-      if (!oldRows.has(id)) operations.add('create');
-      else if (JSON.stringify(row) !== JSON.stringify(oldRows.get(id))) operations.add('update');
+    const idOf = (row, index) => row?.id !== undefined ? 'id:' + String(row.id)
+      : row?.fileNumber !== undefined ? 'file:' + String(row.fileNumber)
+        : 'index:' + String(index);
+    const oldRows = new Map(before.map((row, index) => [idOf(row, index), row]));
+    const newRows = new Map(after.map((row, index) => [idOf(row, index), row]));
+    if (oldRows.size !== before.length || newRows.size !== after.length) {
+      throw new Error('شناسه رکوردهای فرم «' + key + '» تکراری است؛ ذخیره‌سازی متوقف شد.');
     }
-    for (const id of oldRows.keys()) if (!newRows.has(id)) operations.add('delete');
-    return [...operations];
+    const events = [];
+    for (const [id, row] of newRows) {
+      const previous = oldRows.get(id);
+      if (!oldRows.has(id)) {
+        events.push({ operation: 'create', source: 'record', record: row });
+      } else if (JSON.stringify(row) !== JSON.stringify(previous)) {
+        events.push({
+          operation: isSoftDeleteTransition(key, previous, row) ? 'delete' : 'update',
+          source: 'record',
+          record: row,
+          previous,
+        });
+      }
+    }
+    for (const [id, row] of oldRows) {
+      if (!newRows.has(id)) events.push({ operation: 'delete', source: 'omitted', record: row });
+    }
+    return events;
   }
-  return ['update'];
+  return [{ operation: 'update', source: 'value', record: after, previous: before }];
 }
 
-function hasFormOperationPermission(session, key, operation) {
+function getFormChangeOperations(key, previousValue, nextValue) {
+  return [...new Set(getFormChangeEvents(key, previousValue, nextValue).map(event => event.operation))];
+}
+
+function hasFormOperationPermission(session, key, operation, record) {
   if (!session || !Array.isArray(session.permissions)) return false;
   if (session.role === 'manager') return true;
-  const policy = FORM_OPERATION_PERMISSIONS[key]?.[operation];
-  if (!policy) return hasKeyPermission(session, key, 'write');
-  return policy.some(permission => ALL_PERMISSION_IDS.has(permission) && session.permissions.includes(permission));
+  let candidates = FORM_OPERATION_PERMISSIONS[key]?.[operation];
+  if (key === 'payments' && operation === 'create') {
+    if (record?.installmentPaymentKind === 'installment') {
+      candidates = ['pay_installments', 'manage_installments_restricted', 'manage_installments'];
+    } else if (record?.installmentPaymentKind === 'downpayment') {
+      candidates = ['create_installment_plans', 'manage_installments'];
+    } else {
+      candidates = ['create_payments'];
+    }
+  }
+  if (!Array.isArray(candidates)) return hasKeyPermission(session, key, 'write');
+  return candidates.some(permission =>
+    ALL_PERMISSION_IDS.has(permission) && session.permissions.includes(permission));
 }
 
 function hasPatientReadPermission(session) {
@@ -107,8 +220,9 @@ function hasPatientReadPermission(session) {
   if (permissions.has('create_patients')) return true;
   // Collection reads support search and directory display. Opening a record is
   // a separate action and must not by itself enumerate every patient row.
-  return permissions.has('view_patients') &&
-    ['view_patient_search', 'view_patient_list'].some(permission => permissions.has(permission));
+  return (permissions.has('view_patients') &&
+    ['view_patient_search', 'view_patient_list'].some(permission => permissions.has(permission))) ||
+    ['edit_patients', 'delete_patients'].some(permission => permissions.has(permission));
 }
 
 function hasPatientWritePermission(session) {
@@ -116,18 +230,13 @@ function hasPatientWritePermission(session) {
   const p = new Set(session?.permissions || []);
   if (!p.has('access_patients_page')) return false;
   if (p.has('create_patients')) return true;
-  if (!p.has('view_patients') || !p.has('open_patient_record')) return false;
-  return (p.has('view_patient_medical_history') && p.has('edit_patient_medical_history')) ||
-    (p.has('view_dental_chart') && p.has('edit_dental_chart')) ||
-    (p.has('view_treatments') && (
-      p.has('edit_treatments') || p.has('delete_treatments') ||
-      (p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||
-      (p.has('view_hidden_treatments') && p.has('manage_hidden_treatments')) ||
-      (p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments'))
-    )) ||
-    (p.has('view_payments') && ['edit_payments', 'delete_payments'].some(id => p.has(id))) ||
-    (p.has('view_referral_letters') && ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(id => p.has(id))) ||
-    (p.has('view_patients') && p.has('edit_patients'));
+  return [
+    'edit_patient_medical_history', 'edit_dental_chart', 'edit_treatments',
+    'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments',
+    'edit_insurance_only_treatments', 'edit_payments', 'delete_payments',
+    'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters',
+    'edit_patients', 'delete_patients',
+  ].some(permission => p.has(permission));
 }
 
 function hasPatientRecordContext(session) {
@@ -137,31 +246,35 @@ function hasPatientRecordContext(session) {
 }
 
 function hasTreatmentReadPermission(session) {
-  return session?.role === 'manager' ||
-    (hasPatientRecordContext(session) && session.permissions.includes('view_treatments'));
+  if (session?.role === 'manager') return true;
+  const permissions = new Set(session?.permissions || []);
+  return (hasPatientRecordContext(session) ||
+    permissions.has('access_treatments_page')) &&
+    ['view_treatments', 'edit_treatments', 'delete_treatments', 'view_all_treatments']
+      .some(permission => permissions.has(permission));
 }
 
 function hasTreatmentWritePermission(session) {
   if (session?.role === 'manager') return true;
-  if (!hasTreatmentReadPermission(session)) return false;
-  const p = new Set(session.permissions);
-  return p.has('edit_treatments') || p.has('delete_treatments') ||
-    (p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||
-    (p.has('view_hidden_treatments') && p.has('manage_hidden_treatments')) ||
-    (p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments'));
+  const p = new Set(session?.permissions || []);
+  return ['create_treatments', 'edit_treatments', 'delete_treatments',
+    'edit_treatment_financials', 'manage_hidden_treatments',
+    'edit_insurance_only_treatments'].some(permission => p.has(permission));
 }
 
 function hasAppointmentsReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  return (hasPatientRecordContext(session) && permissions.has('view_appointments')) ||
-    (permissions.has('access_appointments_page') && permissions.has('view_appointments'));
+  const canOperate = ['view_appointments', 'create_appointments', 'edit_appointments',
+    'cancel_appointments', 'delete_appointments', 'approve_appointments']
+    .some(permission => permissions.has(permission));
+  return (hasPatientRecordContext(session) || permissions.has('access_appointments_page')) && canOperate;
 }
 
 function hasAppointmentsWritePermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  return permissions.has('access_appointments_page') && permissions.has('view_appointments') &&
+  return permissions.has('access_appointments_page') &&
     ['create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
       .some(permission => permissions.has(permission));
 }
@@ -181,9 +294,10 @@ function hasPaymentsReadPermission(session) {
 function hasPaymentsWritePermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  const patientSectionWrite = hasPatientRecordContext(session) && permissions.has('view_payments') &&
-    ['edit_payments', 'delete_payments', 'approve_payments'].some(permission => permissions.has(permission));
-  const paymentsModuleWrite = permissions.has('access_payments_page') && permissions.has('view_payments') &&
+  const patientSectionWrite = hasPatientRecordContext(session) &&
+    ['create_payments', 'edit_payments', 'delete_payments', 'approve_payments', 'pay_installments']
+      .some(permission => permissions.has(permission));
+  const paymentsModuleWrite = permissions.has('access_payments_page') &&
     ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments']
       .some(permission => permissions.has(permission));
   return patientSectionWrite || paymentsModuleWrite || permissions.has('approve_payroll');

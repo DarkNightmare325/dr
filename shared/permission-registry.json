@@ -1,5 +1,5 @@
 {
-  "version": 17,
+  "version": 18,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -869,7 +869,8 @@
     "system": {
       "id": "system",
       "label": "مدیریت سراسری قابلیت‌های نرم‌افزار",
-      "permission": "manage_features"
+      "permission": "manage_features",
+      "children": []
     },
     "patients": {
       "id": "patients",
@@ -880,11 +881,6 @@
           "id": "header",
           "label": "نمایش سربرگ و عنوان صفحه",
           "permission": "view_patient_page_header"
-        },
-        {
-          "id": "create",
-          "label": "ایجاد پرونده جدید",
-          "permission": "create_patients"
         },
         {
           "id": "patient-data",
@@ -906,18 +902,6 @@
               "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
               "permission": "open_patient_record",
               "children": [
-                {
-                  "id": "edit",
-                  "label": "ویرایش اطلاعات اصلی پرونده",
-                  "permission": "edit_patients",
-                  "children": [
-                    {
-                      "id": "delete_patients",
-                      "label": "حذف پرونده بیمار",
-                      "permission": "delete_patients"
-                    }
-                  ]
-                },
                 {
                   "id": "national-id",
                   "label": "مشاهده کد ملی کامل",
@@ -942,34 +926,13 @@
                   "id": "medical-history",
                   "label": "مشاهده سوابق پزشکی، بیماری‌ها و حساسیت‌ها",
                   "permission": "view_patient_medical_history",
-                  "children": [
-                    {
-                      "id": "medical-history-edit",
-                      "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
-                      "permission": "edit_patient_medical_history"
-                    }
-                  ]
+                  "children": []
                 },
                 {
                   "id": "referral-letters",
                   "label": "مشاهده معرفی‌نامه‌های بیمه",
                   "permission": "view_referral_letters",
                   "children": [
-                    {
-                      "id": "referral-create",
-                      "label": "ثبت معرفی‌نامه بیمه",
-                      "permission": "create_referral_letters"
-                    },
-                    {
-                      "id": "referral-edit",
-                      "label": "ویرایش معرفی‌نامه بیمه",
-                      "permission": "edit_referral_letters"
-                    },
-                    {
-                      "id": "referral-delete",
-                      "label": "حذف معرفی‌نامه بیمه",
-                      "permission": "delete_referral_letters"
-                    },
                     {
                       "id": "referral-print",
                       "label": "چاپ معرفی‌نامه بیمه",
@@ -987,11 +950,6 @@
                       "permission": "view_dental_chart",
                       "children": [
                         {
-                          "id": "edit_dental_chart",
-                          "label": "ویرایش سیستم",
-                          "permission": "edit_dental_chart"
-                        },
-                        {
                           "id": "print_dental_chart",
                           "label": "چاپ سیستم",
                           "permission": "print_dental_chart"
@@ -1008,6 +966,47 @@
               "permission": "view_all_patients"
             }
           ]
+        },
+        {
+          "id": "create",
+          "label": "ایجاد پرونده جدید",
+          "permission": "create_patients"
+        },
+        {
+          "id": "edit",
+          "label": "ویرایش اطلاعات اصلی پرونده",
+          "permission": "edit_patients",
+          "children": []
+        },
+        {
+          "id": "delete_patients",
+          "label": "حذف پرونده بیمار",
+          "permission": "delete_patients"
+        },
+        {
+          "id": "medical-history-edit",
+          "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
+          "permission": "edit_patient_medical_history"
+        },
+        {
+          "id": "referral-create",
+          "label": "ثبت معرفی‌نامه بیمه",
+          "permission": "create_referral_letters"
+        },
+        {
+          "id": "referral-edit",
+          "label": "ویرایش معرفی‌نامه بیمه",
+          "permission": "edit_referral_letters"
+        },
+        {
+          "id": "referral-delete",
+          "label": "حذف معرفی‌نامه بیمه",
+          "permission": "delete_referral_letters"
+        },
+        {
+          "id": "edit_dental_chart",
+          "label": "ویرایش سیستم",
+          "permission": "edit_dental_chart"
         }
       ]
     },
@@ -1044,26 +1043,6 @@
               "permission": "view_appointments",
               "children": [
                 {
-                  "id": "create_appointments",
-                  "label": "ایجاد نوبت‌ها",
-                  "permission": "create_appointments"
-                },
-                {
-                  "id": "edit_appointments",
-                  "label": "ویرایش نوبت‌ها",
-                  "permission": "edit_appointments"
-                },
-                {
-                  "id": "cancel_appointments",
-                  "label": "دسترسی نوبت‌ها",
-                  "permission": "cancel_appointments"
-                },
-                {
-                  "id": "delete_appointments",
-                  "label": "حذف نوبت‌ها",
-                  "permission": "delete_appointments"
-                },
-                {
                   "id": "print_appointments",
                   "label": "چاپ نوبت‌ها",
                   "permission": "print_appointments"
@@ -1076,6 +1055,26 @@
               ]
             }
           ]
+        },
+        {
+          "id": "create_appointments",
+          "label": "ایجاد نوبت‌ها",
+          "permission": "create_appointments"
+        },
+        {
+          "id": "edit_appointments",
+          "label": "ویرایش نوبت‌ها",
+          "permission": "edit_appointments"
+        },
+        {
+          "id": "cancel_appointments",
+          "label": "دسترسی نوبت‌ها",
+          "permission": "cancel_appointments"
+        },
+        {
+          "id": "delete_appointments",
+          "label": "حذف نوبت‌ها",
+          "permission": "delete_appointments"
         }
       ]
     },
@@ -1084,14 +1083,41 @@
       "label": "درمان‌ها",
       "children": [
         {
-          "id": "view_treatments",
-          "label": "مشاهده درمان‌ها",
-          "permission": "view_treatments",
+          "id": "access_treatments_page",
+          "label": "ورود به درمان‌ها",
+          "permission": "access_treatments_page",
           "children": [
             {
-              "id": "view_all_treatments",
+              "id": "view_treatments",
               "label": "مشاهده درمان‌ها",
-              "permission": "view_all_treatments"
+              "permission": "view_treatments",
+              "children": [
+                {
+                  "id": "view_all_treatments",
+                  "label": "مشاهده درمان‌ها",
+                  "permission": "view_all_treatments"
+                },
+                {
+                  "id": "print_treatments",
+                  "label": "چاپ درمان‌ها",
+                  "permission": "print_treatments"
+                },
+                {
+                  "id": "view_insurance_only_treatments",
+                  "label": "مشاهده درمان‌ها",
+                  "permission": "view_insurance_only_treatments"
+                },
+                {
+                  "id": "manage_hidden_treatments",
+                  "label": "مدیریت درمان‌های مخفی",
+                  "permission": "manage_hidden_treatments"
+                },
+                {
+                  "id": "view_hidden_treatments",
+                  "label": "مشاهده درمان‌های مخفی",
+                  "permission": "view_hidden_treatments"
+                }
+              ]
             },
             {
               "id": "create_treatments",
@@ -1109,24 +1135,9 @@
               "permission": "delete_treatments"
             },
             {
-              "id": "print_treatments",
-              "label": "چاپ درمان‌ها",
-              "permission": "print_treatments"
-            },
-            {
-              "id": "view_insurance_only_treatments",
-              "label": "مشاهده درمان‌ها",
-              "permission": "view_insurance_only_treatments"
-            },
-            {
               "id": "create_insurance_only_treatments",
               "label": "ایجاد درمان‌ها",
               "permission": "create_insurance_only_treatments"
-            },
-            {
-              "id": "manage_hidden_treatments",
-              "label": "مدیریت درمان‌های مخفی",
-              "permission": "manage_hidden_treatments"
             },
             {
               "id": "edit_treatment_financials",
@@ -1137,18 +1148,8 @@
               "id": "edit_insurance_only_treatments",
               "label": "ویرایش درمان‌ها",
               "permission": "edit_insurance_only_treatments"
-            },
-            {
-              "id": "view_hidden_treatments",
-              "label": "مشاهده درمان‌های مخفی",
-              "permission": "view_hidden_treatments"
             }
           ]
-        },
-        {
-          "id": "access_treatments_page",
-          "label": "ورود به درمان‌ها",
-          "permission": "access_treatments_page"
         }
       ]
     },
@@ -1157,10 +1158,27 @@
       "label": "خدمات بیمه‌ای",
       "children": [
         {
-          "id": "view_insurance_services",
-          "label": "مشاهده خدمات بیمه‌ای",
-          "permission": "view_insurance_services",
+          "id": "access_insurance_services_page",
+          "label": "ورود به خدمات بیمه‌ای",
+          "permission": "access_insurance_services_page",
           "children": [
+            {
+              "id": "view_insurance_services",
+              "label": "مشاهده خدمات بیمه‌ای",
+              "permission": "view_insurance_services",
+              "children": [
+                {
+                  "id": "approve_insurance_services",
+                  "label": "تأیید خدمات بیمه‌ای",
+                  "permission": "approve_insurance_services"
+                },
+                {
+                  "id": "print_insurance_services",
+                  "label": "چاپ خدمات بیمه‌ای",
+                  "permission": "print_insurance_services"
+                }
+              ]
+            },
             {
               "id": "create_insurance_services",
               "label": "ایجاد خدمات بیمه‌ای",
@@ -1175,21 +1193,6 @@
               "id": "delete_insurance_services",
               "label": "حذف خدمات بیمه‌ای",
               "permission": "delete_insurance_services"
-            },
-            {
-              "id": "approve_insurance_services",
-              "label": "تأیید خدمات بیمه‌ای",
-              "permission": "approve_insurance_services"
-            },
-            {
-              "id": "print_insurance_services",
-              "label": "چاپ خدمات بیمه‌ای",
-              "permission": "print_insurance_services"
-            },
-            {
-              "id": "access_insurance_services_page",
-              "label": "ورود به خدمات بیمه‌ای",
-              "permission": "access_insurance_services_page"
             }
           ]
         }
@@ -1210,16 +1213,6 @@
               "permission": "view_payments",
               "children": [
                 {
-                  "id": "create_payments",
-                  "label": "ایجاد پرداخت‌ها",
-                  "permission": "create_payments"
-                },
-                {
-                  "id": "edit_payments",
-                  "label": "ویرایش پرداخت‌ها",
-                  "permission": "edit_payments"
-                },
-                {
                   "id": "print_payments",
                   "label": "چاپ پرداخت‌ها",
                   "permission": "print_payments"
@@ -1238,20 +1231,30 @@
                   "id": "view_all_payments",
                   "label": "مشاهده پرداخت‌ها",
                   "permission": "view_all_payments"
-                },
-                {
-                  "id": "delete_payments",
-                  "label": "حذف پرداخت‌ها",
-                  "permission": "delete_payments"
-                },
-                {
-                  "id": "create_zero_discount_receipts",
-                  "label": "ثبت رسید صفر با دلیل تخفیف",
-                  "permission": "create_zero_discount_receipts"
                 }
               ]
             }
           ]
+        },
+        {
+          "id": "create_payments",
+          "label": "ایجاد پرداخت‌ها",
+          "permission": "create_payments"
+        },
+        {
+          "id": "edit_payments",
+          "label": "ویرایش پرداخت‌ها",
+          "permission": "edit_payments"
+        },
+        {
+          "id": "delete_payments",
+          "label": "حذف پرداخت‌ها",
+          "permission": "delete_payments"
+        },
+        {
+          "id": "create_zero_discount_receipts",
+          "label": "ثبت رسید صفر با دلیل تخفیف",
+          "permission": "create_zero_discount_receipts"
         }
       ]
     },
@@ -1268,16 +1271,6 @@
               "label": "مشاهده اقساط پرونده انتخاب‌شده",
               "permission": "view_patient_installments",
               "children": [
-                {
-                  "id": "create_installment_plans",
-                  "label": "ایجاد اقساط",
-                  "permission": "create_installment_plans"
-                },
-                {
-                  "id": "pay_installments",
-                  "label": "پرداخت اقساط",
-                  "permission": "pay_installments"
-                },
                 {
                   "id": "manage_installments_restricted",
                   "label": "ثبت محدود پرداخت اقساط",
@@ -1302,16 +1295,6 @@
                   "permission": "view_all_installments"
                 },
                 {
-                  "id": "edit_installment_plans",
-                  "label": "ویرایش اقساط",
-                  "permission": "edit_installment_plans"
-                },
-                {
-                  "id": "void_installment_plans",
-                  "label": "دسترسی اقساط",
-                  "permission": "void_installment_plans"
-                },
-                {
                   "id": "approve_installments",
                   "label": "تأیید اقساط",
                   "permission": "approve_installments"
@@ -1329,6 +1312,26 @@
               ]
             }
           ]
+        },
+        {
+          "id": "create_installment_plans",
+          "label": "ایجاد اقساط",
+          "permission": "create_installment_plans"
+        },
+        {
+          "id": "pay_installments",
+          "label": "پرداخت اقساط",
+          "permission": "pay_installments"
+        },
+        {
+          "id": "edit_installment_plans",
+          "label": "ویرایش اقساط",
+          "permission": "edit_installment_plans"
+        },
+        {
+          "id": "void_installment_plans",
+          "label": "دسترسی اقساط",
+          "permission": "void_installment_plans"
         }
       ]
     },
@@ -1372,21 +1375,6 @@
           "permission": "view_expenses",
           "children": [
             {
-              "id": "create_expenses",
-              "label": "ایجاد هزینه‌ها",
-              "permission": "create_expenses"
-            },
-            {
-              "id": "edit_expenses",
-              "label": "ویرایش هزینه‌ها",
-              "permission": "edit_expenses"
-            },
-            {
-              "id": "delete_expenses",
-              "label": "حذف هزینه‌ها",
-              "permission": "delete_expenses"
-            },
-            {
               "id": "approve_expenses",
               "label": "تأیید هزینه‌ها",
               "permission": "approve_expenses"
@@ -1402,6 +1390,21 @@
               "permission": "manage_expenses"
             }
           ]
+        },
+        {
+          "id": "create_expenses",
+          "label": "ایجاد هزینه‌ها",
+          "permission": "create_expenses"
+        },
+        {
+          "id": "edit_expenses",
+          "label": "ویرایش هزینه‌ها",
+          "permission": "edit_expenses"
+        },
+        {
+          "id": "delete_expenses",
+          "label": "حذف هزینه‌ها",
+          "permission": "delete_expenses"
         }
       ]
     },
@@ -1420,21 +1423,6 @@
               "permission": "view_insurance",
               "children": [
                 {
-                  "id": "create_insurance",
-                  "label": "ایجاد بیمه",
-                  "permission": "create_insurance"
-                },
-                {
-                  "id": "edit_insurance",
-                  "label": "ویرایش بیمه",
-                  "permission": "edit_insurance"
-                },
-                {
-                  "id": "delete_insurance",
-                  "label": "حذف بیمه",
-                  "permission": "delete_insurance"
-                },
-                {
                   "id": "approve_insurance",
                   "label": "تأیید بیمه",
                   "permission": "approve_insurance"
@@ -1452,6 +1440,21 @@
               ]
             }
           ]
+        },
+        {
+          "id": "create_insurance",
+          "label": "ایجاد بیمه",
+          "permission": "create_insurance"
+        },
+        {
+          "id": "edit_insurance",
+          "label": "ویرایش بیمه",
+          "permission": "edit_insurance"
+        },
+        {
+          "id": "delete_insurance",
+          "label": "حذف بیمه",
+          "permission": "delete_insurance"
         }
       ]
     },
@@ -1465,21 +1468,6 @@
           "permission": "view_tariffs",
           "children": [
             {
-              "id": "create_tariffs",
-              "label": "ایجاد تعرفه‌ها",
-              "permission": "create_tariffs"
-            },
-            {
-              "id": "edit_tariffs",
-              "label": "ویرایش تعرفه‌ها",
-              "permission": "edit_tariffs"
-            },
-            {
-              "id": "delete_tariffs",
-              "label": "حذف تعرفه‌ها",
-              "permission": "delete_tariffs"
-            },
-            {
               "id": "approve_tariffs",
               "label": "تأیید تعرفه‌ها",
               "permission": "approve_tariffs"
@@ -1490,6 +1478,21 @@
               "permission": "manage_tariffs"
             }
           ]
+        },
+        {
+          "id": "create_tariffs",
+          "label": "ایجاد تعرفه‌ها",
+          "permission": "create_tariffs"
+        },
+        {
+          "id": "edit_tariffs",
+          "label": "ویرایش تعرفه‌ها",
+          "permission": "edit_tariffs"
+        },
+        {
+          "id": "delete_tariffs",
+          "label": "حذف تعرفه‌ها",
+          "permission": "delete_tariffs"
         }
       ]
     },
@@ -1538,21 +1541,6 @@
               "permission": "view_staff",
               "children": [
                 {
-                  "id": "create_staff",
-                  "label": "ایجاد کارکنان",
-                  "permission": "create_staff"
-                },
-                {
-                  "id": "edit_staff",
-                  "label": "ویرایش کارکنان",
-                  "permission": "edit_staff"
-                },
-                {
-                  "id": "delete_staff",
-                  "label": "حذف کارکنان",
-                  "permission": "delete_staff"
-                },
-                {
                   "id": "manage_staff",
                   "label": "مدیریت کارکنان",
                   "permission": "manage_staff"
@@ -1570,6 +1558,21 @@
               ]
             }
           ]
+        },
+        {
+          "id": "create_staff",
+          "label": "ایجاد کارکنان",
+          "permission": "create_staff"
+        },
+        {
+          "id": "edit_staff",
+          "label": "ویرایش کارکنان",
+          "permission": "edit_staff"
+        },
+        {
+          "id": "delete_staff",
+          "label": "حذف کارکنان",
+          "permission": "delete_staff"
         }
       ]
     },
@@ -1583,21 +1586,6 @@
           "permission": "view_shifts",
           "children": [
             {
-              "id": "create_shifts",
-              "label": "ایجاد شیفت‌ها",
-              "permission": "create_shifts"
-            },
-            {
-              "id": "edit_shifts",
-              "label": "ویرایش شیفت‌ها",
-              "permission": "edit_shifts"
-            },
-            {
-              "id": "delete_shifts",
-              "label": "حذف شیفت‌ها",
-              "permission": "delete_shifts"
-            },
-            {
               "id": "approve_shifts",
               "label": "تأیید شیفت‌ها",
               "permission": "approve_shifts"
@@ -1608,6 +1596,21 @@
               "permission": "manage_shifts"
             }
           ]
+        },
+        {
+          "id": "create_shifts",
+          "label": "ایجاد شیفت‌ها",
+          "permission": "create_shifts"
+        },
+        {
+          "id": "edit_shifts",
+          "label": "ویرایش شیفت‌ها",
+          "permission": "edit_shifts"
+        },
+        {
+          "id": "delete_shifts",
+          "label": "حذف شیفت‌ها",
+          "permission": "delete_shifts"
         }
       ]
     },
@@ -1620,16 +1623,6 @@
           "label": "مشاهده حقوق و دستمزد",
           "permission": "view_payroll",
           "children": [
-            {
-              "id": "create_payroll_payments",
-              "label": "ایجاد حقوق و دستمزد",
-              "permission": "create_payroll_payments"
-            },
-            {
-              "id": "edit_payroll",
-              "label": "ویرایش حقوق و دستمزد",
-              "permission": "edit_payroll"
-            },
             {
               "id": "approve_payroll",
               "label": "تأیید حقوق و دستمزد",
@@ -1651,6 +1644,16 @@
               "permission": "print_payroll"
             }
           ]
+        },
+        {
+          "id": "create_payroll_payments",
+          "label": "ایجاد حقوق و دستمزد",
+          "permission": "create_payroll_payments"
+        },
+        {
+          "id": "edit_payroll",
+          "label": "ویرایش حقوق و دستمزد",
+          "permission": "edit_payroll"
         }
       ]
     },
@@ -1668,21 +1671,6 @@
               "label": "مشاهده انبار",
               "permission": "view_inventory",
               "children": [
-                {
-                  "id": "create_inventory_items",
-                  "label": "ایجاد انبار",
-                  "permission": "create_inventory_items"
-                },
-                {
-                  "id": "edit_inventory_items",
-                  "label": "ویرایش انبار",
-                  "permission": "edit_inventory_items"
-                },
-                {
-                  "id": "delete_inventory_items",
-                  "label": "حذف انبار",
-                  "permission": "delete_inventory_items"
-                },
                 {
                   "id": "adjust_inventory",
                   "label": "اصلاح انبار",
@@ -1706,6 +1694,21 @@
               ]
             }
           ]
+        },
+        {
+          "id": "create_inventory_items",
+          "label": "ایجاد انبار",
+          "permission": "create_inventory_items"
+        },
+        {
+          "id": "edit_inventory_items",
+          "label": "ویرایش انبار",
+          "permission": "edit_inventory_items"
+        },
+        {
+          "id": "delete_inventory_items",
+          "label": "حذف انبار",
+          "permission": "delete_inventory_items"
         }
       ]
     },
@@ -1774,26 +1777,26 @@
           "permission": "view_users",
           "children": [
             {
-              "id": "create_users",
-              "label": "ایجاد کاربران",
-              "permission": "create_users"
-            },
-            {
-              "id": "edit_users",
-              "label": "ویرایش کاربران",
-              "permission": "edit_users"
-            },
-            {
-              "id": "deactivate_users",
-              "label": "غیرفعال‌سازی کاربران",
-              "permission": "deactivate_users"
-            },
-            {
               "id": "reset_user_passwords",
               "label": "بازنشانی کاربران",
               "permission": "reset_user_passwords"
             }
           ]
+        },
+        {
+          "id": "create_users",
+          "label": "ایجاد کاربران",
+          "permission": "create_users"
+        },
+        {
+          "id": "edit_users",
+          "label": "ویرایش کاربران",
+          "permission": "edit_users"
+        },
+        {
+          "id": "deactivate_users",
+          "label": "غیرفعال‌سازی کاربران",
+          "permission": "deactivate_users"
         }
       ]
     },
@@ -1846,13 +1849,12 @@
           "id": "create_backup",
           "label": "ایجاد پشتیبان‌گیری",
           "permission": "create_backup",
-          "children": [
-            {
-              "id": "restore_backup",
-              "label": "دسترسی پشتیبان‌گیری",
-              "permission": "restore_backup"
-            }
-          ]
+          "children": []
+        },
+        {
+          "id": "restore_backup",
+          "label": "دسترسی پشتیبان‌گیری",
+          "permission": "restore_backup"
         }
       ]
     },
@@ -1864,13 +1866,12 @@
           "id": "close_workday",
           "label": "بستن روز کاری",
           "permission": "close_workday",
-          "children": [
-            {
-              "id": "reopen_workday",
-              "label": "بازگشایی روز کاری",
-              "permission": "reopen_workday"
-            }
-          ]
+          "children": []
+        },
+        {
+          "id": "reopen_workday",
+          "label": "بازگشایی روز کاری",
+          "permission": "reopen_workday"
         }
       ]
     }

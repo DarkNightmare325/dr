@@ -594,3 +594,55 @@ test('a form grant does not grant CRUD operations on related forms', () => {
   assert.equal(hasFormOperationPermission(treatmentCreator, 'insurers', 'update'), false);
   assert.equal(hasFormOperationPermission(treatmentCreator, 'claims', 'create'), false);
 });
+
+
+test('four CRUD operations are evaluated independently for each form', () => {
+  const { FORM_OPERATION_PERMISSIONS, hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const creator = { role: 'assistant', permissions: ['create_appointments'] };
+  assert.equal(hasFormOperationPermission(creator, 'appointments', 'create'), true);
+  assert.equal(hasFormOperationPermission(creator, 'appointments', 'read'), false);
+  assert.equal(hasFormOperationPermission(creator, 'appointments', 'update'), false);
+  assert.equal(hasFormOperationPermission(creator, 'appointments', 'delete'), false);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.appointments, {
+    read: ['view_appointments'],
+    create: ['create_appointments'],
+    update: ['edit_appointments', 'cancel_appointments', 'approve_appointments'],
+    delete: ['delete_appointments', 'cancel_appointments'],
+  });
+});
+
+test('treatment creation also authorizes its automatically linked insurance claim row', () => {
+  const { hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const creator = { role: 'receptionist', permissions: ['create_treatments'] };
+  assert.equal(hasFormOperationPermission(creator, 'treatments', 'create'), true);
+  assert.equal(hasFormOperationPermission(creator, 'claims', 'create'), true);
+  assert.equal(hasFormOperationPermission(creator, 'insurers', 'update'), false);
+});
+
+test('installment receipts use the installment action permission, not general payment creation', () => {
+  const { hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const payer = { role: 'receptionist', permissions: ['pay_installments'] };
+  const downpaymentCreator = { role: 'receptionist', permissions: ['create_installment_plans'] };
+  const installmentReceipt = { installmentPaymentKind: 'installment' };
+  const downpaymentReceipt = { installmentPaymentKind: 'downpayment' };
+  const ordinaryReceipt = { installmentPaymentKind: undefined };
+  assert.equal(hasFormOperationPermission(payer, 'payments', 'create', installmentReceipt), true);
+  assert.equal(hasFormOperationPermission(payer, 'payments', 'create', ordinaryReceipt), false);
+  assert.equal(hasFormOperationPermission(downpaymentCreator, 'payments', 'create', downpaymentReceipt), true);
+  assert.equal(hasFormOperationPermission(downpaymentCreator, 'payments', 'create', ordinaryReceipt), false);
+});
+
+test('computed patient balance and last-visit fields do not require patient-form editing', () => {
+  const { getFormChangeEvents } = require('./storage-permissions.cjs');
+  const before = '[{"id":"p1","firstName":"Sara","balance":100,"installmentBalance":50,"lastVisitJalali":"1405/01/01"}]';
+  const after = '[{"id":"p1","firstName":"Sara","balance":80,"installmentBalance":30,"lastVisitJalali":"1405/01/02"}]';
+  assert.deepEqual(getFormChangeEvents('patients', before, after), []);
+});
+
+test('soft delete transitions are distinguished from ordinary edits', () => {
+  const { getFormChangeEvents } = require('./storage-permissions.cjs');
+  const before = '[{"id":"a1","isDeleted":false}]';
+  const after = '[{"id":"a1","isDeleted":true}]';
+  assert.deepEqual(getFormChangeEvents('appointments', before, after).map(change => change.operation), ['delete']);
+  assert.deepEqual(getFormChangeEvents('appointments', before, '[{"id":"a1","isDeleted":false,"status":"cancelled"}]').map(change => change.operation), ['update']);
+});

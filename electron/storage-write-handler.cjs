@@ -1,6 +1,6 @@
 'use strict';
 
-const { hasKeyPermission, getFormChangeOperations, hasFormOperationPermission } = require('./storage-permissions.cjs');
+const { getFormChangeEvents, hasFormOperationPermission } = require('./storage-permissions.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { MANAGER_PERMISSIONS } = require('./auth-service.cjs');
 const {
@@ -42,10 +42,14 @@ function createClinicStorageSetManyHandler({
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
   for (const key of Object.keys(values)) {
-    const changedOperations = getFormChangeOperations(key, store.getItem(key), values[key]);
-    for (const operation of changedOperations) {
-      if (!hasFormOperationPermission(session, key, operation)) {
-        const operationLabel = operation === 'create' ? 'ایجاد' : operation === 'update' ? 'ویرایش' : 'حذف';
+    const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
+    for (const change of changes) {
+      // Omitted rows are not an instruction by themselves: restricted readers
+      // submit projections. The collection merger below decides whether an
+      // omission is a permitted deletion or a hidden record that must be kept.
+      if (change.source === 'omitted') continue;
+      if (!hasFormOperationPermission(session, key, change.operation, change.record)) {
+        const operationLabel = change.operation === 'create' ? 'ایجاد' : change.operation === 'update' ? 'ویرایش' : 'حذف';
         throw new Error('مجوز ' + operationLabel + ' در فرم «' + key + '» وجود ندارد.');
       }
     }
