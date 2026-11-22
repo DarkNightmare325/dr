@@ -1803,9 +1803,9 @@ function sanitizeStaffList(raw, session) {
   const hasAny = items => manager || items.some(permission => permissions.has(permission));
 
   const canViewDirectory = hasAny(['view_staff', 'edit_staff', 'delete_staff']);
-  const canViewAllPayroll = hasAny([
-    'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
-  ]);
+  // Only the explicit view permission exposes the complete payroll roster and history.
+  // Operational payroll permissions must not silently grant read access to salary records.
+  const canViewAllPayroll = hasAny(['view_payroll']);
   const canSettleDoctors = hasAny(['settle_doctors']);
   const canViewShiftRoster = hasAny([
     'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
