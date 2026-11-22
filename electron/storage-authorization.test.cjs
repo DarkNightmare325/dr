@@ -4348,3 +4348,49 @@ test('manage_tariffs does not reveal patient insurance identifiers or referral l
   assert.equal(result[0].insuranceExpiry, undefined);
   assert.equal(result[0].referralLetters, undefined);
 });
+
+
+test('tariff administration cannot read patient insurance identifiers or change them through patient storage', () => {
+  const original = [patient({
+    insuranceNumber: 'INS-OLD',
+    insuranceExpiry: '1406/01/01',
+  })];
+  const incoming = [patient({
+    insuranceNumber: 'INS-FORGED',
+    insuranceExpiry: '1407/01/01',
+  })];
+  const result = JSON.parse(mergePatientUpdates(original, incoming, {
+    role: 'accountant',
+    permissions: ['manage_tariffs', 'view_patients', 'edit_patients'],
+  }));
+  assert.equal(result[0].insuranceNumber, 'INS-OLD');
+  assert.equal(result[0].insuranceExpiry, '1406/01/01');
+
+  const created = JSON.parse(mergePatientUpdates([], [patient({
+    insuranceNumber: 'INS-NEW',
+    insuranceExpiry: '1406/02/01',
+  })], {
+    role: 'accountant',
+    permissions: ['manage_tariffs', 'create_patients'],
+  }));
+  assert.equal(created[0].insuranceNumber, undefined);
+  assert.equal(created[0].insuranceExpiry, undefined);
+});
+
+test('tariff administration alone cannot select a patient to access their installment plans', () => {
+  assert.deepEqual(
+    getPatientInstallmentAccess({ role: 'accountant', permissions: ['manage_tariffs'] }),
+    { canViewAll: false, canViewRestricted: false },
+  );
+});
+
+test('insurance view permission does not expose the tariff administration catalogue', () => {
+  const tariffs = [{
+    id: 'tariff-private', serviceCode: 'S-1', serviceName: 'Private tariff',
+    freePrice: 100, contractPrice: 80, insuranceShare: 40, patientShare: 40,
+    version: 'V1', validFromJalali: '1405/01/01', isActive: true,
+  }];
+  assert.deepEqual(sanitizeTariffList(tariffs, {
+    role: 'insurance_manager', permissions: ['view_insurance'],
+  }), JSON.stringify([]));
+});
