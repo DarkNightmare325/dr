@@ -1945,7 +1945,7 @@ function sanitizeStaffList(raw, session) {
     }
 
     const canViewPayroll = canViewAllPayroll || isScopedDoctorSettlement;
-    const canViewBankInfo = permissions.has('view_payroll') || permissions.has('edit_payroll') || isScopedDoctorSettlement;
+    const canViewBankInfo = permissions.has('view_payroll') || isScopedDoctorSettlement;
     const canViewNationalId = permissions.has('view_national_id');
     const canViewStaffContact = permissions.has('view_staff') || permissions.has('edit_staff');
     const canEditStaff = permissions.has('edit_staff');

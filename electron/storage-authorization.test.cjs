@@ -3746,6 +3746,21 @@ test('staff IPC projection returns only names required by the authorized workflo
   const staffManager = JSON.parse(sanitizeStaffList(roster, { role: 'receptionist', permissions: ['view_staff', 'edit_staff'] }));
   assert.equal(staffManager[0].bankInfo, undefined);
   assert.equal(staffManager[0].baseRate, 0);
+
+  const payrollConfigEditor = JSON.parse(sanitizeStaffList(roster, {
+    role: 'accountant', permissions: ['view_staff', 'edit_payroll'],
+  }));
+  assert.equal(payrollConfigEditor.length, 3);
+  assert.equal(payrollConfigEditor[0].bankInfo, undefined,
+    'editing payroll settings does not grant access to private bank details');
+  assert.equal(payrollConfigEditor[0].baseRate, 0);
+  assert.equal(payrollConfigEditor[0].payrollPayments, undefined);
+
+  const payrollViewer = JSON.parse(sanitizeStaffList(roster, {
+    role: 'accountant', permissions: ['view_staff', 'view_payroll'],
+  }));
+  assert.equal(payrollViewer[0].bankInfo, 'doctor-bank',
+    'explicit payroll viewing may reveal bank details used for payroll review');
 });
 
 

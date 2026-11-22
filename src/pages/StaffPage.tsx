@@ -386,7 +386,7 @@ export const StaffPage: React.FC = () => {
   const canCreateStaff = hasPermission(currentUser, 'create_staff');
   const canEditStaff = hasPermission(currentUser, 'edit_staff');
   const canViewNationalId = hasPermission(currentUser, 'view_national_id');
-  const canViewBankInfo = hasAnyPermission(currentUser, ['view_payroll', 'edit_payroll', 'settle_doctors']);
+  const canViewBankInfo = hasAnyPermission(currentUser, ['view_payroll', 'settle_doctors']);
   const canDeleteStaff = hasPermission(currentUser, 'delete_staff');
   const canCreateShifts = hasPermission(currentUser, 'create_shifts');
   const canEditShifts = hasPermission(currentUser, 'edit_shifts');
