@@ -538,12 +538,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       user.permissions?.length === LEGACY_TECH_ADMIN_PERMISSIONS.length &&
       LEGACY_TECH_ADMIN_PERMISSIONS.every((permission) => user.permissions.includes(permission));
     const storedPermissions = Array.isArray(user.permissions) ? user.permissions : [];
-    // Preserve the accountant's historical effective defaults as explicit grants;
-    // from this version onward the role itself no longer bypasses permission checks.
-    const legacyAccountantPermissions = user.role === 'accountant'
-      ? [...new Set([...storedPermissions, 'view_dashboard' as Permission, 'manage_installments' as Permission])]
-      : storedPermissions;
-    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : legacyAccountantPermissions;
+    // Permission schema migrations persist legacy capabilities as explicit IDs.
+    // A role by itself must never add capabilities in the renderer.
+    const normalizedPermissions = hasLegacyTechAdminPermissions ? SAFE_TECH_ADMIN_PERMISSIONS : storedPermissions;
 
     const passwordHash = user.passwordHash || (isPackagedDesktopRuntime() ? undefined : LEGACY_INITIAL_PASSWORD_HASH);
     return {
@@ -944,8 +941,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         'view_dashboard', 'view_patients', 'view_all_patients', 'view_national_id', 'create_patients', 'edit_patients',
         'view_financial_balance', 'view_appointments', 'create_appointments', 'edit_appointments',
         'cancel_appointments', 'view_treatments', 'create_treatments', 'edit_treatments', 'view_payments', 'create_payments',
-        'manage_installments', 'manage_installments_restricted', 'view_accounting', 'manage_expenses', 'settle_doctors',
-        'view_insurance', 'manage_tariffs', 'view_staff', 'manage_shifts', 'manage_staff', 'view_inventory', 'manage_inventory',
+        'view_installments', 'view_all_installments', 'view_patient_installments',
+        'create_installment_plans', 'edit_installment_plans', 'void_installment_plans', 'pay_installments',
+        'view_accounting', 'view_expenses', 'create_expenses', 'settle_doctors',
+        'view_insurance', 'view_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
+        'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
+        'view_staff', 'create_staff', 'edit_staff', 'delete_staff',
+        'view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts',
+        'view_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items',
+        'adjust_inventory', 'view_inventory_transactions',
         'view_reports', 'print_documents', 'manage_settings', 'manage_features', 'view_audit', 'close_workday',
       ];
       const passwordHash = await hashPassword(data.password);
@@ -2275,7 +2279,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const voidInstallmentPlan = (planId: string): boolean => {
     const canVoidInstallments = currentUser?.role === 'manager' ||
-      hasPermission(currentUser, 'manage_installments') ||
       (hasPermission(currentUser, 'void_installment_plans') && canViewAllInstallments(currentUser));
     if (!canExposeClinicData || !canVoidInstallments) {
       logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'برای مشاهده سوابق کامل و لغو طرح، مجوزهای مستقل لازم است.', `طرح ${planId}`, 'failure');
@@ -2385,7 +2388,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addTariff = (tData: Omit<TariffItem, 'id'>): boolean => {
-    if (!requireAnyPermission(['create_tariffs', 'create_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
+    if (!requireAnyPermission(['create_tariffs', 'create_insurance_services'], 'بیمه و تعرفه', 'ثبت تعرفه')) return false;
     const resolvedTariffType = tData.tariffType ?? (tData.insuranceId ? 'insurance' as const : 'free' as const);
     const normalized = {
       ...tData,
@@ -2435,8 +2438,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
       const permission = updates.isActive === true ? 'approve_insurance_services' : 'delete_insurance_services';
-      if (!requireAnyPermission([permission, updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs', 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
-    } else if (!requireAnyPermission(['edit_tariffs', 'edit_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
+      if (!requireAnyPermission([permission, updates.isActive === true ? 'approve_tariffs' : 'delete_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی نسخه تعرفه' : 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    } else if (!requireAnyPermission(['edit_tariffs', 'edit_insurance_services'], 'بیمه و تعرفه', 'ویرایش نسخه تعرفه')) {
       return false;
     }
     const resolvedTariffType = updates.tariffType ?? target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
@@ -2495,7 +2498,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateTariff = (id: string): boolean => {
-    if (!requireAnyPermission(['delete_tariffs', 'delete_insurance_services', 'manage_tariffs'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
+    if (!requireAnyPermission(['delete_tariffs', 'delete_insurance_services'], 'بیمه و تعرفه', 'غیرفعال‌سازی نسخه تعرفه')) return false;
     const target = tariffs.find((item) => item.id === id);
     if (!target) return false;
     setTariffs((prev) => prev.map((item) => item.id === id ? { ...item, isActive: false } : item));
@@ -2773,7 +2776,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Expenses
   const addExpense = (expData: Omit<ExpenseRecord, 'id' | 'createdBy'>): ExpenseRecord | null => {
-    if (!requireAnyPermission(['create_expenses', 'manage_expenses'], 'حسابداری', 'ثبت هزینه')) return null;
+    if (!requirePermission('create_expenses', 'حسابداری', 'ثبت هزینه')) return null;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('حسابداری', 'رد ثبت هزینه', 'روز کاری بسته است؛ ثبت هزینه جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -2805,7 +2808,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Staff & Shifts (Section 4.10 & 14.13)
   const addStaff = (staffData: Omit<Staff, 'id'>): Staff | null => {
-    if (!requireAnyPermission(['create_staff', 'manage_staff'], 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
+    if (!requirePermission('create_staff', 'مدیریت پرسنل', 'افزودن پرسنل')) return null;
     const normalizedStaff = normalizeAndValidateStaffRecord(staffData, staffList);
     if (!normalizedStaff) {
       logAuditEvent('مدیریت پرسنل', 'رد ثبت اطلاعات پرسنل نامعتبر', 'نام، شناسه، تاریخ شروع، مدل حقوق، مبلغ پایه، نقش یا درصد کارانه معتبر نیست.', undefined, 'failure');
@@ -2844,10 +2847,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     if (updates.status === 'inactive') {
-      if (!requireAnyPermission(['delete_staff', 'manage_staff'], 'مدیریت پرسنل', 'غیرفعال‌سازی پرسنل')) return false;
+      if (!requirePermission('delete_staff', 'مدیریت پرسنل', 'غیرفعال‌سازی پرسنل')) return false;
       if (hasProfileUpdates && updateKeys.some(key => key !== 'status' && !payrollFields.has(key)) &&
-          !requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش هم‌زمان مشخصات پرسنل')) return false;
-    } else if (hasProfileUpdates && !requireAnyPermission(['edit_staff', 'manage_staff'], 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
+          !requirePermission('edit_staff', 'مدیریت پرسنل', 'ویرایش هم‌زمان مشخصات پرسنل')) return false;
+    } else if (hasProfileUpdates && !requirePermission('edit_staff', 'مدیریت پرسنل', 'ویرایش پرسنل')) return false;
     if (!hasProfileUpdates && !hasPayrollUpdates) return false;
     const existing = staffList.find((staff) => staff.id === id);
     if (!existing) return false;
@@ -3004,7 +3007,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addShift = (sData: Omit<StaffShift, 'id' | 'createdBy'>): StaffShift | null => {
-    if (!requireAnyPermission(['create_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'ثبت شیفت')) return null;
+    if (!requirePermission('create_shifts', 'مدیریت پرسنل', 'ثبت شیفت')) return null;
     const assistant = staffList.find((member) => member.id === sData.staffId && member.role === 'assistant' && member.status === 'active');
     const normalizedDate = toEnglishDigits(sData.dateJalali).trim();
     const [year, month, day] = normalizedDate.split('/').map(Number);
@@ -3050,14 +3053,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateShiftPresence = (id: string, presence: StaffShift['presence']) => {
-    if (!requireAnyPermission(['edit_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
+    if (!requirePermission('edit_shifts', 'مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب')) return;
     if (!shifts.some((shift) => shift.id === id) || !['present', 'absent', 'leave', 'delay'].includes(presence)) return;
     setShifts((prev) => prev.map((s) => (s.id === id ? { ...s, presence } : s)));
     logAuditEvent('مدیریت پرسنل', 'تغییر وضعیت حضور و غیاب', `وضعیت به ${presence} تغییر یافت`, `شیفت ${id}`);
   };
 
   const updateShiftDate = (id: string, dateJalali: string): boolean => {
-    if (!requireAnyPermission(['edit_shifts', 'manage_shifts'], 'مدیریت پرسنل', 'اصلاح تاریخ شیفت')) return false;
+    if (!requirePermission('edit_shifts', 'مدیریت پرسنل', 'اصلاح تاریخ شیفت')) return false;
     const normalized = toEnglishDigits(dateJalali).trim();
     if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) return false;
     const [year, month, day] = normalized.split('/').map(Number);
@@ -3251,7 +3254,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Inventory
   const addInventoryItem = (itemData: Omit<InventoryItem, 'id' | 'status'>): boolean => {
-    if (!requirePermission('create_inventory_items', 'انبار', 'افزودن کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
+    if (!requirePermission('create_inventory_items', 'انبار', 'افزودن کالا')) return false;
     const cleanName = itemData.name?.trim();
     if (
       !cleanName ||
@@ -3279,7 +3282,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateInventoryItem = (itemId: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>): boolean => {
-    if (!requirePermission('edit_inventory_items', 'انبار', 'ویرایش کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
+    if (!requirePermission('edit_inventory_items', 'انبار', 'ویرایش کالا')) return false;
     const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
     const cleanName = typeof updates.name === 'string' ? updates.name.trim() : '';
     const cleanUnit = typeof updates.unit === 'string' ? updates.unit.trim().slice(0, 30) : '';
@@ -3299,7 +3302,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deactivateInventoryItem = (itemId: string): boolean => {
-    if (!requirePermission('delete_inventory_items', 'انبار', 'غیرفعال‌سازی کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
+    if (!requirePermission('delete_inventory_items', 'انبار', 'غیرفعال‌سازی کالا')) return false;
     const existing = inventory.find((item) => item.id === itemId && item.isActive !== false);
     if (!existing) return false;
     setInventory((previous) => previous.map((item) => item.id === itemId ? { ...item, isActive: false } : item));
@@ -3308,7 +3311,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const recordStockMovement = (itemId: string, type: 'in' | 'out', quantity: number, description: string): boolean => {
-    if (!requirePermission('adjust_inventory', 'انبار', 'ثبت گردش کالا') && !hasPermission(currentUser, 'manage_inventory')) return false;
+    if (!requirePermission('adjust_inventory', 'انبار', 'ثبت گردش کالا')) return false;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('انبار', 'رد گردش انبار', 'روز کاری بسته است؛ ثبت گردش جدید مجاز نیست.', itemId, 'failure');
       return false;
@@ -3412,8 +3415,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const importBaseDataPackage = (raw: string, mode: BaseDataImportMode) => {
     if (!canExposeClinicData || currentUser?.role !== 'manager' ||
-        !requirePermission('manage_settings', 'بسته اطلاعات پایه', 'واردکردن بسته') ||
-        !requirePermission('manage_tariffs', 'بسته اطلاعات پایه', 'واردکردن بیمه و تعرفه')) {
+        !requirePermission('manage_settings', 'بسته اطلاعات پایه', 'واردکردن بسته')) {
       return { success: false, error: 'فقط مدیر مجاز به واردکردن بسته اطلاعات پایه است.' };
     }
     try {
@@ -3705,11 +3707,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
-  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
-  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'view_insurance_services') || hasPermission(currentUser, 'create_insurance_services') || hasPermission(currentUser, 'edit_insurance_services') || hasPermission(currentUser, 'delete_insurance_services') || hasPermission(currentUser, 'approve_insurance_services');
+  const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
+  const canViewInsurance = hasPermission(currentUser, 'view_insurance') || hasPermission(currentUser, 'view_tariffs') || hasPermission(currentUser, 'view_insurance_services') || hasPermission(currentUser, 'create_insurance_services') || hasPermission(currentUser, 'edit_insurance_services') || hasPermission(currentUser, 'delete_insurance_services') || hasPermission(currentUser, 'approve_insurance_services');
   const canViewTreatmentTariffs = hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const canViewInsuranceDirectory = ([
-    'view_insurance', 'view_tariffs', 'manage_tariffs', 'create_insurance', 'edit_insurance',
+    'view_insurance', 'view_tariffs', 'create_insurance', 'edit_insurance',
     'delete_insurance', 'approve_insurance', 'create_tariffs', 'edit_tariffs', 'delete_tariffs',
     'approve_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services',
     'submit_insurance_claims', 'receive_insurance_payments', 'create_treatments', 'edit_treatments',
@@ -3720,15 +3722,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
     patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
   );
-  const canViewExpenses = (['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
+  const canViewExpenses = (['view_accounting', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canViewStaff = canReadStaffCollection(currentUser);
-  const canViewShifts = (['view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts'] as const)
+  const canViewShifts = (['view_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canReadPayrollShifts = canReadPayrollShiftData(currentUser);
   const canViewCommissions = hasPermission(currentUser, 'settle_doctors') || hasPermission(currentUser, 'view_payroll');
-  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'export_inventory') || hasPermission(currentUser, 'create_inventory_items') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory');
-  const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'manage_inventory') || hasPermission(currentUser, 'adjust_inventory');
+  const canViewInventory = hasPermission(currentUser, 'view_inventory') || hasPermission(currentUser, 'export_inventory') || hasPermission(currentUser, 'create_inventory_items') || hasPermission(currentUser, 'edit_inventory_items') || hasPermission(currentUser, 'delete_inventory_items') || hasPermission(currentUser, 'adjust_inventory');
+  const canViewInventoryTransactions = hasPermission(currentUser, 'view_inventory_transactions') || hasPermission(currentUser, 'adjust_inventory');
   const canViewPayroll = (['view_payroll', 'manage_payroll_adjustments', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientWorkDay = canExposeClinicData
@@ -3758,7 +3760,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveReferralLetterId(null);
     const user = state.currentUser;
     const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
-      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'manage_installments_restricted') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans') || hasPermission(user, 'delete_payments')));
+      (hasPermission(user, 'view_patient_installments') || hasPermission(user, 'pay_installments') || hasPermission(user, 'create_installment_plans') || hasPermission(user, 'delete_payments')));
     if (!storedPatient || !needsPatientScopedPlans) {
       installmentSelectionFileNumber.current = null;
       if (!canViewAllInstallments(user)) setTransientInstallmentPlans([]);
