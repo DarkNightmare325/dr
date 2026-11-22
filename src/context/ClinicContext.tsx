@@ -1853,7 +1853,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
-    if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
+    const isInstallmentReceipt = pData.installmentPaymentKind === 'installment' &&
+      typeof pData.installmentPlanId === 'string' && pData.installmentPlanId.trim().length > 0 &&
+      typeof pData.installmentId === 'string' && pData.installmentId.trim().length > 0 &&
+      typeof pData.notes === 'string' && pData.notes.includes('پرداخت قسط');
+    const canCreateThisReceipt = canExposeClinicData && (
+      hasPermission(currentUser, 'create_payments') ||
+      (isInstallmentReceipt && canRecordInstallmentPayment(currentUser))
+    );
+    if (!canCreateThisReceipt) {
+      logAuditEvent('پرداخت', 'رد عملیات فاقد مجوز', 'برای ثبت رسید عادی مجوز ایجاد پرداخت و برای رسید قسط مجوز مستقل پرداخت اقساط لازم است.', undefined, 'failure');
+      return null;
+    }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -2189,7 +2200,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string, trackingNumber?: string, onReceipt?: (receipt: PaymentRecord) => void): boolean => {
-    if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
+    if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مستقل ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;

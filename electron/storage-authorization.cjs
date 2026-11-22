@@ -2567,8 +2567,12 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
           typeof payment.installmentPlanId !== 'string' || !payment.installmentPlanId.trim() || payment.installmentId !== undefined))) {
       throw new Error('پیوند رسید به طرح اقساط یا قسط معتبر نیست.');
     }
-    if (session.role !== 'manager' && !session.permissions.includes('create_payments')) {
-      throw new Error('برای ثبت دریافت وجه مجوز لازم را ندارید.');
+    const isLinkedInstallmentReceipt = payment.installmentPaymentKind === 'installment' && isInstallmentNote &&
+      typeof payment.installmentPlanId === 'string' && payment.installmentPlanId.trim().length > 0 &&
+      typeof payment.installmentId === 'string' && payment.installmentId.trim().length > 0;
+    if (session.role !== 'manager' && !session.permissions.includes('create_payments') &&
+        !(isLinkedInstallmentReceipt && session.permissions.includes('pay_installments'))) {
+      throw new Error('برای ثبت رسید عادی مجوز ایجاد پرداخت و برای رسید قسط مجوز مستقل پرداخت اقساط لازم است.');
     }
     const amounts = [payment.grossAmount, payment.discount, payment.netAmount, payment.cashAmount, payment.cardAmount];
     if (!amounts.every(value => Number.isSafeInteger(value) && value >= 0) ||

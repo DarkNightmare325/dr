@@ -807,6 +807,50 @@ test('new discounts require manage_discounts and employee deductions must start 
   assert.throws(() => mergePayments([], [{ ...clinicDiscount, cardAmount: 900, cashAmount: 0, trackingNumber: '' }], { role: 'manager', permissions: [] }), /شماره پیگیری/);
 });
 
+test('pay_installments independently permits only correctly linked installment receipts', () => {
+  const today = getCurrentJalaliDateTehran();
+  const session = {
+    role: 'receptionist',
+    userId: 'u-installment-only',
+    permissions: ['pay_installments'],
+  };
+  const installmentReceipt = {
+    id: 'pay-installment-only',
+    dateJalali: today,
+    time: '10:00',
+    grossAmount: 100,
+    discount: 0,
+    netAmount: 100,
+    cashAmount: 100,
+    cardAmount: 0,
+    paymentMethod: 'نقدی - پرداخت قسط',
+    trackingNumber: '',
+    notes: 'پرداخت قسط 1 از طرح شماره 201',
+    installmentPlanId: 'plan-1',
+    installmentId: 'installment-1',
+    installmentPaymentKind: 'installment',
+  };
+
+  const saved = JSON.parse(mergePayments([], [installmentReceipt], session, today));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].installmentPaymentKind, 'installment');
+
+  const ordinaryReceipt = { ...installmentReceipt, id: 'ordinary-pay', notes: 'پرداخت عادی' };
+  delete ordinaryReceipt.installmentPlanId;
+  delete ordinaryReceipt.installmentId;
+  delete ordinaryReceipt.installmentPaymentKind;
+  assert.throws(() => mergePayments([], [ordinaryReceipt], session, today), /مجوز ایجاد پرداخت/);
+
+  const downpaymentReceipt = {
+    ...installmentReceipt,
+    id: 'downpayment-pay',
+    notes: 'پیش‌پرداخت طرح اقساط 201',
+    installmentPaymentKind: 'downpayment',
+  };
+  delete downpaymentReceipt.installmentId;
+  assert.throws(() => mergePayments([], [downpaymentReceipt], session, today), /مجوز ایجاد پرداخت/);
+});
+
 test('zero-receipt permission permits only a full zero receipt with a reason, not ordinary discounts', () => {
   const today = getCurrentJalaliDateTehran();
   const session = {

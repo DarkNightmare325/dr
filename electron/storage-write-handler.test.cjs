@@ -54,10 +54,10 @@ function makeClaim(overrides = {}) {
   };
 }
 
-function createHandler({ store, session, afterSuccessfulWrite = () => {} }) {
+function createHandler({ store, session, afterSuccessfulWrite = () => {}, restrictedInstallmentSelectionBySender = new Map() }) {
   return createClinicStorageSetManyHandler({
     requireStorage: () => ({ store, session }),
-    restrictedInstallmentSelectionBySender: new Map(),
+    restrictedInstallmentSelectionBySender,
     preserveWorkDaySnapshot: (_store, incoming) => incoming,
     afterSuccessfulWrite,
   });
@@ -241,6 +241,73 @@ test('restricted receptionists can create a new installment plan with its downpa
   assert.equal(store.read('installment_plans').length, 1);
   assert.equal(store.read('payments')[0].installmentPaymentKind, 'downpayment');
   assert.equal(store.read('payments')[0].notes, 'پیش‌پرداخت طرح اقساط 201');
+});
+
+test('pay_installments alone can persist one patient-scoped installment receipt atomically', () => {
+  const plan = makeInstallmentPlan();
+  const patient = {
+    id: 'patient-installment', fileNumber: 12, firstName: 'A', lastName: 'B',
+    balance: 0, installmentBalance: 800, isActive: true,
+  };
+  const store = createFakeStore({
+    patients: [patient],
+    installment_plans: [plan],
+    payments: [],
+    treatments: [],
+    claims: [],
+    insurance_receipts: [],
+    users: [{ id: 'u-plan', fullName: 'Installment Operator', isActive: true }],
+    audit: [],
+  });
+  const senderId = 84;
+  const handler = createHandler({
+    store,
+    session: {
+      userId: 'u-plan',
+      role: 'receptionist',
+      permissions: ['pay_installments'],
+    },
+    restrictedInstallmentSelectionBySender: new Map([[senderId, 12]]),
+  });
+  const updatedPlan = {
+    ...plan,
+    installments: plan.installments.map(item => item.id === 'inst-main-1'
+      ? { ...item, paidAmount: 100, status: 'partial', paidDateJalali: '1405/09/01' }
+      : item),
+  };
+  const receipt = {
+    id: 'pay-installment-only',
+    receiptNumber: 5002,
+    fileNumber: 12,
+    patientName: 'Renderer Patient',
+    grossAmount: 100,
+    discount: 0,
+    netAmount: 100,
+    cashAmount: 100,
+    cardAmount: 0,
+    paymentMethod: 'نقدی - پرداخت قسط',
+    trackingNumber: '',
+    dateJalali: '1405/09/01',
+    time: '10:00',
+    notes: 'پرداخت قسط 1 از طرح شماره 201',
+    installmentPlanId: 'plan-main',
+    installmentId: 'inst-main-1',
+    installmentPaymentKind: 'installment',
+    createdBy: 'Renderer Spoof',
+  };
+
+  const result = handler({ sender: { id: senderId } }, {
+    payments: [receipt],
+    installment_plans: [updatedPlan],
+    patients: [{ ...patient, installmentBalance: 700 }],
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(store.writeCount, 1);
+  assert.equal(store.read('payments').length, 1);
+  assert.equal(store.read('payments')[0].createdBy, 'Installment Operator');
+  assert.equal(store.read('installment_plans')[0].installments[0].paidAmount, 100);
+  assert.equal(store.read('patients')[0].installmentBalance, 700);
 });
 
 test('create-only installment users keep hidden plans and receive only the Main-assigned new plan number', () => {

@@ -56,6 +56,8 @@ test('patient-scoped installment grants cannot read the entire installment colle
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['manage_installments_restricted'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'installment_plans', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['pay_installments'] }, 'payments', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'receptionist', permissions: ['view_patient_installments'] }, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['view_all_installments'] }, 'installment_plans', 'read'), true);
 });
