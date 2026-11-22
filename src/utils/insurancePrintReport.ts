@@ -45,8 +45,8 @@ export function buildInsuranceReferralPrintRows(
     groups.set(key, group);
   }
 
-  const patientsByFileNumber = new Map(patients.map((patient) => [patient.fileNumber, patient]));
-  const treatmentsById = new Map(treatments.map((treatment) => [treatment.id, treatment]));
+  const patientsByFileNumber = new Map<number, Patient>(patients.map((patient) => [patient.fileNumber, patient] as const));
+  const treatmentsById = new Map<string, TreatmentRecord>(treatments.map((treatment) => [treatment.id, treatment] as const));
 
   return [...groups.entries()].map(([key, groupClaims]) => {
     const first = groupClaims[0];
@@ -83,7 +83,7 @@ export function buildInsuranceReferralPrintRows(
       .map((item) => item.performedTreatment?.franchisePercent ?? item.referral?.franchisePercent)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value)))];
     const franchiseLabel = franchiseValues.length === 1
-      ? `${toEnglishDigits(String(franchiseValues[0]))}%`
+      ? `${franchiseValues[0]}٪`
       : franchiseValues.length > 1 ? 'متغیر' : '—';
     const patientNames = uniqueText(related.map((item) =>
       item.claim.patientName || (item.patient ? `${item.patient.firstName} ${item.patient.lastName}` : undefined)
