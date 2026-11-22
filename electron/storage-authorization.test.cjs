@@ -4324,3 +4324,27 @@ test('tariff administration does not grant insurer, claim submission or insuranc
     /مجوز مستقل/,
   );
 });
+
+
+test('manage_tariffs does not reveal patient insurance identifiers or referral letters through IPC projection', () => {
+  const patient = {
+    id: 'p-tariff-only', fileNumber: 77, firstName: 'Test', lastName: 'Patient',
+    nationalId: '1234567890', insuranceType: 'contract', insuranceNumber: 'INS-SECRET',
+    insuranceExpiry: '1406/01/01', referralLetters: [{
+      id: 'ref-secret', insurerId: 'ins-1', insurerName: 'Insurer',
+      number: 'REF-SECRET', dateJalali: '1405/08/29',
+    }],
+    isActive: true, gender: 'male', mobile: '', phone: '', address: '',
+  };
+  const result = JSON.parse(sanitizePatientList([patient], {
+    role: 'accountant',
+    permissions: [
+      'manage_tariffs', 'access_patients_page', 'view_patients',
+      'view_patient_search', 'open_patient_record',
+    ],
+  }));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].insuranceNumber, undefined);
+  assert.equal(result[0].insuranceExpiry, undefined);
+  assert.equal(result[0].referralLetters, undefined);
+});

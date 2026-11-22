@@ -734,18 +734,18 @@ test('referral letters can be viewed, created and edited with independent permis
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }), { referralLetters: [] });
 });
 
-test('legacy manage_tariffs permission retains its historical insurance worklist visibility', () => {
-  const legacy: Pick<User, 'role' | 'permissions'> = {
+test('tariff administration cannot open insurance worklists or referral/receipt data', () => {
+  const tariffAdmin: Pick<User, 'role' | 'permissions'> = {
     role: 'accountant', permissions: ['manage_tariffs'],
   };
-  assert.equal(canAccessPatientRecords(legacy), true);
-  assert.equal(canViewInsuranceWorklist(legacy), true);
-  assert.equal(canViewInsuranceReferralPatients(legacy), true);
-  assert.equal(canViewInsuranceReceipts(legacy), true);
+  assert.equal(canAccessPatientRecords(tariffAdmin), false);
+  assert.equal(canViewInsuranceWorklist(tariffAdmin), false);
+  assert.equal(canViewInsuranceReferralPatients(tariffAdmin), false);
+  assert.equal(canViewInsuranceReceipts(tariffAdmin), false);
 });
 
 
-test('legacy manage_tariffs permission keeps insurance referral details visible in the client projection', () => {
+test('tariff administration does not reveal patient insurance or referral-letter details', () => {
   const patient = {
     id: 'p-1', fileNumber: 1, nationalId: '1234567890', firstName: 'A', lastName: 'B',
     gender: '', mobile: '', primaryDoctorId: '', primaryDoctorName: '',
@@ -760,10 +760,9 @@ test('legacy manage_tariffs permission keeps insurance referral details visible 
   const projection = redactPatientForPermission({
     role: 'accountant', permissions: ['manage_tariffs'],
   }, patient);
-  assert.equal(projection.insuranceNumber, 'INS-1');
-  assert.equal(projection.referralLetters?.[0].number, 'R-1');
+  assert.equal(projection.insuranceNumber, undefined);
+  assert.equal(projection.referralLetters, undefined);
 });
-
 
 test('clinic-wide activity lists show only today unless all-history permission is granted', () => {
   const records = [

@@ -30,7 +30,7 @@ function sanitizePatientList(raw, session) {
   const canViewAppointments = manager || ['view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments']
     .some(permission => permissions.has(permission));
   const canViewNationalId = manager || permissions.has('view_national_id');
-  const canViewInsurance = manager || permissions.has('view_insurance') || permissions.has('manage_tariffs');
+  const canViewInsurance = manager || permissions.has('view_insurance');
   const canSubmitInsuranceClaims = manager || permissions.has('submit_insurance_claims');
   const canViewReferralLetters = manager || permissions.has('view_referral_letters');
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
