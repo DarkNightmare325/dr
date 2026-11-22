@@ -4540,7 +4540,11 @@ test('edit-only treatment writes preserve confidential fields and delete-only gr
     ...projection, serviceName: 'Tampered',
   }], { role: 'assistant', permissions: ['delete_treatments'] }, undefined, today), /ویرایش درمان/);
 
-  const deleted = JSON.parse(mergeTreatments([stored], [], {
+  const ordinary = {
+    ...stored, id: 't-delete-only', insuranceShare: 0, patientShare: 900,
+    grossAmount: 900, netPayable: 900, insurerId: undefined,
+  };
+  const deleted = JSON.parse(mergeTreatments([ordinary], [], {
     role: 'assistant', permissions: ['delete_treatments'],
   }, undefined, today));
   assert.deepEqual(deleted, []);
@@ -4568,4 +4572,21 @@ test('operation-only treatment projections preserve hidden and historical rows w
   assert.equal(merged[0].notes, 'after');
   assert.equal(merged[1].notes, 'old');
   assert.equal(merged[2].notes, 'secret');
+});
+
+
+test('treatment financial editor can read the minimal treatment projection without view_treatments', () => {
+  const today = '1405/08/29';
+  const stored = [{
+    id: 't-financial-only', fileNumber: 4, dateJalali: today,
+    serviceName: 'Service', serviceCode: 'T-1', toothNumber: 16,
+    grossAmount: 900, insuranceShare: 0, patientShare: 900,
+    discount: 0, netPayable: 900, notes: 'note',
+  }];
+  const result = JSON.parse(sanitizeTreatmentList(stored, {
+    role: 'accountant', permissions: ['edit_treatment_financials', 'view_financial_balance'],
+  }, today));
+  assert.equal(result.length, 1);
+  assert.equal(result[0].grossAmount, 900);
+  assert.equal(result[0].serviceName, 'Service');
 });

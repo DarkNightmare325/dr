@@ -3806,7 +3806,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
   const canOperateTreatments = hasPermission(currentUser, 'edit_treatments') ||
-    hasPermission(currentUser, 'delete_treatments');
+    hasPermission(currentUser, 'delete_treatments') ||
+    (hasPermission(currentUser, 'edit_treatment_financials') && hasPermission(currentUser, 'view_financial_balance'));
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));

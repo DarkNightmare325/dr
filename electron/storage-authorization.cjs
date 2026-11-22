@@ -1075,7 +1075,8 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewStandard = manager || permissions.has('view_treatments');
-  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments');
+  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments') ||
+    (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
@@ -2172,7 +2173,8 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canViewStandard = manager || permissions.has('view_treatments');
-  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments');
+  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments') ||
+    (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
@@ -2201,6 +2203,10 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const next = previous
       ? (operationOnly ? { ...previous, ...incomingRecord } : { ...incomingRecord })
       : incomingRecord;
+    if (operationOnly && previous && incomingRecord.insurerId === '__protected__') {
+      // The view-only protection sentinel is never persisted as an insurer ID.
+      next.insurerId = previous.insurerId;
+    }
     if (session.role === 'receptionist') {
       // Receptionists may register ordinary insured treatments, but protected
       // hidden/insurance-only modes remain unavailable even if a legacy or

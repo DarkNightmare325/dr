@@ -250,10 +250,10 @@ function hasPatientRecordContext(session) {
 function hasTreatmentReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  return (hasPatientRecordContext(session) ||
-    permissions.has('access_treatments_page')) &&
-    ['view_treatments', 'edit_treatments', 'delete_treatments', 'view_all_treatments']
-      .some(permission => permissions.has(permission));
+  const canOperate = ['view_treatments', 'edit_treatments', 'delete_treatments', 'view_all_treatments']
+    .some(permission => permissions.has(permission)) ||
+    (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
+  return (hasPatientRecordContext(session) || permissions.has('access_treatments_page')) && canOperate;
 }
 
 function hasTreatmentWritePermission(session) {
