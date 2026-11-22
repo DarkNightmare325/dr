@@ -2085,7 +2085,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updatePayment = (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>): boolean => {
-    if (!hasPermission(currentUser, 'view_payments') ||
+    if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
     const existing = payments.find((payment) => payment.id === paymentId);
     if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
@@ -2129,7 +2129,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deletePayment = (paymentId: string): boolean => {
-    if (!hasPermission(currentUser, 'view_payments') ||
+    if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
     const existing = payments.find((payment) => payment.id === paymentId);
     if (!existing) return false;

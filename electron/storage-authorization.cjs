@@ -22,7 +22,7 @@ function sumSafeIntegerAmounts(values) {
   }
   return total;
 }
-function sanitizePatientList(raw, session) {
+function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalaliDateTehran()) {
   const patients = parsePatientArray(raw, 'فهرست بیماران ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
@@ -40,6 +40,24 @@ function sanitizePatientList(raw, session) {
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
+  const canSelectPatientForPaymentAction = !canViewPatientContext &&
+    permissions.has('access_payments_page') &&
+    (permissions.has('edit_payments') || permissions.has('delete_payments'));
+  if (canSelectPatientForPaymentAction) {
+    const paymentRows = paymentsRaw == null ? [] : parseRecordArray(paymentsRaw, 'فهرست پرداخت‌ها برای دسترسی عملیاتی');
+    const paymentFileNumbers = new Set(paymentRows
+      .filter(payment => normalizeJalaliDate(payment.dateJalali) === today && Number.isSafeInteger(payment.fileNumber))
+      .map(payment => payment.fileNumber));
+    return JSON.stringify(patients.filter(patient => paymentFileNumbers.has(patient.fileNumber)).map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      isActive: patient.isActive !== false,
+      balance: 0,
+      installmentBalance: 0,
+    })));
+  }
   const canSelectPatientForDeletion = !canViewPatientContext &&
     permissions.has('access_patients_page') && permissions.has('delete_patients');
   if (canSelectPatientForDeletion) {
@@ -1191,7 +1209,12 @@ function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran())
   const canViewToday = manager ||
     (permissions.has('view_payments') &&
       (permissions.has('access_payments_page') || hasPatientRecordContext));
+  const canOperateToday = permissions.has('access_payments_page') &&
+    (permissions.has('edit_payments') || permissions.has('delete_payments'));
   if (canViewAll) return JSON.stringify(payments);
+  if (!canViewToday && canOperateToday) {
+    return JSON.stringify(payments.filter(payment => normalizeJalaliDate(payment.dateJalali) === today));
+  }
 
   // Payroll users may need employee/doctor discount deductions to calculate
   // net payroll, but must not receive patient receipt or payment details.
@@ -2577,7 +2600,8 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canViewAll = manager || permissions.has('view_all_payments');
-  const canViewToday = canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
+  const canViewToday = canViewAll || (permissions.has('access_payments_page') &&
+    ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
   const canSeeExistingPayment = payment => canViewToday &&
     (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');

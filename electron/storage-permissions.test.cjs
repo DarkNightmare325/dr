@@ -691,3 +691,14 @@ test('installment receipt permissions remain separate from ordinary payment crea
   assert.equal(hasFormOperationPermission(creator, 'payments', 'create', {}), false);
   assert.deepEqual(FORM_OPERATION_PERMISSIONS.installment_plans.create, ['create_installment_plans']);
 });
+
+
+test('payment action permissions can read only the payments form data they operate on', () => {
+  for (const permission of ['edit_payments', 'delete_payments']) {
+    const user = { role: 'accountant', permissions: ['access_payments_page', permission] };
+    assert.equal(hasKeyPermission(user, 'payments', 'read'), true, permission);
+    assert.equal(hasKeyPermission(user, 'payments', 'write'), true, permission);
+  }
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'read'), false);
+  assert.equal(hasKeyPermission({ role: 'accountant', permissions: ['edit_payments'] }, 'payments', 'write'), false);
+});

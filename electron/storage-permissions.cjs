@@ -222,8 +222,11 @@ function hasPatientReadPermission(session) {
   if (permissions.has('create_patients')) return true;
   // Collection reads support search and directory display. Opening a record is
   // a separate action and must not by itself enumerate every patient row.
-  return (permissions.has('view_patients') &&
-    ['view_patient_search', 'view_patient_list'].some(permission => permissions.has(permission))) ||
+  const paymentActionLookup = permissions.has('access_payments_page') &&
+    ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
+  return paymentActionLookup ||
+    (permissions.has('view_patients') &&
+      ['view_patient_search', 'view_patient_list'].some(permission => permissions.has(permission))) ||
     ['edit_patients', 'delete_patients'].some(permission => permissions.has(permission));
 }
 
@@ -286,11 +289,13 @@ function hasPaymentsReadPermission(session) {
   const permissions = new Set(session?.permissions || []);
   const patientSectionRead = hasPatientRecordContext(session) && permissions.has('view_payments');
   const paymentsModuleRead = permissions.has('access_payments_page') && permissions.has('view_payments');
+  const paymentsActionRead = permissions.has('access_payments_page') &&
+    ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission));
   const accountingOrPayrollRead = [
     'view_all_payments', 'view_accounting', 'view_payroll', 'settle_doctors',
     'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll',
   ].some(permission => permissions.has(permission));
-  return patientSectionRead || paymentsModuleRead || accountingOrPayrollRead;
+  return patientSectionRead || paymentsModuleRead || paymentsActionRead || accountingOrPayrollRead;
 }
 
 function hasPaymentsWritePermission(session) {

@@ -4662,3 +4662,36 @@ test('delete_patients receives only file identity needed to select a record for 
     id: 'p-delete-only', fileNumber: 88, firstName: 'Archive', lastName: 'Only', isActive: true,
   });
 });
+
+
+test('payment edit/delete grants receive only today's receipt rows and matching minimal patient rows', () => {
+  const today = '1405/08/29';
+  const payments = [
+    { id: 'today-1', receiptNumber: 10, fileNumber: 1, patientName: 'Today Patient',
+      grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
+      paymentMethod: 'نقدی', dateJalali: today, time: '10:00', notes: '',
+      createdBy: 'Cashier' },
+    { id: 'old-1', receiptNumber: 9, fileNumber: 2, patientName: 'Old Patient',
+      grossAmount: 200, discount: 0, netAmount: 200, cashAmount: 200, cardAmount: 0,
+      paymentMethod: 'نقدی', dateJalali: '1405/08/28', time: '10:00', notes: '',
+      createdBy: 'Cashier' },
+  ];
+  const editOnly = { role: 'accountant', permissions: ['access_payments_page', 'edit_payments'] };
+  const deleteOnly = { role: 'accountant', permissions: ['access_payments_page', 'delete_payments'] };
+  assert.deepEqual(JSON.parse(sanitizePaymentList(payments, editOnly, today)), [payments[0]]);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(payments, deleteOnly, today)), [payments[0]]);
+
+  const patients = [
+    patient({ id: 'p-today', fileNumber: 1, firstName: 'Today', lastName: 'Patient', balance: 500, installmentBalance: 50 }),
+    patient({ id: 'p-old', fileNumber: 2, firstName: 'Old', lastName: 'Patient', balance: 900, installmentBalance: 90 }),
+    patient({ id: 'p-no-payment', fileNumber: 3, firstName: 'No', lastName: 'Payment', balance: 700 }),
+  ];
+  const projected = JSON.parse(sanitizePatientList(patients, editOnly, payments, today));
+  assert.equal(projected.length, 1);
+  assert.equal(projected[0].fileNumber, 1);
+  assert.equal(projected[0].firstName, 'Today');
+  assert.equal(projected[0].balance, 0);
+  assert.equal(projected[0].installmentBalance, 0);
+  assert.equal(projected[0].insuranceNumber, undefined);
+  assert.equal(projected[0].nationalId, undefined);
+});
