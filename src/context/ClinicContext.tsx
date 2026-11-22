@@ -769,7 +769,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       inventory_tx: ['inventory'],
     };
     const insurerCollectionWritePermissions: Permission[] = [
-      'manage_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
+      'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
     ];
     const canWriteInsurerCollection = currentUser?.role === 'manager' ||
       insurerCollectionWritePermissions.some(permission => hasPermission(currentUser, permission));
@@ -855,7 +855,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const requireInsuranceActionPermission = (permission: 'submit_insurance_claims' | 'approve_insurance' | 'receive_insurance_payments', module: string, action: string): boolean => {
-    if (canExposeClinicData && (hasPermission(currentUser, permission) || hasPermission(currentUser, 'manage_tariffs'))) return true;
+    if (canExposeClinicData && hasPermission(currentUser, permission)) return true;
     logAuditEvent(module, 'رد عملیات فاقد مجوز', `مجوز «${permission}» برای ${action} وجود ندارد.`, undefined, 'failure');
     return false;
   };
@@ -1231,7 +1231,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return Boolean(letter && nextLetter && letter.id === nextLetter.id &&
           JSON.stringify(stripMaterialFlags(letter)) === JSON.stringify(stripMaterialFlags(nextLetter)));
       });
-      const canUpdateReferralMaterials = hasPermission(currentUser, 'manage_tariffs') || hasPermission(currentUser, 'submit_insurance_claims');
+      const canUpdateReferralMaterials = hasPermission(currentUser, 'submit_insurance_claims');
       if (!materialOnlyUpdate || !canUpdateReferralMaterials) {
         const previousCount = previousLetters.length;
         const nextCount = nextLetters.length;
@@ -2321,7 +2321,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Insurance
   const addInsuranceCompany = (insData: Omit<InsuranceCompany, 'id'>): boolean => {
-    if (!requireAnyPermission(['create_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
+    if (!requirePermission('create_insurance', 'بیمه و تعرفه', 'افزودن شرکت بیمه')) return false;
     const name = typeof insData.name === 'string' ? insData.name.trim() : '';
     const contractNumber = typeof insData.contractNumber === 'string' ? insData.contractNumber.trim() : '';
     const validity = toEnglishDigits(String(insData.validityJalali || '')).trim();
@@ -2352,8 +2352,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const statusOnlyUpdate = Object.keys(updates).length === 1 && Object.prototype.hasOwnProperty.call(updates, 'isActive');
     if (statusOnlyUpdate) {
       const permission = updates.isActive === true ? 'approve_insurance' : 'delete_insurance';
-      if (!requireAnyPermission([permission, 'manage_tariffs'], 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی شرکت بیمه' : 'غیرفعال‌سازی شرکت بیمه')) return false;
-    } else if (!requireAnyPermission(['edit_insurance', 'manage_tariffs'], 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) {
+      if (!requirePermission(permission, 'بیمه و تعرفه', updates.isActive ? 'فعال‌سازی شرکت بیمه' : 'غیرفعال‌سازی شرکت بیمه')) return false;
+    } else if (!requirePermission('edit_insurance', 'بیمه و تعرفه', 'ویرایش شرکت بیمه')) {
       return false;
     }
     const name = typeof updates.name === 'string' ? updates.name.trim() : existing.name;

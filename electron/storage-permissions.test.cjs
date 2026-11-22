@@ -122,6 +122,20 @@ test('insurance approval and receipt-entry permissions do not grant patient coll
   }
 });
 
+test('tariff administration does not grant patient, insurer-write, claim or insurance-receipt access', () => {
+  const tariffManager = { role: 'accountant', permissions: ['manage_tariffs'] };
+  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'read'), true);
+  assert.equal(hasKeyPermission(tariffManager, 'tariffs', 'write'), true);
+  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'read'), true); // Main returns active insurer references only.
+  assert.equal(hasKeyPermission(tariffManager, 'insurers', 'write'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'patients', 'read'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'claims', 'read'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'claims', 'write'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'insurance_receipts', 'read'), false);
+  assert.equal(hasKeyPermission(tariffManager, 'insurance_receipts', 'write'), false);
+});
+
 test('legacy accounting grants retain accounting reads without treatment or inventory administration', () => {
   const accountant = { role: 'accountant', permissions: ['view_accounting'] };
   assert.equal(hasKeyPermission(accountant, 'treatments', 'read'), false);

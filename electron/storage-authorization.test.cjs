@@ -3014,6 +3014,66 @@ test('tariffs support independent create, edit, deactivate and approval grants',
   }, [], []))[0].isActive, false);
 });
 
+test('manage_tariffs cannot read patient, claim, receipt, or full insurer administration data', () => {
+  const tariffManager = { role: 'accountant', userId: 'u-tariff', permissions: ['manage_tariffs'] };
+  const privatePatient = patient({
+    id: 'p-tariff', fileNumber: 77, firstName: 'Private', lastName: 'Patient',
+    insuranceNumber: 'SECRET-POLICY',
+    referralLetters: [{ id: 'ref-77', insurerId: 'ins-77', insurerName: 'Private insurer', number: 'R-77' }],
+  });
+  assert.deepEqual(JSON.parse(sanitizePatientList([privatePatient], tariffManager)), []);
+  assert.deepEqual(JSON.parse(sanitizeClaimList([{
+    id: 'claim-tariff', fileNumber: 77, patientName: 'Private Patient', insurerId: 'ins-77',
+    claimedAmount: 1000, acceptedAmount: 0, rejectedAmount: 0, status: 'submitted',
+  }], tariffManager)), []);
+  assert.deepEqual(JSON.parse(sanitizeInsuranceReceiptList([{
+    id: 'receipt-tariff', claimId: 'claim-tariff', patientName: 'Private Patient',
+    amount: 100, dateJalali: '1405/08/29',
+  }], tariffManager)), []);
+  assert.deepEqual(getPatientInstallmentAccess(tariffManager), { canViewAll: false, canViewRestricted: false });
+
+  const insurers = [{
+    id: 'ins-77', name: 'Active insurer', contractNumber: 'PRIVATE-CONTRACT',
+    validityJalali: '1406/01/01', capAmount: 900000, isActive: true, notes: 'PRIVATE-NOTE',
+  }];
+  assert.deepEqual(JSON.parse(sanitizeInsurerList(insurers, tariffManager)), [
+    { id: 'ins-77', name: 'Active insurer', isActive: true },
+  ]);
+});
+
+test('manage_tariffs cannot submit or review insurance claims', () => {
+  const original = [{
+    id: 'claim-tariff-only', fileNumber: 1, patientName: 'A B', insurerId: 'ins-1',
+    insurerName: 'Insurer', referralLetterId: 'ref-1', treatmentId: 't-billing',
+    serviceName: 'Insurance service', claimedAmount: 1000, expectedInsuranceAmount: 800,
+    acceptedAmount: 0, rejectedAmount: 0, status: 'submitted', submissionStatus: 'unsubmitted',
+  }];
+  const users = [{ id: 'u-tariff', fullName: 'Tariff Manager', isActive: true }];
+  assert.throws(() => mergeClaims(original, [{
+    ...original[0], submissionStatus: 'submitted', submissionBatchNo: 'B-TARIFF',
+  }], {
+    role: 'accountant', userId: 'u-tariff', permissions: ['manage_tariffs'],
+  }, [], users), /مجوز مستقل/);
+  assert.throws(() => mergeClaims(original, [{
+    ...original[0], acceptedAmount: 700, rejectedAmount: 100, status: 'accepted',
+  }], {
+    role: 'accountant', userId: 'u-tariff', permissions: ['manage_tariffs'],
+  }, [], users), /مجوز مستقل/);
+});
+
+test('manage_tariffs cannot create, edit or deactivate insurer-company records', () => {
+  const active = {
+    id: 'ins-tariff-only', name: 'Insurer', contractNumber: 'C-1',
+    validityJalali: '1406/01/01', capAmount: null, isActive: true,
+  };
+  assert.throws(() => mergeInsurers([], [active], {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }), /مجوز مستقل/);
+  assert.throws(() => mergeInsurers([active], [{ ...active, name: 'Changed' }], {
+    role: 'accountant', permissions: ['manage_tariffs'],
+  }), /مجوز مستقل/);
+});
+
 test('expense creation accepts create_expenses without the legacy manage_expenses grant', () => {
   const today = getCurrentJalaliDateTehran();
   const options = [
@@ -3590,7 +3650,7 @@ test('service managers and referral creators receive only active insurer referen
     { id: 'ins-service', name: 'Insurer Service', contractNumber: 'PRIVATE', validityJalali: '1406/01/01', capAmount: 900000, isActive: true, notes: 'private' },
     { id: 'ins-inactive', name: 'Inactive Insurer', contractNumber: 'PRIVATE-2', validityJalali: '1404/01/01', capAmount: 700000, isActive: false, notes: 'private' },
   ];
-  for (const permission of ['view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_referral_letters']) {
+  for (const permission of ['manage_tariffs', 'view_tariffs', 'create_tariffs', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_referral_letters']) {
     const result = JSON.parse(sanitizeInsurerList(insurers, { role: 'insurance_manager', permissions: [permission] }));
     assert.deepEqual(result, [{ id: 'ins-service', name: 'Insurer Service', isActive: true }], permission);
   }
