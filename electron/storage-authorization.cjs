@@ -712,7 +712,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
           !(session.permissions.includes('view_dental_chart') && session.permissions.includes('edit_dental_chart'))) delete candidate.dentalChart;
       // A creator must submit a valid national ID, but does not gain permission
       // to read other patients' national IDs after the record is stored.
-      if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
+      if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
         for (const field of ['insuranceNumber', 'insuranceExpiry']) delete candidate[field];
       }
       // A new patient record is not an alternate route for creating referral letters.
@@ -761,7 +761,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       candidate.dentalChart = previous.dentalChart;
     }
     if (session.role !== 'manager' && !session.permissions.includes('view_national_id')) candidate.nationalId = previous.nationalId;
-    if (session.role !== 'manager' && !session.permissions.includes('view_insurance') && !session.permissions.includes('manage_tariffs')) {
+    if (session.role !== 'manager' && !session.permissions.includes('view_insurance')) {
       for (const field of ['insuranceNumber', 'insuranceExpiry']) {
         if (Object.prototype.hasOwnProperty.call(previous, field)) candidate[field] = previous[field];
         else delete candidate[field];
@@ -779,7 +779,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
     if (session.role !== 'manager' && !canViewReferralLetters) {
       const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
-      const canUpdateMaterials = session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims');
+      const canUpdateMaterials = session.permissions.includes('submit_insurance_claims');
       const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters) : null;
       if (attemptedReferralChange && !materialUpdates) {
         throw new Error('برای مشاهده و مدیریت معرفی‌نامه‌های این پرونده مجوز مشاهده معرفی‌نامه لازم است.');
@@ -861,13 +861,13 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       key !== 'isActive' && key !== 'dentalChart' && key !== 'referralLetters' && !medicalHistoryFields.has(key)
     );
     const referralMaterialsOnly = changed.size === 1 && changed.has('referralLetters') &&
-      (session.role === 'manager' || session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims'));
+      (session.role === 'manager' || session.permissions.includes('submit_insurance_claims'));
     const referralLetterManagementOnly = changed.size === 1 && changed.has('referralLetters') && canManageReferralLetters;
     if (changed.has('referralLetters') && session.role !== 'manager') {
       const previousLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
       const nextLetters = Array.isArray(candidate.referralLetters) ? candidate.referralLetters : null;
       if (!nextLetters) throw new Error('فهرست معرفی‌نامه‌های ارسالی معتبر نیست.');
-      const canUpdateMaterials = session.permissions.includes('manage_tariffs') || session.permissions.includes('submit_insurance_claims');
+      const canUpdateMaterials = session.permissions.includes('submit_insurance_claims');
       const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previousLetters, nextLetters) : null;
       if (materialUpdates) {
         candidate.referralLetters = materialUpdates;
@@ -1598,7 +1598,7 @@ function getPatientInstallmentAccess(session) {
     'create_installment_plans', 'edit_installment_plans', 'void_installment_plans',
     'manage_installments', 'manage_installments_restricted', 'view_patient_installments',
     'view_installments', 'view_all_installments', 'pay_installments', 'approve_installments',
-    'view_insurance', 'manage_tariffs', 'submit_insurance_claims',
+    'view_insurance', 'submit_insurance_claims',
     'manage_discounts',
   ].some(permission => permissions.has(permission));
   const canViewRestricted = !canViewAll && canViewPatient &&
@@ -1944,7 +1944,7 @@ function sanitizeTariffList(raw, session) {
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewFullTariffs = manager || [
-    'view_tariffs', 'view_insurance', 'manage_tariffs',
+    'view_tariffs', 'manage_tariffs',
     'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
   ].some(permission => permissions.has(permission));
   if (canViewFullTariffs) return JSON.stringify(tariffs);
