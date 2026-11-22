@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -18,7 +18,6 @@
     "delete_expenses",
     "approve_expenses",
     "access_treatments_page",
-    "create_treatments",
     "view_insurance_only_treatments",
     "create_insurance_only_treatments",
     "edit_insurance_only_treatments",

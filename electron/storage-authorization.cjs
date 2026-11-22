@@ -2154,8 +2154,8 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     }
     if (!previous) {
       validateTreatmentFinancialValues(next);
-      if (!manager && (!canViewStandard || !session.permissions.includes('create_treatments'))) {
-        throw new Error('برای ثبت درمان، مجوز مشاهده سوابق درمان و مجوز ثبت درمان لازم است.');
+      if (!manager && !permissions.has('create_treatments')) {
+        throw new Error('برای ایجاد درمان مجوز مستقل لازم است.');
       }
       if (next.serviceRole !== undefined && !['performed', 'insurance_claim'].includes(next.serviceRole)) {
         throw new Error('نوع نقش خدمت درمانی معتبر نیست.');
@@ -3140,6 +3140,11 @@ function mergeInsuranceReceipts(existingRaw, incomingRaw, session, claimsRaw, tr
   const merged = JSON.parse(mergeAppendOnlyRecords(existingRaw, incomingRaw, 'رسید بیمه', 'رسید بیمه'));
   const existing = recordMap(parseRecordArray(existingRaw, 'رسیدهای بیمه ذخیره‌شده'), 'رسید بیمه');
   const additions = merged.filter(receipt => !existing.has(receipt.id));
+  const canReceiveInsurancePayment = session?.role === 'manager' ||
+    (Array.isArray(session?.permissions) && session.permissions.includes('receive_insurance_payments'));
+  if (additions.length && !canReceiveInsurancePayment) {
+    throw new Error('برای ثبت وصول بیمه مجوز مستقل لازم است.');
+  }
   const claims = recordMap(parseRecordArray(claimsRaw, 'اسناد بیمه ذخیره‌شده'), 'سند بیمه');
   for (const receipt of additions) {
     const claim = claims.get(receipt.claimId);

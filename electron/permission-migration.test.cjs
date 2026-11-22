@@ -217,9 +217,14 @@ test('CRUD action selection grants page entry without granting the separate form
   assert.equal(createAppointment.includes('view_appointments'), false);
 
   const editTreatment = normalizePermissionSelection(['edit_treatments']);
-  assert.ok(editTreatment.includes('access_treatments_page'));
   assert.ok(editTreatment.includes('edit_treatments'));
+  assert.equal(editTreatment.includes('access_treatments_page'), false);
   assert.equal(editTreatment.includes('view_treatments'), false);
+
+  const createTreatment = normalizePermissionSelection(['create_treatments']);
+  assert.ok(createTreatment.includes('create_treatments'));
+  assert.equal(createTreatment.includes('view_treatments'), false);
+  assert.equal(createTreatment.includes('access_treatments_page'), false);
 
   const deletePayment = normalizePermissionSelection(['delete_payments']);
   assert.ok(deletePayment.includes('access_payments_page'));

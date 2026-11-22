@@ -575,6 +575,11 @@ test('treatments cannot be created or financially changed with unrelated permiss
   const today = getCurrentJalaliDateTehran();
   const original = [{ id: 't-1', dateJalali: today, amount: 100 }];
   assert.throws(() => mergeTreatments([], original, { role: 'assistant', permissions: ['edit_treatments'] }), /ثبت درمان/);
+  const createOnly = JSON.parse(mergeTreatments([], original, {
+    role: 'assistant', permissions: ['create_treatments'],
+  }, undefined, today));
+  assert.equal(createOnly.length, 1);
+  assert.equal(createOnly[0].id, 't-1');
   const preserved = JSON.parse(mergeTreatments(original, [{ ...original[0], amount: 200 }], { role: 'assistant', permissions: ['view_treatments', 'create_treatments'] }, undefined, today))[0];
   assert.equal(preserved.amount, 100);
   assert.throws(() => mergeTreatments(original, [], { role: 'assistant', permissions: ['view_treatments', 'edit_treatments'] }, undefined, today), /مجوز مستقل/);
@@ -1397,6 +1402,10 @@ test('insurance receipts are immutable, append-only and stamped by the authentic
     amount: 100, dateJalali: '1405/08/29', method: 'انتقال بانکی',
     trackingNumber: 'TR-1', createdBy: 'Renderer Spoof',
   };
+  assert.throws(() => mergeInsuranceReceipts(
+    [], [first], { role: 'insurance_manager', userId: 'u-insurance', permissions: ['view_insurance'] },
+    [claim], [treatment], users,
+  ), /مجوز مستقل/);
   const normalized = JSON.parse(mergeInsuranceReceipts(
     [], [first], session, [claim], [treatment], users,
   ));
