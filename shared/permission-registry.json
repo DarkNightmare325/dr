@@ -1,5 +1,5 @@
 {
-  "version": 16,
+  "version": 17,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -806,6 +806,11 @@
       "module": "patients",
       "label": "print patient referral letters",
       "legacy": false
+    },
+    "delete_patients": {
+      "module": "patients",
+      "label": "delete patients",
+      "legacy": false
     }
   },
   "legacyPermissionIds": [
@@ -904,7 +909,14 @@
                 {
                   "id": "edit",
                   "label": "ویرایش اطلاعات اصلی پرونده",
-                  "permission": "edit_patients"
+                  "permission": "edit_patients",
+                  "children": [
+                    {
+                      "id": "delete_patients",
+                      "label": "حذف پرونده بیمار",
+                      "permission": "delete_patients"
+                    }
+                  ]
                 },
                 {
                   "id": "national-id",
@@ -1863,5 +1875,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 19
+  "permissionSchemaVersion": 20
 }
