@@ -679,3 +679,15 @@ test('treatment creation can read current workday state without getting workday 
   assert.equal(hasKeyPermission(creator, 'workday', 'read'), true);
   assert.equal(hasKeyPermission(creator, 'workday', 'write'), false);
 });
+
+
+test('installment receipt permissions remain separate from ordinary payment creation', () => {
+  const { FORM_OPERATION_PERMISSIONS, hasFormOperationPermission } = require('./storage-permissions.cjs');
+  const payer = { role: 'receptionist', permissions: ['pay_installments'] };
+  const creator = { role: 'receptionist', permissions: ['create_installment_plans'] };
+  assert.equal(hasFormOperationPermission(payer, 'payments', 'create', { installmentPaymentKind: 'installment' }), true);
+  assert.equal(hasFormOperationPermission(payer, 'payments', 'create', {}), false);
+  assert.equal(hasFormOperationPermission(creator, 'payments', 'create', { installmentPaymentKind: 'downpayment' }), true);
+  assert.equal(hasFormOperationPermission(creator, 'payments', 'create', {}), false);
+  assert.deepEqual(FORM_OPERATION_PERMISSIONS.installment_plans.create, ['create_installment_plans']);
+});

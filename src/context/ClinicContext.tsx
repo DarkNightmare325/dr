@@ -1977,7 +1977,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
   // Payments (Section 4.7 & 14.7)
   const addPayment = (pData: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>): PaymentRecord | null => {
-    if (!requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
+    const linkedInstallment = pData.installmentPaymentKind === 'installment'
+      ? installmentPlans.find(plan => plan.id === pData.installmentPlanId &&
+          plan.fileNumber === pData.fileNumber && plan.status === 'active' &&
+          plan.installments.some(item => item.id === pData.installmentId &&
+            Number.isSafeInteger(item.amount) && Number.isSafeInteger(item.paidAmount) &&
+            item.amount > item.paidAmount))
+      : undefined;
+    const isAuthorizedInstallmentReceipt = Boolean(
+      linkedInstallment && canRecordInstallmentPayment(currentUser)
+    );
+    if (!isAuthorizedInstallmentReceipt &&
+        !requirePermission('create_payments', 'پرداخت', 'ثبت دریافت وجه')) return null;
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
@@ -2229,7 +2240,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     planData: Omit<InstallmentPlan, 'id' | 'planNumber' | 'createdAtJalali' | 'createdBy'>,
     downpaymentPayment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'> | null
   ): { plan: InstallmentPlan; receipt: PaymentRecord | null } | null => {
-    if (!canExposeClinicData || !canManageInstallments(currentUser) || (downpaymentPayment !== null && !hasPermission(currentUser, 'create_payments'))) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح یا ثبت پیش‌پرداخت وجود ندارد.', undefined, 'failure'); return null; }
+    if (!canExposeClinicData || !canManageInstallments(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ایجاد طرح اقساط لازم است.', undefined, 'failure'); return null; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
@@ -2315,7 +2326,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const payInstallment = (planId: string, installmentId: string, amount: number, method: 'cash' | 'card' = 'cash', paymentChannel?: string, trackingNumber?: string, onReceipt?: (receipt: PaymentRecord) => void): boolean => {
-    if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser) || !hasPermission(currentUser, 'create_payments')) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز ثبت پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
+    if (!canExposeClinicData || !canRecordInstallmentPayment(currentUser)) { logAuditEvent('اقساط', 'رد عملیات فاقد مجوز', 'مجوز مستقل پرداخت قسط وجود ندارد.', `طرح ${planId}`, 'failure'); return false; }
     if (!isCurrentWorkDayOpen) {
       logAuditEvent('اقساط', 'رد پرداخت قسط', 'روز کاری بسته است؛ دریافت وجه مجاز نیست.', `طرح ${planId}`, 'failure');
       return false;

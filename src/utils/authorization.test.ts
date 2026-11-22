@@ -4,6 +4,22 @@ import { canAccessPatientRecords, canViewInsuranceWorklist, canViewInsuranceRefe
 import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
+test('installment payments and plan downpayments do not require ordinary payment creation', () => {
+  const installmentPayer: TestPermissionSubject = {
+    role: 'receptionist', permissions: ['pay_installments'],
+  };
+  const planCreator: TestPermissionSubject = {
+    role: 'receptionist', permissions: ['create_installment_plans'],
+  };
+  const ordinaryPaymentCreator: TestPermissionSubject = {
+    role: 'receptionist', permissions: ['create_payments'],
+  };
+  assert.equal(canRecordInstallmentPayment(installmentPayer), true);
+  assert.equal(canRecordInstallmentPayment(ordinaryPaymentCreator), false);
+  assert.equal(canManageInstallments(planCreator), true);
+  assert.equal(canManageInstallments(ordinaryPaymentCreator), false);
+});
+
 test('patient-scoped installment permissions never imply clinic-wide installment access', () => {
   assert.equal(canAssignPermission('view_patient_installments'), true);
   assert.equal(canAssignPermission('create_installment_plans'), true);

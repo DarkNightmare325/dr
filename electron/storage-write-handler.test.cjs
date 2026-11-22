@@ -179,7 +179,7 @@ test('restricted receptionists can create a new installment plan with its downpa
     session: {
       userId: 'u-plan',
       role: 'receptionist',
-      permissions: ['create_installment_plans', 'create_payments', 'pay_installments'],
+      permissions: ['create_installment_plans', 'pay_installments'],
     },
   });
   const result = handler({ sender: { id: 83 } }, {
@@ -210,7 +210,7 @@ test('create-only installment users keep hidden plans and receive only the Main-
     session: {
       userId: 'u-plan',
       role: 'accountant',
-      permissions: ['create_installment_plans', 'create_payments'],
+      permissions: ['create_installment_plans'],
     },
   });
   const result = handler({ sender: { id: 84 } }, {
