@@ -681,15 +681,15 @@ test('referral letters can be viewed, created and edited with independent permis
   assert.deepEqual(filterPatientUpdatesByPermission(editor, { referralLetters: [] }), { referralLetters: [] });
 });
 
-test('manage_tariffs grants tariff administration without patient or insurance-workflow access', () => {
-  const tariffManager: Pick<User, 'role' | 'permissions'> = {
-    role: 'accountant', permissions: ['manage_tariffs'],
+test('tariff-specific permissions open tariff workflows without patient or insurance-claim access', () => {
+  const tariffOperator: Pick<User, 'role' | 'permissions'> = {
+    role: 'accountant', permissions: ['view_tariffs'],
   };
-  assert.equal(canAccessClinicModule(tariffManager, 'insurance'), true);
-  assert.equal(canAccessPatientRecords(tariffManager), false);
-  assert.equal(canViewInsuranceWorklist(tariffManager), false);
-  assert.equal(canViewInsuranceReferralPatients(tariffManager), false);
-  assert.equal(canViewInsuranceReceipts(tariffManager), false);
+  assert.equal(canAccessClinicModule(tariffOperator, 'insurance'), true);
+  assert.equal(canAccessPatientRecords(tariffOperator), false);
+  assert.equal(canViewInsuranceWorklist(tariffOperator), false);
+  assert.equal(canViewInsuranceReferralPatients(tariffOperator), false);
+  assert.equal(canViewInsuranceReceipts(tariffOperator), false);
 });
 
 test('manage_tariffs does not expose patient insurance fields or authorize referral edits', () => {
