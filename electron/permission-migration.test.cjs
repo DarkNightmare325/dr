@@ -177,3 +177,17 @@ test('schema 18 rejects incomplete permission selections at the backend boundary
   assert.equal(hasCompletePermissionTree(['edit_referral_letters']), false);
   assert.equal(hasCompletePermissionTree(normalizePermissionSelection(['edit_referral_letters'])), true);
 });
+
+test('dental-chart grants remain inactive until a real patient-page control is implemented', () => {
+  const store = makeStore([{
+    id: 'legacy-dental', username: 'dental', role: 'doctor',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_treatments',
+      'view_dental_chart', 'edit_dental_chart', 'print_dental_chart'],
+    permissionSchemaVersion: PERMISSION_SCHEMA_VERSION,
+  }]);
+  migratePermissionSchema(store);
+  assert.ok(!store.users()[0].permissions.includes('view_dental_chart'));
+  assert.ok(!store.users()[0].permissions.includes('edit_dental_chart'));
+  assert.ok(!store.users()[0].permissions.includes('print_dental_chart'));
+});

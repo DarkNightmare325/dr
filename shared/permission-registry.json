@@ -1004,23 +1004,6 @@
                       "id": "insurance-treatments-edit",
                       "label": "ویرایش درمان‌های اختصاصی بیمه",
                       "permission": "edit_insurance_only_treatments"
-                    },
-                    {
-                      "id": "dental-chart",
-                      "label": "مشاهده چارت دندان",
-                      "permission": "view_dental_chart",
-                      "children": [
-                        {
-                          "id": "dental-chart-edit",
-                          "label": "ویرایش چارت دندان",
-                          "permission": "edit_dental_chart"
-                        },
-                        {
-                          "id": "dental-chart-print",
-                          "label": "چاپ چارت دندان",
-                          "permission": "print_dental_chart"
-                        }
-                      ]
                     }
                   ]
                 },

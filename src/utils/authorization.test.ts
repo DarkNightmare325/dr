@@ -104,6 +104,9 @@ test('treatment-page grants remain unavailable until that page is rebuilt', () =
   assert.equal(canAssignPermission('access_treatments_page'), false);
   assert.equal(canAssignPermission('create_treatments'), false);
   assert.equal(canAssignPermission('create_insurance_only_treatments'), false);
+  assert.equal(canAssignPermission('view_dental_chart'), false);
+  assert.equal(canAssignPermission('edit_dental_chart'), false);
+  assert.equal(canAssignPermission('print_dental_chart'), false);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('edit_treatments'), true);
   assert.equal(canAccessClinicModule({ role: 'doctor', permissions: ['view_treatments'] }, 'treatments'), false);
