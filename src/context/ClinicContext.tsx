@@ -1839,7 +1839,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
     'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
     'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
-    if (!hasPermission(currentUser, 'view_treatments')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
@@ -1925,8 +1924,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const deleteTreatment = (treatmentId: string): boolean => {
-    if (!hasPermission(currentUser, 'view_treatments') ||
-        !requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
+    if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
     const existing = treatments.find((treatment) => treatment.id === treatmentId);
     const isInsuranceProtected = Boolean(existing && (
       existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
@@ -3807,6 +3805,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientActivePatient = canOpenPatientRecord && activePatient ? projectPatient(activePatient) : null;
   const canViewAppointments = hasPermission(currentUser, 'view_appointments');
   const canViewTreatments = hasPermission(currentUser, 'view_treatments');
+  const canOperateTreatments = hasPermission(currentUser, 'edit_treatments') ||
+    hasPermission(currentUser, 'delete_treatments');
   const canViewPayments = hasPermission(currentUser, 'view_payments');
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
@@ -3945,14 +3945,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         cancelAppointment,
         deleteAppointment,
         treatments: exposeRecordsToClient(
-          canExposeClinicData && canViewTreatments &&
+          canExposeClinicData && (canViewTreatments || canOperateTreatments) &&
             (hasPermission(currentUser, 'access_treatments_page') || hasActivePatientRecord),
           treatments.filter(record =>
             (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) && (
               hasPermission(currentUser, 'access_treatments_page') ||
               (hasActivePatientRecord && record.fileNumber === activePatient?.fileNumber)
             )
-          ).map(record => redactTreatmentForPermission(currentUser, record)),
+          ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
         ),
         addTreatment,
         updateTreatment,

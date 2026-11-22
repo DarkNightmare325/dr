@@ -1774,15 +1774,34 @@ test('insurance-only treatment flag is hidden and editable only with its dedicat
   }, undefined, today))[0].isInsuranceOnly, false);
 });
 
-test('Main-process treatment reader enforces today-only, all-record and no-access scopes', () => {
+test('Main-process treatment reader enforces separate view and edit/delete scopes', () => {
   const rows = [
-    { id: 'today', dateJalali: '1405/08/29', isHiddenFromReception: false },
-    { id: 'old', dateJalali: '1405/08/28', isHiddenFromReception: false },
+    { id: 'today', fileNumber: 4, dateJalali: '1405/08/29', isHiddenFromReception: false,
+      patientName: 'A B', serviceName: 'Today', serviceCode: 'T-1', toothNumber: 16,
+      doctorId: 'doc-1', doctorName: 'Doctor', grossAmount: 900, insuranceShare: 0,
+      patientShare: 900, discount: 0, netPayable: 900, notes: 'private note' },
+    { id: 'old', fileNumber: 4, dateJalali: '1405/08/28', isHiddenFromReception: false,
+      serviceName: 'Past', grossAmount: 500 },
+    { id: 'hidden', fileNumber: 4, dateJalali: '1405/08/29', isHiddenFromReception: true,
+      serviceName: 'Hidden' },
   ];
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, '1405/08/29')).map(row => row.id), ['today']);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')), []);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
+
+  const editOnly = JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['edit_treatments'] }, '1405/08/29'));
+  assert.deepEqual(editOnly.map(row => row.id), ['today']);
+  assert.equal(editOnly[0].serviceName, 'Today');
+  assert.equal(editOnly[0].patientName, 'A B');
+  assert.equal(editOnly[0].notes, 'private note');
+  assert.equal(editOnly[0].grossAmount, undefined);
+  assert.equal(editOnly[0].createdBy, undefined);
+  assert.equal(editOnly[0].insuranceName, undefined);
+
+  const deleteOnly = JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['delete_treatments'] }, '1405/08/29'));
+  assert.deepEqual(deleteOnly.map(row => row.id), ['today']);
+  assert.equal(Boolean(deleteOnly[0].id), true);
 });
 
 test('patient balance fields require the page, record and balance-view grants', () => {
@@ -4488,4 +4507,65 @@ test('treatment creators can calculate referral usage without receiving patient 
   assert.equal(selected.referralLetters[0].insuranceCapAmount, 1500000);
   assert.equal(selected.notes, undefined);
   assert.equal(selected.balance, undefined);
+});
+
+
+test('edit-only treatment writes preserve confidential fields and delete-only grants cannot edit', () => {
+  const today = '1405/08/29';
+  const stored = {
+    id: 't-edit-only', fileNumber: 4, patientName: 'A B', dateJalali: today,
+    serviceName: 'Before', serviceCode: 'T-1', toothNumber: 16, time: '10:00',
+    doctorId: 'doc-1', doctorName: 'Doctor', assistantId: 'as-1', assistantName: 'Assistant',
+    notes: 'before', grossAmount: 900, insuranceShare: 200, patientShare: 700,
+    discount: 0, netPayable: 700, secretAuditField: 'must remain',
+  };
+  const projection = {
+    id: stored.id, fileNumber: stored.fileNumber, patientName: stored.patientName,
+    dateJalali: stored.dateJalali, serviceName: 'After', serviceCode: stored.serviceCode,
+    toothNumber: stored.toothNumber, time: stored.time, doctorId: stored.doctorId,
+    doctorName: stored.doctorName, assistantId: stored.assistantId,
+    assistantName: stored.assistantName, notes: 'after',
+  };
+  const edited = JSON.parse(mergeTreatments([stored], [projection], {
+    role: 'assistant', permissions: ['edit_treatments'],
+  }, undefined, today));
+  assert.equal(edited[0].serviceName, 'After');
+  assert.equal(edited[0].notes, 'after');
+  assert.equal(edited[0].grossAmount, 900);
+  assert.equal(edited[0].insuranceShare, 200);
+  assert.equal(edited[0].netPayable, 700);
+  assert.equal(edited[0].secretAuditField, 'must remain');
+
+  assert.throws(() => mergeTreatments([stored], [{
+    ...projection, serviceName: 'Tampered',
+  }], { role: 'assistant', permissions: ['delete_treatments'] }, undefined, today), /ویرایش درمان/);
+
+  const deleted = JSON.parse(mergeTreatments([stored], [], {
+    role: 'assistant', permissions: ['delete_treatments'],
+  }, undefined, today));
+  assert.deepEqual(deleted, []);
+
+  assert.throws(() => mergeTreatments([stored], [], {
+    role: 'assistant', permissions: ['edit_treatments'],
+  }, undefined, today), /حذف درمان ثبت‌شده/);
+});
+
+test('operation-only treatment projections preserve hidden and historical rows without exposing them', () => {
+  const today = '1405/08/29';
+  const stored = [
+    { id: 't-visible', fileNumber: 4, dateJalali: today, serviceName: 'Visible', notes: 'before' },
+    { id: 't-old', fileNumber: 4, dateJalali: '1405/08/28', serviceName: 'Old', notes: 'old' },
+    { id: 't-hidden', fileNumber: 4, dateJalali: today, serviceName: 'Hidden', isHiddenFromReception: true, notes: 'secret' },
+  ];
+  const projection = [{
+    id: 't-visible', fileNumber: 4, dateJalali: today,
+    serviceName: 'Visible', notes: 'after',
+  }];
+  const merged = JSON.parse(mergeTreatments(stored, projection, {
+    role: 'assistant', permissions: ['edit_treatments'],
+  }, undefined, today));
+  assert.deepEqual(merged.map(row => row.id), ['t-visible', 't-old', 't-hidden']);
+  assert.equal(merged[0].notes, 'after');
+  assert.equal(merged[1].notes, 'old');
+  assert.equal(merged[2].notes, 'secret');
 });

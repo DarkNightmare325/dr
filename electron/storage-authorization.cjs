@@ -1075,11 +1075,13 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canViewStandard = manager || permissions.has('view_treatments');
+  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments');
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
-  const canViewToday = canViewStandard;
-  if (!canViewToday) return JSON.stringify([]);
+  const canReadTreatmentRows = canViewStandard || canOperateStandard;
+  if (!canReadTreatmentRows) return JSON.stringify([]);
+  const operationOnly = !canViewStandard && canOperateStandard;
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
   const canViewFinancials = manager || permissions.has('view_financial_balance');
   const visibleTreatments = visibleByDate.filter(treatment => {
@@ -1087,9 +1089,42 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
     const insuranceOnly = treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
     if (hidden && !canViewHidden) return false;
     if (insuranceOnly && !canViewInsuranceOnly) return false;
-    return canViewStandard;
+    return canReadTreatmentRows;
   });
   return JSON.stringify(visibleTreatments.map(treatment => {
+    if (operationOnly) {
+      // Edit/delete users receive only the current-day fields needed to identify
+      // and operate on ordinary treatment rows. The view grant remains separate.
+      const isInsuranceProtected = Boolean(
+        treatment.insurerId || (treatment.insuranceName && treatment.insuranceName !== 'آزاد') ||
+        treatment.isFreeByZeroFranchise || treatment.isInsuranceOnly ||
+        (treatment.insuranceShare || 0) > 0 || treatment.insuranceClaimBaseAmount
+      );
+      const safe = {
+        id: treatment.id,
+        fileNumber: treatment.fileNumber,
+        patientName: treatment.patientName,
+        doctorId: treatment.doctorId,
+        doctorName: treatment.doctorName,
+        assistantId: treatment.assistantId,
+        assistantName: treatment.assistantName,
+        serviceCode: treatment.serviceCode,
+        serviceName: treatment.serviceName,
+        toothNumber: treatment.toothNumber,
+        dateJalali: treatment.dateJalali,
+        time: treatment.time,
+        notes: treatment.notes,
+        // A non-identifying sentinel keeps insurance-backed rows protected from
+        // ordinary deletion and financial editing without disclosing insurer IDs.
+        insurerId: isInsuranceProtected ? '__protected__' : undefined,
+      };
+      if (canViewFinancials) {
+        for (const field of ['grossAmount', 'insuranceShare', 'patientShare', 'discount', 'discountReason', 'netPayable']) {
+          if (treatment[field] !== undefined) safe[field] = treatment[field];
+        }
+      }
+      return safe;
+    }
     const safe = { ...treatment };
     if (!canViewHidden) delete safe.isHiddenFromReception;
     if (!canViewInsuranceOnly) delete safe.isInsuranceOnly;
@@ -2137,10 +2172,12 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canViewStandard = manager || permissions.has('view_treatments');
+  const canOperateStandard = manager || permissions.has('edit_treatments') || permissions.has('delete_treatments');
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
-  const canViewToday = canViewStandard;
+  const canViewToday = canViewStandard || canOperateStandard;
+  const operationOnly = !canViewStandard && canOperateStandard;
   const canViewFinancials = manager || permissions.has('view_financial_balance');
   const isInsuranceOnlyRecord = treatment => treatment.isInsuranceOnly === true || treatment.serviceRole === 'insurance_claim';
   const canSeeExistingTreatment = treatment => {
@@ -2149,7 +2186,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     const insuranceOnly = isInsuranceOnlyRecord(treatment);
     if (hidden && !canViewHidden) return false;
     if (insuranceOnly && !canViewInsuranceOnly) return false;
-    return canViewStandard;
+    return canViewStandard || canOperateStandard;
   };
   const users = usersRaw === undefined ? [] : parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
   const actor = users.find(user => user.id === session.userId && user.isActive);
@@ -2158,7 +2195,12 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
   const normalized = incoming.map(incomingRecord => {
     const previous = before.get(incomingRecord.id);
-    const next = previous ? { ...incomingRecord } : incomingRecord;
+    // Operation-only users send a deliberately narrow row projection. Merge it
+    // onto the authoritative previous row so omitted confidential fields are
+    // preserved rather than interpreted as blank edits.
+    const next = previous
+      ? (operationOnly ? { ...previous, ...incomingRecord } : { ...incomingRecord })
+      : incomingRecord;
     if (session.role === 'receptionist') {
       // Receptionists may register ordinary insured treatments, but protected
       // hidden/insurance-only modes remain unavailable even if a legacy or
