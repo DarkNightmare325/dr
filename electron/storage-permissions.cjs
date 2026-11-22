@@ -216,6 +216,8 @@ function hasFormOperationPermission(session, key, operation, record) {
 function hasPatientReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
+  if (permissions.has('access_treatments_page') &&
+      ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission))) return true;
   if (!permissions.has('access_patients_page')) return false;
   if (permissions.has('create_patients')) return true;
   // Collection reads support search and directory display. Opening a record is

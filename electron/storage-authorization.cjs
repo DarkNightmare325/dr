@@ -40,6 +40,35 @@ function sanitizePatientList(raw, session) {
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || permissions.has('view_patients');
+  const canSelectPatientForTreatment = !canViewPatientContext &&
+    permissions.has('access_treatments_page') &&
+    ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
+  if (canSelectPatientForTreatment) {
+    // Treatment forms need a patient selector, not the patient-record module.
+    // Expose only identity, primary-doctor routing, and the latest referral terms
+    // needed to calculate this treatment; never expose balance, contact, ID,
+    // medical history, insurance number, or previous treatments.
+    return JSON.stringify(patients.filter(patient => patient.isActive !== false).map(patient => ({
+      id: patient.id,
+      fileNumber: patient.fileNumber,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      primaryDoctorId: patient.primaryDoctorId,
+      primaryDoctorName: patient.primaryDoctorName,
+      isActive: true,
+      referralLetters: canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters) && patient.referralLetters.length
+        ? [{
+            id: patient.referralLetters[patient.referralLetters.length - 1].id,
+            insurerId: patient.referralLetters[patient.referralLetters.length - 1].insurerId,
+            insurerName: patient.referralLetters[patient.referralLetters.length - 1].insurerName,
+            number: patient.referralLetters[patient.referralLetters.length - 1].number,
+            dateJalali: patient.referralLetters[patient.referralLetters.length - 1].dateJalali,
+            franchisePercent: patient.referralLetters[patient.referralLetters.length - 1].franchisePercent,
+            insuranceCapAmount: patient.referralLetters[patient.referralLetters.length - 1].insuranceCapAmount,
+          }]
+        : undefined,
+    }))));
+  }
   if (!canViewPatientContext && permissions.has('create_patients')) {
     // A creator needs file-number history only. No names, contact, IDs, balances,
     // insurance data or clinical details are sent for existing patients.

@@ -1106,6 +1106,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const projectPatientDirectoryRow = (patient: Patient): Patient => {
     const safePatient = projectPatient(patient);
     if (canOpenPatientRecordData) return safePatient;
+    const canUseTreatmentPatientLookup = hasPermission(currentUser, 'access_treatments_page') &&
+      ['create_treatments', 'edit_treatments', 'delete_treatments']
+        .some(permission => hasPermission(currentUser, permission));
+    if (canUseTreatmentPatientLookup) {
+      return {
+        id: safePatient.id,
+        fileNumber: safePatient.fileNumber,
+        firstName: safePatient.firstName,
+        lastName: safePatient.lastName,
+        primaryDoctorId: safePatient.primaryDoctorId,
+        primaryDoctorName: safePatient.primaryDoctorName,
+        isActive: safePatient.isActive,
+        referralLetters: safePatient.referralLetters?.slice(-1),
+      } as Patient;
+    }
     return {
       id: safePatient.id,
       fileNumber: safePatient.fileNumber,
@@ -1121,10 +1136,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Patient search: multi-criteria search by National ID, File Number, First Name, Last Name, or Full Name (Rule 12.2 & 14.2)
   const searchPatients = (query: string): { found: boolean; patients: Patient[]; error?: string } => {
-    const canSearchPatientRecords = canExposeClinicData &&
-      hasPermission(currentUser, 'access_patients_page') &&
-      hasPermission(currentUser, 'view_patients') &&
-      hasPermission(currentUser, 'view_patient_search');
+    const canSearchPatientRecords = canExposeClinicData && (
+      (hasPermission(currentUser, 'access_patients_page') &&
+        hasPermission(currentUser, 'view_patients') &&
+        hasPermission(currentUser, 'view_patient_search')) ||
+      (hasPermission(currentUser, 'access_treatments_page') &&
+        (hasPermission(currentUser, 'create_treatments') ||
+          hasPermission(currentUser, 'edit_treatments') ||
+          hasPermission(currentUser, 'delete_treatments')))
+    );
     if (!canSearchPatientRecords) {
       logAuditEvent('پرونده بیماران', 'رد جستجوی بدون مجوز', 'این حساب مجوز مشاهده پرونده یا استفاده از ماژول وابسته به بیمار را ندارد.', undefined, 'failure');
       return { found: false, patients: [], error: 'دسترسی به جستجوی پرونده برای این حساب فعال نیست.' };
@@ -1596,8 +1616,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Treatments
   const addTreatment = (tData: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>): TreatmentRecord | null => {
-    if (!hasPermission(currentUser, 'view_treatments') ||
-        !requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
+    if (!requirePermission('create_treatments', 'ثبت درمان', 'ثبت درمان')) return null;
     if (currentUser?.role === 'receptionist' &&
         (tData.isInsuranceOnly === true || tData.isHiddenFromReception === true)) {
       logAuditEvent('ثبت درمان', 'رد ثبت وضعیت ویژه توسط منشی', 'حساب منشی اجازه ثبت درمان مخفی یا مطالبه صرفاً بیمه‌ای را ندارد.', `پرونده ${tData.fileNumber}`, 'failure');

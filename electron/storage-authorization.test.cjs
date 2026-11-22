@@ -244,7 +244,7 @@ test('selected patient records expose only sections granted beneath the opened-r
   assert.equal(treatmentViewer.nationalId, '');
 });
 
-test('treatment permissions alone do not expose the Patients page record collection', () => {
+test('treatment creation receives only a patient-selection projection, not the patient record', () => {
   const source = patient({
     balance: 800000,
     drugAllergies: 'Allergy',
@@ -252,11 +252,37 @@ test('treatment permissions alone do not expose the Patients page record collect
     currentMedications: 'Medication',
     imagingHandedToReception: true,
     notes: 'Private clinical note',
+    nationalId: '1234567890',
+    mobile: '09120000000',
     insuranceNumber: 'INS-PRIVATE',
-    referralLetters: [{ id: 'ref-1', number: 'R-1' }],
+    insuranceExpiry: '1406/01/01',
+    referralLetters: [
+      { id: 'ref-old', insurerId: 'ins-old', number: 'R-OLD', dateJalali: '1405/01/01', franchisePercent: 35, insuranceCapAmount: 900000 },
+      { id: 'ref-new', insurerId: 'ins-new', insurerName: 'Insurer', number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000 },
+    ],
   });
+  const [selected] = JSON.parse(sanitizePatientList([source], {
+    role: 'doctor', permissions: ['access_treatments_page', 'create_treatments'],
+  }));
+  assert.equal(selected.id, source.id);
+  assert.equal(selected.fileNumber, source.fileNumber);
+  assert.equal(selected.firstName, source.firstName);
+  assert.equal(selected.lastName, source.lastName);
+  assert.equal(selected.primaryDoctorId, source.primaryDoctorId);
+  assert.equal(selected.primaryDoctorName, source.primaryDoctorName);
+  assert.equal(selected.isActive, true);
+  assert.deepEqual(selected.referralLetters, [{
+    id: 'ref-new', insurerId: 'ins-new', insurerName: 'Insurer',
+    number: 'R-NEW', dateJalali: '1405/08/29', franchisePercent: 30,
+    insuranceCapAmount: 1500000,
+  }]);
+  for (const field of [
+    'nationalId', 'mobile', 'phone', 'address', 'insuranceNumber', 'insuranceExpiry',
+    'balance', 'installmentBalance', 'drugAllergies', 'chronicDiseases',
+    'currentMedications', 'imagingHandedToReception', 'notes', 'dentalChart',
+  ]) assert.equal(selected[field], undefined, field + ' must not be sent to the treatment creator');
   assert.deepEqual(JSON.parse(sanitizePatientList([source], {
-    role: 'doctor', permissions: ['create_treatments'],
+    role: 'doctor', permissions: ['access_treatments_page'],
   })), []);
   assert.deepEqual(JSON.parse(sanitizePatientList([source], {
     role: 'doctor', permissions: ['view_treatments'],
@@ -4445,4 +4471,21 @@ test('patient archive with delete_patients is distinct from patient demographic 
     () => mergePatientUpdates(original, [patient({ lastName: 'Changed' })], archiveOnly),
     /ویرایش اطلاعات اصلی پرونده بیمار مجوز لازم را ندارید|ویرایش پرونده/,
   );
+});
+
+
+test('treatment creators can calculate referral usage without receiving patient treatment history', () => {
+  const record = patient({
+    referralLetters: [{
+      id: 'ref-usage', insurerId: 'ins-1', number: 'R-1',
+      dateJalali: '1405/08/29', franchisePercent: 30, insuranceCapAmount: 1500000,
+    }],
+    balance: 750000, notes: 'Private note',
+  });
+  const [selected] = JSON.parse(sanitizePatientList([record], {
+    role: 'doctor', permissions: ['access_treatments_page', 'create_treatments'],
+  }));
+  assert.equal(selected.referralLetters[0].insuranceCapAmount, 1500000);
+  assert.equal(selected.notes, undefined);
+  assert.equal(selected.balance, undefined);
 });

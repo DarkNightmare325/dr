@@ -28,10 +28,10 @@ export const DentalChart: React.FC<DentalChartProps> = ({
   canSelect = true,
   canPrint = false,
 }) => {
-  if (!canView) {
+  if (!canView && !canSelect) {
     return (
       <div className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 text-sm leading-7 text-[#B9B8C8]">
-        برای مشاهده چارت دندان، مجوز «مشاهده چارت دندان» لازم است.
+        برای مشاهده یا انتخاب دندان، مجوز مربوط به چارت لازم است.
       </div>
     );
   }
@@ -53,7 +53,7 @@ export const DentalChart: React.FC<DentalChartProps> = ({
 
   const renderToothButton = (num: number, primary = false) => {
     const isSelected = selectedTooth === num;
-    const hasHistory = teethWithTreatments.includes(num);
+    const hasHistory = canView && teethWithTreatments.includes(num);
 
     return (
       <button
@@ -85,7 +85,9 @@ export const DentalChart: React.FC<DentalChartProps> = ({
       {/* Chart Title & FDI Legend */}
       <div className="flex items-center justify-between text-xs pb-2 border-b border-[#30323E]">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-[#F4F3F8]">نمودار گرافیکی دندان‌ها ({notation === 'palmer' ? 'سیستم پالمر' : 'سیستم FDI'})</span>
+          <span className="font-bold text-[#F4F3F8]">{canView
+            ? `نمودار گرافیکی دندان‌ها (${notation === 'palmer' ? 'سیستم پالمر' : 'سیستم FDI'})`
+            : 'انتخاب دندان برای ثبت درمان'}</span>
           {selectedTooth && (
             <span className="px-2 py-0.5 rounded-md bg-[#59A7F5] text-white font-bold text-[11px]">
               دندان انتخاب شده: <ToothNumberDisplay toothNumber={selectedTooth} notation={notation} className="text-white" />
@@ -102,10 +104,10 @@ export const DentalChart: React.FC<DentalChartProps> = ({
             <span className="w-2.5 h-2.5 rounded-md bg-[#59A7F5]" />
             <span>انتخاب شده</span>
           </div>
-          <div className="flex items-center gap-1">
+          {canView && <div className="flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-md bg-[#2B2D39] border border-[#3D4050]" />
             <span>دارای سابقه درمان</span>
-          </div>
+          </div>}
         </div>
       </div>
 

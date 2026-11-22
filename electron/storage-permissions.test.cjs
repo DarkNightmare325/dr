@@ -16,16 +16,20 @@ test('inventory creation permission grants catalogue reads but not transaction h
   assert.equal(hasKeyPermission(creator, 'patients', 'read'), false);
 });
 
-test('treatment module entry does not grant patient record collection access', () => {
+test('treatment creation grants only the patient lookup projection needed by the treatment form', () => {
   for (const permissions of [
     ['access_treatments_page'],
-    ['access_treatments_page', 'create_treatments'],
     ['access_treatments_page', 'create_insurance_only_treatments'],
   ]) {
     const user = { role: 'doctor', permissions };
     assert.equal(hasKeyPermission(user, 'patients', 'read'), false);
     assert.equal(hasKeyPermission(user, 'patients', 'write'), false);
   }
+  const creator = { role: 'doctor', permissions: ['access_treatments_page', 'create_treatments'] };
+  assert.equal(hasKeyPermission(creator, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(creator, 'patients', 'write'), false);
+  assert.equal(hasKeyPermission(creator, 'treatments', 'read'), false);
+  assert.equal(hasKeyPermission(creator, 'treatments', 'write'), true);
 });
 
 test('page entry, page title and the data parent alone do not expose patient records', () => {
