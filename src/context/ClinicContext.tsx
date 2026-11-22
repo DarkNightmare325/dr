@@ -3910,7 +3910,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       installmentSelectionFileNumber.current = null;
       if (state.currentUser?.role !== 'manager' && !canViewAllInstallments(state.currentUser)) {
         setTransientInstallmentPlans([]);
-        if (isPackagedDesktopRuntime()) {
+        // The App shell can clear patient context while the login screen is mounted.
+        // Never send a storage IPC request until an authenticated clinic session exists.
+        if (state.canExposeClinicData && state.currentUser && state.currentUser.role !== 'manager' &&
+            isPackagedDesktopRuntime()) {
           window.clinicStorage?.clearInstallmentSelection?.().catch((error) =>
             console.error('Could not clear the restricted installment selection:', error)
           );
