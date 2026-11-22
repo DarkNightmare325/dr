@@ -659,3 +659,12 @@ test('tariff administration is not an insurer, claim or insurance receipt write 
     ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments']);
   assert.deepEqual(FORM_OPERATION_PERMISSIONS.insurance_receipts.create, ['receive_insurance_payments']);
 });
+
+
+test('patient delete is accepted as an independent patient-form write operation', () => {
+  const deletionOperator = { role: 'assistant', permissions: ['access_patients_page', 'delete_patients'] };
+  assert.equal(hasKeyPermission(deletionOperator, 'patients', 'write'), true);
+  assert.equal(hasKeyPermission(deletionOperator, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(deletionOperator, 'payments', 'write'), false);
+  assert.equal(hasKeyPermission(deletionOperator, 'insurers', 'write'), false);
+});

@@ -4432,3 +4432,17 @@ test('insurer-view permission does not reveal tariff catalogue data', () => {
     role: 'insurance_manager', permissions: ['view_insurance'],
   }), JSON.stringify([]));
 });
+
+
+test('patient archive with delete_patients is distinct from patient demographic editing', () => {
+  const original = [patient({ isActive: true, balance: 0, installmentBalance: 0 })];
+  const archiveOnly = { role: 'assistant', permissions: ['delete_patients'] };
+  const archived = JSON.parse(mergePatientUpdates(
+    original, [patient({ isActive: false, balance: 0, installmentBalance: 0 })], archiveOnly,
+  ));
+  assert.equal(archived[0].isActive, false);
+  assert.throws(
+    () => mergePatientUpdates(original, [patient({ lastName: 'Changed' })], archiveOnly),
+    /ویرایش اطلاعات اصلی پرونده بیمار مجوز لازم را ندارید|ویرایش پرونده/,
+  );
+});

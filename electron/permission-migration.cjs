@@ -1,7 +1,7 @@
 'use strict';
 
 const permissionRegistry = require('../shared/permission-registry.json');
-const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 20;
+const PERMISSION_SCHEMA_VERSION = permissionRegistry.permissionSchemaVersion || 21;
 const ALL_PERMISSION_IDS = Object.freeze(Object.keys(permissionRegistry.permissions));
 
 function collectPermissionIds(node) {
