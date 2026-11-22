@@ -333,7 +333,7 @@ test('doctor payroll payment records are append-only and Main rejects renderer e
   assert.throws(() => handler({ sender: { id: 84 } }, {
     doctor_payroll_payments: [{ ...existing, purpose: 'Renderer changed history' }],
     staff,
-  }), /قابل ویرایش نیست|قابل حذف نیست/);
+  }), /ویرایش پرداخت حقوق پزشک ثبت‌شده مجاز نیست/);
   assert.equal(store.writeCount, 0);
   assert.equal(store.read('doctor_payroll_payments')[0].purpose, 'تسویه ماهانه');
 });
