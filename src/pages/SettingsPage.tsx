@@ -27,6 +27,7 @@ import { toPersianDigits, OFFICIAL_CALENDAR_METADATA, getCurrentJalaliDate } fro
 import { ConfigurableOption, FeatureFlag, Permission, UserRole } from '../types';
 import { hasPermission, canAssignPermission, getPermissionAssignmentRestriction } from '../utils/authorization';
 import permissionRegistry from '../../shared/permission-registry.json';
+import { PermissionCrudMatrix, RESOURCE_CRUD_PERMISSION_KEYS } from '../components/auth/PermissionCrudMatrix';
 import { parseBaseDataPackage } from '../utils/baseDataPackage';
 
 export const SettingsPage: React.FC = () => {
@@ -254,15 +255,18 @@ export const SettingsPage: React.FC = () => {
       { key: 'create_installment_plans', label: 'ثبت و ایجاد طرح اقساط' },
       { key: 'pay_installments', label: 'ثبت پرداخت قسط' },
       { key: 'view_all_installments', label: 'مشاهده فهرست تمام طرح‌های اقساط' },
-      { key: 'manage_installments', label: 'مدیریت کامل اقساط (مجوز قدیمی)' }, { key: 'manage_installments_restricted', label: 'پرداخت اقساط محدود (مجوز قدیمی)' },
-      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'manage_expenses', label: 'ثبت هزینه' },
+      { key: 'view_accounting', label: 'مشاهده حسابداری' }, { key: 'view_expenses', label: 'مشاهده هزینه‌ها' }, { key: 'create_expenses', label: 'ثبت هزینه' },
       { key: 'settle_doctors', label: 'تسویه پزشکان' }, { key: 'manage_payroll_adjustments', label: 'ثبت و تصمیم‌گیری درباره جزئیات فیش حقوقی' }, { key: 'view_insurance', label: 'مشاهده بیمه' },
-      { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
+      { key: 'view_tariffs', label: 'مشاهده تعرفه‌ها' }, { key: 'create_tariffs', label: 'ایجاد تعرفه' }, { key: 'edit_tariffs', label: 'ویرایش تعرفه' },
     ]},
     { title: 'عملیات مطب', items: [
-      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
-      { key: 'manage_staff', label: 'مدیریت کارکنان' }, { key: 'view_inventory', label: 'مشاهده انبار' },
-      { key: 'manage_inventory', label: 'مدیریت انبار' }, { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
+      { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'create_staff', label: 'افزودن کارکنان' },
+      { key: 'edit_staff', label: 'ویرایش کارکنان' }, { key: 'delete_staff', label: 'غیرفعال‌سازی کارکنان' },
+      { key: 'view_shifts', label: 'مشاهده شیفت‌ها' }, { key: 'create_shifts', label: 'ثبت شیفت' },
+      { key: 'edit_shifts', label: 'ویرایش شیفت' }, { key: 'delete_shifts', label: 'حذف شیفت' },
+      { key: 'view_inventory', label: 'مشاهده انبار' }, { key: 'create_inventory_items', label: 'افزودن کالا' },
+      { key: 'edit_inventory_items', label: 'ویرایش کالا' }, { key: 'delete_inventory_items', label: 'حذف کالا' },
+      { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
       { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },
     ]},
     { title: 'مدیریت و امنیت', items: [
@@ -315,8 +319,13 @@ export const SettingsPage: React.FC = () => {
     adjust_inventory: 'اصلاح موجودی انبار',
     reopen_workday: 'بازگشایی روز کاری',
   };
+  const RETIRED_PERMISSION_ALIASES = new Set<Permission>([
+    'manage_tariffs', 'manage_staff', 'manage_shifts', 'manage_inventory',
+    'manage_installments', 'manage_installments_restricted', 'manage_expenses',
+  ]);
   const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
   for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
+    if (RETIRED_PERMISSION_ALIASES.has(key as Permission)) continue;
     if (existingPermissionKeys.has(key as Permission)) continue;
     const moduleKey = 'module' in definition ? definition.module : 'permissions';
     const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
@@ -336,6 +345,12 @@ export const SettingsPage: React.FC = () => {
     existingPermissionKeys.add(key as Permission);
   }
 
+  const SPECIAL_PERMISSION_GROUPS = permissionGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !RESOURCE_CRUD_PERMISSION_KEYS.has(item.key)),
+    }))
+    .filter(group => group.items.length > 0);
 
   const handleExportBackupClick = () => {
     setBackupPassword('');
@@ -1171,8 +1186,19 @@ export const SettingsPage: React.FC = () => {
                     {canEditPermissions && <button type="button" onClick={() => setSelectedUserToEdit(isEditing ? null : user.id)} className="text-xs text-[#59A7F5]">{isEditing ? 'بستن ویرایش' : 'ویرایش مجوزها'}</button>}
                   </div>
                   {isEditing && canEditPermissions ? (
-                    <div className="space-y-3 border-t border-[#30323E] pt-3">
-                      {permissionGroups.map((group) => (
+                    <div className="space-y-4 border-t border-[#30323E] pt-3">
+                      <PermissionCrudMatrix
+                        selectedPermissions={user.permissions || []}
+                        onTogglePermission={(permission) => {
+                          if (!canAssignPermission(permission)) return;
+                          const next = user.permissions?.includes(permission)
+                            ? user.permissions.filter(item => item !== permission)
+                            : [...(user.permissions || []), permission];
+                          updateUserPermissions(user.id, next.filter(canAssignPermission));
+                        }}
+                        compact
+                      />
+                      {SPECIAL_PERMISSION_GROUPS.map((group) => (
                         <div key={group.title}>
                           <p className="text-[11px] font-bold text-[#B9B8C8] mb-2">{group.title}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
