@@ -1194,3 +1194,93 @@
   outline: 2px solid var(--primary-text) !important;
   outline-offset: 2px;
 }
+
+
+/* -------------------------------------------------------------------------
+   Contrast and action-control pass for the three clinic themes.
+   - Navy light workspace: normalize legacy pale labels outside main.app-content
+     (setup, login-adjacent, recovery, and modal surfaces).
+   - Charcoal: lift muted metadata to readable contrast on dark cards.
+   - Blue/green actions: use stable AA-safe fills with white labels on all themes.
+   ------------------------------------------------------------------------- */
+
+/* Navy: legacy pale labels also occur in the first-run and clinic setup screens. */
+:root[data-theme='midnight-lavender'] :is(
+  [class~="text-[#A8A8B8]"],[class~="text-[#C7C6D2]"],[class~="text-[#D2D1DC]"],
+  [class~="text-[#A7A8B8]"],[class~="text-[#AFAEBB]"],[class~="text-[#9B9BAA]"],
+  [class~="text-[#A9A8B8]"],[class~="text-[#9695A7]"],[class~="text-[#D0CFDA]"],
+  [class~="text-[#C4C5D1]"],[class~="text-[#D4D2DE]"],[class~="text-[#D7D6E0]"],
+  [class~="text-[#D8D7E1]"],[class~="text-[#E7E6EE]"],[class~="text-[#E7E2F3]"]
+):not(button):not(button *) {
+  color: var(--text-secondary) !important;
+}
+:root[data-theme='midnight-lavender'] :is(
+  [class~="text-[#F1BEC3]"],[class~="text-[#F4B3BA]"],[class~="text-[#EF8B96]"]
+):not(button):not(button *) {
+  color: #B42336 !important;
+}
+
+/* Charcoal: secondary/helper labels were too dim on the three dark card surfaces. */
+:root[data-theme='dark'] :is(
+  [class~="text-[#85869A]"],[class~="text-[#777789]"],[class~="text-[#9B9BAA]"],
+  [class~="text-[#9695A7]"],[class~="text-[#A6A5B5]"],[class~="text-[#A8A8B8]"],
+  [class~="text-[#A9A8B8]"]
+):not(button):not(button *) {
+  color: var(--text-muted) !important;
+}
+
+/* Primary blue controls: replace the low-contrast sky-blue legacy fills.
+   White labels remain readable in navy, ice-blue and charcoal palettes. */
+:root[data-theme] {
+  --blue-action: #245F91;
+  --blue-action-hover: #1D4F78;
+  --blue-action-pressed: #173F61;
+  --success-action: #176B55;
+}
+:root[data-theme] button:is(
+  [class~="bg-[#59A7F5]"],[class~="bg-[#4B96E2]"],
+  [class~="bg-[#367DC3]"],[class~="bg-[#2F66A6]"]
+) {
+  background-color: var(--blue-action) !important;
+  border-color: var(--blue-action) !important;
+  color: #FFFFFF !important;
+}
+:root[data-theme] button:is(
+  [class~="hover:bg-[#4B96E2]"],[class~="hover:bg-[#2F66A6]"]
+):hover {
+  background-color: var(--blue-action-hover) !important;
+  border-color: var(--blue-action-hover) !important;
+  color: #FFFFFF !important;
+}
+:root[data-theme] button[class~="active:bg-[#367DC3]"]:active {
+  background-color: var(--blue-action-pressed) !important;
+  border-color: var(--blue-action-pressed) !important;
+  color: #FFFFFF !important;
+}
+
+/* The global success fill is dark green; switch legacy dark labels to white. */
+:root[data-theme] button:is([class~="bg-[#2EC4A6]"],[class~="bg-[#25b094]"]) {
+  background-color: var(--success-action) !important;
+  border-color: var(--success-action) !important;
+  color: #FFFFFF !important;
+}
+
+/* Light themes: translucent white utility buttons became invisible on pale cards. */
+:root[data-theme]:not([data-theme='dark']) button:is(
+  [class*="border-white/"],[class*="bg-white/"]
+) {
+  color: var(--text-primary) !important;
+  border-color: var(--border) !important;
+  background-color: var(--surface-2) !important;
+}
+:root[data-theme]:not([data-theme='dark']) button:is(
+  [class*="border-white/"],[class*="bg-white/"]
+):hover {
+  background-color: var(--surface-3) !important;
+}
+
+/* Make button labels and disabled states consistent without enlarging compact icon controls. */
+:root[data-theme] button:disabled {
+  cursor: not-allowed !important;
+  filter: saturate(.72);
+}
