@@ -3,7 +3,8 @@ import { Building2, Users, ShieldCheck, Plus, CheckCircle2, ChevronLeft, Stethos
 import { useClinic } from '../../context/ClinicContext';
 import { Permission, Staff, UserRole } from '../../types';
 import permissionRegistry from '../../../shared/permission-registry.json';
-import { canAssignPermission, getPermissionAssignmentRestriction } from '../../utils/authorization';
+import { canAssignPermission, normalizePermissionTreeSelection, togglePermissionTreeSelection } from '../../utils/authorization';
+import { PermissionTreeEditor } from './PermissionTreeEditor';
 import { getCurrentJalaliDate, toEnglishDigits, isValidIranianNationalId, formatCurrencyWithCommas } from '../../utils/jalali';
 import { isValidJalaliDate } from '../../utils/financialValidation';
 
@@ -11,110 +12,12 @@ const roleLabels: Record<Exclude<UserRole, 'software_support'>, string> = {
   manager: 'مدیر مطب', receptionist: 'پذیرش', doctor: 'دندان‌پزشک',
   accountant: 'حسابدار', assistant: 'دستیار', insurance_manager: 'مسئول بیمه', tech_admin: 'مسئول فنی',
 };
-const permissionGroups: { title: string; items: { key: Permission; label: string }[] }[] = [
-  { title: 'پرونده بیماران', items: [
-    { key: 'view_patients', label: 'مشاهده پرونده‌ها' }, { key: 'view_national_id', label: 'مشاهده و جست‌وجو با کد ملی' },
-    { key: 'view_all_patients', label: 'مشاهده همه پرونده‌ها' }, { key: 'create_patients', label: 'ایجاد پرونده' },
-    { key: 'edit_patients', label: 'ویرایش پرونده' },
-    { key: 'view_financial_balance', label: 'مشاهده مانده مالی' },
-  ]},
-  { title: 'نوبت و درمان', items: [
-    { key: 'view_appointments', label: 'مشاهده نوبت‌ها' }, { key: 'create_appointments', label: 'ثبت نوبت' },
-    { key: 'edit_appointments', label: 'ویرایش نوبت' }, { key: 'cancel_appointments', label: 'لغو نوبت' },
-    { key: 'view_treatments', label: 'مشاهده درمان‌ها' }, { key: 'create_treatments', label: 'ثبت درمان' },
-    { key: 'edit_treatments', label: 'ویرایش درمان' },
-  ]},
-  { title: 'مالی و بیمه', items: [
-    { key: 'view_payments', label: 'مشاهده پرداخت‌ها' }, { key: 'create_payments', label: 'ثبت دریافت' },
-    { key: 'delete_payments', label: 'حذف / ابطال رسید پرداخت' },
-    { key: 'manage_discounts', label: 'مدیریت تخفیف‌ها' }, { key: 'manage_installments', label: 'مدیریت اقساط' },
-    { key: 'manage_installments_restricted', label: 'ثبت محدود پرداخت اقساط' }, { key: 'view_accounting', label: 'مشاهده حسابداری' },
-    { key: 'manage_expenses', label: 'ثبت هزینه' }, { key: 'settle_doctors', label: 'تسویه پزشکان' },
-    { key: 'view_insurance', label: 'مشاهده بیمه' }, { key: 'manage_tariffs', label: 'مدیریت تعرفه‌ها' },
-  ]},
-  { title: 'کارکنان و عملیات', items: [
-    { key: 'view_staff', label: 'مشاهده کارکنان' }, { key: 'manage_shifts', label: 'مدیریت شیفت‌ها' },
-    { key: 'manage_staff', label: 'مدیریت کارکنان' }, { key: 'view_inventory', label: 'مشاهده انبار' },
-    { key: 'manage_inventory', label: 'مدیریت انبار' }, { key: 'view_reports', label: 'مشاهده گزارش‌ها' },
-    { key: 'print_documents', label: 'چاپ اسناد' }, { key: 'view_dashboard', label: 'مشاهده داشبورد' },
-  ]},
-  { title: 'مدیریت و امنیت', items: [
-    { key: 'manage_settings', label: 'مدیریت تنظیمات' }, { key: 'manage_features', label: 'مدیریت قابلیت‌ها' },
-    { key: 'view_audit', label: 'مشاهده گزارش ممیزی' }, { key: 'close_workday', label: 'بستن روز کاری' },
-  ]},
-];
-
-// Keep setup permissions in sync with the complete shared registry. Existing curated
-// labels stay untouched; newer capabilities are added automatically by module.
-const permissionModuleGroups: Record<string, string> = {
-  dashboard: 'مدیریت و امنیت', patients: 'پرونده بیماران', appointments: 'نوبت و درمان',
-  treatments: 'نوبت و درمان', dental_chart: 'نوبت و درمان', insurance_services: 'بیمه و تعرفه‌ها',
-  hidden_treatments: 'نوبت و درمان', payments: 'مالی و بیمه', installments: 'مالی و بیمه',
-  accounting: 'مالی و بیمه', expenses: 'مالی و بیمه', insurance: 'بیمه و تعرفه‌ها',
-  tariffs: 'بیمه و تعرفه‌ها', payroll: 'کارکنان و عملیات', reports: 'کارکنان و عملیات',
-  staff: 'کارکنان و عملیات', shifts: 'کارکنان و عملیات', inventory: 'کارکنان و عملیات',
-  documents: 'اسناد و چاپ', settings: 'مدیریت و امنیت', users: 'مدیریت و امنیت',
-  permissions: 'مدیریت و امنیت', audit: 'مدیریت و امنیت', backup: 'مدیریت و امنیت', workday: 'مدیریت و امنیت',
-};
-const permissionModuleLabels: Record<string, string> = {
-  dashboard: 'داشبورد', patients: 'پرونده بیماران', appointments: 'نوبت‌ها', treatments: 'درمان‌ها',
-  dental_chart: 'چارت دندان', insurance_services: 'خدمات بیمه‌ای', hidden_treatments: 'درمان‌های مخفی',
-  payments: 'پرداخت‌ها', installments: 'اقساط', accounting: 'حسابداری', expenses: 'هزینه‌ها',
-  insurance: 'بیمه', tariffs: 'تعرفه‌ها', payroll: 'حقوق', reports: 'گزارش‌ها', staff: 'پرسنل',
-  shifts: 'شیفت‌ها', inventory: 'انبار', documents: 'اسناد', settings: 'تنظیمات', users: 'کاربران',
-  permissions: 'مجوزها', audit: 'سوابق فعالیت', backup: 'پشتیبان‌گیری', workday: 'روز کاری',
-};
-const permissionActionLabels: Record<string, string> = {
-  view: 'مشاهده', view_all: 'مشاهده همه', create: 'ایجاد', edit: 'ویرایش', delete: 'حذف',
-  void: 'ابطال', print: 'چاپ', approve: 'تأیید', manage: 'مدیریت', export: 'خروجی',
-  submit: 'ارسال', receive: 'دریافت', pay: 'پرداخت', adjust: 'اصلاح', close: 'بستن',
-  reopen: 'بازگشایی', reset: 'بازنشانی', deactivate: 'غیرفعال‌سازی', settle: 'تسویه', record: 'ثبت',
-  view_patient: 'مشاهده اقساط بیمار', view_insurance_only: 'مشاهده خدمات صرفاً بیمه‌ای',
-  create_insurance_only: 'ثبت خدمات صرفاً بیمه‌ای',
-};
-const specialPermissionLabels: Partial<Record<Permission, string>> = {
-  view_hidden_treatments: 'مشاهده درمان‌های مخفی',
-  manage_hidden_treatments: 'مدیریت درمان مخفی از پذیرش',
-  edit_treatment_financials: 'ویرایش اطلاعات مالی درمان',
-  view_all_payments: 'مشاهده تمام سوابق پرداخت',
-  view_patient_installments: 'مشاهده اقساط پرونده انتخاب‌شده',
-  view_all_installments: 'مشاهده تمام طرح‌های اقساط',
-  manage_installments_restricted: 'ثبت محدود پرداخت قسط',
-  manage_payroll_adjustments: 'مدیریت اصلاحات حقوق',
-  view_financial_balance: 'مشاهده مانده مالی',
-  view_patient_payment_balance: 'مشاهده مانده بدهی در عملیات پرداخت',
-  create_payroll_payments: 'ثبت پرداخت حقوق',
-  receive_insurance_payments: 'ثبت دریافتی بیمه',
-  submit_insurance_claims: 'ارسال اسناد و مطالبات بیمه',
-  reset_user_passwords: 'بازنشانی رمز کاربران',
-  manage_document_templates: 'مدیریت قالب اسناد',
-  adjust_inventory: 'اصلاح موجودی انبار',
-  reopen_workday: 'بازگشایی روز کاری',
-};
-const existingPermissionKeys = new Set(permissionGroups.flatMap(group => group.items.map(item => item.key)));
-for (const [key, definition] of Object.entries(permissionRegistry.permissions)) {
-  if (existingPermissionKeys.has(key as Permission)) continue;
-  const moduleKey = definition.module || 'permissions';
-  const groupTitle = permissionModuleGroups[moduleKey] || 'مدیریت و امنیت';
-  let group = permissionGroups.find(item => item.title === groupTitle);
-  if (!group) {
-    group = { title: groupTitle, items: [] };
-    permissionGroups.push(group);
-  }
-  const action = key.startsWith('view_all_') ? 'view_all'
-    : key.startsWith('view_patient_') ? 'view_patient'
-    : key.startsWith('view_insurance_only_') ? 'view_insurance_only'
-    : key.startsWith('create_insurance_only_') ? 'create_insurance_only'
-    : key.split('_')[0];
-  const label = specialPermissionLabels[key as Permission] ||
-    ((permissionActionLabels[action] || 'دسترسی') + ' ' + (permissionModuleLabels[moduleKey] || moduleKey));
-  group.items.push({ key: key as Permission, label });
-  existingPermissionKeys.add(key as Permission);
-}
+type PermissionTreeNodeData = { id: string; label: string; permission?: Permission; children?: PermissionTreeNodeData[] };
+const permissionTreeNodes = Object.values(permissionRegistry.permissionTree) as PermissionTreeNodeData[];
 type EmployeeRole = Exclude<UserRole, 'software_support' | 'manager'>;
 const roleTemplates = permissionRegistry.roleTemplates as Partial<Record<EmployeeRole, Permission[]>>;
 const getRoleTemplate = (employeeRole: EmployeeRole): Permission[] =>
-  (roleTemplates[employeeRole] || []).filter((permission) => canAssignPermission(permission, employeeRole));
+  normalizePermissionTreeSelection((roleTemplates[employeeRole] || []).filter((permission) => canAssignPermission(permission, employeeRole)));
 
 export const ClinicSetupWizard: React.FC = () => {
   const { clinicIdentity, updateClinicIdentity, staffList, users, addUser, updateUser, addStaff, addInsuranceCompany, insurers, addConfigurableOption, configurableOptions } = useClinic();
@@ -377,18 +280,16 @@ export const ClinicSetupWizard: React.FC = () => {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-bold">مجوزهای اولیه حساب</h3><span className="text-[10px] text-[#A8A8B8]">{permissions.length} از {permissionCount}</span></div>
                     <p className="text-[10px] text-[#A8A8B8]">نقش فقط الگوی شروع است؛ مدیر بعداً می‌تواند مجوزها را تغییر دهد.</p>
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {permissionGroups.map(group => <div key={group.title} className="rounded-lg bg-[#1E202A] p-3 space-y-2">
-                        <h4 className="text-[11px] font-bold text-[#A78BFA]">{group.title}</h4>
-                        {group.items.map(item => {
-                          const restriction = getPermissionAssignmentRestriction(item.key);
-                          return <label key={item.key} title={restriction === 'manager-only' ? 'این عملیات فقط برای مدیر مطب مجاز است.' : restriction === 'unavailable' ? 'این قابلیت در نسخه فعلی قابل واگذاری نیست.' : restriction === 'system-only' ? 'این مجوز داخلی سیستم است.' : undefined} className={`flex items-center gap-2 text-[10px] ${restriction ? 'text-[#77798B] cursor-not-allowed' : 'text-[#D2D1DC] cursor-pointer'}`}>
-                            <input type="checkbox" checked={permissions.includes(item.key)} disabled={Boolean(restriction)} onChange={e => setPermissions(previous => e.target.checked ? [...new Set([...previous, item.key])] : previous.filter(key => key !== item.key))} className="accent-[#8B5CF6] disabled:cursor-not-allowed" />
-                            <span>{item.label}{restriction ? restriction === 'manager-only' ? ' · فقط مدیر' : restriction === 'system-only' ? ' · داخلی سیستم' : ' · غیرفعال' : ''}</span>
-                          </label>;
-                        })}
-                      </div>)}
-                    </div>
+                    <PermissionTreeEditor
+                      nodes={permissionTreeNodes}
+                      selectedPermissions={permissions}
+                      role={role}
+                      onToggle={(permission) => setPermissions((previous) =>
+                        togglePermissionTreeSelection(previous, permission)
+                          .filter((item) => canAssignPermission(item, role))
+                      )}
+                      compact
+                    />
                   </div>
                 </>}
               </div>
