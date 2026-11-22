@@ -399,9 +399,8 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
 
   const canViewPatients = hasPermission(user, 'view_patients') || hasPermission(user, 'edit_patients');
   const canViewInsurance = hasPermission(user, 'view_insurance');
-  const canViewReferralLetters = canViewInsurance || hasPermission(user, 'view_referral_letters') ||
-    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-    hasPermission(user, 'submit_insurance_claims');
+  const canViewReferralLetters = hasPermission(user, 'view_referral_letters') ||
+    hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = canViewTreatments || hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
