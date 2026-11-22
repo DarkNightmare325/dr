@@ -2191,7 +2191,7 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
     }
     throw new Error('حذف مستقیم نوبت مجاز نیست؛ از لغو نوبت استفاده کنید.');
   }
-  return JSON.stringify([...incoming, ...omittedTombstones]);
+  return JSON.stringify([...after.values(), ...omittedTombstones]);
 }
 function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran()) {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
