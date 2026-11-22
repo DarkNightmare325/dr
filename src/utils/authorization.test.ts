@@ -5,6 +5,10 @@ import type { InstallmentPlan, Permission, User } from '../types';
 type TestPermissionSubject = { role: User['role']; permissions: Permission[] };
 
 test('patient-scoped installment permissions never imply clinic-wide installment access', () => {
+  assert.equal(canAssignPermission('view_patient_installments'), true);
+  assert.equal(canAssignPermission('create_installment_plans'), true);
+  assert.equal(canAssignPermission('pay_installments'), true);
+  assert.equal(canAssignPermission('edit_installment_plans'), true);
   const scoped = normalizePermissionTreeSelection(['pay_installments']);
   assert.ok(scoped.includes('view_patient_installments'));
   assert.ok(scoped.includes('pay_installments'));
