@@ -1078,7 +1078,8 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
 function sanitizePaymentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const payments = parseRecordArray(raw, 'فهرست پرداخت‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
-  const canViewAll = session?.role === 'manager' ||
+  const manager = session?.role === 'manager';
+  const canViewAll = manager ||
     permissions.has('view_all_payments') || permissions.has('view_accounting');
   const hasPatientRecordContext = manager ||
     (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));

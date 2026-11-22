@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
   const today = '1405/08/29';
   const snapshot = createWorkDaySnapshotFromRecords({
@@ -1748,7 +1748,7 @@ test('Main-process payment reader scopes ordinary viewers to today and never gra
     { id: 'pay-today', dateJalali: '1405/08/29' },
     { id: 'pay-old', dateJalali: '1405/08/28' },
   ];
-  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'receptionist', permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_payments', 'create_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today']);
   assert.deepEqual(JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_all_payments'] }, '1405/08/29')).map(row => row.id), ['pay-today', 'pay-old']);
   assert.deepEqual(
     JSON.parse(sanitizePaymentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')).map(row => row.id),
@@ -4214,4 +4214,39 @@ test('legacy claim zero-value normalization does not invalidate unchanged histor
     [{ ...normalizedClaim, acceptedAmount: 99 }], [oldReceipt], [billing],
     { claimsRaw: [oldClaim], receiptsRaw: [oldReceipt], treatmentsRaw: [billing] },
   ), /وصول ثبت‌شده بیمه نمی‌تواند/);
+});
+
+test('Main appointment sanitizer requires parent view context for patient details', () => {
+  const rows = [
+    { id: 'apt-1', fileNumber: 12, patientName: 'نام بیمار', patientPhone: '09120000000', dateJalali: '1405/08/29', time: '10:00' },
+  ];
+  const noView = JSON.parse(sanitizeAppointmentList(rows, {
+    role: 'assistant', permissions: ['edit_appointments'],
+  }));
+  assert.deepEqual(noView, []);
+  const patientView = JSON.parse(sanitizeAppointmentList(rows, {
+    role: 'assistant',
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_appointments'],
+  }));
+  assert.equal(patientView[0].patientName, 'نام بیمار');
+  const moduleView = JSON.parse(sanitizeAppointmentList(rows, {
+    role: 'assistant', permissions: ['access_appointments_page', 'view_appointments'],
+  }));
+  assert.equal(moduleView[0].patientName, 'نام بیمار');
+});
+
+test('Main payment sanitizer never treats edit-only grants as payment-history visibility', () => {
+  const rows = [{ id: 'pay-1', fileNumber: 12, patientName: 'نام بیمار', dateJalali: '1405/08/29', netAmount: 500 }];
+  assert.deepEqual(JSON.parse(sanitizePaymentList(rows, {
+    role: 'assistant', permissions: ['edit_payments'],
+  }, '1405/08/29')), []);
+  const patientView = JSON.parse(sanitizePaymentList(rows, {
+    role: 'assistant',
+    permissions: ['access_patients_page', 'view_patients', 'open_patient_record', 'view_payments'],
+  }, '1405/08/29'));
+  assert.equal(patientView.length, 1);
+  const pageView = JSON.parse(sanitizePaymentList(rows, {
+    role: 'assistant', permissions: ['access_payments_page', 'view_payments'],
+  }, '1405/08/29'));
+  assert.equal(pageView.length, 1);
 });
