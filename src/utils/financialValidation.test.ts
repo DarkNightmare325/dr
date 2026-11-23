@@ -215,6 +215,7 @@ test('pre-fills rial edit inputs from stored toman tariffs without losing a zero
   const editableRials = formatRialInputFromToman(storedToman);
   assert.equal(editableRials, '132,000,000');
   assert.equal(parseCurrencyNumber(editableRials), storedToman);
+  assert.equal(formatRialInputFromToman(0), '0');
 });
 
 
