@@ -191,6 +191,16 @@ test('refuses to encrypt malformed or incomplete backup data', async () => {
   await assert.rejects(() => encryptClinicBackup('{"patients":[]}', 'clinic-backup-passphrase'), /ساختار فایل پشتیبان معتبر نیست/);
 });
 
+test('refuses to encrypt a structurally valid legacy backup without an explicit Rial marker', async () => {
+  const { encryptClinicBackup } = await import('./backup');
+  const legacy = validData() as Record<string, unknown>;
+  delete legacy.currencyUnit;
+  await assert.rejects(
+    () => encryptClinicBackup(JSON.stringify(legacy), 'clinic-backup-passphrase'),
+    /واحد پول آن‌ها صریحاً ریال است/,
+  );
+});
+
 test('rejects non-canonical base64 in encrypted backup fields', async () => {
   const { encryptClinicBackup, decryptClinicBackup } = await import('./backup');
   const raw = JSON.stringify({ schemaVersion: 2, application: 'saadat-clinic-desktop', data: validData() });
