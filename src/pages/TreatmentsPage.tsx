@@ -1064,7 +1064,7 @@ export const TreatmentsPage: React.FC = () => {
                   {canViewFinancialBalance && (
                     <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
                       {t.netPayable === 0 && t.discount > 0 ? (
-                        <span className="text-[#F5B544]">۰ ت (تخفیف کامل)</span>
+                        <span className="text-[#F5B544]">۰ ریال (تخفیف کامل)</span>
                       ) : (
                         `${formatRial(t.netPayable)} ریال`
                       )}

@@ -142,13 +142,13 @@ test('converts legacy manual tariffs and user-entered ledger amounts to Rial, wi
       {
         id: 'iran-1405-v1-d7140', insuranceId: 'ins-iran', tariffType: 'insurance',
         serviceCode: 'D7140', serviceName: 'کشیدن دندان', freePrice: 0,
-        contractPrice: 12_700_000, insuranceShare: 0, patientShare: 0,
+        contractPrice: 15_000_000, insuranceShare: 0, patientShare: 0,
         version: '1405-V1', validFromJalali: '1405/02/01', isActive: true,
       },
       {
         id: 'tar_legacy-free', tariffType: 'free', serviceCode: 'FREE-1',
-        serviceName: 'خدمت آزاد دستی', freePrice: 2_000_000,
-        contractPrice: 2_000_000, insuranceShare: 0, patientShare: 0,
+        serviceName: 'خدمت آزاد دستی', freePrice: 3_000_000,
+        contractPrice: 3_000_000, insuranceShare: 0, patientShare: 0,
         version: '1405-V1', validFromJalali: '1405/02/01', isActive: true,
       },
     ],
@@ -178,12 +178,12 @@ test('converts legacy manual tariffs and user-entered ledger amounts to Rial, wi
 
   const migrated = normalizeLegacyRialData(source);
   assert.equal(migrated.currencyUnit, 'IRR');
-  assert.equal(migrated.tariffs[0].contractPrice, 12_700_000);
-  assert.equal(migrated.tariffs[1].contractPrice, 20_000_000);
+  assert.equal(migrated.tariffs[0].contractPrice, 15_000_000);
+  assert.equal(migrated.tariffs[1].contractPrice, 30_000_000);
   assert.equal(migrated.treatments.find(item => item.id === 't-official').grossAmount, 12_700_000);
   assert.equal(migrated.treatments.find(item => item.id === 't-official').discount, 1_000_000);
   assert.equal(migrated.treatments.find(item => item.id === 't-official').netPayable, 11_700_000);
-  assert.equal(migrated.treatments.find(item => item.id === 't-manual-tariff').grossAmount, 20_000_000);
+  assert.equal(migrated.treatments.find(item => item.id === 't-manual-tariff').grossAmount, 20_000_000, 'the old treatment keeps its historical price even though its tariff row was later edited');
   assert.equal(migrated.payments[0].netAmount, 20_000_000);
   assert.equal(migrated.payments[0].cashAmount, 10_000_000);
   assert.equal(migrated.expenses[0].amount, 5_000_000);
@@ -252,7 +252,7 @@ test('rebuilds zero-franchise treatment from the insurer tariff freePrice when n
     tariffs: [{
       id: 'tar_insurer_free_price', tariffType: 'insurance', insuranceId: 'ins-a',
       serviceCode: 'ZERO-1', serviceName: 'خدمت با فرانشیز صفر',
-      freePrice: 700_000, contractPrice: 900_000, insuranceShare: 0, patientShare: 0,
+      freePrice: 950_000, contractPrice: 900_000, insuranceShare: 0, patientShare: 0,
       version: '1405-V1', validFromJalali: '1405/02/01',
     }],
     treatments: [{
@@ -267,7 +267,7 @@ test('rebuilds zero-franchise treatment from the insurer tariff freePrice when n
   });
 
   const migrated = normalizeLegacyRialData(source);
-  assert.equal(migrated.tariffs[0].freePrice, 7_000_000);
+  assert.equal(migrated.tariffs[0].freePrice, 9_500_000);
   assert.equal(migrated.treatments[0].grossAmount, 7_000_000);
   assert.equal(migrated.treatments[0].patientShare, 7_000_000);
   assert.equal(migrated.treatments[0].insuranceShare, 0);
@@ -453,6 +453,35 @@ test('fails closed for tariff IDs whose historical currency provenance is unknow
   assert.equal(source.tariffs[0].contractPrice, 100);
 });
 
+test('rejects legacy payment receipts whose cash and card totals do not match net amount', () => {
+  const source = legacyData({
+    payments: [{
+      id: 'payment-mismatch', grossAmount: 1_000,
+      discount: 0, netAmount: 1_000, cashAmount: 700, cardAmount: 200,
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /مبالغ کل، تخفیف، خالص، نقد و کارت/);
+});
+
+test('rejects legacy payment receipts whose gross amount does not equal net plus discount', () => {
+  const source = legacyData({
+    payments: [{
+      id: 'payment-gross-mismatch', grossAmount: 1_000,
+      discount: 100, netAmount: 800, cashAmount: 800, cardAmount: 0,
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /مبالغ کل، تخفیف، خالص، نقد و کارت/);
+});
+
+test('rejects zero-value legacy expenses and payroll settlements', () => {
+  assert.throws(() => normalizeLegacyRialData(legacyData({
+    expenses: [{ id: 'zero-expense', amount: 0 }],
+  })), /مبلغ هزینه zero-expense باید مثبت باشد/);
+  assert.throws(() => normalizeLegacyRialData(legacyData({
+    doctorCommissionPayments: [{ id: 'zero-commission', amount: 0 }],
+  })), /مبلغ تسویه کارانه پزشک zero-commission باید مثبت باشد/);
+});
+
 test('rejects unsafe or fractional legacy amounts instead of truncating them', () => {
   const source = legacyData({
     payments: [{
@@ -536,14 +565,13 @@ test('uses the historical referral-cap snapshot even after the current referral 
   assert.equal(migrated.treatments[0].patientShare, 800_000);
 });
 
-test('does not retroactively apply a later referral cap to a treatment without a historical snapshot', () => {
+test('does not invent a referral cap when neither the treatment snapshot nor the referral letter has a cap', () => {
   const source = legacyData({
     patients: [{
       id: 'patient-1', fileNumber: 1,
       referralLetters: [{
         id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
         dateJalali: '1405/01/01', franchisePercent: 10,
-        insuranceCapAmount: 5_000_000,
       }],
     }],
     tariffs: [{
@@ -619,29 +647,29 @@ test('rebuilds rejected insurer amounts on ordinary patients but never transfers
     claims: [
       {
         id: 'claim-ordinary', fileNumber: 1, treatmentId: 'claim-line-1',
-        insurerId: 'ins-1', acceptedAmount: 1_000_000, rejectedAmount: 2_000_000,
+        insurerId: 'ins-1', acceptedAmount: 500_000, rejectedAmount: 100_000,
         decisionAppliedToPatient: true,
       },
       {
         id: 'claim-insurance-only', fileNumber: 2, treatmentId: 'claim-line-2',
-        insurerId: 'ins-1', acceptedAmount: 1_000_000, rejectedAmount: 2_000_000,
+        insurerId: 'ins-1', acceptedAmount: 500_000, rejectedAmount: 100_000,
         managerDecision: 'transfer_to_patient', decisionAppliedToPatient: true,
       },
     ],
     insuranceReceipts: [{
       id: 'receipt-insurance-only', claimId: 'claim-insurance-only',
       treatmentId: 'claim-line-2', fileNumber: 2, insurerId: 'ins-1',
-      amount: 3_000_000, dateJalali: '1405/01/02', method: 'واریز',
+      amount: 600_000, dateJalali: '1405/01/02', method: 'واریز',
     }],
   });
   const migrated = normalizeLegacyRialData(source);
-  assert.equal(migrated.patients.find(item => item.fileNumber === 1).balance, 20_800_000);
+  assert.equal(migrated.patients.find(item => item.fileNumber === 1).balance, 1_800_000);
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 0);
   const insuranceOnlyClaim = migrated.claims.find(item => item.id === 'claim-insurance-only');
   assert.equal(insuranceOnlyClaim.isInsuranceOnly, true);
   assert.equal(insuranceOnlyClaim.managerDecision, 'remain_receivable');
   assert.equal(insuranceOnlyClaim.decisionAppliedToPatient, false);
-  assert.equal(migrated.insuranceReceipts[0].amount, 30_000_000);
+  assert.equal(migrated.insuranceReceipts[0].amount, 6_000_000);
 });
 
 test('accepts the optional no-equivalent path when the stored insurance base equals performed gross', () => {
@@ -677,7 +705,7 @@ test('accepts the optional no-equivalent path when the stored insurance base equ
   assert.equal(migrated.treatments[0].patientShare, 800_000);
 });
 
-test('keeps the performed-service basis when the optional equivalent picker was left blank despite a matching insurer tariff', () => {
+test('rejects a no-equivalent insurance snapshot when a same-code insurer tariff has a different unit provenance', () => {
   const source = legacyData({
     patients: [{
       id: 'patient-1', fileNumber: 1,
@@ -713,10 +741,7 @@ test('keeps the performed-service basis when the optional equivalent picker was 
       discount: 0, dateJalali: '1405/01/01', time: '09:00',
     }],
   });
-  const migrated = normalizeLegacyRialData(source);
-  assert.equal(migrated.treatments[0].insuranceClaimBaseAmount, 8_000_000);
-  assert.equal(migrated.treatments[0].insuranceShare, 7_200_000);
-  assert.equal(migrated.treatments[0].patientShare, 800_000);
+  assert.throws(() => normalizeLegacyRialData(source), /از نظر منشأ واحد پول مبهم است/);
 });
 
 test('converts a historical manual insurance-tariff snapshot using its tariff ID provenance', () => {
@@ -940,5 +965,5 @@ test('does not guess an insurance claim base when its tariff version is missing'
       discount: 0, dateJalali: '1405/01/01', time: '09:00',
     }],
   });
-  assert.throws(() => normalizeLegacyRialData(source), /مبلغ پایهٔ تاریخی قابل اثبات نیست/);
+  assert.throws(() => normalizeLegacyRialData(source), /مبنای تاریخی بیمه در درمان.*قابل اثبات پیدا نشد/);
 });

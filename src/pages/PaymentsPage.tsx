@@ -598,7 +598,7 @@ export const PaymentsPage: React.FC = () => {
                 type="text"
                 value={cardAmount}
                 onChange={(e) => setCardAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ ت"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
               />
             </div>
@@ -609,7 +609,7 @@ export const PaymentsPage: React.FC = () => {
                 type="text"
                 value={cashAmount}
                 onChange={(e) => setCashAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ ت"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums"
               />
             </div>
@@ -621,7 +621,7 @@ export const PaymentsPage: React.FC = () => {
                 value={discountAmount}
                 disabled={!canApplyDiscount && !canCreateZeroDiscountReceipt}
                 onChange={(e) => setDiscountAmount(formatCurrencyWithCommas(e.target.value))}
-                placeholder="۰ ت"
+                placeholder="۰ ریال"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] tabular-nums disabled:opacity-40 disabled:cursor-not-allowed"
               />
               {!canApplyDiscount && <p className="mt-1 text-[10px] text-[#85869A]">{canCreateZeroDiscountReceipt ? 'این حساب فقط مجاز به ثبت رسید تخفیف کامل صفر است.' : 'اعطای تخفیف فقط برای کاربران دارای مجوز امکان‌پذیر است.'}</p>}
@@ -700,7 +700,7 @@ export const PaymentsPage: React.FC = () => {
             <span className="text-xs text-[#B9B8C8]">
               مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatRial(totalPaid)} ریال</strong>
               {totalPaid === 0 && parsedDiscount > 0 && (
-                <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با تخفیف ۱۰۰٪ — رسید مبلغ ۰ ت)</span>
+                <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با تخفیف ۱۰۰٪ — رسید مبلغ ۰ ریال)</span>
               )}
             </span>
 
@@ -1275,7 +1275,7 @@ export const PaymentsPage: React.FC = () => {
                   {printedReceipt.installmentPaymentKind === 'installment'
                     ? 'رسید دریافت وجه قسط از طرح اقساط'
                     : printedReceipt.isFullDiscountZeroReceipt
-                      ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ ت'
+                      ? 'رسید ثبت خدمت با تخفیف کامل — مبلغ دریافتی: ۰ ریال'
                       : 'رسید دریافت وجه صندوق مطب'}
                 </p>
               </div>
@@ -1330,7 +1330,7 @@ export const PaymentsPage: React.FC = () => {
                 }`}>
                   <span>مبلغ دریافت شده از بیمار:</span>
                   <span className="tabular-nums">
-                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ ت' : `${formatRial(printedReceipt.netAmount)} ریال`}
+                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ ریال' : `${formatRial(printedReceipt.netAmount)} ریال`}
                   </span>
                 </div>
 

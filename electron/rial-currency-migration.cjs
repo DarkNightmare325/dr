@@ -207,9 +207,19 @@ function normalizeLegacyRialData(source) {
     for (const field of ['grossAmount', 'discount', 'netAmount', 'cashAmount', 'cardAmount']) {
       payment[field] = rialFromLegacyToman(payment[field] ?? 0, 'رسید ' + payment.id + ' / ' + field);
     }
+    const grossTotal = addSafe(payment.netAmount, payment.discount, 'خالص و تخفیف رسید ' + payment.id);
+    const paidTotal = addSafe(payment.cashAmount, payment.cardAmount, 'جمع نقد و کارت رسید ' + payment.id);
+    if (payment.grossAmount <= 0 || grossTotal !== payment.grossAmount ||
+        paidTotal !== payment.netAmount ||
+        (payment.isFullDiscountZeroReceipt
+          ? payment.netAmount !== 0 || payment.cashAmount !== 0 || payment.cardAmount !== 0 || payment.discount <= 0
+          : payment.netAmount <= 0)) {
+      throw new Error('مبالغ کل، تخفیف، خالص، نقد و کارت در رسید ' + payment.id + ' با هم سازگار نیستند؛ مهاجرت متوقف شد.');
+    }
   }
   for (const expense of array('expenses')) {
     expense.amount = rialFromLegacyToman(expense.amount ?? 0, 'هزینه ' + expense.id);
+    if (expense.amount <= 0) throw new Error('مبلغ هزینه ' + expense.id + ' باید مثبت باشد؛ مهاجرت متوقف شد.');
   }
   for (const receipt of array('insuranceReceipts')) {
     receipt.amount = rialFromLegacyToman(receipt.amount ?? 0, 'وصول بیمه ' + receipt.id);
@@ -256,22 +266,35 @@ function normalizeLegacyRialData(source) {
     if (staff.role === 'doctor') {
       for (const adjustment of staff.payrollAdjustments || []) {
         adjustment.amount = rialFromLegacyToman(adjustment.amount ?? 0, 'قلم حقوق پزشک ' + adjustment.id);
+        if (adjustment.amount <= 0) throw new Error('مبلغ قلم حقوق پزشک ' + adjustment.id + ' باید مثبت باشد.');
       }
     } else {
       for (const adjustment of staff.payrollAdjustments || []) {
         safeAmount(adjustment.amount ?? 0, 'قلم حقوق پرسنل ' + adjustment.id);
+        if (adjustment.amount <= 0) throw new Error('مبلغ قلم حقوق پرسنل ' + adjustment.id + ' باید مثبت باشد.');
       }
     }
     for (const payment of staff.payrollPayments || []) {
       payment.amount = rialFromLegacyToman(payment.amount ?? 0, 'پرداخت حقوق ' + payment.id);
+      if (payment.amount <= 0) throw new Error('مبلغ واریز حقوق ' + payment.id + ' باید مثبت باشد.');
     }
   }
   for (const payment of array('doctorCommissionPayments')) {
     payment.amount = rialFromLegacyToman(payment.amount ?? 0, 'کارانه پزشک ' + payment.id);
+    if (payment.amount <= 0) throw new Error('مبلغ تسویه کارانه پزشک ' + payment.id + ' باید مثبت باشد.');
   }
   for (const payment of array('doctorPayrollPayments')) {
-    for (const allocation of payment.allocations || []) {
+    if (!Array.isArray(payment.allocations) || payment.allocations.length === 0) {
+      throw new Error('تفکیک مبالغ تسویه کارانه پزشک ' + payment.id + ' خالی یا نامعتبر است؛ مهاجرت متوقف شد.');
+    }
+    let allocationTotal = 0;
+    for (const allocation of payment.allocations) {
+      if (!['free', 'franchise', 'insurance'].includes(allocation.bucket)) {
+        throw new Error('نوع سهم در تسویه کارانه پزشک ' + payment.id + ' معتبر نیست.');
+      }
       allocation.amount = rialFromLegacyToman(allocation.amount ?? 0, 'تسویه کارانه پزشک ' + payment.id);
+      if (allocation.amount <= 0) throw new Error('مبلغ هر سهم در تسویه کارانه پزشک ' + payment.id + ' باید مثبت باشد.');
+      allocationTotal = addSafe(allocationTotal, allocation.amount, 'مجموع تسویه کارانه پزشک ' + payment.id);
     }
   }
 
@@ -345,14 +368,20 @@ function normalizeLegacyRialData(source) {
 
     let grossAmount;
     if (performedTariff) {
-      const useFreePrice = treatment.isFreeByZeroFranchise || tariffType(performedTariff) === 'free';
-      grossAmount = safeAmount(useFreePrice ? performedTariff.freePrice : performedTariff.contractPrice,
-        'مبلغ تعرفه درمان ' + treatment.id);
+      // The treatment row is the immutable price snapshot. Tariff catalogue
+      // values may have been edited later without changing the old treatment.
+      // Use only the referenced tariff ID to determine the stored unit.
+      const performedUnit = classifyTariff(performedTariff);
+      grossAmount = performedUnit === 'TOMAN'
+        ? rialFromLegacyToman(treatment.grossAmount, 'مبلغ تاریخی درمان ' + treatment.id)
+        : safeAmount(treatment.grossAmount, 'مبلغ تاریخی درمان ' + treatment.id);
     } else if (missingTariffUnit === 'IRR') {
       grossAmount = safeAmount(treatment.grossAmount, 'مبلغ درمان با تعرفه رسمی حذف‌شده ' + treatment.id);
+    } else if (missingTariffUnit === 'TOMAN') {
+      grossAmount = rialFromLegacyToman(treatment.grossAmount, 'مبلغ درمان با تعرفه دستی حذف‌شده ' + treatment.id);
     } else {
-      // Manual entries and legacy app-created tariff rows were saved after
-      // parseCurrencyNumber divided the Rial input by ten.
+      // Manual entries were saved after parseCurrencyNumber divided the
+      // Rial input by ten. There is no tariff snapshot to reference here.
       grossAmount = rialFromLegacyToman(treatment.grossAmount, 'مبلغ دستی درمان ' + treatment.id);
     }
     if (!Number.isSafeInteger(grossAmount) || grossAmount <= 0) {
@@ -386,31 +415,28 @@ function normalizeLegacyRialData(source) {
         String(treatment.insuranceClaimServiceName || '') === String(treatment.serviceName || '') &&
         String(insuranceCode || '') === String(treatment.serviceCode || '') &&
         normalizeVersion(insuranceVersion) === normalizeVersion(treatment.tariffVersion);
+      const performedTariffUnit = performedTariff
+        ? classifyTariff(performedTariff)
+        : (missingTariffUnit || 'TOMAN');
       if (insuranceBaseEqualsPerformed) {
-        // With no equivalent service selected, the page copies the performed
-        // service's name, code, version and gross into the insurance snapshot.
-        // Prefer this explicit fallback even when a same-code insurer tariff
-        // happens to exist in the catalogue.
+        // Without an equivalent tariff selection, the page copies the performed
+        // service into the insurance snapshot. If an identical insurer tariff is
+        // also present but has a different known currency provenance, the old
+        // record cannot distinguish that path from a selected equivalent tariff.
+        if (insuranceTariff && classifyTariff(insuranceTariff) !== performedTariffUnit) {
+          throw new Error('مبنای بیمه و خدمت واقعی در درمان ' + treatment.id + ' از نظر منشأ واحد پول مبهم است؛ مهاجرت متوقف شد.');
+        }
         insuranceClaimBaseAmount = grossAmount;
       } else if (original.insuranceClaimBaseAmount !== undefined &&
           original.insuranceClaimBaseAmount !== null && insuranceTariff) {
-        // Otherwise the matched tariff ID proves the snapshot's original unit,
-        // while preserving the historical amount if the tariff row was edited.
+        // The matching equivalent-tariff ID proves the historical unit.
+        // Preserve the stored snapshot even if the tariff row was edited later.
         const insuranceTariffUnit = classifyTariff(insuranceTariff);
         insuranceClaimBaseAmount = insuranceTariffUnit === 'TOMAN'
           ? rialFromLegacyToman(original.insuranceClaimBaseAmount, 'مبنای تاریخی بیمه درمان ' + treatment.id)
           : safeAmount(original.insuranceClaimBaseAmount, 'مبنای تاریخی بیمه درمان ' + treatment.id);
-      } else if (original.insuranceClaimBaseAmount !== undefined &&
-          original.insuranceClaimBaseAmount !== null &&
-          original.insuranceClaimBaseAmount === original.grossAmount) {
-        insuranceClaimBaseAmount = grossAmount;
-      } else if (insuranceTariff) {
-        insuranceClaimBaseAmount = safeAmount(
-          insuranceTariff.contractPrice,
-          'تعرفه معادل بیمه درمان ' + treatment.id
-        );
       } else {
-        throw new Error('تعرفه معادل بیمه درمان ' + treatment.id + ' پیدا نشد و مبلغ پایهٔ تاریخی قابل اثبات نیست؛ مهاجرت مبلغ پایه را حدس نمی‌زند.');
+        throw new Error('مبنای تاریخی بیمه در درمان ' + treatment.id + ' یا تعرفه معادل قابل اثبات پیدا نشد؛ مهاجرت مبلغ پایه را حدس نمی‌زند.');
       }
       const franchisePercent = treatment.franchisePercent ?? referral.franchisePercent;
       const split = splitInsurance(grossAmount, insuranceClaimBaseAmount, franchisePercent, treatment.id);
@@ -420,9 +446,15 @@ function normalizeLegacyRialData(source) {
       let finalInsuranceShare = split.insuranceShare;
       const hasHistoricalCapSnapshot = original.referralInsuranceCapAmount !== undefined &&
         original.referralInsuranceCapAmount !== null;
-      if (hasHistoricalCapSnapshot) {
-        // A cap added later to the referral letter must not retroactively change
-        // a treatment that was registered before the cap existed.
+      const hasCurrentReferralCap = referral.insuranceCapAmount !== undefined &&
+        referral.insuranceCapAmount !== null;
+      if (hasHistoricalCapSnapshot || hasCurrentReferralCap) {
+        // The mutable referral-letter value cannot prove what the cap was when
+        // this treatment was recorded. If the current letter has a cap but the
+        // treatment snapshot is missing, do not apply or ignore it by guessing.
+        if (!hasHistoricalCapSnapshot) {
+          throw new Error('سقف فعلی معرفی‌نامه برای درمان قدیمی ' + treatment.id + ' وجود دارد اما تصویر ثابت زمان ثبت درمان ذخیره نشده؛ مهاجرت متوقف شد.');
+        }
         const cap = rialFromLegacyToman(original.referralInsuranceCapAmount, 'سقف ذخیره‌شده درمان ' + treatment.id);
         const remainingBefore = Math.max(0, cap - usedBefore);
         finalInsuranceShare = Math.min(split.insuranceShare, remainingBefore);

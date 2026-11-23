@@ -820,7 +820,7 @@ export const ReportsPage: React.FC = () => {
                           {formatRial(p.discount || 0)} ریال
                         </td>
                         <td className="py-2.5 font-bold text-[#85869A] tabular-nums">
-                          {p.isFullDiscountZeroReceipt ? '۰ ت' : `${formatRial(p.netAmount)} ریال`}
+                          {p.isFullDiscountZeroReceipt ? '۰ ریال' : `${formatRial(p.netAmount)} ریال`}
                         </td>
                         <td className="py-2.5 text-[#B9B8C8]">{p.discountReason || 'مساعدت پزشک معالج'}</td>
                         <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
