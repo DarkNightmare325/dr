@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { webcrypto } = crypto;
 const { decryptBackup, createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
 const data = {
+  currencyUnit: 'IRR',
   users: [{ id: 'm1', username: 'manager', role: 'manager', isActive: true, passwordHash: 'hash' }],
   patients: [], appointments: [], treatments: [], payments: [], installmentPlans: [],
   insurers: [], tariffs: [], claims: [], expenses: [], staffList: [], shifts: [],
@@ -103,4 +104,60 @@ test('decrypts backups encrypted by the renderer Web Crypto API', async () => {
     ciphertext: Buffer.from(encrypted).toString('base64'),
   });
   assert.equal(decryptBackup(file, password).patients.length, 0);
+});
+
+test('migrates legacy backup money into Rial and does not rescale official tariffs', () => {
+  const legacy = {
+    ...data,
+    tariffs: [{
+      id: 'tar_legacy_free', tariffType: 'free', serviceCode: 'M-1',
+      serviceName: 'خدمت دستی', freePrice: 100, contractPrice: 100,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    payments: [{
+      id: 'pay-legacy', fileNumber: 1, grossAmount: 200, discount: 0,
+      netAmount: 200, cashAmount: 100, cardAmount: 100,
+      dateJalali: '1405/08/20',
+    }],
+    expenses: [{ id: 'expense-legacy', amount: 50, dateJalali: '1405/08/20' }],
+  };
+  delete legacy.currencyUnit;
+  const restored = decryptBackup(envelope(legacy));
+  assert.equal(restored.currencyUnit, 'IRR');
+  assert.equal(restored.tariffs[0].contractPrice, 1_000);
+  assert.equal(restored.payments[0].netAmount, 2_000);
+  assert.equal(restored.expenses[0].amount, 500);
+});
+
+test('fails closed when a legacy backup contains a tariff with unknown currency provenance', () => {
+  const legacy = {
+    ...data,
+    tariffs: [{
+      id: 'unknown-import', tariffType: 'free', serviceCode: 'U-1',
+      serviceName: 'تعرفه ناشناس', freePrice: 100, contractPrice: 100,
+      insuranceShare: 0, patientShare: 0, version: '1',
+      validFromJalali: '1405/01/01',
+    }],
+  };
+  delete legacy.currencyUnit;
+  assert.throws(() => decryptBackup(envelope(legacy)), /واحد پول تعرفه/);
+});
+
+test('maps doctor payroll settlements to their encrypted SQLite collection', async () => {
+  const withSettlement = {
+    ...data,
+    doctorPayrollPayments: [{
+      id: 'doctor-settlement-1', doctorId: 'doctor-1', periodKey: '1405/03',
+      allocations: [{ bucket: 'free', amount: 1 }],
+    }],
+  };
+  const snapshot = await createStorageSnapshot(envelope(withSettlement), undefined, null, async () => false, false);
+  assert.deepEqual(snapshot.doctor_payroll_payments, withSettlement.doctorPayrollPayments);
+});
+
+test('refuses to create a new encrypted backup without an explicit Rial marker', () => {
+  const oldData = { ...data };
+  delete oldData.currencyUnit;
+  assert.throws(() => createEncryptedBackup(envelope(oldData), 'portable-password', data.users), /واحد پول صریح ریال/);
 });

@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const { normalizeLegacyRialData } = require('./rial-currency-migration.cjs');
 const MAX_BACKUP_BYTES = 90 * 1024 * 1024;
 const ITERATIONS = 600000;
 const REQUIRED_ARRAYS = ['patients','appointments','treatments','payments','installmentPlans','insurers','tariffs','claims','expenses','staffList','shifts','inventory','inventoryTransactions','configurableOptions','featureFlags','auditLogs'];
@@ -20,10 +21,15 @@ function validateData(data) {
       typeof data.workDay.isOpen !== 'boolean' || typeof data.workDay.openedAtJalali !== 'string') {
     throw new Error('اطلاعات روز کاری در فایل پشتیبان معتبر نیست.');
   }
+  if (data.currencyUnit !== undefined && data.currencyUnit !== 'IRR') {
+    throw new Error('واحد پول فایل پشتیبان ناشناخته است؛ بازیابی متوقف شد.');
+  }
   if (data.users !== undefined && (!Array.isArray(data.users) ||
       !data.users.every(user => isRecord(user) && typeof user.id === 'string'))) throw new Error('فهرست حساب‌های کاربری فایل پشتیبان معتبر نیست.');
   if (data.doctorCommissionPayments !== undefined && (!Array.isArray(data.doctorCommissionPayments) ||
       !data.doctorCommissionPayments.every(item => isRecord(item) && typeof item.id === 'string'))) throw new Error('سوابق کارانه فایل پشتیبان معتبر نیست.');
+  if (data.doctorPayrollPayments !== undefined && (!Array.isArray(data.doctorPayrollPayments) ||
+      !data.doctorPayrollPayments.every(item => isRecord(item) && typeof item.id === 'string'))) throw new Error('سوابق تسویه کارانه فایل پشتیبان معتبر نیست.');
   if (data.insuranceReceipts !== undefined && (!Array.isArray(data.insuranceReceipts) ||
       !data.insuranceReceipts.every(item => isRecord(item) && typeof item.id === 'string'))) throw new Error('رسیدهای بیمه فایل پشتیبان معتبر نیست.');
   const users = data.users || [];
@@ -63,13 +69,15 @@ function decryptBackup(raw, password) {
   let parsed;
   try { parsed = JSON.parse(plaintext); } catch { throw new Error('محتوای رمزگشایی‌شده فایل پشتیبان معتبر نیست.'); }
   if (!isRecord(parsed)) throw new Error('ساختار اطلاعات بازیابی معتبر نیست.');
+  let sourceData = parsed;
   if (parsed.schemaVersion !== undefined || parsed.application !== undefined || parsed.data !== undefined) {
     if (parsed.schemaVersion !== 2 || parsed.application !== 'saadat-clinic-desktop' || !isRecord(parsed.data)) {
       throw new Error('نسخه یا شناسه برنامه در فایل پشتیبان معتبر نیست.');
     }
-    return validateData(parsed.data);
+    sourceData = parsed.data;
   }
-  return validateData(parsed);
+  // Unmarked historical backups are normalized using tariff provenance before they reach SQLite.
+  return validateData(normalizeLegacyRialData(sourceData));
 }
 function createEncryptedBackup(raw, password, trustedUsers) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > MAX_BACKUP_BYTES) throw new Error('حجم اطلاعات پشتیبان معتبر نیست.');
@@ -81,6 +89,9 @@ function createEncryptedBackup(raw, password, trustedUsers) {
     throw new Error('نسخه یا شناسه اطلاعات پشتیبان معتبر نیست.');
   }
   if (!Array.isArray(trustedUsers)) throw new Error('فهرست امن حساب‌های کاربری در دسترس نیست.');
+  if (root.data.currencyUnit !== 'IRR') {
+    throw new Error('تهیه فایل پشتیبان جدید فقط از داده‌ای با واحد پول صریح ریال مجاز است.');
+  }
   const data = { ...root.data, users: trustedUsers };
   validateData(data);
   const plaintext = JSON.stringify({ ...root, data });
@@ -135,6 +146,7 @@ async function createStorageSnapshot(raw, password, credentials, verifyPassword,
     staff: data.staffList,
     shifts: data.shifts,
     doctor_commission_payments: data.doctorCommissionPayments || [],
+    doctor_payroll_payments: data.doctorPayrollPayments || [],
     inventory: data.inventory,
     inventory_tx: data.inventoryTransactions,
     options: data.configurableOptions,

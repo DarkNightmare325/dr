@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
   reopened.close();
 });
 
@@ -129,7 +129,7 @@ test('stores free tariffs without an insurer and preserves insurer foreign keys'
     insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
     tariffs: [
       { id: 'tar-free', tariffType: 'free', insuranceId: '', serviceCode: 'F-1', serviceName: 'خدمت آزاد', freePrice: 1200, contractPrice: 1200, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' },
-      { id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' },
+      { id: 'tar_ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' },
     ],
   });
   assert.deepEqual(f.store.db.prepare('SELECT record_id, insurer_id FROM tariffs ORDER BY ordinal').all(), [
@@ -146,7 +146,7 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
   const f = fixture();
   f.store.setMany({
     insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
-    tariffs: [{ id: 'tar-ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
+    tariffs: [{ id: 'tar_ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
   });
   f.store.db.exec([
     'ALTER TABLE tariffs RENAME TO tariffs_v2',
@@ -155,12 +155,16 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
     'DROP TABLE tariffs_v2',
     'DELETE FROM schema_migrations WHERE version > 1',
     'DROP TABLE doctor_payroll_payments',
+    'DROP TABLE IF EXISTS financial_currency_metadata',
   ].join(';'));
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
-  assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar-ins', insurer_id: 'ins-1' }]);
+  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+  assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar_ins', insurer_id: 'ins-1' }]);
+  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 9_000);
+  assert.deepEqual(migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(), [{ currency_unit: 'IRR', migration_version: 1 }]);
+  assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
 });

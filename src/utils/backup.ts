@@ -4,6 +4,7 @@
  */
 
 export interface ClinicBackupData {
+  currencyUnit?: 'IRR';
   clinicIdentity?: unknown;
   identity?: unknown;
   users?: unknown[];
@@ -73,6 +74,7 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
       typeof data.workDay.isOpen !== 'boolean' ||
       typeof data.workDay.openedAtJalali !== 'string'
     ) return null;
+    if (data.currencyUnit !== undefined && data.currencyUnit !== 'IRR') return null;
 
     const identity = data.clinicIdentity ?? data.identity;
     if (identity !== undefined && !isRecord(identity)) return null;
@@ -139,8 +141,9 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
-  if (!parseClinicBackup(backupJson)) {
-    throw new Error('ساختار فایل پشتیبان معتبر نیست و قابل بازیابی نخواهد بود.');
+  const parsedBackup = parseClinicBackup(backupJson);
+  if (!parsedBackup || parsedBackup.currencyUnit !== 'IRR') {
+    throw new Error('فقط می‌توان از اطلاعاتی که واحد پول آن‌ها صریحاً ریال است نسخه جدید گرفت.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));

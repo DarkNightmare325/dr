@@ -3696,6 +3696,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       application: 'saadat-clinic-desktop',
       exportedAt: new Date().toISOString(),
       data: {
+        currencyUnit: 'IRR',
         clinicIdentity, users, patients, appointments, treatments, payments,
         installmentPlans, insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments,
         inventory, inventoryTransactions, configurableOptions, featureFlags, auditLogs, workDay,
@@ -3737,6 +3738,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!data) {
       logAuditEvent('پشتیبان‌گیری', 'خطای بازیابی بکاپ', 'رمز نادرست یا ساختار فایل پشتیبان نامعتبر بود', undefined, 'failure');
       return false;
+    }
+    if (data.currencyUnit !== 'IRR') {
+      logAuditEvent('پشتیبان‌گیری', 'رد بازیابی بکاپ با واحد پول نامشخص', 'این نسخه غیر دسکتاپ قادر به مهاجرت امن بکاپ قدیمی نیست؛ فایل را در نسخه دسکتاپ دارای مهاجرت ریالی بازیابی کنید.', undefined, 'failure');
+      throw new Error('این بکاپ قدیمی هنوز واحد پول مشخصی ندارد؛ برای مهاجرت ایمن آن را در نسخه دسکتاپ بازیابی کنید.');
     }
 
     const restoredIdentity = data.clinicIdentity ?? data.identity ?? INITIAL_CLINIC_IDENTITY;

@@ -3,13 +3,14 @@ import { isValidJalaliDate } from './financialValidation';
 import { toEnglishDigits } from './jalali';
 
 export const BASE_DATA_PACKAGE_FORMAT = 'saadat-clinic-base-data';
-export const BASE_DATA_PACKAGE_VERSION = 1;
+export const BASE_DATA_PACKAGE_VERSION = 2;
 const MAX_PACKAGE_BYTES = 30 * 1024 * 1024;
 const OPTION_CATEGORIES = new Set(['education','maritalStatus','job','acquaintance','referrer','insuranceType','appointmentStatus','expenseCategory','itemCategory','paymentMethod','followUp','toothSurface']);
 
 export interface BaseDataPackage {
   format: typeof BASE_DATA_PACKAGE_FORMAT;
   version: typeof BASE_DATA_PACKAGE_VERSION;
+  currencyUnit: 'IRR';
   createdAt: string;
   contents: {
     insurers: Array<{ id: string; name: string; isActive: boolean }>;
@@ -46,6 +47,7 @@ export function createBaseDataPackage(data: BaseDataCollections): string {
   const raw = JSON.stringify({
     format: BASE_DATA_PACKAGE_FORMAT,
     version: BASE_DATA_PACKAGE_VERSION,
+    currencyUnit: 'IRR',
     createdAt: new Date().toISOString(),
     contents: {
       // Contract number, validity and cap are clinic-specific and deliberately excluded.
@@ -70,11 +72,36 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
   }
 
   if (!isRecord(parsed) || parsed.format !== BASE_DATA_PACKAGE_FORMAT ||
-      parsed.version !== BASE_DATA_PACKAGE_VERSION || !isRecord(parsed.contents) ||
-      !Array.isArray(parsed.contents.insurers) || !Array.isArray(parsed.contents.tariffs) ||
-      !Array.isArray(parsed.contents.options)) {
-    throw new Error('قالب یا نسخه فایل اطلاعات پایه پشتیبانی نمی‌شود.');
+      (parsed.version !== 1 && parsed.version !== BASE_DATA_PACKAGE_VERSION) ||
+      (parsed.version === BASE_DATA_PACKAGE_VERSION && parsed.currencyUnit !== 'IRR') ||
+      !isRecord(parsed.contents) || !Array.isArray(parsed.contents.insurers) ||
+      !Array.isArray(parsed.contents.tariffs) || !Array.isArray(parsed.contents.options)) {
+    throw new Error('قالب یا نسخه یا واحد پول فایل اطلاعات پایه پشتیبانی نمی‌شود.');
   }
+
+  // Version 1 packages predate the explicit currency marker. Their old
+  // app-created tariff IDs and official seed IDs carry sufficient provenance
+  // to normalize safely; unknown IDs are rejected instead of guessed.
+  const packageTariffs = (parsed.contents.tariffs as unknown[]).map((value, index) => {
+    if (parsed.version === BASE_DATA_PACKAGE_VERSION) return value;
+    if (!isRecord(value) || typeof value.id !== 'string') {
+      throw tariffError(index, value, 'شناسه تعرفه برای تشخیص واحد پول معتبر نیست.');
+    }
+    const fields = ['freePrice', 'contractPrice', 'insuranceShare', 'patientShare'] as const;
+    if (value.id.startsWith('iran-1405-v1-')) return value;
+    if (!value.id.startsWith('tar_')) {
+      throw tariffError(index, value, 'واحد پول این تعرفه قدیمی از روی شناسه قابل تشخیص نیست؛ فایل وارد نشد.');
+    }
+    const normalized: Record<string, unknown> = { ...value };
+    for (const field of fields) {
+      if (!Number.isSafeInteger(value[field]) || Number(value[field]) < 0 ||
+          !Number.isSafeInteger(Number(value[field]) * 10)) {
+        throw tariffError(index, value, 'مبلغ قدیمی «' + field + '» قابل تبدیل امن به ریال نیست.');
+      }
+      normalized[field] = Number(value[field]) * 10;
+    }
+    return normalized;
+  });
 
   const ids = new Set<string>();
   const names = new Set<string>();
@@ -94,7 +121,7 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
   });
 
   const tariffKeys = new Set<string>();
-  const tariffs = (parsed.contents.tariffs as unknown[]).map((value, index): TariffItem => {
+  const tariffs = packageTariffs.map((value, index): TariffItem => {
     if (!isRecord(value)) {
       throw tariffError(index, value, 'ساختار رکورد تعرفه باید یک شیء باشد.');
     }
@@ -187,6 +214,7 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
   return {
     format: BASE_DATA_PACKAGE_FORMAT,
     version: BASE_DATA_PACKAGE_VERSION,
+    currencyUnit: 'IRR',
     createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : '',
     contents: { insurers, tariffs, options },
   };

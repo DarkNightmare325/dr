@@ -1,0 +1,268 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeLegacyRialData } = require('./rial-currency-migration.cjs');
+
+function legacyData(overrides = {}) {
+  return {
+    patients: [{
+      id: 'patient-1', fileNumber: 1, balance: 0, installmentBalance: 0,
+      referralLetters: [],
+    }],
+    appointments: [],
+    treatments: [],
+    payments: [],
+    installmentPlans: [],
+    insurers: [],
+    tariffs: [],
+    claims: [],
+    insuranceReceipts: [],
+    expenses: [],
+    staffList: [],
+    shifts: [],
+    doctorCommissionPayments: [],
+    doctorPayrollPayments: [],
+    inventory: [],
+    inventoryTransactions: [],
+    configurableOptions: [],
+    featureFlags: [],
+    auditLogs: [],
+    workDay: {
+      dateJalali: '1405/01/01',
+      isOpen: false,
+      openedAtJalali: '1405/01/01 - 08:00',
+      snapshot: {
+        appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0,
+        insuranceCollected: 0, cashCollected: 0, posCollected: 0,
+        expensesTotal: 0, inventoryChanges: 0,
+      },
+    },
+    ...overrides,
+  };
+}
+
+test('converts legacy manual tariffs and user-entered ledger amounts to Rial, without converting official tariffs twice', () => {
+  const source = legacyData({
+    tariffs: [
+      {
+        id: 'iran-1405-v1-d7140', insuranceId: 'ins-iran', tariffType: 'insurance',
+        serviceCode: 'D7140', serviceName: 'کشیدن دندان', freePrice: 0,
+        contractPrice: 12_700_000, insuranceShare: 0, patientShare: 0,
+        version: '1405-V1', validFromJalali: '1405/02/01', isActive: true,
+      },
+      {
+        id: 'tar_legacy-free', tariffType: 'free', serviceCode: 'FREE-1',
+        serviceName: 'خدمت آزاد دستی', freePrice: 2_000_000,
+        contractPrice: 2_000_000, insuranceShare: 0, patientShare: 0,
+        version: '1405-V1', validFromJalali: '1405/02/01', isActive: true,
+      },
+    ],
+    treatments: [
+      {
+        id: 't-official', fileNumber: 1, serviceRole: 'performed',
+        serviceCode: 'D7140', serviceName: 'کشیدن دندان', tariffVersion: '1405-V1',
+        performedTariffId: 'iran-1405-v1-d7140', grossAmount: 12_700_000,
+        insuranceShare: 0, patientShare: 12_700_000, discount: 100_000,
+        netPayable: 12_600_000, dateJalali: '1405/01/01', time: '09:00',
+      },
+      {
+        id: 't-manual-tariff', fileNumber: 1, serviceRole: 'performed',
+        serviceCode: 'FREE-1', serviceName: 'خدمت آزاد دستی', tariffVersion: '1405-V1',
+        performedTariffId: 'tar_legacy-free', grossAmount: 2_000_000,
+        insuranceShare: 0, patientShare: 2_000_000, discount: 0,
+        netPayable: 2_000_000, dateJalali: '1405/01/01', time: '10:00',
+      },
+    ],
+    payments: [{
+      id: 'pay-1', fileNumber: 1, grossAmount: 2_000_000,
+      discount: 0, netAmount: 2_000_000, cashAmount: 1_000_000,
+      cardAmount: 1_000_000, dateJalali: '1405/01/01',
+    }],
+    expenses: [{ id: 'exp-1', amount: 500_000, dateJalali: '1405/01/01' }],
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.currencyUnit, 'IRR');
+  assert.equal(migrated.tariffs[0].contractPrice, 12_700_000);
+  assert.equal(migrated.tariffs[1].contractPrice, 20_000_000);
+  assert.equal(migrated.treatments.find(item => item.id === 't-official').grossAmount, 12_700_000);
+  assert.equal(migrated.treatments.find(item => item.id === 't-official').discount, 1_000_000);
+  assert.equal(migrated.treatments.find(item => item.id === 't-official').netPayable, 11_700_000);
+  assert.equal(migrated.treatments.find(item => item.id === 't-manual-tariff').grossAmount, 20_000_000);
+  assert.equal(migrated.payments[0].netAmount, 20_000_000);
+  assert.equal(migrated.payments[0].cashAmount, 10_000_000);
+  assert.equal(migrated.expenses[0].amount, 5_000_000);
+  assert.equal(migrated.patients[0].balance, 11_700_000);
+  assert.equal(migrated.workDay.snapshot.grossRevenue, 20_000_000);
+  assert.equal(migrated.workDay.snapshot.expensesTotal, 5_000_000);
+});
+
+test('rebuilds insurance split and scales the historical referral-cap snapshot once', () => {
+  const source = legacyData({
+    insurers: [{ id: 'ins-iran', name: 'ایران', capAmount: 5_000_000 }],
+    patients: [{
+      id: 'patient-1', fileNumber: 1, balance: 0,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-iran', insurerName: 'ایران',
+        number: 'R-1', dateJalali: '1405/01/01',
+        franchisePercent: 10, insuranceCapAmount: 5_000_000,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-d7140', insuranceId: 'ins-iran', tariffType: 'insurance',
+      serviceCode: 'D7140', serviceName: 'کشیدن دندان', freePrice: 0,
+      contractPrice: 12_700_000, insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/02/01',
+    }],
+    treatments: [{
+      id: 't-insured', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'D7140', serviceName: 'کشیدن دندان', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-d7140', grossAmount: 12_700_000,
+      insuranceShare: 11_430_000, patientShare: 1_270_000, discount: 0,
+      netPayable: 1_270_000, dateJalali: '1405/01/01', time: '09:00',
+      insurerId: 'ins-iran', referralLetterId: 'ref-1',
+      insuranceClaimBaseAmount: 12_700_000, insuranceClaimServiceCode: 'D7140',
+      insuranceClaimTariffVersion: '1405-V1', franchisePercent: 10,
+      franchiseAmount: 1_270_000,
+      referralInsuranceCapAmount: 5_000_000,
+      referralInsuranceUsedBefore: 0,
+      referralInsuranceRemainingBefore: 5_000_000,
+      insuranceShareBeforeCap: 11_430_000,
+      referralCapExcessToPatient: 0,
+    }],
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  const treatment = migrated.treatments[0];
+  assert.equal(migrated.insurers[0].capAmount, 50_000_000);
+  assert.equal(migrated.patients[0].referralLetters[0].insuranceCapAmount, 50_000_000);
+  assert.equal(treatment.grossAmount, 12_700_000);
+  assert.equal(treatment.franchiseAmount, 1_270_000);
+  assert.equal(treatment.insuranceShare, 11_430_000);
+  assert.equal(treatment.patientShare, 1_270_000);
+  assert.equal(treatment.referralInsuranceCapAmount, 50_000_000);
+  assert.equal(treatment.netPayable, 1_270_000);
+});
+
+test('rebuilds zero-franchise treatment from the insurer tariff freePrice when no performed tariff ID was saved', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1, balance: 0,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-a', insurerName: 'بیمه نمونه',
+        number: 'R-1', dateJalali: '1405/01/01',
+        franchisePercent: 10, insuranceCapAmount: 5_000_000,
+      }],
+    }],
+    tariffs: [{
+      id: 'tar_insurer_free_price', tariffType: 'insurance', insuranceId: 'ins-a',
+      serviceCode: 'ZERO-1', serviceName: 'خدمت با فرانشیز صفر',
+      freePrice: 700_000, contractPrice: 900_000, insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/02/01',
+    }],
+    treatments: [{
+      id: 't-zero', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'ZERO-1', serviceName: 'خدمت با فرانشیز صفر',
+      tariffVersion: 'تعرفه آزاد · 1405-V1',
+      grossAmount: 700_000, insuranceShare: 0, patientShare: 700_000,
+      discount: 0, netPayable: 700_000, dateJalali: '1405/01/01', time: '09:00',
+      isFreeByZeroFranchise: true, referralLetterId: 'ref-1',
+      franchisePercent: 0, franchiseAmount: 0,
+    }],
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.tariffs[0].freePrice, 7_000_000);
+  assert.equal(migrated.treatments[0].grossAmount, 7_000_000);
+  assert.equal(migrated.treatments[0].patientShare, 7_000_000);
+  assert.equal(migrated.treatments[0].insuranceShare, 0);
+  assert.equal(migrated.treatments[0].netPayable, 7_000_000);
+});
+
+test('rebuilds patient and installment balances without subtracting installment receipts twice', () => {
+  const source = legacyData({
+    treatments: [{
+      id: 't-1', fileNumber: 1, serviceRole: 'performed', serviceCode: 'MANUAL',
+      serviceName: 'درمان دستی', tariffVersion: 'ثبت دستی', grossAmount: 10_000_000,
+      insuranceShare: 0, patientShare: 10_000_000, discount: 0, netPayable: 10_000_000,
+      dateJalali: '1405/01/01', time: '09:00',
+    }],
+    installmentPlans: [{
+      id: 'plan-1', fileNumber: 1, balanceTransferred: true, status: 'active',
+      totalAmount: 4_000_000, downpayment: 1_000_000,
+      installments: [{ id: 'inst-1', amount: 3_000_000, paidAmount: 1_000_000 }],
+    }],
+    payments: [
+      { id: 'pay-down', fileNumber: 1, netAmount: 1_000_000, grossAmount: 1_000_000, discount: 0, cashAmount: 1_000_000, cardAmount: 0, installmentPaymentKind: 'downpayment' },
+      { id: 'pay-inst', fileNumber: 1, netAmount: 1_000_000, grossAmount: 1_000_000, discount: 0, cashAmount: 1_000_000, cardAmount: 0, installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1' },
+    ],
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.installmentPlans[0].totalAmount, 40_000_000);
+  assert.equal(migrated.installmentPlans[0].installments[0].amount, 30_000_000);
+  assert.equal(migrated.installmentPlans[0].installments[0].paidAmount, 10_000_000);
+  assert.equal(migrated.patients[0].balance, 60_000_000);
+  assert.equal(migrated.patients[0].installmentBalance, 20_000_000);
+});
+
+test('keeps downpayments against the patient balance when a legacy plan never transferred that balance', () => {
+  const source = legacyData({
+    patients: [
+      { id: 'patient-1', fileNumber: 1, balance: 0, referralLetters: [] },
+      { id: 'patient-2', fileNumber: 2, balance: 0, referralLetters: [] },
+    ],
+    treatments: [{
+      id: 't-2', fileNumber: 2, serviceRole: 'performed',
+      serviceCode: 'MANUAL-2', serviceName: 'درمان دوم', tariffVersion: 'ثبت دستی',
+      grossAmount: 10_000_000, insuranceShare: 0, patientShare: 10_000_000,
+      discount: 0, netPayable: 10_000_000, dateJalali: '1405/01/01',
+    }],
+    installmentPlans: [{
+      id: 'plan-legacy', fileNumber: 2, planNumber: 7, balanceTransferred: false,
+      status: 'active', totalAmount: 4_000_000, downpayment: 1_000_000,
+      installments: [{ id: 'inst-legacy', amount: 3_000_000, paidAmount: 0 }],
+    }],
+    payments: [{
+      id: 'pay-legacy-down', fileNumber: 2, installmentPlanId: 'plan-legacy',
+      installmentPaymentKind: 'downpayment', grossAmount: 1_000_000,
+      discount: 0, netAmount: 1_000_000, cashAmount: 1_000_000, cardAmount: 0,
+      notes: 'پیش‌پرداخت طرح اقساط 7',
+    }],
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 90_000_000);
+  assert.equal(migrated.patients.find(item => item.fileNumber === 2).installmentBalance, 0);
+});
+
+test('is idempotent after recording the Rial currency marker', () => {
+  const once = normalizeLegacyRialData(legacyData({
+    payments: [{ id: 'pay-1', fileNumber: 1, grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0 }],
+  }));
+  assert.strictEqual(normalizeLegacyRialData(once), once);
+  assert.equal(once.payments[0].netAmount, 1_000);
+});
+
+test('fails closed for tariff IDs whose historical currency provenance is unknown', () => {
+  const source = legacyData({
+    tariffs: [{
+      id: 'imported-unknown', tariffType: 'free', serviceCode: 'X-1',
+      serviceName: 'تعرفه نامشخص', freePrice: 100, contractPrice: 100,
+      insuranceShare: 0, patientShare: 0, version: '1',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /واحد پول تعرفه/);
+  assert.equal(source.tariffs[0].contractPrice, 100);
+});
+
+test('rejects unsafe or fractional legacy amounts instead of truncating them', () => {
+  const source = legacyData({
+    payments: [{
+      id: 'pay-bad', fileNumber: 1, grossAmount: 1.5, discount: 0,
+      netAmount: 1.5, cashAmount: 1.5, cardAmount: 0,
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /عدد صحیح و معتبر نیست/);
+  assert.equal(source.payments[0].netAmount, 1.5);
+});

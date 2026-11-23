@@ -111,3 +111,49 @@ test('reports the exact tariff row and field when a value is missing', () => {
   exported.contents.tariffs[0].freePrice = null;
   assert.throws(() => parseBaseDataPackage(JSON.stringify(exported)), /تعرفه ردیف 1.*freePrice/);
 });
+
+
+test('version-1 base-data packages convert known legacy tariff IDs from Toman to Rial', () => {
+  const legacy = JSON.parse(createBaseDataPackage({ insurers, tariffs, options }));
+  legacy.version = 1;
+  delete legacy.currencyUnit;
+  legacy.contents.tariffs[0].id = 'tar_legacy_1';
+  legacy.contents.tariffs[0].freePrice = 100;
+  legacy.contents.tariffs[0].contractPrice = 800;
+  legacy.contents.tariffs[0].insuranceShare = 400;
+  legacy.contents.tariffs[0].patientShare = 400;
+
+  const parsed = parseBaseDataPackage(JSON.stringify(legacy));
+  assert.equal(parsed.version, 2);
+  assert.equal(parsed.currencyUnit, 'IRR');
+  assert.equal(parsed.contents.tariffs[0].contractPrice, 8_000);
+  assert.equal(parsed.contents.tariffs[0].insuranceShare, 4_000);
+  assert.equal(parsed.contents.tariffs[0].patientShare, 4_000);
+});
+
+test('version-1 packages keep official Iran 1405 tariff values in Rial', () => {
+  const legacy = JSON.parse(createBaseDataPackage({ insurers, tariffs, options }));
+  legacy.version = 1;
+  delete legacy.currencyUnit;
+  legacy.contents.tariffs[0].id = 'iran-1405-v1-d7140';
+  legacy.contents.tariffs[0].contractPrice = 12_700_000;
+  legacy.contents.tariffs[0].insuranceShare = 0;
+  legacy.contents.tariffs[0].patientShare = 0;
+
+  const parsed = parseBaseDataPackage(JSON.stringify(legacy));
+  assert.equal(parsed.contents.tariffs[0].contractPrice, 12_700_000);
+});
+
+test('version-1 packages reject tariffs whose currency provenance cannot be identified', () => {
+  const legacy = JSON.parse(createBaseDataPackage({ insurers, tariffs, options }));
+  legacy.version = 1;
+  delete legacy.currencyUnit;
+  legacy.contents.tariffs[0].id = 'unknown-imported-tariff';
+  assert.throws(() => parseBaseDataPackage(JSON.stringify(legacy)), /واحد پول این تعرفه قدیمی/);
+});
+
+test('version-2 base-data packages require an explicit Rial marker', () => {
+  const pack = JSON.parse(createBaseDataPackage({ insurers, tariffs, options }));
+  delete pack.currencyUnit;
+  assert.throws(() => parseBaseDataPackage(JSON.stringify(pack)), /واحد پول/);
+});

@@ -11,6 +11,7 @@ const arrays = [
 
 function validData() {
   return Object.fromEntries([
+    ['currencyUnit', 'IRR'],
     ...arrays.map((key) => [key, []]),
     ['workDay', { dateJalali: '1405/08/18', isOpen: true, openedAtJalali: '1405/08/18 - 08:00' }],
     ['clinicIdentity', { name: 'مطب آزمایشی' }],
@@ -143,6 +144,15 @@ test('rejects encrypted backup tampering and altered cryptographic metadata', as
   const tamperedMetadata = JSON.parse(encrypted) as Record<string, unknown>;
   tamperedMetadata.iterations = 1000;
   assert.equal(await decryptClinicBackup(JSON.stringify(tamperedMetadata), 'clinic-backup-passphrase'), null);
+});
+
+
+test('accepts legacy unmarked backups for desktop migration but rejects unknown currency markers', () => {
+  const legacy = validData() as Record<string, unknown>;
+  delete legacy.currencyUnit;
+  assert.ok(parseClinicBackup(JSON.stringify(legacy)));
+  const invalid = { ...validData(), currencyUnit: 'TOMAN' };
+  assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
 });
 
 test('rejects malformed encrypted backup envelopes without throwing', async () => {
