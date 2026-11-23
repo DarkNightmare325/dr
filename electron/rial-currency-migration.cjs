@@ -330,23 +330,30 @@ function normalizeLegacyRialData(source) {
       const insuranceCode = treatment.insuranceClaimServiceCode || treatment.serviceCode;
       const insuranceVersion = treatment.insuranceClaimTariffVersion || treatment.tariffVersion;
       const insuranceTariff = matchTariff(tariffs, insuranceCode, insuranceVersion, treatmentInsurerId, 'insurance');
-      insuranceClaimBaseAmount = insuranceTariff
-        ? safeAmount(insuranceTariff.contractPrice, 'تعرفه معادل بیمه درمان ' + treatment.id)
-        : grossAmount;
+      if (!insuranceTariff) {
+        throw new Error('تعرفه معادل بیمه برای درمان ' + treatment.id + ' در نسخه ثبت‌شده پیدا نشد؛ مبلغ پایه بیمه از روی مبلغ درمان حدس زده نمی‌شود.');
+      }
+      insuranceClaimBaseAmount = safeAmount(
+        insuranceTariff.contractPrice,
+        'تعرفه معادل بیمه درمان ' + treatment.id
+      );
       const franchisePercent = treatment.franchisePercent ?? referral.franchisePercent;
       const split = splitInsurance(grossAmount, insuranceClaimBaseAmount, franchisePercent, treatment.id);
       franchiseAmount = split.franchiseAmount;
       const usageKey = treatment.fileNumber + ':' + referral.id;
       const usedBefore = referralUsage.get(usageKey) || 0;
       let finalInsuranceShare = split.insuranceShare;
-      if (referral.insuranceCapAmount !== undefined && referral.insuranceCapAmount !== null) {
-        // A cap can be increased after older treatments were registered. Each
-        // treatment snapshot preserves the cap that was active at that time.
-        if (original.referralInsuranceCapAmount === undefined || original.referralInsuranceCapAmount === null) {
+      const hasHistoricalCapSnapshot = original.referralInsuranceCapAmount !== undefined &&
+        original.referralInsuranceCapAmount !== null;
+      const hasCurrentReferralCap = referral.insuranceCapAmount !== undefined &&
+        referral.insuranceCapAmount !== null;
+      if (hasHistoricalCapSnapshot || hasCurrentReferralCap) {
+        // Use the immutable cap captured when the service was registered, even
+        // if the referral letter was edited or its cap was later removed.
+        if (!hasHistoricalCapSnapshot) {
           throw new Error('سقف معرفی‌نامه برای درمان قدیمی ' + treatment.id + ' فاقد تصویر ثابت تاریخی است؛ برای جلوگیری از محاسبه اشتباه سهم بیمار و بیمه، مهاجرت متوقف شد.');
         }
         const cap = rialFromLegacyToman(original.referralInsuranceCapAmount, 'سقف ذخیره‌شده درمان ' + treatment.id);
-        {
         const remainingBefore = Math.max(0, cap - usedBefore);
         finalInsuranceShare = Math.min(split.insuranceShare, remainingBefore);
         const excessToPatient = split.insuranceShare - finalInsuranceShare;
@@ -361,7 +368,6 @@ function normalizeLegacyRialData(source) {
           referralCapExcessToPatient: excessToPatient,
           referralCapOverrunConfirmed: excessToPatient > 0 ? true : undefined,
         };
-        }
       }
       insuranceShare = finalInsuranceShare;
       patientShare = grossAmount - insuranceShare;
@@ -461,7 +467,14 @@ function normalizeLegacyRialData(source) {
       // Only plans marked balanceTransferred were removed from the patient's
       // current balance. For old/untransferred plans, their receipts must still
       // reduce the ordinary patient balance.
-      if (linkedPlan?.balanceTransferred === true && (isInstallmentReceipt || isDownpaymentReceipt)) continue;
+      // payInstallment -> addPayment intentionally skips the current balance for
+      // every installment receipt. Keep that contract even for legacy plans
+      // whose balanceTransferred flag predates the current schema.
+      if (isInstallmentReceipt) continue;
+      // A downpayment is excluded only when its plan transferred the whole
+      // principal out of the current balance; otherwise it remains an ordinary
+      // patient-ledger receipt.
+      if (linkedPlan?.balanceTransferred === true && isDownpaymentReceipt) continue;
       const deduction = payment.isFullDiscountZeroReceipt
         ? payment.discount
         : addSafe(payment.netAmount, payment.discount, 'کسر رسید از مانده بیمار');
