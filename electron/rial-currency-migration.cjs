@@ -527,4 +527,88 @@ function normalizeLegacyRialData(source) {
   return data;
 }
 
-module.exports = { normalizeLegacyRialData, rialFromLegacyToman, classifyTariff };
+
+/**
+ * The pre-SQLite encrypted snapshot stores the same collections under the
+ * historical snake_case keys. Normalize that snapshot before its first write
+ * into a new v4 database; otherwise the database schema migration would have
+ * seen an empty database and the old values would bypass currency conversion.
+ */
+function normalizeLegacyStorageSnapshot(source) {
+  if (!isRecord(source)) throw new Error('ساختار فایل ذخیره‌سازی قدیمی معتبر نیست.');
+  const read = (key) => {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) return undefined;
+    let value = source[key];
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); }
+      catch { throw new Error('مقدار قدیمی «' + key + '» قابل خواندن نیست؛ مهاجرت بدون تغییر فایل اصلی متوقف شد.'); }
+    }
+    return value;
+  };
+  const readArray = (key) => {
+    const value = read(key);
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new Error('مجموعه قدیمی «' + key + '» آرایه معتبر نیست؛ مهاجرت متوقف شد.');
+    return value;
+  };
+  const legacyData = {
+    patients: readArray('patients'),
+    appointments: readArray('appointments'),
+    treatments: readArray('treatments'),
+    payments: readArray('payments'),
+    installmentPlans: readArray('installment_plans'),
+    insurers: readArray('insurers'),
+    tariffs: readArray('tariffs'),
+    claims: readArray('claims'),
+    insuranceReceipts: readArray('insurance_receipts'),
+    expenses: readArray('expenses'),
+    staffList: readArray('staff'),
+    shifts: readArray('shifts'),
+    doctorCommissionPayments: readArray('doctor_commission_payments'),
+    doctorPayrollPayments: readArray('doctor_payroll_payments'),
+    inventory: readArray('inventory'),
+    inventoryTransactions: readArray('inventory_tx'),
+    configurableOptions: readArray('options'),
+    featureFlags: readArray('features'),
+    auditLogs: readArray('audit'),
+    workDay: read('workday'),
+  };
+  if (legacyData.workDay !== undefined &&
+      (!isRecord(legacyData.workDay) || Array.isArray(legacyData.workDay))) {
+    throw new Error('ساختار روز کاری در فایل ذخیره‌سازی قدیمی معتبر نیست؛ مهاجرت متوقف شد.');
+  }
+  const normalized = normalizeLegacyRialData(legacyData);
+  const result = { ...source };
+  const mappings = [
+    ['patients', 'patients'],
+    ['appointments', 'appointments'],
+    ['treatments', 'treatments'],
+    ['payments', 'payments'],
+    ['installment_plans', 'installmentPlans'],
+    ['insurers', 'insurers'],
+    ['tariffs', 'tariffs'],
+    ['claims', 'claims'],
+    ['insurance_receipts', 'insuranceReceipts'],
+    ['expenses', 'expenses'],
+    ['staff', 'staffList'],
+    ['shifts', 'shifts'],
+    ['doctor_commission_payments', 'doctorCommissionPayments'],
+    ['doctor_payroll_payments', 'doctorPayrollPayments'],
+    ['inventory', 'inventory'],
+    ['inventory_tx', 'inventoryTransactions'],
+    ['options', 'configurableOptions'],
+    ['features', 'featureFlags'],
+    ['audit', 'auditLogs'],
+  ];
+  for (const [storageKey, dataKey] of mappings) {
+    if (Object.prototype.hasOwnProperty.call(source, storageKey)) {
+      result[storageKey] = normalized[dataKey];
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(source, 'workday')) {
+    result.workday = normalized.workDay;
+  }
+  return result;
+}
+
+module.exports = { normalizeLegacyRialData, rialFromLegacyToman, classifyTariff  , normalizeLegacyStorageSnapshot };

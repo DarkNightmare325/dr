@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeLegacyRialData } = require('./rial-currency-migration.cjs');
+const { normalizeLegacyRialData, normalizeLegacyStorageSnapshot } = require('./rial-currency-migration.cjs');
 
 function legacyData(overrides = {}) {
   return {
@@ -40,6 +40,101 @@ function legacyData(overrides = {}) {
     ...overrides,
   };
 }
+
+test('normalizes the pre-SQLite encrypted snapshot before first import into a new database', () => {
+  const legacyStore = {
+    patients: JSON.stringify([{
+      id: 'patient-1', fileNumber: 1, balance: 0, installmentBalance: 0,
+      referralLetters: [],
+    }]),
+    appointments: [{
+      id: 'appointment-1', fileNumber: 1, amount: 12_500_000,
+      dateJalali: '1405/08/20',
+    }],
+    treatments: [{
+      id: 'treatment-1', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'MANUAL-1', serviceName: 'خدمت دستی',
+      tariffVersion: 'ثبت دستی', grossAmount: 1_000, insuranceShare: 0,
+      patientShare: 1_000, discount: 100, netPayable: 900,
+      dateJalali: '1405/08/20', time: '09:00',
+    }],
+    payments: [{
+      id: 'payment-1', fileNumber: 1, grossAmount: 900,
+      discount: 0, netAmount: 900, cashAmount: 900, cardAmount: 0,
+      dateJalali: '1405/08/20',
+    }],
+    expenses: [{
+      id: 'expense-1', dateJalali: '1405/08/20', amount: 500,
+    }],
+    staff: [{
+      id: 'assistant-1', role: 'assistant', baseRate: 80_000_000,
+      overtimeRate: 2_500_000,
+      payrollAdjustments: [{ id: 'adjustment-1', amount: 3_000_000 }],
+      payrollPayments: [{ id: 'salary-1', amount: 4_000_000 }],
+    }],
+    insurers: [{ id: 'ins-1', name: 'بیمه نمونه', capAmount: 100 }],
+    tariffs: [
+      {
+        id: 'iran-1405-v1-official', tariffType: 'free',
+        serviceCode: 'OFF-1', serviceName: 'خدمت رسمی',
+        freePrice: 12_700_000, contractPrice: 12_700_000,
+        insuranceShare: 0, patientShare: 0,
+        version: '1405-V1', validFromJalali: '1405/01/01',
+      },
+      {
+        id: 'tar_legacy', tariffType: 'free',
+        serviceCode: 'MAN-1', serviceName: 'خدمت دستی',
+        freePrice: 2_000_000, contractPrice: 2_000_000,
+        insuranceShare: 0, patientShare: 0,
+        version: '1405-V1', validFromJalali: '1405/01/01',
+      },
+    ],
+    workday: JSON.stringify({
+      dateJalali: '1405/08/20', isOpen: false,
+      openedAtJalali: '1405/08/20 - 08:00',
+      snapshot: {
+        appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0,
+        insuranceCollected: 0, cashCollected: 0, posCollected: 0,
+        expensesTotal: 0, inventoryChanges: 0,
+      },
+    }),
+    users: [{ id: 'manager-1', role: 'manager' }],
+    identity: { name: 'مطب قدیمی' },
+  };
+
+  const normalized = normalizeLegacyStorageSnapshot(legacyStore);
+  assert.equal(normalized.currencyUnit, undefined, 'the private storage snapshot does not leak migration metadata into unrelated storage keys');
+  assert.equal(normalized.appointments[0].amount, 12_500_000);
+  assert.equal(normalized.treatments[0].grossAmount, 10_000);
+  assert.equal(normalized.treatments[0].discount, 1_000);
+  assert.equal(normalized.payments[0].netAmount, 9_000);
+  assert.equal(normalized.expenses[0].amount, 5_000);
+  assert.equal(normalized.staff[0].baseRate, 80_000_000);
+  assert.equal(normalized.staff[0].overtimeRate, 2_500_000);
+  assert.equal(normalized.staff[0].payrollAdjustments[0].amount, 3_000_000);
+  assert.equal(normalized.staff[0].payrollPayments[0].amount, 40_000_000);
+  assert.equal(normalized.tariffs[0].contractPrice, 12_700_000);
+  assert.equal(normalized.tariffs[1].contractPrice, 20_000_000);
+  assert.equal(normalized.workday.dateJalali, '1405/08/20');
+  assert.equal(normalized.identity.name, 'مطب قدیمی');
+  assert.equal(normalized.users[0].id, 'manager-1');
+});
+
+test('keeps the pre-SQLite encrypted snapshot untouched when an imported tariff unit is unknown', () => {
+  const legacyStore = {
+    patients: [],
+    insurers: [],
+    tariffs: [{
+      id: 'external-import-1', tariffType: 'free',
+      serviceCode: 'X-1', serviceName: 'تعرفه ناشناس',
+      freePrice: 100, contractPrice: 100, insuranceShare: 0,
+      patientShare: 0, version: '1',
+    }],
+  };
+  const originalTariff = JSON.stringify(legacyStore.tariffs);
+  assert.throws(() => normalizeLegacyStorageSnapshot(legacyStore), /واحد پول تعرفه/);
+  assert.equal(JSON.stringify(legacyStore.tariffs), originalTariff);
+});
 
 test('converts legacy manual tariffs and user-entered ledger amounts to Rial, without converting official tariffs twice', () => {
   const source = legacyData({

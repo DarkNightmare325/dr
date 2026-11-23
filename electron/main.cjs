@@ -43,6 +43,7 @@ const { createAutomaticBackup } = require('./automatic-backups.cjs');
 const { ClinicAuthService, verifyPassword } = require('./auth-service.cjs');
 const { migratePermissionSchema, ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
 const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
+const { normalizeLegacyStorageSnapshot } = require('./rial-currency-migration.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
 const DATABASE_FILE = () => path.join(app.getPath('userData'), 'clinic.sqlite');
@@ -377,7 +378,12 @@ async function initializeClinicStorage() {
         let imported = false;
         let importError = null;
         for (const candidate of legacyStores) {
-          try { clinicStore.setMany(candidate.store); imported = true; break; }
+          try {
+            const normalizedLegacyStore = normalizeLegacyStorageSnapshot(candidate.store);
+            clinicStore.setMany(normalizedLegacyStore);
+            imported = true;
+            break;
+          }
           catch (error) {
             importError = error;
             console.error('Legacy clinic snapshot failed relational validation:', path.basename(candidate.file), error.message);
