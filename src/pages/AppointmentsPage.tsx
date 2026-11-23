@@ -33,6 +33,7 @@ import {
   getCurrentJalaliDate,
   getDaysInJalaliMonth,
   getOfficialHoliday,
+  parseRialInput,
 } from '../utils/jalali';
 
 export const AppointmentsPage: React.FC = () => {
@@ -247,7 +248,7 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     const amountValue = formData.amount.trim()
-      ? Number(toEnglishDigits(formData.amount.replace(/[,،\s]/g, '')))
+      ? parseRialInput(formData.amount)
       : undefined;
     if (amountValue !== undefined && (!Number.isSafeInteger(amountValue) || amountValue < 0)) {
       setFormError('مبلغ نوبت باید یک عدد صحیح معتبر و غیرمنفی باشد.');

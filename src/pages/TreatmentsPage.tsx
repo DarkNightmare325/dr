@@ -175,7 +175,7 @@ export const TreatmentsPage: React.FC = () => {
         editingTreatment.isFreeByZeroFranchise || editingTreatment.insuranceClaimBaseAmount ||
         (editingTreatment.insuranceShare || 0) > 0);
     if (canEditTreatmentFinancials && !protectedTreatment && treatmentEditForm.grossAmount.trim()) {
-      const amount = Number(treatmentEditForm.grossAmount.replace(/[,٬\s]/g, ''));
+      const amount = parseRialInput(treatmentEditForm.grossAmount);
       if (!Number.isSafeInteger(amount) || amount <= 0) {
         alert('مبلغ درمان باید عدد صحیح و بزرگ‌تر از صفر باشد.');
         return;
