@@ -129,8 +129,7 @@ export function applyReferralInsuranceCap(
  * The insurer document keeps the full base; the franchise reduces only the
  * amount expected from the insurer, and the patient covers the remaining
  * balance between the performed price and that net insurer amount.
- * Percentages may have up to two decimal places; amounts use the clinic's stored currency unit
- * (the UI currently accepts and displays rials while the ledger stores tomans).
+ * Percentages may have up to two decimal places; all monetary amounts are integer Iranian Rials.
  */
 export function calculateInsuranceSettlement(
   performedAmount: number,

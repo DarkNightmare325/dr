@@ -20,7 +20,7 @@ import {
   Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatRial, toPersianDigits, formatCurrencyWithCommas, formatRialInputFromToman, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
+import { formatRial, toPersianDigits, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
