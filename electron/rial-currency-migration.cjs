@@ -218,10 +218,36 @@ function normalizeLegacyRialData(source) {
     for (const field of ['totalAmount', 'downpayment']) {
       plan[field] = rialFromLegacyToman(plan[field] ?? 0, 'طرح اقساط ' + plan.id + ' / ' + field);
     }
-    for (const installment of plan.installments || []) {
+    if (!Array.isArray(plan.installments) || plan.totalAmount <= 0 ||
+        plan.downpayment < 0 || plan.downpayment >= plan.totalAmount) {
+      throw new Error('ساختار مبلغ یا جدول اقساط طرح ' + plan.id + ' معتبر نیست؛ مهاجرت متوقف شد.');
+    }
+    if (plan.installmentCount === undefined) plan.installmentCount = plan.installments.length;
+    if (!Number.isSafeInteger(plan.installmentCount) ||
+        plan.installmentCount !== plan.installments.length ||
+        !['active', 'completed', 'voided'].includes(plan.status ?? 'active') ||
+        (plan.balanceTransferred !== undefined && typeof plan.balanceTransferred !== 'boolean')) {
+      throw new Error('تعداد، وضعیت یا پرچم انتقال مانده در طرح اقساط ' + plan.id + ' معتبر نیست؛ مهاجرت متوقف شد.');
+    }
+    plan.status = plan.status ?? 'active';
+    let scheduledTotal = 0;
+    let allPaid = true;
+    for (const installment of plan.installments) {
       installment.amount = rialFromLegacyToman(installment.amount ?? 0, 'قسط ' + installment.id);
       installment.paidAmount = rialFromLegacyToman(installment.paidAmount ?? 0, 'پرداخت قسط ' + installment.id);
+      if (installment.amount <= 0 || installment.paidAmount > installment.amount) {
+        throw new Error('مبلغ یا پرداخت ثبت‌شده در قسط ' + installment.id + ' معتبر نیست؛ مهاجرت متوقف شد.');
+      }
+      scheduledTotal = addSafe(scheduledTotal, installment.amount, 'جمع اقساط طرح ' + plan.id);
+      if (installment.paidAmount < installment.amount) allPaid = false;
+      installment.status = installment.paidAmount === installment.amount
+        ? 'paid'
+        : installment.paidAmount > 0 ? 'partial' : 'unpaid';
     }
+    if (scheduledTotal !== plan.totalAmount - plan.downpayment) {
+      throw new Error('جمع اقساط طرح ' + plan.id + ' با مبلغ کل پس از پیش‌پرداخت برابر نیست؛ مهاجرت متوقف شد.');
+    }
+    if (plan.status !== 'voided') plan.status = allPaid ? 'completed' : 'active';
   }
   for (const staff of array('staffList')) {
     // StaffPage excludes doctors from its payroll form and parses staff adjustments directly as Rials.
@@ -449,6 +475,20 @@ function normalizeLegacyRialData(source) {
     if (!parent) throw new Error('درمان متصل به مطالبه بیمه ' + claim.id + ' پیدا نشد.');
     claim.acceptedAmount = rialFromLegacyToman(claim.acceptedAmount ?? 0, 'مبلغ تأیید مطالبه ' + claim.id);
     claim.rejectedAmount = rialFromLegacyToman(claim.rejectedAmount ?? 0, 'مبلغ رد مطالبه ' + claim.id);
+    const acceptedAndRejected = addSafe(claim.acceptedAmount, claim.rejectedAmount, 'مجموع تأیید و رد مطالبه ' + claim.id);
+    if (acceptedAndRejected > parent.insuranceShare) {
+      throw new Error('مجموع مبالغ رسیدگی مطالبه ' + claim.id + ' از سهم واقعی بیمه بیشتر است؛ مهاجرت متوقف شد.');
+    }
+    const receivedForClaim = array('insuranceReceipts')
+      .filter(receipt => receipt.claimId === claim.id)
+      .reduce((sum, receipt) =>
+        addSafe(sum, safeAmount(receipt.amount, 'وصول بیمه متصل به مطالبه ' + claim.id), 'جمع وصول بیمه'), 0
+      );
+    const insurerDue = claim.acceptedAmount +
+      (claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount' ? 0 : claim.rejectedAmount);
+    if (!Number.isSafeInteger(insurerDue) || receivedForClaim > insurerDue) {
+      throw new Error('وصول ثبت‌شده برای مطالبه ' + claim.id + ' از مبلغ قابل وصول بیمه بیشتر است؛ مهاجرت متوقف شد.');
+    }
     claim.claimedAmount = parent.insuranceClaimBaseAmount ?? linked?.insuranceClaimBaseAmount ?? parent.grossAmount;
     claim.expectedInsuranceAmount = parent.insuranceShare;
     claim.grossTreatmentAmount = parent.grossAmount;
@@ -488,13 +528,19 @@ function normalizeLegacyRialData(source) {
         Boolean(payment.installmentId) || /پرداخت قسط/.test(note);
       const isDownpaymentReceipt = payment.installmentPaymentKind === 'downpayment' ||
         /پیش‌پرداخت طرح اقساط/.test(note);
-      // Only plans marked balanceTransferred were removed from the patient's
-      // current balance. For old/untransferred plans, their receipts must still
-      // reduce the ordinary patient balance.
-      // payInstallment -> addPayment intentionally skips the current balance for
-      // every installment receipt. Keep that contract even for legacy plans
-      // whose balanceTransferred flag predates the current schema.
-      if (isInstallmentReceipt) continue;
+      if (isInstallmentReceipt) {
+        if (!linkedPlan) {
+          throw new Error('رسید قسط ' + payment.id + ' به طرح اقساط مشخصی متصل نیست؛ برای جلوگیری از محاسبه دوباره بدهی، مهاجرت متوقف شد.');
+        }
+        // A transferred plan has already moved its principal out of the current
+        // balance, so its installment receipts only reduce installmentBalance.
+        // An untransferred legacy plan still lives in the current balance; its
+        // paid installments must reduce that balance as well.
+        if (linkedPlan.balanceTransferred === true) continue;
+        const installmentDeduction = addSafe(payment.netAmount, payment.discount, 'کسر پرداخت قسط از مانده بیمار');
+        balance = addSafe(balance, -installmentDeduction, 'مانده بیمار پس از پرداخت قسط قدیمی');
+        continue;
+      }
       // A downpayment is excluded only when its plan transferred the whole
       // principal out of the current balance; otherwise it remains an ordinary
       // patient-ledger receipt.

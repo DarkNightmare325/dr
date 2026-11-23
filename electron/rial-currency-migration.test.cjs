@@ -301,7 +301,7 @@ test('rebuilds patient and installment balances without subtracting installment 
   assert.equal(migrated.patients[0].installmentBalance, 20_000_000);
 });
 
-test('keeps downpayments against the patient balance when a legacy plan never transferred that balance', () => {
+test('reduces the current balance for downpayments and installments on a legacy untransferred plan', () => {
   const source = legacyData({
     patients: [
       { id: 'patient-1', fileNumber: 1, balance: 0, referralLetters: [] },
@@ -316,7 +316,7 @@ test('keeps downpayments against the patient balance when a legacy plan never tr
     installmentPlans: [{
       id: 'plan-legacy', fileNumber: 2, planNumber: 7, balanceTransferred: false,
       status: 'active', totalAmount: 4_000_000, downpayment: 1_000_000,
-      installments: [{ id: 'inst-legacy', amount: 3_000_000, paidAmount: 0 }],
+      installments: [{ id: 'inst-legacy', amount: 3_000_000, paidAmount: 500_000 }],
     }],
     payments: [
       {
@@ -336,8 +336,82 @@ test('keeps downpayments against the patient balance when a legacy plan never tr
   });
 
   const migrated = normalizeLegacyRialData(source);
-  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 90_000_000, 'installment receipts do not reduce the current balance a second time');
+  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 85_000_000, 'the untransferred principal remains in current balance, less downpayment and paid installments');
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).installmentBalance, 0);
+});
+
+
+test('fails closed for installment receipts that cannot be linked to a plan', () => {
+  const source = legacyData({
+    payments: [{
+      id: 'orphan-installment-receipt', fileNumber: 1,
+      grossAmount: 100, discount: 0, netAmount: 100,
+      cashAmount: 100, cardAmount: 0,
+      notes: 'پرداخت قسط 1 از طرح شماره 55',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /به طرح اقساط مشخصی متصل نیست/);
+});
+
+test('rejects an installment plan whose schedule does not reconcile to its total and downpayment', () => {
+  const source = legacyData({
+    installmentPlans: [{
+      id: 'bad-plan', fileNumber: 1, totalAmount: 1_000_000,
+      downpayment: 100_000, installmentCount: 2, status: 'active',
+      installments: [
+        { id: 'bad-i1', amount: 400_000, paidAmount: 0 },
+        { id: 'bad-i2', amount: 400_000, paidAmount: 0 },
+      ],
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /جمع اقساط طرح bad-plan/);
+});
+
+test('rejects an installment paid amount greater than its scheduled amount', () => {
+  const source = legacyData({
+    installmentPlans: [{
+      id: 'overpaid-plan', fileNumber: 1, totalAmount: 1_000_000,
+      downpayment: 100_000, installmentCount: 1, status: 'active',
+      installments: [{
+        id: 'overpaid-installment', amount: 900_000, paidAmount: 1_000_000,
+      }],
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /مبلغ یا پرداخت ثبت‌شده در قسط overpaid-installment معتبر نیست/);
+});
+
+test('rejects insurer decisions whose accepted and rejected sums exceed the recomputed insurer share', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه',
+      freePrice: 0, contractPrice: 8_000_000,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    treatments: [{
+      id: 't-claim-limit', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت بیمه',
+      insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+    claims: [{
+      id: 'claim-over-limit', fileNumber: 1, treatmentId: 't-claim-limit',
+      insurerId: 'ins-1', acceptedAmount: 6_000_000, rejectedAmount: 2_000_000,
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /از سهم واقعی بیمه بیشتر است/);
 });
 
 test('is idempotent after recording the Rial currency marker', () => {
