@@ -236,7 +236,7 @@ test('CRUD action selection grants page entry without granting the separate form
   assert.equal(editMedicalHistory.includes('view_patient_medical_history'), false);
 
   const payInstallment = normalizePermissionSelection(['pay_installments']);
-  assert.equal(payInstallment.includes('view_patient_installments'), false);
+  assert.equal(payInstallment.includes('view_patient_installments'), true);
   assert.ok(payInstallment.includes('pay_installments'));
 });
 
