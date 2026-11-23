@@ -34,9 +34,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 22);
+  assert.equal(result.version, 23);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 22);
+  assert.equal(store.users()[0].permissionSchemaVersion, 23);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -61,7 +61,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 22 form hierarchy rollout', () => {
+test('schema 17 rollout assignments are all cleared before the schema 23 form hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -74,7 +74,7 @@ test('schema 17 rollout assignments are all cleared before the schema 22 form hi
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 22);
+  assert.equal(store.users()[0].permissionSchemaVersion, 23);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -293,4 +293,21 @@ test('schema 22 removes only inherited patient directory view from open-record-o
   assert.equal(subform.permissions.includes('view_patients'), false);
   assert.ok(directory.permissions.includes('view_patients'));
   assert.ok(directory.permissions.includes('view_patient_search'));
+});
+
+
+test('schema 23 repairs referral permission ancestors without granting general patient directory access', () => {
+  const store = makeStore([{
+    id: 'referral-editor', username: 'referral', role: 'assistant', isActive: true, passwordHash: 'hash',
+    permissions: ['edit_referral_letters'], permissionSchemaVersion: 22,
+  }]);
+  migratePermissionSchema(store);
+  const user = store.users()[0];
+  assert.ok(user.permissions.includes('access_patients_page'));
+  assert.ok(user.permissions.includes('open_patient_record'));
+  assert.ok(user.permissions.includes('view_referral_letters'));
+  assert.ok(user.permissions.includes('edit_referral_letters'));
+  assert.equal(user.permissions.includes('view_patients'), false);
+  assert.equal(hasCompletePermissionTree(user.permissions), true);
+  assert.equal(user.permissionSchemaVersion, 23);
 });
