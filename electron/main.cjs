@@ -386,8 +386,8 @@ async function initializeClinicStorage() {
           }
           catch (error) {
             if (error?.code === 'ERR_RIAL_CURRENCY_MIGRATION') {
-              // A readable primary snapshot with ambiguous currency is not a
-              // structural failure; never replace it with a potentially stale .bak.
+              // The primary snapshot was readable, but its ledger could not be
+              // normalized safely. Never replace it with a potentially stale .bak.
               throw error;
             }
             importError = error;

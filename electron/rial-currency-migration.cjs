@@ -829,4 +829,4 @@ function normalizeLegacyStorageSnapshot(source) {
   return result;
 }
 
-module.exports = { normalizeLegacyRialData, rialFromLegacyToman, classifyTariff  , normalizeLegacyStorageSnapshot };
+module.exports = { normalizeLegacyRialData, rialFromLegacyToman, classifyTariff, normalizeLegacyStorageSnapshot };
