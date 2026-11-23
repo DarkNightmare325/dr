@@ -52,33 +52,35 @@ function createClinicStorageSetManyHandler({
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
     if (domainAuthorizedFormKeys.has(key)) {
-      const hasExplicitRecordMutation = changes.some(change => change.source !== 'omitted');
-      if (hasExplicitRecordMutation && !hasKeyPermission(session, key, 'write')) {
-        // Payments, treatments and insurance decisions are allowed to update
-        // the patient ledger, but never demographics or clinical form fields.
-        // The patient merger independently verifies every delta against the
-        // matching validated source transaction before accepting it.
+      const explicitChanges = changes.filter(change => change.source !== 'omitted');
+      if (explicitChanges.length && (key === 'payments' || key === 'claims')) {
+        // These two collections have per-record operations (installment receipts
+        // and treatment-linked claim rows); a broad module-write check would
+        // reject legitimate linked workflows or fail to distinguish receipt types.
+        for (const change of explicitChanges) {
+          if (!hasFormOperationPermission(session, key, change.operation, change.record)) {
+            throw new Error('مجوز مستقل برای عملیات «' + change.operation + '» در بخش «' + key + '» وجود ندارد.');
+          }
+        }
+        continue;
+      }
+      if (explicitChanges.length && !hasKeyPermission(session, key, 'write')) {
+        // Financial workflows may write only the patient ledger fields. The
+        // Main patient merger validates every balance/date delta against the
+        // matching persisted treatment, payment, installment or claim.
         const ledgerFields = new Set(['balance', 'installmentBalance', 'lastVisitJalali']);
-        const ledgerOnlyPatientProjection = key === 'patients' && changes.length > 0 &&
-          changes.every(change => change.source === 'record' && change.operation === 'update' &&
-            change.previous && change.record &&
-            [...new Set([...Object.keys(change.previous), ...Object.keys(change.record)])]
+        const ledgerOnlyPatientProjection = key === 'patients' && explicitChanges.length > 0 &&
+          explicitChanges.every(change => change.operation === 'update' && change.previous && change.record &&
+            Object.keys(change.record)
               .filter(field => JSON.stringify(change.previous[field]) !== JSON.stringify(change.record[field]))
               .every(field => ledgerFields.has(field)));
         const permissions = new Set(session.permissions || []);
-        const linkedLedgerWorkflow = (
-          permissions.has('access_payments_page') &&
-          ['create_payments', 'edit_payments', 'delete_payments', 'approve_payments', 'pay_installments']
-            .some(permission => permissions.has(permission))
-        ) || (
-          permissions.has('access_treatments_page') &&
-          ['create_treatments', 'edit_treatments', 'edit_treatment_financials']
-            .some(permission => permissions.has(permission))
-        ) || (
-          permissions.has('access_insurance_page') &&
-          ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments']
-            .some(permission => permissions.has(permission))
-        );
+        const linkedLedgerWorkflow = [
+          'create_payments', 'edit_payments', 'delete_payments', 'approve_payments',
+          'pay_installments', 'create_installment_plans',
+          'create_treatments', 'edit_treatments', 'edit_treatment_financials',
+          'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
+        ].some(permission => permissions.has(permission));
         if (!(ledgerOnlyPatientProjection && linkedLedgerWorkflow)) {
           throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
         }
