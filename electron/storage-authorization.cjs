@@ -35,7 +35,7 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
   const canViewReferralLetters = manager || permissions.has('view_referral_letters');
   const canManageReferralLetters = manager || ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters']
     .some(permission => permissions.has(permission));
-  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters || canSubmitInsuranceClaims;
+  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters;
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = manager || permissions.has('view_patient_medical_history') || permissions.has('edit_patient_medical_history');
@@ -123,7 +123,8 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     })));
   }
   const canOpenPatientRecord = manager ||
-    (permissions.has('access_patients_page') && permissions.has('open_patient_record'));
+    (permissions.has('access_patients_page') &&
+      (permissions.has('open_patient_record') || permissions.has('edit_patients')));
   if (!canViewPatientContext && canOpenPatientRecord) {
     // Opening an individual record for a granted subform does not grant
     // general patient-data viewing. Only explicitly authorized fields are returned.
@@ -141,7 +142,16 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
         imagingHandedToReception: patient.imagingHandedToReception,
       } : {}),
       ...(canViewDentalChart ? { dentalChart: patient.dentalChart } : {}),
-      ...(canAccessReferralLetters ? { referralLetters: patient.referralLetters } : {}),
+      ...(canAccessReferralLetters
+        ? { referralLetters: patient.referralLetters }
+        : canSubmitInsuranceClaims && Array.isArray(patient.referralLetters)
+          ? { referralLetters: patient.referralLetters.map(letter => ({
+              id: letter.id,
+              preOpPhotoReceived: letter.preOpPhotoReceived,
+              postOpPhotoReceived: letter.postOpPhotoReceived,
+              cbctPhotoReceived: letter.cbctPhotoReceived,
+            })) }
+          : {}),
       ...(canViewInsurance ? {
         insuranceType: patient.insuranceType,
         insuranceNumber: patient.insuranceNumber,
@@ -160,6 +170,7 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
       nationalId: '',
       firstName: patient.firstName,
       lastName: patient.lastName,
+      mobile: patient.mobile || '',
       primaryDoctorName: patient.primaryDoctorName,
       lastVisitJalali: patient.lastVisitJalali || '',
       isActive: patient.isActive !== false,
@@ -186,27 +197,34 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     insuranceType: canViewInsurance ? patient.insuranceType : undefined,
     insuranceNumber: canViewInsurance ? patient.insuranceNumber : undefined,
     insuranceExpiry: canViewInsurance ? patient.insuranceExpiry : undefined,
-    referralLetters: canViewReferralLetters
+    referralLetters: canViewReferralLetters || canManageReferralLetters
       ? patient.referralLetters
-      : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
+      : canSubmitInsuranceClaims && Array.isArray(patient.referralLetters)
         ? patient.referralLetters.map(letter => ({
             id: letter.id,
-            insurerId: letter.insurerId,
-            insurerName: letter.insurerName,
-            number: letter.number,
-            dateJalali: letter.dateJalali,
-            franchisePercent: letter.franchisePercent,
-            insuranceCapAmount: letter.insuranceCapAmount,
-            createdAtJalali: letter.createdAtJalali,
+            preOpPhotoReceived: letter.preOpPhotoReceived,
+            postOpPhotoReceived: letter.postOpPhotoReceived,
+            cbctPhotoReceived: letter.cbctPhotoReceived,
           }))
-        : undefined,
+        : canViewTreatmentReferralLimits && Array.isArray(patient.referralLetters)
+          ? patient.referralLetters.map(letter => ({
+              id: letter.id,
+              insurerId: letter.insurerId,
+              insurerName: letter.insurerName,
+              number: letter.number,
+              dateJalali: letter.dateJalali,
+              franchisePercent: letter.franchisePercent,
+              insuranceCapAmount: letter.insuranceCapAmount,
+              createdAtJalali: letter.createdAtJalali,
+            }))
+          : undefined,
     drugAllergies: canViewTreatmentSafetyInfo ? patient.drugAllergies : undefined,
     chronicDiseases: canViewTreatmentSafetyInfo ? patient.chronicDiseases : undefined,
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
-    balance: canViewFinancialBalance || canViewPaymentBalance ? (patient.balance ?? 0) : 0,
-    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? (patient.installmentBalance ?? 0) : 0,
+    balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
+    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? patient.installmentBalance : 0,
   })));
 }
 
@@ -689,7 +707,7 @@ function calculatePatientBalanceDeltas(
 
 function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   if (!Array.isArray(previousRaw) || !Array.isArray(incomingRaw) || previousRaw.length !== incomingRaw.length) return null;
-  const fields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'];
+  const fields = new Set(['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived']);
   let changed = false;
   const merged = [];
   for (let index = 0; index < previousRaw.length; index += 1) {
@@ -697,19 +715,20 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
     const proposed = incomingRaw[index];
     if (!previous || !proposed || typeof previous !== 'object' || typeof proposed !== 'object' ||
         previous.id !== proposed.id) return null;
-    const stripFlags = value => {
-      const copy = { ...value };
-      for (const field of fields) delete copy[field];
-      return copy;
-    };
-    if (JSON.stringify(stable(stripFlags(previous))) !== JSON.stringify(stable(stripFlags(proposed)))) return null;
     const next = { ...previous };
-    for (const field of fields) {
-      if (proposed[field] !== undefined && typeof proposed[field] !== 'boolean') return null;
-      if (proposed[field] !== undefined && proposed[field] !== previous[field]) {
-        next[field] = proposed[field];
-        changed = true;
+    for (const key of Object.keys(proposed)) {
+      if (fields.has(key)) {
+        if (proposed[key] !== undefined && typeof proposed[key] !== 'boolean') return null;
+        if (proposed[key] !== undefined && proposed[key] !== previous[key]) {
+          next[key] = proposed[key];
+          changed = true;
+        }
+        continue;
       }
+      // Missing fields are allowed in a redacted renderer projection; submitted
+      // non-checklist values must still exactly match the authoritative record.
+      if (!Object.prototype.hasOwnProperty.call(previous, key) ||
+          JSON.stringify(stable(previous[key])) !== JSON.stringify(stable(proposed[key]))) return null;
     }
     merged.push(next);
   }
@@ -876,8 +895,21 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       else delete candidate.notes;
     }
     if (session.role !== 'manager' && !canAccessReferralLetters) {
-      // Redacted referral fields are not instructions to erase or replace the
-      // authoritative history when the caller has no referral workflow grant.
+      const explicitlyChanged = Object.prototype.hasOwnProperty.call(patient, 'referralLetters') &&
+        JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
+      if (explicitlyChanged) {
+        const oldLetters = Array.isArray(previous.referralLetters) ? previous.referralLetters : [];
+        const newLetters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
+        if (newLetters.length > oldLetters.length && !session.permissions.includes('create_referral_letters')) {
+          throw new Error('برای ثبت معرفی‌نامه مجوز مستقل لازم است.');
+        }
+        if (newLetters.length < oldLetters.length && !session.permissions.includes('delete_referral_letters')) {
+          throw new Error('برای حذف معرفی‌نامه مجوز مستقل لازم است.');
+        }
+        if (!session.permissions.includes('edit_referral_letters')) {
+          throw new Error('برای ویرایش معرفی‌نامه مجوز مستقل لازم است.');
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
       else delete candidate.referralLetters;
     }
@@ -973,6 +1005,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previousLetters, nextLetters) : null;
       if (materialUpdates) {
         candidate.referralLetters = materialUpdates;
+      } else if (canUpdateMaterials && !canManageReferralLetters) {
+        candidate.referralLetters = previousLetters;
       } else {
         const previousIds = new Set(previousLetters.map(letter => letter.id));
         const nextIds = new Set(nextLetters.map(letter => letter.id));
@@ -1083,7 +1117,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     }
   }
   const hasCompletePatientCollection = session.role === 'manager' ||
-    session.permissions.includes('view_patients');
+    session.permissions.includes('view_patients') || session.permissions.includes('create_patients');
   const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
   for (const patient of existing) {
     if (incomingIds.has(patient.id)) continue;
@@ -2168,10 +2202,7 @@ function sanitizeInsurerList(raw, session) {
   if (referenceOnly) {
     return JSON.stringify(insurers
       .filter(insurer => insurer.isActive === true)
-      .map(insurer => ({
-        id: insurer.id, name: insurer.name, isActive: true,
-        contractNumber: '', validityJalali: '',
-      })));
+      .map(insurer => ({ id: insurer.id, name: insurer.name, isActive: true })));
   }
 
   return JSON.stringify(insurers.map(insurer => ({
