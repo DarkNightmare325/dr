@@ -334,7 +334,7 @@ test('rebuilds patient and installment balances without subtracting installment 
       installments: [{ id: 'inst-1', amount: 3_000_000, paidAmount: 1_000_000 }],
     }],
     payments: [
-      { id: 'pay-down', fileNumber: 1, netAmount: 1_000_000, grossAmount: 1_000_000, discount: 0, cashAmount: 1_000_000, cardAmount: 0, installmentPaymentKind: 'downpayment' },
+      { id: 'pay-down', fileNumber: 1, installmentPlanId: 'plan-1', netAmount: 1_000_000, grossAmount: 1_000_000, discount: 0, cashAmount: 1_000_000, cardAmount: 0, installmentPaymentKind: 'downpayment' },
       { id: 'pay-inst', fileNumber: 1, netAmount: 1_000_000, grossAmount: 1_000_000, discount: 0, cashAmount: 1_000_000, cardAmount: 0, installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1' },
     ],
   });

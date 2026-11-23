@@ -180,9 +180,15 @@ function normalizeLegacyRialData(source) {
       if (freePrice <= 0 || contractPrice !== freePrice || insuranceShare !== 0 || patientShare !== 0) {
         throw new Error('ساختار تعرفه آزاد ' + tariff.id + ' با قیمت و سهم‌های ذخیره‌شده سازگار نیست؛ مهاجرت متوقف شد.');
       }
-    } else if (contractPrice <= 0 ||
-        (allocatedShares !== 0 && allocatedShares !== contractPrice)) {
-      throw new Error('ساختار تعرفه بیمه ' + tariff.id + ' با مبلغ قرارداد و سهم‌های ذخیره‌شده سازگار نیست؛ مهاجرت متوقف شد.');
+    } else {
+      const officialZeroReference = unit === 'IRR' &&
+        tariff.id.startsWith('iran-1405-v1-') &&
+        freePrice === 0 && contractPrice === 0 &&
+        insuranceShare === 0 && patientShare === 0;
+      if ((contractPrice <= 0 && !officialZeroReference) ||
+          (allocatedShares !== 0 && allocatedShares !== contractPrice)) {
+        throw new Error('ساختار تعرفه بیمه ' + tariff.id + ' با مبلغ قرارداد و سهم‌های ذخیره‌شده سازگار نیست؛ مهاجرت متوقف شد.');
+      }
     }
   }
 
@@ -443,10 +449,7 @@ function normalizeLegacyRialData(source) {
       const insuranceTariff = matchTariff(tariffs, insuranceCode, insuranceVersion, treatmentInsurerId, 'insurance');
       const insuranceBaseEqualsPerformed = original.insuranceClaimBaseAmount !== undefined &&
         original.insuranceClaimBaseAmount !== null &&
-        original.insuranceClaimBaseAmount === original.grossAmount &&
-        String(treatment.insuranceClaimServiceName || '') === String(treatment.serviceName || '') &&
-        String(insuranceCode || '') === String(treatment.serviceCode || '') &&
-        normalizeVersion(insuranceVersion) === normalizeVersion(treatment.tariffVersion);
+        original.insuranceClaimBaseAmount === original.grossAmount;
       const performedTariffUnit = performedTariff
         ? classifyTariff(performedTariff)
         : (missingTariffUnit || 'TOMAN');
