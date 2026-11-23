@@ -385,6 +385,11 @@ async function initializeClinicStorage() {
             break;
           }
           catch (error) {
+            if (error?.code === 'ERR_RIAL_CURRENCY_MIGRATION') {
+              // A readable primary snapshot with ambiguous currency is not a
+              // structural failure; never replace it with a potentially stale .bak.
+              throw error;
+            }
             importError = error;
             console.error('Legacy clinic snapshot failed relational validation:', path.basename(candidate.file), error.message);
           }

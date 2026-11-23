@@ -742,7 +742,15 @@ function normalizeLegacyStorageSnapshot(source) {
       (!isRecord(legacyData.workDay) || Array.isArray(legacyData.workDay))) {
     throw new Error('ساختار روز کاری در فایل ذخیره‌سازی قدیمی معتبر نیست؛ مهاجرت متوقف شد.');
   }
-  const normalized = normalizeLegacyRialData(legacyData);
+  let normalized;
+  try {
+    normalized = normalizeLegacyRialData(legacyData);
+  } catch (error) {
+    // Mark semantic currency failures so startup never silently falls back to
+    // an older encrypted snapshot after the primary file was readable.
+    if (error && typeof error === 'object') error.code = 'ERR_RIAL_CURRENCY_MIGRATION';
+    throw error;
+  }
   const result = { ...source };
   const mappings = [
     ['patients', 'patients'],

@@ -132,7 +132,10 @@ test('keeps the pre-SQLite encrypted snapshot untouched when an imported tariff 
     }],
   };
   const originalTariff = JSON.stringify(legacyStore.tariffs);
-  assert.throws(() => normalizeLegacyStorageSnapshot(legacyStore), /واحد پول تعرفه/);
+  assert.throws(
+    () => normalizeLegacyStorageSnapshot(legacyStore),
+    error => error.code === 'ERR_RIAL_CURRENCY_MIGRATION' && /واحد پول تعرفه/.test(error.message),
+  );
   assert.equal(JSON.stringify(legacyStore.tariffs), originalTariff);
 });
 
