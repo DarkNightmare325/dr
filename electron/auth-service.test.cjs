@@ -710,7 +710,7 @@ test('legacy permissions on a stored employee are filtered before creating an au
   const service = new ClinicAuthService({ store });
   const loggedIn = await service.login({ username: 'legacy', password: 'LegacyStaffPass!2026' }, 991);
   assert.ok(loggedIn);
-  assert.deepEqual(loggedIn.permissions, normalizePermissionSelection(['access_patients_page', 'view_patient_search', 'view_patients']));
+  assert.deepEqual(loggedIn.permissions, normalizePermissionSelection(['access_patients_page', 'view_patient_search', 'view_patients', 'view_treatments']));
   assert.deepEqual(service.requireSession(991).permissions, loggedIn.permissions);
 });
 
