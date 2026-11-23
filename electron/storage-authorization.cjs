@@ -35,11 +35,11 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
   const canViewReferralLetters = manager || permissions.has('view_referral_letters');
   const canManageReferralLetters = manager || ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters']
     .some(permission => permissions.has(permission));
-  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters;
+  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters || canSubmitInsuranceClaims;
   const canViewTreatmentReferralLimits = manager || permissions.has('create_treatments') || permissions.has('edit_treatments');
   const canViewTreatments = manager || permissions.has('view_treatments') || permissions.has('view_all_treatments');
   const canViewTreatmentSafetyInfo = manager || permissions.has('view_patient_medical_history') || permissions.has('edit_patient_medical_history');
-  const canViewDentalChart = manager || permissions.has('view_dental_chart') || permissions.has('edit_dental_chart');
+  const canViewDentalChart = manager || permissions.has('view_dental_chart');
   const canViewFinancialBalance = manager || permissions.has('view_financial_balance');
   const canViewPaymentBalance = manager || permissions.has('view_patient_payment_balance');
   const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
@@ -123,9 +123,7 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     })));
   }
   const canOpenPatientRecord = manager ||
-    (permissions.has('access_patients_page') &&
-      (permissions.has('view_patients') || permissions.has('open_patient_record') ||
-        permissions.has('edit_patients') || permissions.has('delete_patients')));
+    (permissions.has('access_patients_page') && permissions.has('open_patient_record'));
   if (!canViewPatientContext && canOpenPatientRecord) {
     // Opening an individual record for a granted subform does not grant
     // general patient-data viewing. Only explicitly authorized fields are returned.
@@ -723,7 +721,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
   const canViewReferralLetters = session.role === 'manager' || session.permissions.includes('view_referral_letters');
   const canManageReferralLetters = session.role === 'manager' ||
     ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(permission => session.permissions.includes(permission));
-  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters;
+  const canAccessReferralLetters = canViewReferralLetters || canManageReferralLetters ||
+    session.role === 'manager' || session.permissions.includes('submit_insurance_claims');
   const existing = parsePatientArray(existingRaw, 'فهرست بیماران ذخیره‌شده');
   const incoming = parsePatientArray(incomingRaw, 'فهرست بیماران ارسالی');
   const staffRows = staffRaw === undefined || staffRaw === null
@@ -878,14 +877,9 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       else delete candidate.notes;
     }
     if (session.role !== 'manager' && !canAccessReferralLetters) {
-      const attemptedReferralChange = JSON.stringify(stable(patient.referralLetters)) !== JSON.stringify(stable(previous.referralLetters));
-      const canUpdateMaterials = session.permissions.includes('submit_insurance_claims');
-      const materialUpdates = canUpdateMaterials ? mergeReferralMaterialUpdates(previous.referralLetters, candidate.referralLetters) : null;
-      if (attemptedReferralChange && !materialUpdates) {
-        throw new Error('برای مشاهده و مدیریت معرفی‌نامه‌های این پرونده مجوز مشاهده معرفی‌نامه لازم است.');
-      }
-      if (materialUpdates) candidate.referralLetters = materialUpdates;
-      else if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
+      // Redacted referral fields are not instructions to erase or replace the
+      // authoritative history when the caller has no referral workflow grant.
+      if (Object.prototype.hasOwnProperty.call(previous, 'referralLetters')) candidate.referralLetters = previous.referralLetters;
       else delete candidate.referralLetters;
     }
 
@@ -1037,7 +1031,7 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
     if (demographicChanges && session.role !== 'manager' && !session.permissions.includes('edit_patients')) {
-      throw new Error('برای ویرایش اطلاعات اصلی پرونده مجوز مستقل ویرایش لازم است.');
+      throw new Error('برای ویرایش پرونده بیمار، مجوز مستقل ویرایش اطلاعات اصلی پرونده لازم است.');
     }
     if (medicalHistoryChanges && session.role !== 'manager' && !session.permissions.includes('edit_patient_medical_history')) {
       throw new Error('برای ویرایش سوابق پزشکی مجوز مستقل لازم است.');
@@ -1091,13 +1085,13 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
   }
   const hasCompletePatientCollection = session.role === 'manager' ||
     session.permissions.includes('view_patients');
+  const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
   for (const patient of existing) {
     if (incomingIds.has(patient.id)) continue;
-    if (hasCompletePatientCollection) {
+    if (hasCompletePatientCollection || hasDeleteGrant) {
       throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
     }
-    // Action-scoped and module-scoped users receive only the patient rows
-    // needed by their workflow. Preserve every omitted authoritative record.
+    // Scoped users submit partial projections; omitted rows are preserved.
     normalized.push(patient);
   }
   return JSON.stringify(normalized);
@@ -2175,7 +2169,10 @@ function sanitizeInsurerList(raw, session) {
   if (referenceOnly) {
     return JSON.stringify(insurers
       .filter(insurer => insurer.isActive === true)
-      .map(insurer => ({ id: insurer.id, name: insurer.name, isActive: true })));
+      .map(insurer => ({
+        id: insurer.id, name: insurer.name, isActive: true,
+        contractNumber: '', validityJalali: '',
+      })));
   }
 
   return JSON.stringify(insurers.map(insurer => ({
@@ -2326,7 +2323,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
-  const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
+  const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
   const canViewToday = canViewStandard || canOperateStandard;
   const operationOnly = !canViewStandard && canOperateStandard;
   const canViewFinancials = manager || permissions.has('view_financial_balance');
@@ -2388,7 +2385,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
     if (!previous) {
       validateTreatmentFinancialValues(next);
       if (!manager && !permissions.has('create_treatments')) {
-        throw new Error('برای ایجاد درمان مجوز مستقل لازم است.');
+        throw new Error('برای ثبت درمان، مجوز مستقل ایجاد درمان لازم است.');
       }
       if (next.serviceRole !== undefined && !['performed', 'insurance_claim'].includes(next.serviceRole)) {
         throw new Error('نوع نقش خدمت درمانی معتبر نیست.');
@@ -2397,7 +2394,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
         throw new Error('ردیف مالی بیمه باید به درمان اصلی متصل باشد.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
-          !manager && (!permissions.has('view_treatments') || !permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
+          !manager && (!permissions.has('view_insurance_only_treatments') || !permissions.has('create_insurance_only_treatments'))) {
         throw new Error('برای ثبت خدمت صرفاً بیمه‌ای مجوز مستقل لازم است.');
       }
       if (next.isInsuranceOnly === true && next.serviceRole !== 'insurance_claim' &&
@@ -2425,7 +2422,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
       if (changed.has(field)) throw new Error('هویت و ارتباط درمان ثبت‌شده قابل تغییر نیست.');
     }
     if (changed.has('isInsuranceOnly') && !manager &&
-        (!canViewStandard || !permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
+        (!permissions.has('view_insurance_only_treatments') || !permissions.has('edit_insurance_only_treatments'))) {
       throw new Error('برای تغییر وضعیت خدمت صرفاً بیمه‌ای مجوز مستقل ویرایش لازم است.');
     }
     if (changed.has('isInsuranceOnly') && (!next.insurerId || !next.referralLetterId || !next.insuranceClaimServiceName?.trim() ||
@@ -2605,10 +2602,10 @@ function getDeletedInstallmentReceiptDeltas(existingPaymentsRaw, incomingPayment
   const permissions = new Set(session?.permissions || []);
   const manager = session?.role === 'manager';
   const canAccessPayments = manager || permissions.has('access_payments_page');
-  const canDelete = manager || (canAccessPayments && permissions.has('delete_payments'));
-  const canViewAll = manager || (canAccessPayments && permissions.has('view_all_payments'));
-  const canViewToday = canAccessPayments &&
-    (canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
+  const canDelete = manager || permissions.has('delete_payments');
+  const canViewAll = manager || permissions.has('view_all_payments');
+  const canViewToday = manager || canViewAll || permissions.has('view_payments') ||
+    (canAccessPayments && ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
   const canSee = payment => canViewToday && (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   if (existingPlansRaw === undefined || incomingPlansRaw === undefined) {
     for (const [id, payment] of beforePayments) {
@@ -2688,9 +2685,9 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const canAccessPayments = manager || permissions.has('access_payments_page');
-  const canViewAll = manager || (canAccessPayments && permissions.has('view_all_payments'));
-  const canViewToday = canAccessPayments &&
-    (canViewAll || ['view_payments', 'edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
+  const canViewAll = manager || permissions.has('view_all_payments');
+  const canViewToday = manager || canViewAll || permissions.has('view_payments') ||
+    (canAccessPayments && ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
   const canSeeExistingPayment = payment => canViewToday &&
     (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');
@@ -3687,7 +3684,15 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
 function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
-  const can = permission => manager || permissions.has('manage_tariffs') || permissions.has(permission);
+  const servicePermissionByTariffOperation = {
+    create_tariffs: 'create_insurance_services',
+    edit_tariffs: 'edit_insurance_services',
+    delete_tariffs: 'delete_insurance_services',
+    approve_tariffs: 'approve_insurance_services',
+  };
+  const can = permission => manager || permissions.has('manage_tariffs') ||
+    permissions.has(permission) || Boolean(servicePermissionByTariffOperation[permission] &&
+      permissions.has(servicePermissionByTariffOperation[permission]));
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
