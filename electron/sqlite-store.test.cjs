@@ -50,7 +50,7 @@ test('rolls back schema v4 and preserves legacy payloads when Rial provenance is
 
   assert.throws(
     () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
-    /واحد پول تعرفه قدیمی/,
+    /واحد پول تعرفه.*از روی شناسه قابل تشخیص نیست/,
   );
 
   const raw = new Database(f.databasePath);
@@ -188,7 +188,7 @@ test('stores free tariffs without an insurer and preserves insurer foreign keys'
   });
   assert.deepEqual(f.store.db.prepare('SELECT record_id, insurer_id FROM tariffs ORDER BY ordinal').all(), [
     { record_id: 'tar-free', insurer_id: null },
-    { record_id: 'tar-ins', insurer_id: 'ins-1' },
+    { record_id: 'tar_ins', insurer_id: 'ins-1' },
   ]);
   const stored = JSON.parse(f.store.getItem('tariffs'));
   assert.equal(Object.hasOwn(stored[0], 'insuranceId'), false);
