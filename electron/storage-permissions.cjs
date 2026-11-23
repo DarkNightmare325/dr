@@ -14,7 +14,7 @@ const KEY_PERMISSIONS = Object.freeze({
   claims: { read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'view_accounting', 'create_treatments'], write: ['create_treatments', 'submit_insurance_claims', 'receive_insurance_payments', 'approve_insurance'] },
   insurance_receipts: { read: ['view_insurance', 'approve_insurance', 'receive_insurance_payments', 'view_accounting', 'settle_doctors', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'], write: ['receive_insurance_payments'] },
   expenses: { read: ['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'], write: ['manage_expenses', 'create_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses', 'create_payroll_payments', 'settle_doctors'] },
-  staff: { read: ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts', 'settle_doctors', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments', 'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments', 'view_reports', 'manage_discounts', 'select_doctors', 'select_assistants'], write: ['manage_staff', 'create_staff', 'edit_staff', 'delete_staff', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
+  staff: { read: ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts', 'settle_doctors', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'view_reports', 'manage_discounts', 'select_doctors', 'select_assistants'], write: ['manage_staff', 'create_staff', 'edit_staff', 'delete_staff', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
   shifts: { read: ['view_shifts', 'manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'], write: ['manage_shifts', 'create_shifts', 'edit_shifts', 'delete_shifts', 'approve_shifts'] },
   doctor_commission_payments: { read: ['settle_doctors', 'view_payroll'], write: ['settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
   doctor_payroll_payments: { read: ['view_payroll', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'manage_payroll_adjustments'], write: ['create_payroll_payments', 'settle_doctors'] },
@@ -72,7 +72,7 @@ const FORM_OPERATION_PERMISSIONS = Object.freeze({
   },
   claims: {
     read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'create_treatments'],
-    create: ['create_treatments', 'submit_insurance_claims'],
+    create: ['submit_insurance_claims'],
     update: ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments'],
     delete: [],
   },
@@ -239,7 +239,7 @@ function hasPatientWritePermission(session) {
   if (!hasPatientRecordContext(session)) return false;
 
   const demographics = p.has('view_patients') && p.has('edit_patients');
-  const medicalHistory = p.has('view_patient_medical_history') && p.has('edit_patient_medical_history');
+  const medicalHistory = p.has('edit_patient_medical_history');
   const dentalChart = p.has('view_dental_chart') && p.has('edit_dental_chart');
   const treatments = p.has('view_treatments') &&
     (p.has('edit_treatments') || p.has('delete_treatments') ||
