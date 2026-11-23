@@ -142,7 +142,10 @@ export async function encryptClinicBackup(backupJson: string, password: string):
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
   const parsedBackup = parseClinicBackup(backupJson);
-  if (!parsedBackup || parsedBackup.currencyUnit !== 'IRR') {
+  if (!parsedBackup) {
+    throw new Error('ساختار فایل پشتیبان معتبر نیست.');
+  }
+  if (parsedBackup.currencyUnit !== 'IRR') {
     throw new Error('فقط می‌توان از اطلاعاتی که واحد پول آن‌ها صریحاً ریال است نسخه جدید گرفت.');
   }
   const salt = crypto.getRandomValues(new Uint8Array(16));
