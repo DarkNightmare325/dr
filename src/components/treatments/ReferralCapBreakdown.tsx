@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, ArrowLeftRight, ShieldCheck } from 'lucide-react';
-import { formatToman, toPersianDigits } from '../../utils/jalali';
+import { formatRial, toPersianDigits } from '../../utils/jalali';
 
 interface ReferralCapBreakdownProps {
   capAmount: number; usedBefore: number; remainingBefore: number;
@@ -14,7 +14,7 @@ export const ReferralCapBreakdown: React.FC<ReferralCapBreakdownProps> = ({
   excessToPatient, patientShareBeforeCap, patientShare, discount, netPayable,
   letterNumber, compact = false,
 }) => {
-  const amount = (value: number) => `${formatToman(Math.max(0, Number.isFinite(value) ? value : 0))} ریال`;
+  const amount = (value: number) => `${formatRial(Math.max(0, Number.isFinite(value) ? value : 0))} ریال`;
   const metrics = [
     { label: 'سقف تعهد معرفی‌نامه', value: capAmount },
     { label: 'مصرف قبل از این خدمت', value: usedBefore },

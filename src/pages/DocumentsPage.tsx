@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
-import { toPersianDigits, toEnglishDigits, formatToman, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatRial, getCurrentJalaliDate, maskIranianNationalId } from '../utils/jalali';
 import { canPrintDocumentTemplate, canViewDocumentTemplate, hasPermission } from '../utils/authorization';
 import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 
@@ -345,9 +345,9 @@ export const DocumentsPage: React.FC = () => {
                       <td className="p-2 border border-slate-300 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="p-2 border border-slate-300 tabular-nums font-bold text-center"><ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
                       <td className="p-2 border border-slate-300 font-semibold">{t.serviceName}</td>
-                      <td className="p-2 border border-slate-300 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
-                      <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatToman(t.insuranceShare)} ریال</td>
-                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-slate-900">{formatToman(t.netPayable)} ریال</td>
+                      <td className="p-2 border border-slate-300 tabular-nums">{formatRial(t.grossAmount)} ریال</td>
+                      <td className="p-2 border border-slate-300 tabular-nums text-blue-700">{formatRial(t.insuranceShare)} ریال</td>
+                      <td className="p-2 border border-slate-300 tabular-nums font-bold text-slate-900">{formatRial(t.netPayable)} ریال</td>
                     </tr>
                   ))}
                 </tbody>
@@ -384,7 +384,7 @@ export const DocumentsPage: React.FC = () => {
                 ["نام بیمه‌شده اصلی", activePatient.organizationName || '—'],
                 ["کد ملی بیمار", canViewFullNationalId ? activePatient.nationalId : maskIranianNationalId(activePatient.nationalId)],
                 ["نام بیمه‌گذار", selectedInsurerId === 'all' || selectedInsurerId === 'free' ? '—' : selectedInsurer?.name || '—'],
-                ["سقف پوشش", selectedInsurerId !== 'free' && selectedInsurer?.capAmount != null ? `${formatToman(selectedInsurer.capAmount)} ریال` : '—'],
+                ["سقف پوشش", selectedInsurerId !== 'free' && selectedInsurer?.capAmount != null ? `${formatRial(selectedInsurer.capAmount)} ریال` : '—'],
                 ["نوع تعرفه", selectedInsurerId === 'all' ? 'تمام خدمات' : selectedInsurerId === 'free' ? 'تعرفه آزاد' : 'تعرفه قرارداد'],
                 ["شماره تماس بیمار", activePatient.mobile || activePatient.phone || '—'],
                 ["فرانشیز", insuranceFranchiseLabel],
@@ -424,9 +424,9 @@ export const DocumentsPage: React.FC = () => {
                     <td className="border border-black p-1 text-center">{toPersianDigits(treatment.dateJalali)}</td>
                     <td className="border border-black p-1">{insuranceReportServiceName(treatment)}</td>
                     <td className="border border-black p-1 text-center"><ToothNumberDisplay toothNumber={treatment.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /></td>
-                    <td className="border border-black p-1 text-center">{formatToman(treatment.grossAmount)} ریال</td>
-                    <td className="border border-black p-1 text-center">{formatToman(treatment.patientShare)} ریال</td>
-                    <td className="border border-black p-1 text-center">{formatToman(treatment.insuranceShare)} ریال</td>
+                    <td className="border border-black p-1 text-center">{formatRial(treatment.grossAmount)} ریال</td>
+                    <td className="border border-black p-1 text-center">{formatRial(treatment.patientShare)} ریال</td>
+                    <td className="border border-black p-1 text-center">{formatRial(treatment.insuranceShare)} ریال</td>
                     <td className="border border-black p-1" />
                   </tr>
                 ))}
@@ -439,9 +439,9 @@ export const DocumentsPage: React.FC = () => {
                 )}
                 <tr className="h-9 font-bold">
                   <td colSpan={4} className="border border-black p-2">جمع کل:</td>
-                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.gross)} ریال</td>
-                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.patient)} ریال</td>
-                  <td className="border border-black p-2 text-center">{formatToman(insuranceReportTotals.insurance)} ریال</td>
+                  <td className="border border-black p-2 text-center">{formatRial(insuranceReportTotals.gross)} ریال</td>
+                  <td className="border border-black p-2 text-center">{formatRial(insuranceReportTotals.patient)} ریال</td>
+                  <td className="border border-black p-2 text-center">{formatRial(insuranceReportTotals.insurance)} ریال</td>
                   <td className="border border-black p-2" />
                 </tr>
               </tbody>
@@ -492,7 +492,7 @@ export const DocumentsPage: React.FC = () => {
                       <td className="border border-slate-300 p-2 tabular-nums">{toPersianDigits(treatment.letterOfIntroDateJalali || '—')}</td>
                       <td className="border border-slate-300 p-2 tabular-nums">{treatment.insurancePolicyNumber || '—'}</td>
                       <td className="border border-slate-300 p-2 font-semibold">{treatment.serviceName}</td>
-                      <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatToman(treatment.insuranceClaimBaseAmount ?? treatment.insuranceShare)} ریال</td>
+                      <td className="border border-slate-300 p-2 tabular-nums font-bold">{formatRial(treatment.insuranceClaimBaseAmount ?? treatment.insuranceShare)} ریال</td>
                     </tr>
                   ))}
                   {patientInsuranceTreatments.length === 0 && <tr><td colSpan={8} className="border border-slate-300 p-6 text-center text-slate-500">برای این بیمار خدمت بیمه‌ای ثبت نشده است.</td></tr>}
@@ -548,9 +548,9 @@ export const DocumentsPage: React.FC = () => {
                           </label>
                           <span className="hidden print:block print-only">{toPersianDigits(insuranceDischargeDates[row.key] || row.claims.map((claim) => insuranceDischargeDates[claim.id]).find(Boolean) || '—')}</span>
                         </td>
-                        <td className="border border-black px-1">{toPersianDigits(formatToman(row.grossAmount))}</td>
+                        <td className="border border-black px-1">{toPersianDigits(formatRial(row.grossAmount))}</td>
                         <td className="border border-black px-1">{toPersianDigits(row.franchiseLabel)}</td>
-                        <td className="border border-black px-1">{toPersianDigits(formatToman(row.insuranceAmount))}</td>
+                        <td className="border border-black px-1">{toPersianDigits(formatRial(row.insuranceAmount))}</td>
                         <td className="border border-black px-1">&nbsp;</td>
                       </tr>
                     ))}

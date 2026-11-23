@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import type { TariffItem } from '../../types';
-import { formatToman } from '../../utils/jalali';
+import { formatRial } from '../../utils/jalali';
 
 interface TariffSearchPickerProps {
   options: TariffItem[];
@@ -131,7 +131,7 @@ export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {amount !== null && amount !== undefined && amount > 0 && (
-                    <span className="whitespace-nowrap text-[10px] tabular-nums text-[#A8D4FF]">{formatToman(amount)} ریال</span>
+                    <span className="whitespace-nowrap text-[10px] tabular-nums text-[#A8D4FF]">{formatRial(amount)} ریال</span>
                   )}
                   {active && <Check size={14} className="text-[#59A7F5]" />}
                 </span>

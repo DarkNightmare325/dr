@@ -28,7 +28,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { canViewPatientAccountBalances as hasPatientBalanceVisibility, hasPermission } from '../utils/authorization';
 import { Patient, TreatmentRecord, PaymentRecord } from '../types';
-import { toPersianDigits, toEnglishDigits, formatToman, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseCurrencyNumber } from '../utils/jalali';
+import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseRialInput } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
 import { createRecordId } from '../utils/ids';
@@ -221,7 +221,7 @@ export const PatientsPage: React.FC = () => {
     const franchisePercent = hasFranchiseDraft ? Number(referralFranchiseDrafts[letterId]) : existingLetter.franchisePercent;
     const capDraft = hasCapDraft ? referralCapDrafts[letterId].trim() : undefined;
     const insuranceCapAmount = hasCapDraft
-      ? (capDraft ? parseCurrencyNumber(capDraft) : undefined)
+      ? (capDraft ? parseRialInput(capDraft) : undefined)
       : existingLetter.insuranceCapAmount;
     const franchiseChanged = franchisePercent !== existingLetter.franchisePercent;
     const capChanged = insuranceCapAmount !== existingLetter.insuranceCapAmount;
@@ -268,7 +268,7 @@ export const PatientsPage: React.FC = () => {
     const number = newReferralNumber.trim();
     const dateJalali = toEnglishDigits(newReferralDate.trim());
     const franchisePercent = Number(newReferralFranchisePercent);
-    const insuranceCapAmount = parseCurrencyNumber(newReferralCapAmount);
+    const insuranceCapAmount = parseRialInput(newReferralCapAmount);
     if (!insurer || !number || !isValidJalaliDate(dateJalali) || !newReferralFranchisePercent.trim() ||
         !Number.isFinite(franchisePercent) || franchisePercent < 0 || franchisePercent > 100 ||
         !Number.isSafeInteger(insuranceCapAmount) || insuranceCapAmount <= 0) {
@@ -524,8 +524,8 @@ export const PatientsPage: React.FC = () => {
       ...(currentUser?.role !== 'receptionist' && hasPermission(currentUser, 'view_insurance_only_treatments') && hasPermission(currentUser, 'edit_insurance_only_treatments') && editingTreatment.insurerId && editingTreatment.referralLetterId && editingTreatment.insuranceClaimServiceName && editingTreatment.insuranceClaimServiceCode && !editingTreatment.isFreeByZeroFranchise ? { isInsuranceOnly: treatmentEditForm.isInsuranceOnly } : {}),
     };
     if (canEditTreatmentFinancials && !editingTreatment.insurerId && !editingTreatment.isFreeByZeroFranchise && !editingTreatment.isInsuranceOnly && !editingTreatment.insuranceClaimBaseAmount) {
-      updates.grossAmount = parseCurrencyNumber(treatmentEditForm.grossAmount);
-      updates.discount = parseCurrencyNumber(treatmentEditForm.discount);
+      updates.grossAmount = parseRialInput(treatmentEditForm.grossAmount);
+      updates.discount = parseRialInput(treatmentEditForm.discount);
       updates.discountReason = treatmentEditForm.discountReason.trim();
     }
     if (!updateTreatment(editingTreatment.id, updates)) { alert('ویرایش درمان انجام نشد؛ مجوزها، تاریخ، مبلغ و اطلاعات پزشک را بررسی کنید.'); return; }
@@ -547,11 +547,11 @@ export const PatientsPage: React.FC = () => {
   const savePatientPaymentEdit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!editingPatientPayment) return;
-    const netAmount = parseCurrencyNumber(patientPaymentEditForm.netAmount);
+    const netAmount = parseRialInput(patientPaymentEditForm.netAmount);
     const saved = updatePayment(editingPatientPayment.id, {
       netAmount, grossAmount: netAmount + editingPatientPayment.discount,
-      cashAmount: parseCurrencyNumber(patientPaymentEditForm.cashAmount),
-      cardAmount: parseCurrencyNumber(patientPaymentEditForm.cardAmount),
+      cashAmount: parseRialInput(patientPaymentEditForm.cashAmount),
+      cardAmount: parseRialInput(patientPaymentEditForm.cardAmount),
       paymentMethod: patientPaymentEditForm.paymentMethod.trim(), trackingNumber: patientPaymentEditForm.trackingNumber.trim(),
       dateJalali: toEnglishDigits(patientPaymentEditForm.dateJalali.trim()), time: toEnglishDigits(patientPaymentEditForm.time.trim()),
       notes: patientPaymentEditForm.notes.trim(),
@@ -722,9 +722,9 @@ export const PatientsPage: React.FC = () => {
                     {canViewPatientBalances && (
                       <td className="py-3 tabular-nums font-bold">
                         {p.balance > 0 ? (
-                          <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
+                          <span className="text-[#EF5B6B]">{formatRial(p.balance)} ریال بدهکار</span>
                         ) : p.balance < 0 ? (
-                          <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ریال بستانکار</span>
+                          <span className="text-[#2EC4A6]">{formatRial(Math.abs(p.balance))} ریال بستانکار</span>
                         ) : (
                           <span className="text-[#85869A]">تسویه</span>
                         )}
@@ -835,9 +835,9 @@ export const PatientsPage: React.FC = () => {
                           {canViewPatientBalances && (
                             <td className="py-3 tabular-nums font-bold">
                               {p.balance > 0 ? (
-                                <span className="text-[#EF5B6B]">{formatToman(p.balance)} ریال بدهکار</span>
+                                <span className="text-[#EF5B6B]">{formatRial(p.balance)} ریال بدهکار</span>
                               ) : p.balance < 0 ? (
-                                <span className="text-[#2EC4A6]">{formatToman(Math.abs(p.balance))} ریال بستانکار</span>
+                                <span className="text-[#2EC4A6]">{formatRial(Math.abs(p.balance))} ریال بستانکار</span>
                               ) : (
                                 <span className="text-[#85869A]">تسویه</span>
                               )}
@@ -950,10 +950,10 @@ export const PatientsPage: React.FC = () => {
                 {canViewPatientBalances && (
                   <>
                     <span>مانده حساب: <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
-                      {formatToman(activePatient.balance)} ریال
+                      {formatRial(activePatient.balance)} ریال
                     </span></span>
                     <span>مانده اقساط: <span className="font-semibold tabular-nums text-[#D2D3DE]">
-                      {formatToman(activePatient.installmentBalance || 0)} ریال
+                      {formatRial(activePatient.installmentBalance || 0)} ریال
                     </span></span>
                   </>
                 )}
@@ -1153,7 +1153,7 @@ export const PatientsPage: React.FC = () => {
                     const franchiseChanged = hasUnsavedFranchise && franchiseDraft !== (letter.franchisePercent == null ? '' : String(letter.franchisePercent));
                     const capDraft = referralCapDrafts[letter.id] ?? (letter.insuranceCapAmount == null ? '' : String(letter.insuranceCapAmount));
                     const hasUnsavedCap = Object.prototype.hasOwnProperty.call(referralCapDrafts, letter.id);
-                    const capDraftAmount = capDraft.trim() ? parseCurrencyNumber(capDraft) : undefined;
+                    const capDraftAmount = capDraft.trim() ? parseRialInput(capDraft) : undefined;
                     const capChanged = hasUnsavedCap && capDraftAmount !== letter.insuranceCapAmount;
                     return (
                       <div key={letter.id} className={`print-surface patient-referral-letter-print-${index} grid grid-cols-1 gap-3 rounded-xl border p-3.5 transition-colors md:grid-cols-[minmax(0,1fr)_480px] md:items-center ${isLatest ? 'border-[#59A7F5]/35 bg-[#2B2D39]/50' : 'border-[#373845] bg-[#191A23]'}`}>
@@ -1169,7 +1169,7 @@ export const PatientsPage: React.FC = () => {
                             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#A6A5B5]">
                               <span>شماره: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.number)}</strong></span>
                               <span>تاریخ: <strong className="font-semibold text-[#D4D2DE]">{toPersianDigits(letter.dateJalali)}</strong></span>
-                              <span>سقف تعهد: <strong className="font-semibold text-[#D4D2DE]">{letter.insuranceCapAmount != null ? `${formatToman(letter.insuranceCapAmount)} ریال` : 'برای سوابق قدیمی ثبت نشده'}</strong></span>
+                              <span>سقف تعهد: <strong className="font-semibold text-[#D4D2DE]">{letter.insuranceCapAmount != null ? `${formatRial(letter.insuranceCapAmount)} ریال` : 'برای سوابق قدیمی ثبت نشده'}</strong></span>
                             </div>
                             {(canPrintReferralLetters || canDeleteReferralLetters) && (
                               <div className="no-print mt-2 flex flex-wrap gap-2">
@@ -1331,10 +1331,10 @@ export const PatientsPage: React.FC = () => {
                           <td className="py-2.5">{isInsuranceService ? (t.insuranceName || '—') : '—'}</td>
                         </>
                       )}
-                      {canViewFinance && <td className="py-2.5 tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.grossAmount)} ریال`}</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.insuranceShare)} ریال`}</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatToman(t.netPayable)} ریال`}</td>}
-                      {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatToman(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
+                      {canViewFinance && <td className="py-2.5 tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatRial(t.grossAmount)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#59A7F5] tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatRial(t.insuranceShare)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{t.serviceRole === 'insurance_claim' ? '—' : `${formatRial(t.netPayable)} ریال`}</td>}
+                      {canViewFinance && <td className="py-2.5 text-[#B9B8C8] font-semibold tabular-nums">{t.serviceRole === 'insurance_claim' ? `${formatRial(t.insuranceClaimBaseAmount ?? 0)} ریال` : '—'}</td>}
                       {(canEditTreatmentRecord || canDeleteTreatments) && <td className="py-2.5"><div className="flex items-center gap-2">{canEditTreatmentRecord && <button type="button" onClick={() => beginEditTreatment(t)} className="rounded-lg p-1.5 text-[#59A7F5] hover:bg-[#343644]" title="ویرایش درمان"><Pencil size={14} /></button>}{canDeleteTreatments && (!isProtectedTreatment || currentUser?.role === 'manager') && t.serviceRole !== 'insurance_claim' && <button type="button" onClick={() => handleDeleteTreatment(t)} className="rounded-lg p-1.5 text-[#EF7B86] hover:bg-[#3A2930]" title="حذف درمان"><Trash2 size={14} /></button>}</div></td>}
                     </tr>
                     );
@@ -1372,7 +1372,7 @@ export const PatientsPage: React.FC = () => {
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 font-medium text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-2.5 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
-                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
+                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatRial(p.netAmount)} ریال</td>
                       <td className="py-2.5 text-[#B9B8C8]">{p.paymentMethod}</td>
                       <td className="py-2.5 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
                       <td className="py-2.5 text-[#F4F3F8]">{p.createdBy}</td>
@@ -1406,7 +1406,7 @@ export const PatientsPage: React.FC = () => {
       {editingPatientPayment && (
         <div className="fixed inset-0 z-[96] flex items-center justify-center bg-black/70 p-4">
           <form onSubmit={savePatientPaymentEdit} dir="rtl" className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[#3D4050] bg-[#242631] p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[#30323E] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش رسید شماره {toPersianDigits(editingPatientPayment.receiptNumber)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{editingPatientPayment.patientName} · تخفیف ثابت: {formatToman(editingPatientPayment.discount)} ریال</p></div><button type="button" onClick={() => setEditingPatientPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن">×</button></div>
+            <div className="flex items-center justify-between border-b border-[#30323E] pb-3"><div><h3 className="text-sm font-bold text-[#F4F3F8]">ویرایش رسید شماره {toPersianDigits(editingPatientPayment.receiptNumber)}</h3><p className="mt-1 text-[11px] text-[#85869A]">{editingPatientPayment.patientName} · تخفیف ثابت: {formatRial(editingPatientPayment.discount)} ریال</p></div><button type="button" onClick={() => setEditingPatientPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن">×</button></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs text-[#B9B8C8]">مبلغ خالص (ریال)<input required inputMode="numeric" value={patientPaymentEditForm.netAmount} onChange={e => setPatientPaymentEditForm(v => ({ ...v, netAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>
               <label className="text-xs text-[#B9B8C8]">مبلغ نقدی (ریال)<input required inputMode="numeric" value={patientPaymentEditForm.cashAmount} onChange={e => setPatientPaymentEditForm(v => ({ ...v, cashAmount: formatCurrencyWithCommas(e.target.value) }))} className="mt-1 h-10 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-3 text-sm text-[#F4F3F8]" /></label>

@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
-import { formatToman, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseCurrencyNumber, formatCurrencyWithCommas } from '../utils/jalali';
+import { formatRial, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseRialInput, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
 import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
 import { canViewAllInstallments, canViewInsuranceWorklist, hasPermission } from '../utils/authorization';
@@ -155,7 +155,7 @@ export const AccountingPage: React.FC = () => {
 
   const handleAddExpenseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = parseCurrencyNumber(expenseAmount);
+    const amount = parseRialInput(expenseAmount);
     if (!amount || amount <= 0) {
       alert('لطفاً مبلغ هزینه را وارد کنید.');
       return;
@@ -304,7 +304,7 @@ export const AccountingPage: React.FC = () => {
             <span className="font-bold text-[#F4F3F8] text-sm">{activePatient.firstName} {activePatient.lastName}</span>
             <span className="text-[#85869A]">پرونده {toPersianDigits(activePatient.fileNumber)}</span>
             <span className={`font-semibold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
-              مانده حساب: {formatToman(activePatient.balance)} ریال
+              مانده حساب: {formatRial(activePatient.balance)} ریال
             </span>
           </div>
           <button
@@ -394,28 +394,28 @@ export const AccountingPage: React.FC = () => {
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مجموع دریافتی کل مطب</span>
               <div className="text-xl font-bold text-[#2EC4A6] mt-1 tabular-nums">
-                {formatToman(totalRevenue)} ریال
+                {formatRial(totalRevenue)} ریال
               </div>
             </div>
 
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مجموع هزینه‌های جاری</span>
               <div className="text-xl font-bold text-[#EF5B6B] mt-1 tabular-nums">
-                {formatToman(totalExpenses)} ریال
+                {formatRial(totalExpenses)} ریال
               </div>
             </div>
 
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">سود خالص عملیاتی</span>
               <div className="text-xl font-bold text-[#59A7F5] mt-1 tabular-nums">
-                {formatToman(netProfit)} ریال
+                {formatRial(netProfit)} ریال
               </div>
             </div>
 
             {canViewFinancialBalance && <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">طلب از بیماران (بدهکاران)</span>
               <div className="text-xl font-bold text-[#F5B544] mt-1 tabular-nums">
-                {formatToman(totalPatientDebt)} ریال
+                {formatRial(totalPatientDebt)} ریال
               </div>
             </div>}
           </div>
@@ -448,7 +448,7 @@ export const AccountingPage: React.FC = () => {
                       <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
                       <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)}</td>
                       <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
-                      <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)}</td>
+                      <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatRial(p.netAmount)}</td>
                       <td className="py-3 text-[#85869A]">{p.createdBy}</td>
                     </tr>
                   ))}
@@ -467,7 +467,7 @@ export const AccountingPage: React.FC = () => {
               گردش حساب پرونده {activePatient.firstName} {activePatient.lastName} ({toPersianDigits(activePatient.fileNumber)})
             </h3>
             <span className="text-xs text-[#2EC4A6] font-bold">
-              مانده جاری: {formatToman(activePatient.balance)} ریال
+              مانده جاری: {formatRial(activePatient.balance)} ریال
             </span>
           </div>
 
@@ -489,7 +489,7 @@ export const AccountingPage: React.FC = () => {
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
                       <td className="py-2.5 font-medium text-[#F4F3F8]">{t.serviceName} (دندان <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} />)</td>
-                      <td className="py-2.5 text-[#EF5B6B] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>
+                      <td className="py-2.5 text-[#EF5B6B] font-bold tabular-nums">{formatRial(t.netPayable)} ریال</td>
                       <td className="py-2.5 text-[#85869A]">—</td>
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                     </tr>
@@ -501,7 +501,7 @@ export const AccountingPage: React.FC = () => {
                       <td className="py-2.5 tabular-nums">{toPersianDigits(p.dateJalali)}</td>
                       <td className="py-2.5 font-medium text-[#2EC4A6]">پرداخت وجه ({p.paymentMethod}) - رسید {toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-2.5 text-[#85869A]">—</td>
-                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
+                      <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatRial(p.netAmount)} ریال</td>
                       <td className="py-2.5 text-[#B9B8C8]">—</td>
                     </tr>
                   ))}
@@ -551,7 +551,7 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 font-semibold text-[#59A7F5]">{e.category}</td>
                     <td className="py-3 text-[#F4F3F8]">{e.description}</td>
                     <td className="py-3 text-[#B9B8C8]">{e.method}</td>
-                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(e.amount)} ریال</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatRial(e.amount)} ریال</td>
                     <td className="py-3 text-[#85869A]">{e.createdBy}</td>
                   </tr>
                 ))}
@@ -568,7 +568,7 @@ export const AccountingPage: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">فهرست بیماران دارای بدهی معوق</h3>
             <span className="text-xs text-[#EF5B6B] font-bold">
-              مجموع مطالبات از بیماران: {formatToman(totalPatientDebt)} ریال
+              مجموع مطالبات از بیماران: {formatRial(totalPatientDebt)} ریال
             </span>
           </div>
 
@@ -593,7 +593,7 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
                     <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
-                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(p.balance)} ریال</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatRial(p.balance)} ریال</td>
                     <td className="py-3 text-center">
                       <button
                         onClick={() => {
@@ -676,23 +676,23 @@ export const AccountingPage: React.FC = () => {
               const carry={free:Math.max(0,due.free-Math.max(0,currentAccrued.free-paidBucket('free'))),franchise:Math.max(0,due.franchise-Math.max(0,currentAccrued.franchise-paidBucket('franchise'))),insurance:Math.max(0,due.insurance-Math.max(0,currentAccrued.insurance-paidBucket('insurance')))};
               const draft=(bucket:'free'|'franchise'|'insurance')=>doctorPayrollDrafts[doctor.id+':'+bucket]||'';
               const saveSettings=()=>{const next={free:Number(settings.free),franchise:Number(settings.franchise),insurance:Number(settings.insurance)};if(Object.values(next).some((v)=>!Number.isInteger(v)||v<0||v>100)){alert('درصدها باید بین صفر تا صد باشند.');return;}if(!updateStaff(doctor.id,{doctorCommissionRates:next,doctorCommissionRate:next.free,insuranceCommissionBasis:settings.basis,doctorCommissionSchedules:{free:settings.freeSchedule,franchise:settings.franchiseSchedule,insurance:settings.insuranceSchedule}})){alert('ذخیره درصدها انجام نشد.');}};
-              const savePayment=()=>{const allocations=(['free','franchise','insurance'] as const).map((bucket)=>({bucket,amount:parseCurrencyNumber(draft(bucket))})).filter((x)=>x.amount>0);if(!allocations.length||allocations.some((x)=>x.amount>due[x.bucket])){alert('مبلغ هر سهم باید مثبت و حداکثر برابر مانده همان سهم باشد.');return;}const method=doctorPayrollMethods[doctor.id]||commissionPaymentMethods[0]||'';const purpose=(doctorPayrollPurposes[doctor.id]||'').trim();if(!purpose||!method){alert('روش پرداخت و شرح پرداخت الزامی است.');return;}if(!addDoctorPayrollPayment(doctor.id,commissionMonth,allocations,method,purpose)){alert('پرداخت ثبت نشد؛ ترتیب ماه‌ها، مجوز و روز کاری را بررسی کنید.');return;}setDoctorPayrollDrafts((p)=>({...p,[doctor.id+':free']:'',[doctor.id+':franchise']:'',[doctor.id+':insurance']:''}));setDoctorPayrollPurposes((p)=>({...p,[doctor.id]:''}));};
+              const savePayment=()=>{const allocations=(['free','franchise','insurance'] as const).map((bucket)=>({bucket,amount:parseRialInput(draft(bucket))})).filter((x)=>x.amount>0);if(!allocations.length||allocations.some((x)=>x.amount>due[x.bucket])){alert('مبلغ هر سهم باید مثبت و حداکثر برابر مانده همان سهم باشد.');return;}const method=doctorPayrollMethods[doctor.id]||commissionPaymentMethods[0]||'';const purpose=(doctorPayrollPurposes[doctor.id]||'').trim();if(!purpose||!method){alert('روش پرداخت و شرح پرداخت الزامی است.');return;}if(!addDoctorPayrollPayment(doctor.id,commissionMonth,allocations,method,purpose)){alert('پرداخت ثبت نشد؛ ترتیب ماه‌ها، مجوز و روز کاری را بررسی کنید.');return;}setDoctorPayrollDrafts((p)=>({...p,[doctor.id+':free']:'',[doctor.id+':franchise']:'',[doctor.id+':insurance']:''}));setDoctorPayrollPurposes((p)=>({...p,[doctor.id]:''}));};
               return <article key={doctor.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3">
                 <h4 className="font-bold text-[#F4F3F8]">{doctor.fullName}</h4>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">{(['free','franchise','insurance'] as const).map((bucket)=><label key={bucket} className="text-xs text-[#B9B8C8]">{bucket==='free'?'درصد خدمات آزاد':bucket==='franchise'?'درصد فرانشیز':'درصد سهم بیمه'}<input type="number" min="0" max="100" disabled={!canManageDoctorPayrollSettings} value={settings[bucket]} onChange={(e)=>setDoctorSettingsDrafts((p)=>({...p,[doctor.id]:{...settings,[bucket]:e.target.value}}))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]" /></label>)}</div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">{(['freeSchedule','franchiseSchedule','insuranceSchedule'] as const).map((key)=><label key={key} className="text-xs text-[#B9B8C8]">{key==='freeSchedule'?'دوره خدمات آزاد':key==='franchiseSchedule'?'دوره فرانشیز':'دوره سهم بیمه'}<select disabled={!canManageDoctorPayrollSettings} value={settings[key]} onChange={(e)=>setDoctorSettingsDrafts((p)=>({...p,[doctor.id]:{...settings,[key]:e.target.value as 'monthly'|'quarterly'}}))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]"><option value="monthly">ماهانه</option><option value="quarterly">هر سه ماه</option></select></label>)}</div>
                 <label className="text-xs text-[#B9B8C8]">مبنای کارانه بیمه<select disabled={!canManageDoctorPayrollSettings} value={settings.basis} onChange={(e)=>setDoctorSettingsDrafts((p)=>({...p,[doctor.id]:{...settings,basis:e.target.value as 'receipts'|'services'}}))} className="mr-2 h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[#F4F3F8]"><option value="receipts">بر اساس وصول واقعی بیمه</option><option value="services">بر اساس خدمات انجام‌شده</option></select></label>
                 {canManageDoctorPayrollSettings&&<button type="button" onClick={saveSettings} className="h-9 rounded-lg bg-[#59A7F5] px-4 text-xs font-bold text-white">ذخیره درصدها</button>}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">{(['free','franchise','insurance'] as const).map((bucket)=><div key={bucket} className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">{bucket==='free'?'خدمات آزاد':bucket==='franchise'?'فرانشیز':'سهم بیمه'}</span><b className="block text-[#F4F3F8]">{formatToman(bucket==='free'?freeBase:bucket==='franchise'?franchiseBase:insuranceBase)} ریال</b><small className="block text-[#F5B544]">تخفیف کامل این سهم: {formatToman(currentDiscounts[bucket])} ریال</small><small className="block text-[#2EC4A6]">کارانه ماه پس از تخفیف: {formatToman(currentAccrued[bucket])} ریال</small><span className="block text-[#2EC4A6]">مانده کل: {formatToman(due[bucket])} ریال</span><small className="block text-[#F5B544]">انتقالی از قبل: {formatToman(carry[bucket])} ریال</small><small className="block text-[#85869A]">پرداخت این ماه: {formatToman(paidBucket(bucket))} ریال</small></div>)}</div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">{(['free','franchise','insurance'] as const).map((bucket)=><div key={bucket} className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">{bucket==='free'?'خدمات آزاد':bucket==='franchise'?'فرانشیز':'سهم بیمه'}</span><b className="block text-[#F4F3F8]">{formatRial(bucket==='free'?freeBase:bucket==='franchise'?franchiseBase:insuranceBase)} ریال</b><small className="block text-[#F5B544]">تخفیف کامل این سهم: {formatRial(currentDiscounts[bucket])} ریال</small><small className="block text-[#2EC4A6]">کارانه ماه پس از تخفیف: {formatRial(currentAccrued[bucket])} ریال</small><span className="block text-[#2EC4A6]">مانده کل: {formatRial(due[bucket])} ریال</span><small className="block text-[#F5B544]">انتقالی از قبل: {formatRial(carry[bucket])} ریال</small><small className="block text-[#85869A]">پرداخت این ماه: {formatRial(paidBucket(bucket))} ریال</small></div>)}</div>
                 {canSettleDoctorCommissions&&<div className="space-y-2 rounded-lg border border-[#3D4050] p-3"><h5 className="text-xs font-bold text-[#F4F3F8]">ثبت پرداخت · تاریخ سیستمی {toPersianDigits(getCurrentJalaliDate())}</h5><div className="grid grid-cols-1 md:grid-cols-3 gap-2">{(['free','franchise','insurance'] as const).map((bucket)=><input key={bucket} value={draft(bucket)} onChange={(e)=>setDoctorPayrollDrafts((p)=>({...p,[doctor.id+':'+bucket]:formatCurrencyWithCommas(e.target.value)}))} placeholder={(bucket==='free'?'مبلغ آزاد':bucket==='franchise'?'مبلغ فرانشیز':'مبلغ بیمه')+' (ریال)'} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]" />)}</div><div className="grid grid-cols-1 md:grid-cols-3 gap-2"><select value={doctorPayrollMethods[doctor.id]||commissionPaymentMethods[0]||''} onChange={(e)=>setDoctorPayrollMethods((p)=>({...p,[doctor.id]:e.target.value}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">{commissionPaymentMethods.map((m)=><option key={m} value={m}>{m}</option>)}</select><input value={doctorPayrollPurposes[doctor.id]||''} onChange={(e)=>setDoctorPayrollPurposes((p)=>({...p,[doctor.id]:e.target.value}))} placeholder="شرح پرداخت / بابت چه چیزی؟" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] md:col-span-2" /></div><button type="button" onClick={savePayment} className="h-9 rounded-lg bg-[#2EC4A6] px-4 text-xs font-bold text-[#171821]">ثبت پرداخت</button></div>}
-                <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ خدمت</th><th>بیمار</th><th>خدمت</th><th>نوع سهم</th><th>مبلغ مبنا</th><th>تخفیف</th></tr></thead><tbody>{[...freeRows.map((t)=>({...t,payBucket:'خدمات آزاد',base:t.grossAmount||t.patientShare||0})),...franchiseRows.map((t)=>({...t,payBucket:'فرانشیز',base:t.franchiseAmount||0})),...insuranceRows.filter((t)=>(t.insuranceShare||0)>0).map((t)=>({...t,payBucket:'سهم بیمه',base:t.insuranceShare||0}))].map((t)=><tr key={t.id} className="border-b border-[#30323E]"><td className="py-2">{toPersianDigits(t.dateJalali)}</td><td>{t.patientName}</td><td>{t.serviceName}</td><td>{t.payBucket}</td><td>{formatToman(t.base)}</td><td>{formatToman(t.discount||0)}</td></tr>)}</tbody></table></div>
-                {canManagePayrollAdjustments && <div className="space-y-2 rounded-lg border border-[#3D4050] p-3"><h5 className="text-xs font-bold text-[#F4F3F8]">جریمه و تشویقی پزشک</h5><div className="grid grid-cols-1 md:grid-cols-3 gap-2"><select value={doctorAdjustmentDrafts[doctor.id]?.kind||'fine'} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:e.target.value as 'fine'|'bonus',amount:p[doctor.id]?.amount||'',reason:p[doctor.id]?.reason||''}}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"><option value="fine">جریمه</option><option value="bonus">تشویقی</option></select><input value={doctorAdjustmentDrafts[doctor.id]?.amount||''} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:p[doctor.id]?.kind||'fine',amount:formatCurrencyWithCommas(e.target.value),reason:p[doctor.id]?.reason||''}}))} placeholder="مبلغ (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><input value={doctorAdjustmentDrafts[doctor.id]?.reason||''} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:p[doctor.id]?.kind||'fine',amount:p[doctor.id]?.amount||'',reason:e.target.value}}))} placeholder="دلیل" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/></div>{canManagePayrollAdjustments&&<button type="button" onClick={()=>{const draft=doctorAdjustmentDrafts[doctor.id]||{kind:'fine' as const,amount:'',reason:''};const amount=parseCurrencyNumber(draft.amount);if(amount<=0||!draft.reason.trim()){alert('مبلغ و دلیل جریمه یا تشویقی الزامی است.');return;}if(!addPayrollAdjustment(doctor.id,{category:draft.kind,direction:draft.kind==='fine'?'deduction':'addition',dateJalali:getCurrentJalaliDate(),amount,reason:draft.reason.trim(),deductFromSalary:true})){alert('ثبت قلم حقوقی انجام نشد.');return;}setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:'fine',amount:'',reason:''}}));}} className="h-9 rounded-lg bg-[#59A7F5] px-3 text-xs font-bold text-white">ثبت جریمه / تشویقی</button>}
-                <div className="text-xs text-[#B9B8C8]">{(doctor.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(commissionMonth)).map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.direction==='addition'?'تشویقی':'جریمه'} · {item.reason} · {formatToman(item.amount)} ریال</p>)}</div></div>}
-                <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ</th><th>سهم‌ها و مبالغ</th><th>روش</th><th>شرح</th></tr></thead><tbody>{paid.map((p)=><tr key={p.id} className="border-b border-[#30323E]"><td className="py-2">{toPersianDigits(p.paidAtJalali)}</td><td>{p.allocations.map((x)=>(x.bucket==='free'?'آزاد':x.bucket==='franchise'?'فرانشیز':'بیمه')+' '+formatToman(x.amount)).join(' · ')}</td><td>{p.method}</td><td>{p.purpose}</td></tr>)}</tbody></table></div>
+                <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ خدمت</th><th>بیمار</th><th>خدمت</th><th>نوع سهم</th><th>مبلغ مبنا</th><th>تخفیف</th></tr></thead><tbody>{[...freeRows.map((t)=>({...t,payBucket:'خدمات آزاد',base:t.grossAmount||t.patientShare||0})),...franchiseRows.map((t)=>({...t,payBucket:'فرانشیز',base:t.franchiseAmount||0})),...insuranceRows.filter((t)=>(t.insuranceShare||0)>0).map((t)=>({...t,payBucket:'سهم بیمه',base:t.insuranceShare||0}))].map((t)=><tr key={t.id} className="border-b border-[#30323E]"><td className="py-2">{toPersianDigits(t.dateJalali)}</td><td>{t.patientName}</td><td>{t.serviceName}</td><td>{t.payBucket}</td><td>{formatRial(t.base)}</td><td>{formatRial(t.discount||0)}</td></tr>)}</tbody></table></div>
+                {canManagePayrollAdjustments && <div className="space-y-2 rounded-lg border border-[#3D4050] p-3"><h5 className="text-xs font-bold text-[#F4F3F8]">جریمه و تشویقی پزشک</h5><div className="grid grid-cols-1 md:grid-cols-3 gap-2"><select value={doctorAdjustmentDrafts[doctor.id]?.kind||'fine'} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:e.target.value as 'fine'|'bonus',amount:p[doctor.id]?.amount||'',reason:p[doctor.id]?.reason||''}}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"><option value="fine">جریمه</option><option value="bonus">تشویقی</option></select><input value={doctorAdjustmentDrafts[doctor.id]?.amount||''} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:p[doctor.id]?.kind||'fine',amount:formatCurrencyWithCommas(e.target.value),reason:p[doctor.id]?.reason||''}}))} placeholder="مبلغ (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><input value={doctorAdjustmentDrafts[doctor.id]?.reason||''} onChange={(e)=>setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:p[doctor.id]?.kind||'fine',amount:p[doctor.id]?.amount||'',reason:e.target.value}}))} placeholder="دلیل" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/></div>{canManagePayrollAdjustments&&<button type="button" onClick={()=>{const draft=doctorAdjustmentDrafts[doctor.id]||{kind:'fine' as const,amount:'',reason:''};const amount=parseRialInput(draft.amount);if(amount<=0||!draft.reason.trim()){alert('مبلغ و دلیل جریمه یا تشویقی الزامی است.');return;}if(!addPayrollAdjustment(doctor.id,{category:draft.kind,direction:draft.kind==='fine'?'deduction':'addition',dateJalali:getCurrentJalaliDate(),amount,reason:draft.reason.trim(),deductFromSalary:true})){alert('ثبت قلم حقوقی انجام نشد.');return;}setDoctorAdjustmentDrafts((p)=>({...p,[doctor.id]:{kind:'fine',amount:'',reason:''}}));}} className="h-9 rounded-lg bg-[#59A7F5] px-3 text-xs font-bold text-white">ثبت جریمه / تشویقی</button>}
+                <div className="text-xs text-[#B9B8C8]">{(doctor.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(commissionMonth)).map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.direction==='addition'?'تشویقی':'جریمه'} · {item.reason} · {formatRial(item.amount)} ریال</p>)}</div></div>}
+                <div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">تاریخ</th><th>سهم‌ها و مبالغ</th><th>روش</th><th>شرح</th></tr></thead><tbody>{paid.map((p)=><tr key={p.id} className="border-b border-[#30323E]"><td className="py-2">{toPersianDigits(p.paidAtJalali)}</td><td>{p.allocations.map((x)=>(x.bucket==='free'?'آزاد':x.bucket==='franchise'?'فرانشیز':'بیمه')+' '+formatRial(x.amount)).join(' · ')}</td><td>{p.method}</td><td>{p.purpose}</td></tr>)}</tbody></table></div>
               </article>;
             })}
             {doctors.length===0&&<p className="text-center text-xs text-[#85869A]">پزشکی ثبت نشده است.</p>}
-            {selectedPayrollStaffId && payrollSubTab==='slips' && (()=>{const person=staffList.find((item)=>item.id===selectedPayrollStaffId);if(!person)return null;const isDoctor=person.role==='doctor';const doctorSlips=[...doctorPayrollPayments.filter((item)=>item.doctorId===person.id).map((item)=>({...item,totalAmount:item.allocations.reduce((sum,allocation)=>sum+allocation.amount,0)})),...doctorCommissionPayments.filter((item)=>item.doctorId===person.id).map((item)=>({...item,totalAmount:item.amount,purpose:item.note||'کارانه ثبت‌شده در نسخه قبلی',method:item.method||'—'}))].sort((x,y)=>y.periodKey.localeCompare(x.periodKey));const staffSlips=person.payrollPayments||[];return <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3"><h4 className="text-sm font-bold text-[#F4F3F8]">فیش‌های حقوقی {person.fullName}</h4><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">ماه فیش</th><th>تاریخ پرداخت</th><th>مبلغ پرداخت</th><th>روش</th><th>شرح</th></tr></thead><tbody>{isDoctor?doctorSlips.map((slip)=><tr key={slip.id} className="border-b border-[#3D4050]"><td className="py-3">{toPersianDigits(slip.periodKey)}</td><td>{toPersianDigits(slip.paidAtJalali)}</td><td>{formatToman(slip.totalAmount)} ریال</td><td>{slip.method}</td><td>{slip.purpose}</td></tr>):staffSlips.map((slip)=><tr key={slip.id} className="border-b border-[#3D4050]"><td className="py-3">{toPersianDigits(slip.periodKey)}</td><td>{toPersianDigits(slip.paidAtJalali)}</td><td>{formatToman(slip.amount)} ریال</td><td>{slip.method}</td><td>{slip.note||'—'}</td></tr>)}</tbody></table></div>{(isDoctor?doctorSlips.length:staffSlips.length)===0&&<p className="py-4 text-center text-xs text-[#85869A]">هنوز فیش یا پرداختی برای این فرد ثبت نشده است.</p>}</div>;})()}
+            {selectedPayrollStaffId && payrollSubTab==='slips' && (()=>{const person=staffList.find((item)=>item.id===selectedPayrollStaffId);if(!person)return null;const isDoctor=person.role==='doctor';const doctorSlips=[...doctorPayrollPayments.filter((item)=>item.doctorId===person.id).map((item)=>({...item,totalAmount:item.allocations.reduce((sum,allocation)=>sum+allocation.amount,0)})),...doctorCommissionPayments.filter((item)=>item.doctorId===person.id).map((item)=>({...item,totalAmount:item.amount,purpose:item.note||'کارانه ثبت‌شده در نسخه قبلی',method:item.method||'—'}))].sort((x,y)=>y.periodKey.localeCompare(x.periodKey));const staffSlips=person.payrollPayments||[];return <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-3"><h4 className="text-sm font-bold text-[#F4F3F8]">فیش‌های حقوقی {person.fullName}</h4><div className="overflow-x-auto"><table className="w-full text-right text-xs"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">ماه فیش</th><th>تاریخ پرداخت</th><th>مبلغ پرداخت</th><th>روش</th><th>شرح</th></tr></thead><tbody>{isDoctor?doctorSlips.map((slip)=><tr key={slip.id} className="border-b border-[#3D4050]"><td className="py-3">{toPersianDigits(slip.periodKey)}</td><td>{toPersianDigits(slip.paidAtJalali)}</td><td>{formatRial(slip.totalAmount)} ریال</td><td>{slip.method}</td><td>{slip.purpose}</td></tr>):staffSlips.map((slip)=><tr key={slip.id} className="border-b border-[#3D4050]"><td className="py-3">{toPersianDigits(slip.periodKey)}</td><td>{toPersianDigits(slip.paidAtJalali)}</td><td>{formatRial(slip.amount)} ریال</td><td>{slip.method}</td><td>{slip.note||'—'}</td></tr>)}</tbody></table></div>{(isDoctor?doctorSlips.length:staffSlips.length)===0&&<p className="py-4 text-center text-xs text-[#85869A]">هنوز فیش یا پرداختی برای این فرد ثبت نشده است.</p>}</div>;})()}
             {['01','04','07','10'].includes(commissionMonth.slice(5,7)) && <p className="rounded-lg border border-[#F5B544]/20 p-3 text-xs text-[#F5B544]">یادآوری ابتدای فصل: مانده سهم بیمه پزشکان را بررسی کنید؛ تسویه اجباری نیست.</p>}
           </section>
 
@@ -733,11 +733,11 @@ export const AccountingPage: React.FC = () => {
               const paid=(person.payrollPayments||[]).filter((item)=>item.periodKey===commissionMonth).reduce((sum,item)=>sum+item.amount,0);
               const remaining=Math.max(0,earnedToDate-allPaid);
               const carryForward=Math.max(0,earnedToDate-net-allPaid+paid);
-              const pay=()=>{const amount=parseCurrencyNumber(staffPayrollDrafts[person.id]||'');const method=staffPayrollMethods[person.id]||commissionPaymentMethods[0]||'';const purpose=(staffPayrollPurposes[person.id]||'پرداخت حقوق').trim();if(amount<=0||amount>remaining||!method||!purpose){alert('مبلغ باید مثبت و حداکثر برابر مانده حقوق باشد و روش و شرح پرداخت انتخاب شود.');return;}if(!addStaffPayrollPayment(person.id,commissionMonth,amount,method,purpose)){alert('ثبت پرداخت حقوق انجام نشد؛ ترتیب ماه‌ها و مجوز را بررسی کنید.');return;}setStaffPayrollDrafts((p)=>({...p,[person.id]:''}));setStaffPayrollPurposes((p)=>({...p,[person.id]:''}));};
-              return <div key={person.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><b className="text-sm text-[#F4F3F8]">{person.fullName}</b><span className="text-xs text-[#85869A]">حقوق ماه: {formatToman(net)} · پرداخت این ماه: {formatToman(paid)} · مانده انتقالی: {formatToman(carryForward)} · مانده کل: {formatToman(remaining)} ریال</span></div><div className="text-[11px] text-[#85869A]">شیفت: {toPersianDigits(units)} · ساعت کار: {toPersianDigits(hours.toFixed(1))} · اضافه‌کاری: {toPersianDigits(overtime)} · اقلام افزایشی: {formatToman(additions)} · کسورات: {formatToman(deductions)}</div>{canManageStaffPayroll&&<div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2"><input value={staffPayrollDrafts[person.id]||''} onChange={(e)=>setStaffPayrollDrafts((p)=>({...p,[person.id]:formatCurrencyWithCommas(e.target.value)}))} placeholder="مبلغ پرداخت (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><select value={staffPayrollMethods[person.id]||commissionPaymentMethods[0]||''} onChange={(e)=>setStaffPayrollMethods((p)=>({...p,[person.id]:e.target.value}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">{commissionPaymentMethods.map((method)=><option key={method} value={method}>{method}</option>)}</select><input value={staffPayrollPurposes[person.id]||''} onChange={(e)=>setStaffPayrollPurposes((p)=>({...p,[person.id]:e.target.value}))} placeholder="شرح پرداخت" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><button type="button" onClick={pay} disabled={remaining<=0} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button></div>}<div className="text-[11px] text-[#B9B8C8]">{(person.payrollPayments||[]).filter((item)=>item.periodKey===commissionMonth).map((item)=>toPersianDigits(item.paidAtJalali)+' · '+formatToman(item.amount)+' ریال · '+item.method+' · '+(item.note||'')).join(' | ')||'پرداختی برای این ماه ثبت نشده است.'}</div><div className="border-t border-[#3D4050] pt-2 text-[11px] text-[#B9B8C8]">{adjustments.map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.category==='fine'?'جریمه':item.category==='bonus'?'تشویقی':item.category==='personal_service'?'خدمت شخصی':item.category==='family_service'?'خدمت خانواده':'سایر'} · {item.reason} · {formatToman(item.amount)} ریال</p>)}{payments.filter((payment)=>payment.discountCategory==='employee'&&payment.discountEmployeeId===person.id&&toEnglishDigits(payment.dateJalali).startsWith(commissionMonth)).map((payment)=><p key={payment.id}>{toPersianDigits(payment.dateJalali)} · تخفیف {payment.patientName} · {payment.discountReason||'تخفیف کارکنان'} · {formatToman(payment.discount)} ریال</p>)}</div></div>;
+              const pay=()=>{const amount=parseRialInput(staffPayrollDrafts[person.id]||'');const method=staffPayrollMethods[person.id]||commissionPaymentMethods[0]||'';const purpose=(staffPayrollPurposes[person.id]||'پرداخت حقوق').trim();if(amount<=0||amount>remaining||!method||!purpose){alert('مبلغ باید مثبت و حداکثر برابر مانده حقوق باشد و روش و شرح پرداخت انتخاب شود.');return;}if(!addStaffPayrollPayment(person.id,commissionMonth,amount,method,purpose)){alert('ثبت پرداخت حقوق انجام نشد؛ ترتیب ماه‌ها و مجوز را بررسی کنید.');return;}setStaffPayrollDrafts((p)=>({...p,[person.id]:''}));setStaffPayrollPurposes((p)=>({...p,[person.id]:''}));};
+              return <div key={person.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><b className="text-sm text-[#F4F3F8]">{person.fullName}</b><span className="text-xs text-[#85869A]">حقوق ماه: {formatRial(net)} · پرداخت این ماه: {formatRial(paid)} · مانده انتقالی: {formatRial(carryForward)} · مانده کل: {formatRial(remaining)} ریال</span></div><div className="text-[11px] text-[#85869A]">شیفت: {toPersianDigits(units)} · ساعت کار: {toPersianDigits(hours.toFixed(1))} · اضافه‌کاری: {toPersianDigits(overtime)} · اقلام افزایشی: {formatRial(additions)} · کسورات: {formatRial(deductions)}</div>{canManageStaffPayroll&&<div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2"><input value={staffPayrollDrafts[person.id]||''} onChange={(e)=>setStaffPayrollDrafts((p)=>({...p,[person.id]:formatCurrencyWithCommas(e.target.value)}))} placeholder="مبلغ پرداخت (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><select value={staffPayrollMethods[person.id]||commissionPaymentMethods[0]||''} onChange={(e)=>setStaffPayrollMethods((p)=>({...p,[person.id]:e.target.value}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">{commissionPaymentMethods.map((method)=><option key={method} value={method}>{method}</option>)}</select><input value={staffPayrollPurposes[person.id]||''} onChange={(e)=>setStaffPayrollPurposes((p)=>({...p,[person.id]:e.target.value}))} placeholder="شرح پرداخت" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><button type="button" onClick={pay} disabled={remaining<=0} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button></div>}<div className="text-[11px] text-[#B9B8C8]">{(person.payrollPayments||[]).filter((item)=>item.periodKey===commissionMonth).map((item)=>toPersianDigits(item.paidAtJalali)+' · '+formatRial(item.amount)+' ریال · '+item.method+' · '+(item.note||'')).join(' | ')||'پرداختی برای این ماه ثبت نشده است.'}</div><div className="border-t border-[#3D4050] pt-2 text-[11px] text-[#B9B8C8]">{adjustments.map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.category==='fine'?'جریمه':item.category==='bonus'?'تشویقی':item.category==='personal_service'?'خدمت شخصی':item.category==='family_service'?'خدمت خانواده':'سایر'} · {item.reason} · {formatRial(item.amount)} ریال</p>)}{payments.filter((payment)=>payment.discountCategory==='employee'&&payment.discountEmployeeId===person.id&&toEnglishDigits(payment.dateJalali).startsWith(commissionMonth)).map((payment)=><p key={payment.id}>{toPersianDigits(payment.dateJalali)} · تخفیف {payment.patientName} · {payment.discountReason||'تخفیف کارکنان'} · {formatRial(payment.discount)} ریال</p>)}</div></div>;
             })}
           </section>
-          <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h4 className="mb-3 text-sm font-bold text-[#F4F3F8]">دفتر پرداخت پزشکان</h4><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-right text-xs"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2">پزشک</th><th>ماه فیش</th><th>تاریخ واقعی</th><th>مبلغ</th><th>روش</th><th>شرح</th></tr></thead><tbody>{doctorPayrollPayments.map((p)=><tr key={p.id} className="border-b border-[#30323E]"><td>{p.doctorName}</td><td>{toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali)}</td><td>{formatToman(p.allocations.reduce((s,x)=>s+x.amount,0))}</td><td>{p.method}</td><td>{p.purpose}</td></tr>)}{doctorCommissionPayments.map((p)=><tr key={'legacy-'+p.id} className="border-b border-[#30323E] text-[#85869A]"><td>{p.doctorName}</td><td>{p.periodType==='patient_month'?toPersianDigits(p.periodKey):'فصلی · '+toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali.split(' - ')[0]||p.paidAtJalali)}</td><td>{formatToman(p.amount)}</td><td>{p.method||'—'}</td><td>{p.note||'سوابق پرداخت قدیمی'}</td></tr>)}</tbody></table></div></section>
+          <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h4 className="mb-3 text-sm font-bold text-[#F4F3F8]">دفتر پرداخت پزشکان</h4><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-right text-xs"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2">پزشک</th><th>ماه فیش</th><th>تاریخ واقعی</th><th>مبلغ</th><th>روش</th><th>شرح</th></tr></thead><tbody>{doctorPayrollPayments.map((p)=><tr key={p.id} className="border-b border-[#30323E]"><td>{p.doctorName}</td><td>{toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali)}</td><td>{formatRial(p.allocations.reduce((s,x)=>s+x.amount,0))}</td><td>{p.method}</td><td>{p.purpose}</td></tr>)}{doctorCommissionPayments.map((p)=><tr key={'legacy-'+p.id} className="border-b border-[#30323E] text-[#85869A]"><td>{p.doctorName}</td><td>{p.periodType==='patient_month'?toPersianDigits(p.periodKey):'فصلی · '+toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali.split(' - ')[0]||p.paidAtJalali)}</td><td>{formatRial(p.amount)}</td><td>{p.method||'—'}</td><td>{p.note||'سوابق پرداخت قدیمی'}</td></tr>)}</tbody></table></div></section>
         </div>
       )}
       {/* TAB: INSTALLMENT PLANS AND OVERDUE INSTALLMENTS */}
@@ -750,16 +750,16 @@ export const AccountingPage: React.FC = () => {
             </div>
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مجموع مبلغ طرح‌های فعال</span>
-              <div className="text-lg font-bold text-[#F4F3F8] mt-1">{formatToman(totalActiveInstallmentPrincipal)} ریال</div>
+              <div className="text-lg font-bold text-[#F4F3F8] mt-1">{formatRial(totalActiveInstallmentPrincipal)} ریال</div>
             </div>
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مانده کل اقساط</span>
-              <div className="text-lg font-bold text-[#59A7F5] mt-1">{formatToman(totalInstallmentOutstanding)} ریال</div>
+              <div className="text-lg font-bold text-[#59A7F5] mt-1">{formatRial(totalInstallmentOutstanding)} ریال</div>
             </div>
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">اقساط سررسیدگذشته پرداخت‌نشده</span>
               <div className="text-lg font-bold text-[#EF5B6B] mt-1">{toPersianDigits(overdueInstallments.length)} مورد</div>
-              <div className="text-xs text-[#EF5B6B] mt-1">{formatToman(totalOverdueInstallmentAmount)} ریال</div>
+              <div className="text-xs text-[#EF5B6B] mt-1">{formatRial(totalOverdueInstallmentAmount)} ریال</div>
             </div>
           </div>
 
@@ -783,8 +783,8 @@ export const AccountingPage: React.FC = () => {
                         <td className="py-3 font-bold text-[#59A7F5]">{toPersianDigits(plan.planNumber)}</td>
                         <td className="py-3 text-[#F4F3F8]">{plan.patientName} <span className="text-[#85869A]">({toPersianDigits(plan.fileNumber)})</span></td>
                         <td className="py-3 text-[#B9B8C8]">{patient?.organizationName || '—'}</td>
-                        <td className="py-3 tabular-nums">{formatToman(plan.totalAmount)} ریال</td>
-                        <td className="py-3 tabular-nums font-bold text-[#59A7F5]">{formatToman(outstanding)} ریال</td>
+                        <td className="py-3 tabular-nums">{formatRial(plan.totalAmount)} ریال</td>
+                        <td className="py-3 tabular-nums font-bold text-[#59A7F5]">{formatRial(outstanding)} ریال</td>
                         <td className="py-3">{toPersianDigits(plan.installments.length)}</td>
                         <td className="py-3"><span className={plan.status === 'active' ? 'text-[#2EC4A6]' : plan.status === 'completed' ? 'text-[#59A7F5]' : 'text-[#85869A]'}>{statusLabel}</span></td>
                         <td className="py-3 text-[#85869A]">{toPersianDigits(plan.createdAtJalali)}</td>
@@ -813,7 +813,7 @@ export const AccountingPage: React.FC = () => {
           <section className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#F4F3F8]">اقساط سررسیدگذشته و پرداخت‌نشده</h3>
-              <span className="text-xs font-bold text-[#EF5B6B]">{formatToman(totalOverdueInstallmentAmount)} ریال مانده معوق</span>
+              <span className="text-xs font-bold text-[#EF5B6B]">{formatRial(totalOverdueInstallmentAmount)} ریال مانده معوق</span>
             </div>
             <div className="overflow-x-auto text-xs">
               <table className="w-full text-right min-w-[760px]">
@@ -828,9 +828,9 @@ export const AccountingPage: React.FC = () => {
                       <td className="text-[#F4F3F8]">{item.patientName} ({toPersianDigits(item.fileNumber)})</td>
                       <td>{item.organizationName}</td>
                       <td>{toPersianDigits(item.installmentIndex)}</td>
-                      <td>{formatToman(item.amount)} ریال</td>
-                      <td>{formatToman(item.paidAmount)} ریال</td>
-                      <td className="font-bold text-[#EF5B6B]">{formatToman(item.remaining)} ریال</td>
+                      <td>{formatRial(item.amount)} ریال</td>
+                      <td>{formatRial(item.paidAmount)} ریال</td>
+                      <td className="font-bold text-[#EF5B6B]">{formatRial(item.remaining)} ریال</td>
                     </tr>
                   ))}
                   {overdueInstallments.length === 0 && <tr><td colSpan={8} className="py-6 text-center text-[#85869A]">قسط سررسیدگذشته پرداخت‌نشده‌ای وجود ندارد.</td></tr>}
@@ -852,9 +852,9 @@ export const AccountingPage: React.FC = () => {
                       <td className="py-3 font-semibold text-[#F4F3F8]">{item.organizationName}</td>
                       <td>{toPersianDigits(item.planCount)}</td>
                       <td>{toPersianDigits(item.patientCount)}</td>
-                      <td className="font-bold text-[#59A7F5]">{formatToman(item.outstanding)} ریال</td>
+                      <td className="font-bold text-[#59A7F5]">{formatRial(item.outstanding)} ریال</td>
                       <td>{toPersianDigits(item.overdueCount)}</td>
-                      <td className="font-bold text-[#EF5B6B]">{formatToman(item.overdueAmount)} ریال</td>
+                      <td className="font-bold text-[#EF5B6B]">{formatRial(item.overdueAmount)} ریال</td>
                     </tr>
                   ))}
                   {organizationInstallmentStats.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">آماری برای سازمان‌ها ثبت نشده است.</td></tr>}
@@ -872,9 +872,9 @@ export const AccountingPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h3 className="text-sm font-bold text-[#F4F3F8]">دفتر جامع مطالبات بیمه</h3><p className="mt-1 text-xs text-[#85869A]">تمام پرونده‌های باز و بسته‌شده، حتی پرونده‌های دارای کسری، در این بخش نگهداری می‌شوند.</p></div>
               <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 font-bold text-[#59A7F5]">مطالبات فعال: {formatToman(activeInsuranceReceivable)} ریال</span>
-                <span className="rounded-xl bg-[#F5B544]/10 px-3 py-2 font-bold text-[#F5B544]">مختومه با مانده: {formatToman(closedInsuranceReceivable)} ریال</span>
-                <span className="rounded-xl bg-[#85869A]/10 px-3 py-2 font-bold text-[#B9B8C8]">کل مانده بیمه: {formatToman(totalInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 font-bold text-[#59A7F5]">مطالبات فعال: {formatRial(activeInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#F5B544]/10 px-3 py-2 font-bold text-[#F5B544]">مختومه با مانده: {formatRial(closedInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#85869A]/10 px-3 py-2 font-bold text-[#B9B8C8]">کل مانده بیمه: {formatRial(totalInsuranceReceivable)} ریال</span>
               </div>
             </div>
             <div className="overflow-x-auto text-xs"><table className="w-full min-w-[1250px] text-right">
@@ -891,7 +891,7 @@ export const AccountingPage: React.FC = () => {
                         : outstanding===0?'تسویه‌شده':'طلب تأییدشده/در انتظار وصول';
                   return <tr key={claim.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(treatment?.dateJalali || '—')}</td><td className="tabular-nums text-[#B9B8C8]">{toPersianDigits(claim.submissionDateJalali || '—')}</td><td className="font-semibold text-[#F4F3F8]">{claim.insurerName}</td><td>{claim.patientName} <span className="text-[#85869A]">({toPersianDigits(claim.fileNumber)})</span></td><td>{claim.serviceName}</td>
-                    <td className="font-semibold tabular-nums">{formatToman(claim.claimedAmount)} ریال</td><td className="font-bold text-[#59A7F5] tabular-nums">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td><td className="font-bold text-[#2EC4A6] tabular-nums">{formatToman(claim.acceptedAmount)} ریال</td><td className="font-bold text-[#EF5B6B] tabular-nums">{formatToman(claim.rejectedAmount)} ریال</td><td className="font-semibold text-[#2EC4A6] tabular-nums">{formatToman(received)} ریال</td><td className="font-bold text-[#F5B544] tabular-nums">{formatToman(outstanding)} ریال</td>
+                    <td className="font-semibold tabular-nums">{formatRial(claim.claimedAmount)} ریال</td><td className="font-bold text-[#59A7F5] tabular-nums">{formatRial(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td><td className="font-bold text-[#2EC4A6] tabular-nums">{formatRial(claim.acceptedAmount)} ریال</td><td className="font-bold text-[#EF5B6B] tabular-nums">{formatRial(claim.rejectedAmount)} ریال</td><td className="font-semibold text-[#2EC4A6] tabular-nums">{formatRial(received)} ریال</td><td className="font-bold text-[#F5B544] tabular-nums">{formatRial(outstanding)} ریال</td>
                     <td><span className={claim.isClosed?'rounded-md bg-[#85869A]/15 px-2 py-1 text-[#B9B8C8]':outstanding===0?'rounded-md bg-[#2EC4A6]/15 px-2 py-1 text-[#2EC4A6]':'rounded-md bg-[#59A7F5]/15 px-2 py-1 text-[#59A7F5]'}>{claimStatus}</span></td>
                   </tr>;
                 })}
@@ -902,7 +902,7 @@ export const AccountingPage: React.FC = () => {
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <h4 className="text-sm font-bold text-[#F4F3F8]">ریز وصول‌های بیمه</h4>
             <div className="overflow-x-auto text-xs"><table className="w-full min-w-[850px] text-right"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2.5">تاریخ وصول</th><th>شناسه مطالبه</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ وصول</th><th>روش</th><th>شماره پیگیری</th><th>ثبت‌کننده</th></tr></thead><tbody className="divide-y divide-[#30323E]/50">
-              {insuranceReceipts.map((receipt)=>{const claim=claims.find((item)=>item.id===receipt.claimId);return <tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td className="font-mono text-[#59A7F5]">{receipt.claimId}</td><td>{receipt.insurerName}</td><td>{receipt.patientName} ({toPersianDigits(receipt.fileNumber)})</td><td>{claim?.serviceName || '—'}</td><td className="font-bold text-[#2EC4A6]">{formatToman(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>;})}
+              {insuranceReceipts.map((receipt)=>{const claim=claims.find((item)=>item.id===receipt.claimId);return <tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td className="font-mono text-[#59A7F5]">{receipt.claimId}</td><td>{receipt.insurerName}</td><td>{receipt.patientName} ({toPersianDigits(receipt.fileNumber)})</td><td>{claim?.serviceName || '—'}</td><td className="font-bold text-[#2EC4A6]">{formatRial(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>;})}
               {insuranceReceipts.length===0&&<tr><td colSpan={9} className="py-6 text-center text-[#85869A]">هنوز وصولی بیمه ثبت نشده است.</td></tr>}
             </tbody></table></div>
           </section>

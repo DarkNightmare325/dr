@@ -27,7 +27,7 @@ import {
   generateJalaliMonthDays,
   toEnglishDigits,
   toPersianDigits,
-  formatToman,
+  formatRial,
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,

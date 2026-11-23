@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { InsuranceClaim, Patient, TreatmentRecord, ClinicIdentity } from '../types';
-import { formatToman, toPersianDigits } from '../utils/jalali';
+import { formatRial, toPersianDigits } from '../utils/jalali';
 import { printElement } from '../utils/printing';
 import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 
@@ -64,9 +64,9 @@ export const InsuranceSubmissionPrintPreview: React.FC<Props> = ({ batch, patien
                     <label className="no-print block"><input aria-label={"تاریخ ترخیص معرفی‌نامه " + row.referralNumber} value={dischargeDates[row.key] || row.claims.map((claim) => dischargeDates[claim.id]).find(Boolean) || ''} onChange={(event) => updateDischargeDate(row.key, event.target.value)} placeholder="۱۴۰۵/۰۱/۰۱" className="w-full border-0 bg-transparent text-center text-[8px] outline-none"/></label>
                     <span className="hidden print:block print-only">{toPersianDigits(dischargeDates[row.key] || row.claims.map((claim) => dischargeDates[claim.id]).find(Boolean) || '—')}</span>
                   </td>
-                  <td className="border border-black px-1">{toPersianDigits(formatToman(row.grossAmount))}</td>
+                  <td className="border border-black px-1">{toPersianDigits(formatRial(row.grossAmount))}</td>
                   <td className="border border-black px-1">{toPersianDigits(row.franchiseLabel)}</td>
-                  <td className="border border-black px-1">{toPersianDigits(formatToman(row.insuranceAmount))}</td>
+                  <td className="border border-black px-1">{toPersianDigits(formatRial(row.insuranceAmount))}</td>
                   <td className="border border-black px-1">&nbsp;</td>
                 </tr>)}
                 {rows.length < 10 && Array.from({length: 10 - rows.length}, (_, index) => <tr key={'empty-' + index}>{Array.from({length: 11}, (_, cell) => <td key={cell} className="h-7 border border-black">&nbsp;</td>)}</tr>)}

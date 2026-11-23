@@ -20,7 +20,7 @@ import {
   Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, formatCurrencyWithCommas, formatRialInputFromToman, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
+import { formatRial, toPersianDigits, formatCurrencyWithCommas, formatRialInputFromToman, parseRialInput, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
@@ -266,7 +266,7 @@ export const InsurancePage: React.FC = () => {
     setInsurerName(ins.name);
     setInsurerContractNo(ins.contractNumber);
     setInsurerValidity(ins.validityJalali);
-    setInsurerCapAmount(ins.capAmount !== null && ins.capAmount !== undefined ? formatRialInputFromToman(ins.capAmount) : '');
+    setInsurerCapAmount(ins.capAmount !== null && ins.capAmount !== undefined ? formatCurrencyWithCommas(String(ins.capAmount)) : '');
     setInsurerIsActive(ins.isActive);
     setIsInsurerModalOpen(true);
   };
@@ -302,7 +302,7 @@ export const InsurancePage: React.FC = () => {
       return;
     }
 
-    const capVal = insurerCapAmount.trim() ? parseCurrencyNumber(insurerCapAmount) : null;
+    const capVal = insurerCapAmount.trim() ? parseRialInput(insurerCapAmount) : null;
 
     if (!insurerContractNo.trim()) {
       alert('شماره قرارداد شرکت بیمه الزامی است.');
@@ -344,8 +344,8 @@ export const InsurancePage: React.FC = () => {
     setSelectedInsurerIdForTariff(tariff.insuranceId || '');
     setServiceCode(tariff.serviceCode);
     setServiceName(tariff.serviceName);
-    setFreePrice(tariff.freePrice > 0 ? formatRialInputFromToman(tariff.freePrice) : '');
-    setContractPrice(formatRialInputFromToman(tariff.contractPrice));
+    setFreePrice(tariff.freePrice > 0 ? formatCurrencyWithCommas(String(tariff.freePrice)) : '');
+    setContractPrice(formatCurrencyWithCommas(String(tariff.contractPrice)));
     setTariffVersion(tariff.version);
     setIsTariffModalOpen(true);
   };
@@ -375,8 +375,8 @@ export const InsurancePage: React.FC = () => {
       return;
     }
 
-    const free = freePrice.trim() ? parseCurrencyNumber(freePrice) : 0;
-    const contract = tariffType === 'free' ? free : (contractPrice.trim() ? parseCurrencyNumber(contractPrice) : 0);
+    const free = freePrice.trim() ? parseRialInput(freePrice) : 0;
+    const contract = tariffType === 'free' ? free : (contractPrice.trim() ? parseRialInput(contractPrice) : 0);
     const existingTariff = editingTariffId ? tariffs.find((item) => item.id === editingTariffId) : undefined;
     const keepLegacySplit = Boolean(existingTariff && tariffType === 'insurance' &&
       (existingTariff.tariffType ?? (existingTariff.insuranceId ? 'insurance' : 'free')) === 'insurance' &&
@@ -427,9 +427,9 @@ export const InsurancePage: React.FC = () => {
     if (!activeClaimId) return;
     const claim = claims.find((item) => item.id === activeClaimId);
     if (!claim) return;
-    const acceptedInput = claimAcceptedAmount.trim() ? parseCurrencyNumber(claimAcceptedAmount) : 0;
-    const rejectedInput = claimRejectedAmount.trim() ? parseCurrencyNumber(claimRejectedAmount) : 0;
-    const receivedNow = claimReceiptAmount.trim() ? parseCurrencyNumber(claimReceiptAmount) : 0;
+    const acceptedInput = claimAcceptedAmount.trim() ? parseRialInput(claimAcceptedAmount) : 0;
+    const rejectedInput = claimRejectedAmount.trim() ? parseRialInput(claimRejectedAmount) : 0;
+    const receivedNow = claimReceiptAmount.trim() ? parseRialInput(claimReceiptAmount) : 0;
     const requestedDecision = claim.isInsuranceOnly ? 'remain_receivable' : claimDecision;
     const reviewChanged = claim.acceptedAmount !== acceptedInput ||
       claim.rejectedAmount !== rejectedInput ||
@@ -703,7 +703,7 @@ export const InsurancePage: React.FC = () => {
                         <td className="py-3 px-2 text-[#D2D3DE]">{row.letter.insurerName}</td>
                         <td className="py-3 px-2 font-semibold tabular-nums text-[#FFFFFF]">{toPersianDigits(row.letter.number)}</td>
                         <td className="py-3 px-2 tabular-nums text-[#D2D3DE]">{toPersianDigits(row.letter.dateJalali)}</td>
-                        <td className="py-3 px-2 font-medium leading-6 text-[#FFFFFF]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[11px] leading-5 text-[#B9B8C8]">سهم بیمه: {formatToman(row.expectedTotal)} ریال</span></td>
+                        <td className="py-3 px-2 font-medium leading-6 text-[#FFFFFF]">{row.services.length ? row.services.join('، ') : 'هنوز خدمتی ثبت نشده'}<span className="mt-1 block text-[11px] leading-5 text-[#B9B8C8]">سهم بیمه: {formatRial(row.expectedTotal)} ریال</span></td>
                         <td className="py-3 text-center">
                           {canSubmitInsuranceClaims ? (
                             <label className="inline-flex items-center gap-1.5 cursor-pointer bg-[#2B2D39] px-2.5 py-1 rounded-lg border border-[#3D4050]">
@@ -785,7 +785,7 @@ export const InsurancePage: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px]">
                   <span className="text-[#B9B8C8]">{toPersianDigits(batch.claims.length)} خدمت/مطالبه</span>
-                  <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatToman(batch.totalExpected)} ریال</span>
+                  <span className="font-bold text-[#59A7F5]">سهم قابل مطالبه: {formatRial(batch.totalExpected)} ریال</span>
                   <button type="button" disabled={!canPrintInsuranceServices} title={!canPrintInsuranceServices ? "مجوز چاپ گزارش بیمه فعال نیست" : undefined} onClick={() => setSelectedPrintBatchKey(selectedPrintBatchKey === batch.key ? null : batch.key)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#59A7F5]/50 bg-[#59A7F5]/10 px-3 text-[11px] font-semibold text-[#59A7F5] disabled:opacity-40">
                     <Printer size={13} /> {selectedPrintBatchKey === batch.key ? 'بستن پیش‌نمایش' : 'پیش‌نمایش و چاپ'}
                   </button>
@@ -810,16 +810,16 @@ export const InsurancePage: React.FC = () => {
                         <td className="px-2 py-2">{claim.patientName}</td>
                         <td className="px-2 py-2 tabular-nums">{toPersianDigits(claim.letterOfIntroNumber || '—')}</td>
                         <td className="px-2 py-2">{claim.serviceName}</td>
-                        <td className="px-2 py-2 tabular-nums">{formatToman(claim.claimedAmount)} ریال</td>
-                        <td className="px-2 py-2 tabular-nums font-semibold text-[#59A7F5]">{formatToman(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td>
+                        <td className="px-2 py-2 tabular-nums">{formatRial(claim.claimedAmount)} ریال</td>
+                        <td className="px-2 py-2 tabular-nums font-semibold text-[#59A7F5]">{formatRial(claim.expectedInsuranceAmount ?? claim.claimedAmount)} ریال</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-[#3D4050] font-bold text-[#F4F3F8]">
                       <td colSpan={4} className="px-2 py-2">جمع این ارسال</td>
-                      <td className="px-2 py-2 tabular-nums">{formatToman(batch.totalClaimed)} ریال</td>
-                      <td className="px-2 py-2 tabular-nums text-[#59A7F5]">{formatToman(batch.totalExpected)} ریال</td>
+                      <td className="px-2 py-2 tabular-nums">{formatRial(batch.totalClaimed)} ریال</td>
+                      <td className="px-2 py-2 tabular-nums text-[#59A7F5]">{formatRial(batch.totalExpected)} ریال</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -869,7 +869,7 @@ export const InsurancePage: React.FC = () => {
                     <td className="py-3 tabular-nums">{toPersianDigits(ins.validityJalali)}</td>
                     <td className="py-3 tabular-nums font-bold">
                       {ins.capAmount ? (
-                        <span className="text-[#2EC4A6]">{formatToman(ins.capAmount)} ریال</span>
+                        <span className="text-[#2EC4A6]">{formatRial(ins.capAmount)} ریال</span>
                       ) : (
                         <span className="text-[#B9B8C8] font-normal">سقف تعیین نشده (نامحدود)</span>
                       )}
@@ -929,8 +929,8 @@ export const InsurancePage: React.FC = () => {
                       <td className="py-3 font-mono text-[#59A7F5] font-bold">{t.serviceCode}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{t.serviceName}</td>
                       <td className="py-3 text-[#B9B8C8]">{isFreeTariff ? 'تعرفه آزاد' : (ins?.name || 'بیمه غیرفعال/نامشخص')}</td>
-                      <td className="py-3 tabular-nums text-[#B9B8C8]">{t.freePrice > 0 ? `${formatToman(t.freePrice)} ریال` : '—'}</td>
-                      <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatToman(t.contractPrice)} ریال`}</td>
+                      <td className="py-3 tabular-nums text-[#B9B8C8]">{t.freePrice > 0 ? `${formatRial(t.freePrice)} ریال` : '—'}</td>
+                      <td className="py-3 tabular-nums font-bold text-[#F4F3F8]">{isFreeTariff ? '—' : `${formatRial(t.contractPrice)} ریال`}</td>
                       <td className="py-3">
                         <span className="px-2 py-0.5 rounded-md bg-[#343644] text-[#59A7F5] font-bold text-[11px]">
                           {t.version}
@@ -984,10 +984,10 @@ export const InsurancePage: React.FC = () => {
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
                     <td className="py-3 text-[#B9B8C8]">{c.insurerName}</td>
                     <td className="py-3 text-[#F4F3F8]">{c.serviceName}</td>
-                    <td className="py-3 font-semibold text-[#F4F3F8] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
-                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</td>
-                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
-                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ریال</td>
+                    <td className="py-3 font-semibold text-[#F4F3F8] tabular-nums">{formatRial(c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatRial(c.expectedInsuranceAmount ?? c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatRial(c.acceptedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatRial(c.rejectedAmount)} ریال</td>
                     <td className="py-3">
                       <span className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
                         c.status === 'accepted' ? 'bg-[#2EC4A6]/20 text-[#2EC4A6]' : 'bg-[#59A7F5]/20 text-[#59A7F5]'
@@ -1234,7 +1234,7 @@ export const InsurancePage: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#B9B8C8]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatToman(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#B9B8C8]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatToman(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
+              {activeClaim && <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 grid grid-cols-2 gap-3"><div><span className="text-[#B9B8C8]">مبنای درج‌شده در سند بیمه</span><div className="mt-1 font-bold tabular-nums">{formatRial(activeClaim.claimedAmount)} ریال</div></div><div><span className="text-[#B9B8C8]">سقف سهم بیمه پس از فرانشیز</span><div className="mt-1 font-bold tabular-nums text-[#59A7F5]">{formatRial(activeClaim.expectedInsuranceAmount ?? activeClaim.claimedAmount)} ریال</div></div></div>}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[#B9B8C8] mb-1">مبلغ پذیرفته‌شده بیمه (ریال)</label>
@@ -1249,7 +1249,7 @@ export const InsurancePage: React.FC = () => {
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
-                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {formatToman(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
+                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {formatRial(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[11px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)

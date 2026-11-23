@@ -23,7 +23,7 @@ import { DentalChart } from '../components/dental/DentalChart';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { TariffSearchPicker } from '../components/treatments/TariffSearchPicker';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
+import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient, TreatmentRecord } from '../types';
 import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
@@ -271,7 +271,7 @@ export const TreatmentsPage: React.FC = () => {
     ? (isFreeByZeroFranchise && actualTariffType === 'insurance'
         ? activeTariff.freePrice
         : actualTariffType === 'insurance' ? activeTariff.contractPrice : activeTariff.freePrice)
-    : parseCurrencyNumber(serviceCustomPrice);
+    : parseRialInput(serviceCustomPrice);
   const actualServiceName = activeTariff?.serviceName || serviceCustomName || 'خدمت دندانپزشکی';
   const actualServiceCode = activeTariff?.serviceCode || normalizeTariffServiceCode('', actualServiceName);
   const actualTariffVersion = activeTariff?.version || 'ثبت دستی';
@@ -298,7 +298,7 @@ export const TreatmentsPage: React.FC = () => {
   const initialPatientShare = hasInsuranceCoverage
     ? (referralCapAdjustment?.patientShare ?? insuranceSettlement?.patientShare ?? 0)
     : gross;
-  const discount = isInsuranceOnly ? 0 : parseCurrencyNumber(discountAmount);
+  const discount = isInsuranceOnly ? 0 : parseRialInput(discountAmount);
   const netPayable = isInsuranceOnly ? 0 : Math.max(0, initialPatientShare - discount);
 
   // Save treatment record
@@ -784,16 +784,16 @@ export const TreatmentsPage: React.FC = () => {
 
         {canViewTreatmentFinancialDetails && (
           <div className="rounded-2xl bg-[#20212B] border border-[#414653] p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">قیمت خدمت واقعی:</span><div className="mt-1 text-sm font-bold text-[#F4F3F8] tabular-nums">{formatToman(gross)} ریال</div></div>
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">مبنای سند بیمه:</span><div className="mt-1 text-sm font-bold text-[#B9B8C8] tabular-nums">{formatToman(insuranceBaseAmount)} ریال</div></div>
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">فرانشیز ({franchisePercentValue || 0}٪):</span><div className="mt-1 text-sm font-bold text-[#F5B544] tabular-nums">{formatToman(franchiseAmount)} ریال</div></div>
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">سهم قابل وصول بیمه:</span><div className="mt-1 text-sm font-bold text-[#59A7F5] tabular-nums">{formatToman(insShare)} ریال</div></div>
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">تخفیف:</span><div className="mt-1 text-sm font-bold text-[#F5B544] tabular-nums">{formatToman(discount)} ریال</div></div>
-            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">{isInsuranceOnly ? 'سهم بیمار (بدون مطالبه)' : 'سهم نهایی بیمار'}:</span><div className="mt-1 text-base font-bold text-[#2EC4A6] tabular-nums">{formatToman(isInsuranceOnly ? initialPatientShare : netPayable)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">قیمت خدمت واقعی:</span><div className="mt-1 text-sm font-bold text-[#F4F3F8] tabular-nums">{formatRial(gross)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">مبنای سند بیمه:</span><div className="mt-1 text-sm font-bold text-[#B9B8C8] tabular-nums">{formatRial(insuranceBaseAmount)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">فرانشیز ({franchisePercentValue || 0}٪):</span><div className="mt-1 text-sm font-bold text-[#F5B544] tabular-nums">{formatRial(franchiseAmount)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">سهم قابل وصول بیمه:</span><div className="mt-1 text-sm font-bold text-[#59A7F5] tabular-nums">{formatRial(insShare)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">تخفیف:</span><div className="mt-1 text-sm font-bold text-[#F5B544] tabular-nums">{formatRial(discount)} ریال</div></div>
+            <div className="min-w-0 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-3 py-3"><span className="block text-[11px] leading-5 text-[#B9B8C8]">{isInsuranceOnly ? 'سهم بیمار (بدون مطالبه)' : 'سهم نهایی بیمار'}:</span><div className="mt-1 text-base font-bold text-[#2EC4A6] tabular-nums">{formatRial(isInsuranceOnly ? initialPatientShare : netPayable)} ریال</div></div>
             {selectedInsurerId && <p className="col-span-full text-[11px] leading-5 text-[#B9B8C8]">{isFreeByZeroFranchise ? 'این خدمت آزاد ثبت می‌شود و برای بیمه ارسال نمی‌شود.' : isInsuranceOnly ? 'فرانشیز و سهم بیمه طبق معرفی‌نامه محاسبه می‌شود؛ سهم بیمار فقط برای گزارش نمایش داده شده و به بدهی اضافه نمی‌شود.' : 'درصد فرانشیز از معرفی‌نامه خوانده شده است و قابل ویرایش نیست؛ در صورت انتخاب صفر، خدمت به‌صورت آزاد ثبت می‌شود.'}</p>}
             {selectedInsurerId && latestReferralLetter?.insuranceCapAmount != null && (
               <p className="col-span-full text-[11px] leading-5 text-[#B9B8C8]">
-                سقف سهم بیمه معرفی‌نامه: {formatToman(latestReferralLetter.insuranceCapAmount)} ریال · مصرف‌شده: {referralInsuranceUsed == null ? 'نامعتبر' : `${formatToman(referralInsuranceUsed)} ریال`} · مانده: {referralInsuranceRemaining == null ? 'نامشخص' : `${formatToman(referralInsuranceRemaining)} ریال`}
+                سقف سهم بیمه معرفی‌نامه: {formatRial(latestReferralLetter.insuranceCapAmount)} ریال · مصرف‌شده: {referralInsuranceUsed == null ? 'نامعتبر' : `${formatRial(referralInsuranceUsed)} ریال`} · مانده: {referralInsuranceRemaining == null ? 'نامشخص' : `${formatRial(referralInsuranceRemaining)} ریال`}
               </p>
             )}
             {referralCapAdjustment && referralCapAdjustment.excessToPatient > 0 && !isInsuranceOnly && (
@@ -918,7 +918,7 @@ export const TreatmentsPage: React.FC = () => {
                   onClick={() => handleSaveTreatment(true)}
                   className="h-10 rounded-xl border border-emerald-300/30 bg-emerald-500/15 px-5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="inline-flex items-center gap-2"><Check size={15} /> تأیید و ثبت؛ افزایش بدهی {formatToman(netPayable)} ریال</span>
+                  <span className="inline-flex items-center gap-2"><Check size={15} /> تأیید و ثبت؛ افزایش بدهی {formatRial(netPayable)} ریال</span>
                 </button>
               </div>
             </div>
@@ -1058,15 +1058,15 @@ export const TreatmentsPage: React.FC = () => {
                   <td className="py-3 text-[11px] text-[#59A7F5] font-medium">
                     {t.createdBy || 'نامشخص (اطلاعات تاریخی موجود نیست)'}
                   </td>
-                  {canViewFinancialBalance && <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>}
-                  {canViewFinancialBalance && <td className="py-3 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>}
-                  {canViewFinancialBalance && <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatToman(t.discount)} ریال` : '—'}</td>}
+                  {canViewFinancialBalance && <td className="py-3 tabular-nums">{formatRial(t.grossAmount)} ریال</td>}
+                  {canViewFinancialBalance && <td className="py-3 text-[#59A7F5] tabular-nums">{formatRial(t.insuranceShare)} ریال</td>}
+                  {canViewFinancialBalance && <td className="py-3 text-[#F5B544] tabular-nums">{t.discount > 0 ? `${formatRial(t.discount)} ریال` : '—'}</td>}
                   {canViewFinancialBalance && (
                     <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
                       {t.netPayable === 0 && t.discount > 0 ? (
                         <span className="text-[#F5B544]">۰ ت (تخفیف کامل)</span>
                       ) : (
-                        `${formatToman(t.netPayable)} ریال`
+                        `${formatRial(t.netPayable)} ریال`
                       )}
                     </td>
                   )}

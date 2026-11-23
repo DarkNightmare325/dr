@@ -28,7 +28,7 @@ import { hasPermission } from '../utils/authorization';
 import {
   generateJalaliMonthDays,
   toPersianDigits,
-  formatToman,
+  formatRial,
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
@@ -183,7 +183,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#59A7F5] font-medium">درآمد امروز</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {formatToman(todayIncome)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
+              {formatRial(todayIncome)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
             </div>
           </div>
         </div>
@@ -204,7 +204,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">بدهی بیماران</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {formatToman(todayDebt)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
+              {formatRial(todayDebt)} <span className="text-xs font-normal text-[#B9B8C8]">ریال</span>
             </div>
           </div>
         </div>
@@ -511,15 +511,15 @@ export const DashboardPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#2EC4A6]/[0.06] px-3 py-2">
                 <span className="block text-[11px] text-[#2EC4A6]">درآمد ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthIncomeTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatRial(monthIncomeTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#EF5B6B]/25 bg-[#EF5B6B]/[0.06] px-3 py-2">
                 <span className="block text-[11px] text-[#EF8B96]">هزینه ثبت‌شده</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthExpenseTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatRial(monthExpenseTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
               <div className="rounded-xl border border-[#59A7F5]/25 bg-[#59A7F5]/[0.06] px-3 py-2">
                 <span className="block text-[11px] text-[#59A7F5]">خالص ماه</span>
-                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatToman(monthNetTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
+                <strong className="mt-1 block text-sm text-[#F4F3F8] tabular-nums">{formatRial(monthNetTotal)} <small className="text-[11px] font-normal text-[#B9B8C8]">ریال</small></strong>
               </div>
             </div>
           </div>
@@ -530,8 +530,8 @@ export const DashboardPage: React.FC = () => {
               {monthPeriodFinancials.map((period, periodIndex) => (
                 <div key={periodIndex} className="h-full flex flex-col justify-end items-center gap-2">
                   <div className="w-full flex items-end justify-center gap-1.5 h-[138px]">
-                    <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.income / periodMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatToman(period.income) + ' ریال'} />
-                    <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.expense / periodMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatToman(period.expense) + ' ریال'} />
+                    <div className="w-5 rounded-t-md bg-[#2EC4A6]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.income / periodMaxValue) * 100)) + '%' }} title={'دریافتی: ' + formatRial(period.income) + ' ریال'} />
+                    <div className="w-5 rounded-t-md bg-[#EF5B6B]/80 min-h-[2px]" style={{ height: (Math.max(2, (period.expense / periodMaxValue) * 100)) + '%' }} title={'هزینه: ' + formatRial(period.expense) + ' ریال'} />
                   </div>
                   <span className="text-[11px] text-[#B9B8C8]">{period.label}</span>
                 </div>

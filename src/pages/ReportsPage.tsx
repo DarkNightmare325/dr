@@ -26,7 +26,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { canViewAllInstallments, hasPermission } from '../utils/authorization';
-import { toPersianDigits, formatToman, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
+import { toPersianDigits, formatRial, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
 import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
 
@@ -553,45 +553,45 @@ export const ReportsPage: React.FC = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۱. دریافتی نقد صندوق</span>
-                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalCashCollected)} ریال</div>
+                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatRial(totalCashCollected)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۲. دریافتی پوز (کارت)</span>
-                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalCardCollected)} ریال</div>
+                <div className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatRial(totalCardCollected)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۳. جمع کل خدمات (ناخالص)</span>
-                <div className="text-sm font-bold text-[#F4F3F8] tabular-nums">{formatToman(totalTreatmentsGross)} ریال</div>
+                <div className="text-sm font-bold text-[#F4F3F8] tabular-nums">{formatRial(totalTreatmentsGross)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۴. جمع تخفیفات اعمالی</span>
-                <div className="text-sm font-bold text-amber-400 tabular-nums">{formatToman(totalTreatmentsDiscounts)} ریال</div>
+                <div className="text-sm font-bold text-amber-400 tabular-nums">{formatRial(totalTreatmentsDiscounts)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۵. جمع سهم بیمه</span>
-                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatToman(totalTreatmentsInsShare)} ریال</div>
+                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatRial(totalTreatmentsInsShare)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۶. جمع سهم بیماران</span>
-                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatToman(totalTreatmentsPatientShare)} ریال</div>
+                <div className="text-sm font-bold text-[#59A7F5] tabular-nums">{formatRial(totalTreatmentsPatientShare)} ریال</div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E] space-y-1">
                 <span className="text-[#85869A] text-[11px]">۷. هزینه‌های روز</span>
                 <div className="text-sm font-bold text-[#EF5B6B] tabular-nums">
-                  {canViewExpenses ? `${formatToman(totalExpensesAmount)} ریال` : 'محرمانه'}
+                  {canViewExpenses ? `${formatRial(totalExpensesAmount)} ریال` : 'محرمانه'}
                 </div>
               </div>
             </div>
 
             <div className="p-3 bg-[#1F212C] rounded-xl border border-[#30323E] flex flex-wrap items-center justify-between text-xs font-semibold">
               <span className="text-[#B9B8C8]">
-                مجموع دریافتی کل صندوق و کارت‌خوان: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(totalReceived)} ریال</strong>
+                مجموع دریافتی کل صندوق و کارت‌خوان: <strong className="text-[#2EC4A6] tabular-nums">{formatRial(totalReceived)} ریال</strong>
               </span>
               {canViewExpenses && (
                 <span className="text-[#B9B8C8]">
                   تراز نقدینگی خالص امروز (دریافتی منهای هزینه):{' '}
                   <strong className={netDailyCashFlow >= 0 ? 'text-[#2EC4A6] tabular-nums' : 'text-[#EF5B6B] tabular-nums'}>
-                    {formatToman(netDailyCashFlow)} ریال
+                    {formatRial(netDailyCashFlow)} ریال
                   </strong>
                 </span>
               )}
@@ -707,9 +707,9 @@ export const ReportsPage: React.FC = () => {
                             {t.createdBy}
                           </span>
                         </td>
-                        <td className="py-2.5 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
-                        <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatToman(t.insuranceShare)} ریال</td>
-                        <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatToman(t.netPayable)} ریال</td>
+                        <td className="py-2.5 tabular-nums">{formatRial(t.grossAmount)} ریال</td>
+                        <td className="py-2.5 text-[#59A7F5] tabular-nums">{formatRial(t.insuranceShare)} ریال</td>
+                        <td className="py-2.5 text-[#2EC4A6] font-bold tabular-nums">{formatRial(t.netPayable)} ریال</td>
                       </tr>
                     ))
                   )}
@@ -760,9 +760,9 @@ export const ReportsPage: React.FC = () => {
                             {p.paymentMethod === 'pos' ? 'دستگاه کارت‌خوان' : p.paymentMethod === 'cash' ? 'وجه نقد' : 'ترکیبی'}
                           </span>
                         </td>
-                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatToman(p.cashAmount)} ریال</td>
-                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatToman(p.cardAmount)} ریال</td>
-                        <td className="py-2.5 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatToman(p.netAmount)} ریال</td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatRial(p.cashAmount)} ریال</td>
+                        <td className="py-2.5 tabular-nums text-[#B9B8C8]">{formatRial(p.cardAmount)} ریال</td>
+                        <td className="py-2.5 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatRial(p.netAmount)} ریال</td>
                         <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
                       </tr>
                     ))
@@ -817,10 +817,10 @@ export const ReportsPage: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-2.5 font-bold text-amber-400 tabular-nums">
-                          {formatToman(p.discount || 0)} ریال
+                          {formatRial(p.discount || 0)} ریال
                         </td>
                         <td className="py-2.5 font-bold text-[#85869A] tabular-nums">
-                          {p.isFullDiscountZeroReceipt ? '۰ ت' : `${formatToman(p.netAmount)} ریال`}
+                          {p.isFullDiscountZeroReceipt ? '۰ ت' : `${formatRial(p.netAmount)} ریال`}
                         </td>
                         <td className="py-2.5 text-[#B9B8C8]">{p.discountReason || 'مساعدت پزشک معالج'}</td>
                         <td className="py-2.5 font-medium text-[#2EC4A6]">{p.createdBy}</td>
@@ -870,7 +870,7 @@ export const ReportsPage: React.FC = () => {
                           <td className="py-2.5 font-bold text-[#F4F3F8]">{exp.category}</td>
                           <td className="py-2.5 text-[#B9B8C8]">{exp.description}</td>
                           <td className="py-2.5 text-[#85869A]">{exp.method}</td>
-                          <td className="py-2.5 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatToman(exp.amount)} ریال</td>
+                          <td className="py-2.5 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatRial(exp.amount)} ریال</td>
                           <td className="py-2.5 font-medium text-[#2EC4A6]">{exp.createdBy}</td>
                         </tr>
                       ))
@@ -918,13 +918,13 @@ export const ReportsPage: React.FC = () => {
               ].map(([label, amount]) => (
                 <div key={label} className="rounded-xl border border-[#30323E] bg-[#171821] p-3">
                   <div className="text-[#85869A]">{label}</div>
-                  <div className="mt-1 font-bold text-[#F4F3F8] tabular-nums">{formatToman(Number(amount))} ریال</div>
+                  <div className="mt-1 font-bold text-[#F4F3F8] tabular-nums">{formatRial(Number(amount))} ریال</div>
                 </div>
               ))}
             </div>
             <div className="border-t border-[#30323E] pt-3 flex flex-wrap justify-between gap-2 text-xs">
-              <span className="text-[#B9B8C8]">جمع دریافت صندوق و کارتخوان: <strong className="text-[#2EC4A6]">{formatToman(rangeTotals.cash + rangeTotals.card)} ریال</strong></span>
-              <span className="text-[#B9B8C8]">تراز پس از هزینه‌ها: <strong className="text-[#2EC4A6]">{formatToman(rangeTotals.cash + rangeTotals.card + rangeTotals.insuranceReceived - rangeTotals.expenses)} ریال</strong></span>
+              <span className="text-[#B9B8C8]">جمع دریافت صندوق و کارتخوان: <strong className="text-[#2EC4A6]">{formatRial(rangeTotals.cash + rangeTotals.card)} ریال</strong></span>
+              <span className="text-[#B9B8C8]">تراز پس از هزینه‌ها: <strong className="text-[#2EC4A6]">{formatRial(rangeTotals.cash + rangeTotals.card + rangeTotals.insuranceReceived - rangeTotals.expenses)} ریال</strong></span>
             </div>
           </div>
         </div>
@@ -947,7 +947,7 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 tabular-nums">{toPersianDigits(row.dueDateJalali)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(row.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(row.installmentCount)}</td>
-                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(row.totalDue)} ریال</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatRial(row.totalDue)} ریال</td>
                   </tr>
                 ))}
                 {organizationInstallmentDues.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-[#85869A]">برای بیماران سازمانی قسط باز ثبت نشده است.</td></tr>}
@@ -977,7 +977,7 @@ export const ReportsPage: React.FC = () => {
               <div className="bg-[#171821] p-3 rounded-xl border border-[#30323E] text-left">
                 <span className="text-[11px] text-[#85869A]">مبلغ خالص قابل تسویه پزشک:</span>
                 <div className="text-lg font-bold text-[#2EC4A6] tabular-nums mt-0.5">
-                  {formatToman(docCommissionEarnings)} ریال
+                  {formatRial(docCommissionEarnings)} ریال
                 </div>
               </div>
             </div>
@@ -993,25 +993,25 @@ export const ReportsPage: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">کل کارکرد ناخالص تعرفه:</span>
                 <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
-                  {formatToman(docGrossTotal)} ریال
+                  {formatRial(docGrossTotal)} ریال
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">مجموع تخفیفات:</span>
                 <div className="text-base font-bold text-amber-400 mt-1 tabular-nums">
-                  {formatToman(docDiscountTotal)} ریال
+                  {formatRial(docDiscountTotal)} ریال
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">تعهد سهم بیمه‌ها:</span>
                 <div className="text-base font-bold text-[#59A7F5] mt-1 tabular-nums">
-                  {formatToman(docInsShareTotal)} ریال
+                  {formatRial(docInsShareTotal)} ریال
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">سهم خالص بیمار:</span>
                 <div className="text-base font-bold text-[#2EC4A6] mt-1 tabular-nums">
-                  {formatToman(docNetTotal)} ریال
+                  {formatRial(docNetTotal)} ریال
                 </div>
               </div>
             </div>
@@ -1060,15 +1060,15 @@ export const ReportsPage: React.FC = () => {
                           <ToothNumberDisplay toothNumber={t.toothNumber} notation={currentUser?.toothNumberDisplay || 'fdi'} /> {t.toothSurface ? `(${t.toothSurface})` : ''}
                         </td>
                         <td className="py-3 text-[#F4F3F8]">{t.serviceName}</td>
-                        <td className="py-3 tabular-nums">{formatToman(t.grossAmount)} ریال</td>
+                        <td className="py-3 tabular-nums">{formatRial(t.grossAmount)} ریال</td>
                         <td className="py-3 tabular-nums text-amber-400">
-                          {t.discount && t.discount > 0 ? `${formatToman(t.discount)} ریال` : '—'}
+                          {t.discount && t.discount > 0 ? `${formatRial(t.discount)} ریال` : '—'}
                         </td>
                         <td className="py-3 text-[#59A7F5] tabular-nums">
-                          {t.insuranceShare > 0 ? `${formatToman(t.insuranceShare)} ریال` : '—'}
+                          {t.insuranceShare > 0 ? `${formatRial(t.insuranceShare)} ریال` : '—'}
                         </td>
                         <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">
-                          {formatToman(t.netPayable)} ریال
+                          {formatRial(t.netPayable)} ریال
                         </td>
                         <td className="py-3">
                           <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
@@ -1106,7 +1106,7 @@ export const ReportsPage: React.FC = () => {
             <span className="text-xs text-[#85869A]">
               مجموع کل مطالبات از بیماران:{' '}
               <strong className="text-[#EF5B6B] tabular-nums">
-                {formatToman(debtorPatients.reduce((s, p) => s + p.balance, 0))} ریال
+                {formatRial(debtorPatients.reduce((s, p) => s + p.balance, 0))} ریال
               </strong>
             </span>
           </div>
@@ -1131,7 +1131,7 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 font-mono tabular-nums text-[#B9B8C8]">{toPersianDigits(p.mobile)}</td>
                     <td className="py-3 text-[#B9B8C8]">{p.primaryDoctorName}</td>
                     <td className="py-3 tabular-nums text-[#85869A]">{toPersianDigits(p.lastVisitJalali)}</td>
-                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatToman(p.balance)} ریال</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatRial(p.balance)} ریال</td>
                   </tr>
                 ))}
               </tbody>
@@ -1189,9 +1189,9 @@ export const ReportsPage: React.FC = () => {
                         <span className="text-amber-400">✗ فاقد عکس</span>
                       )}
                     </td>
-                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatToman(c.claimedAmount)} ریال</td>
-                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(c.acceptedAmount)} ریال</td>
-                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatToman(c.rejectedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{formatRial(c.claimedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatRial(c.acceptedAmount)} ریال</td>
+                    <td className="py-3 font-bold text-[#EF5B6B] tabular-nums">{formatRial(c.rejectedAmount)} ریال</td>
                   </tr>
                 ))}
               </tbody>

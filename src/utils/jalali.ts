@@ -44,9 +44,10 @@ export function toEnglishDigits(value: string): string {
   });
 }
 
-export function formatToman(amount: number | undefined | null): string {
-  if (amount === undefined || amount === null || isNaN(amount)) return '۰';
-  const parts = Math.round(amount * 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** Format an integer monetary amount. All application ledger values are Iranian Rials. */
+export function formatRial(amount: number | undefined | null): string {
+  if (amount === undefined || amount === null || !Number.isFinite(amount)) return '۰';
+  const parts = Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return toPersianDigits(parts);
 }
 
@@ -294,24 +295,13 @@ export function formatCurrencyWithCommas(val: string | number | undefined | null
   return cleanStr.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/**
- * Convert an internally stored toman amount to the rial value expected by
- * editable currency inputs. Keep the conversion in decimal-string form so
- * large safe integers do not lose precision during multiplication.
- */
-export function formatRialInputFromToman(amount: number | undefined | null): string {
-  if (amount === undefined || amount === null || !Number.isSafeInteger(amount) || amount < 0) return '';
-  if (amount === 0) return '0';
-  return formatCurrencyWithCommas(`${amount}0`);
-}
-
-// Section 14.7: Parse clean numeric integer from currency string
-export function parseCurrencyNumber(val: string | undefined | null): number {
-  if (!val) return 0;
-  const cleanStr = toEnglishDigits(val.toString()).replace(/[^\d]/g, '');
-  const num = parseInt(cleanStr, 10);
-  // Ledger values are stored in tomans; amount entry/display is in rials.
-  return isNaN(num) ? 0 : Math.floor(num / 10);
+/** Parse a formatted Rial input without changing its unit or silently truncating invalid values. */
+export function parseRialInput(val: string | undefined | null): number {
+  if (val === undefined || val === null || val.trim() === '') return 0;
+  const normalized = toEnglishDigits(val).trim().replace(/[٬،,\s]/g, '');
+  if (!/^\d+$/.test(normalized)) return Number.NaN;
+  const amount = Number(normalized);
+  return Number.isSafeInteger(amount) ? amount : Number.NaN;
 }
 
 // Section 14.4: Official Calendar Metadata

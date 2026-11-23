@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { printElement } from '../../utils/printing';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { formatToman, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
+import { formatRial, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
 import { isWorkDayOpenForDate } from '../../utils/workDay';
 import { hasPermission } from '../../utils/authorization';
 
@@ -125,13 +125,13 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">درآمد ناخالص امروز</span>
             <div className="text-lg font-bold text-[#2EC4A6] mt-1 tabular-nums">
-              {formatToman(grossRevenue)} ریال
+              {formatRial(grossRevenue)} ریال
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">مجموع هزینه‌ها</span>
             <div className="text-lg font-bold text-[#EF5B6B] mt-1 tabular-nums">
-              {formatToman(totalExpenses)} ریال
+              {formatRial(totalExpenses)} ریال
             </div>
           </div>
         </div>
@@ -140,11 +140,11 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
         <div className="p-4 rounded-2xl bg-[#171821] border border-[#30323E] mb-6 space-y-2.5 text-xs">
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>دریافتی کارتخوان (پوز بانک سامان و ملت):</span>
-            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(posCollected)} ریال</span>
+            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatRial(posCollected)} ریال</span>
           </div>
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>موجودی نقد اضافه شده به صندوق:</span>
-            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatToman(cashCollected)} ریال</span>
+            <span className="font-semibold text-[#F4F3F8] tabular-nums">{formatRial(cashCollected)} ریال</span>
           </div>
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>تراکنش‌های کاردکس انبار:</span>
@@ -152,7 +152,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           </div>
           <div className="pt-2 border-t border-[#30323E] flex justify-between items-center text-sm font-bold text-[#2EC4A6]">
             <span>سود خالص عملکرد روز:</span>
-            <span className="tabular-nums">{formatToman(netDailyProfit)} ریال</span>
+            <span className="tabular-nums">{formatRial(netDailyProfit)} ریال</span>
           </div>
         </div>
 

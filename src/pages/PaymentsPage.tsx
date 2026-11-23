@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
 import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
-import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
+import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 import { calculateInstallmentAmounts } from '../utils/financialValidation';
 
@@ -163,9 +163,9 @@ export const PaymentsPage: React.FC = () => {
     setInstallmentPaymentTrackingNumbers({});
   };
 
-  const parsedCash = parseCurrencyNumber(cashAmount);
-  const parsedCard = parseCurrencyNumber(cardAmount);
-  const parsedDiscount = parseCurrencyNumber(discountAmount);
+  const parsedCash = parseRialInput(cashAmount);
+  const parsedCard = parseRialInput(cardAmount);
+  const parsedDiscount = parseRialInput(discountAmount);
   const totalPaid = parsedCash + parsedCard;
 
   // Submit payment (Section 14.7: Support 100% discount zero receipt)
@@ -264,7 +264,7 @@ export const PaymentsPage: React.FC = () => {
       alert('لطفاً پرونده بیمار را مشخص کنید.');
       return;
     }
-    const total = parseCurrencyNumber(planTotal);
+    const total = parseRialInput(planTotal);
     const countText = toEnglishDigits(planCount).replace(/[^0-9]/g, '');
     const count = countText ? Number.parseInt(countText, 10) : 0;
 
@@ -351,9 +351,9 @@ export const PaymentsPage: React.FC = () => {
   const handleUpdatePayment = (event: React.FormEvent) => {
     event.preventDefault();
     if (!editingPayment) return;
-    const netAmount = parseCurrencyNumber(editPaymentForm.netAmount);
-    const cashAmount = parseCurrencyNumber(editPaymentForm.cashAmount);
-    const cardAmount = parseCurrencyNumber(editPaymentForm.cardAmount);
+    const netAmount = parseRialInput(editPaymentForm.netAmount);
+    const cashAmount = parseRialInput(editPaymentForm.cashAmount);
+    const cardAmount = parseRialInput(editPaymentForm.cardAmount);
     const saved = updatePayment(editingPayment.id, {
       netAmount,
       grossAmount: netAmount + editingPayment.discount,
@@ -439,7 +439,7 @@ export const PaymentsPage: React.FC = () => {
   };
 
   const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
-    const amount = parseCurrencyNumber(installmentAmounts[installmentId] || '');
+    const amount = parseRialInput(installmentAmounts[installmentId] || '');
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > remaining) {
       alert('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده قسط باشد.');
       return;
@@ -530,16 +530,16 @@ export const PaymentsPage: React.FC = () => {
                   وضعیت مانده حساب:{' '}
                   <strong className={`font-bold tabular-nums ${activePatient.balance > 0 ? 'text-[#EF5B6B]' : 'text-[#2EC4A6]'}`}>
                     {activePatient.balance > 0
-                      ? `${formatToman(activePatient.balance)} ریال بدهکار`
+                      ? `${formatRial(activePatient.balance)} ریال بدهکار`
                       : activePatient.balance < 0
-                      ? `${formatToman(Math.abs(activePatient.balance))} ریال بستانکار`
+                      ? `${formatRial(Math.abs(activePatient.balance))} ریال بستانکار`
                       : 'تسویه کامل (صفر)'}
                   </strong>
                 </span>
                 {(hasPermission(currentUser, 'view_patient_payment_balance') || hasPermission(currentUser, 'view_financial_balance')) && (
                   <span>
                     مانده اقساط: <strong className="font-bold tabular-nums text-[#D2D3DE]">
-                      {formatToman(activePatient.installmentBalance || 0)} ریال
+                      {formatRial(activePatient.installmentBalance || 0)} ریال
                     </strong>
                   </span>
                 )}
@@ -643,7 +643,7 @@ export const PaymentsPage: React.FC = () => {
 
             <div className="md:col-span-2">
               <label className="block text-[#B9B8C8] mb-1 font-medium">نوع تخفیف</label>
-              <select value={discountCategory} onChange={(e) => { setDiscountCategory(e.target.value as NonNullable<PaymentRecord['discountCategory']>); setDiscountEmployeeId(''); }} disabled={!canApplyDiscount || parseCurrencyNumber(discountAmount) <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
+              <select value={discountCategory} onChange={(e) => { setDiscountCategory(e.target.value as NonNullable<PaymentRecord['discountCategory']>); setDiscountEmployeeId(''); }} disabled={!canApplyDiscount || parseRialInput(discountAmount) <= 0} className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8] disabled:opacity-40">
                 <option value="doctor">تخفیف پزشک (از سهم پزشک)</option>
                 <option value="clinic">تخفیف کلینیک / مطب</option>
                 <option value="employee">تخفیف کارکنان (ثبت در فیش حقوقی)</option>
@@ -672,11 +672,11 @@ export const PaymentsPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان {parseCurrencyNumber(cardAmount) > 0 ? '*' : '(در صورت پرداخت کارتخوان)'}</label>
+              <label className="block text-[#B9B8C8] mb-1 font-medium">شماره پیگیری فیش کارتخوان {parseRialInput(cardAmount) > 0 ? '*' : '(در صورت پرداخت کارتخوان)'}</label>
               <input
                 type="text"
                 value={trackingNumber}
-                required={parseCurrencyNumber(cardAmount) > 0}
+                required={parseRialInput(cardAmount) > 0}
                 onChange={(e) => setTrackingNumber(e.target.value)}
                 placeholder="مثلاً: POS-98432"
                 className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
@@ -698,7 +698,7 @@ export const PaymentsPage: React.FC = () => {
 
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E] flex items-center justify-between">
             <span className="text-xs text-[#B9B8C8]">
-              مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatToman(totalPaid)} ریال</strong>
+              مجموع دریافتی خالص: <strong className="text-sm font-bold text-[#2EC4A6] tabular-nums">{formatRial(totalPaid)} ریال</strong>
               {totalPaid === 0 && parsedDiscount > 0 && (
                 <span className="mr-2 text-[#F5B544] font-semibold">(تسویه با تخفیف ۱۰۰٪ — رسید مبلغ ۰ ت)</span>
               )}
@@ -723,7 +723,7 @@ export const PaymentsPage: React.FC = () => {
             <div key={inst.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-[#171821] p-3">
               <span className="text-xs text-[#F4F3F8] font-semibold">{plan.patientName} · پرونده {toPersianDigits(plan.fileNumber)}</span>
               <span className="text-xs text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</span>
-              <span className="text-[11px] text-[#85869A]">مانده: {formatToman(Math.max(0, inst.amount - inst.paidAmount))} ریال</span>
+              <span className="text-[11px] text-[#85869A]">مانده: {formatRial(Math.max(0, inst.amount - inst.paidAmount))} ریال</span>
               <input
                 type="text"
                 value={installmentAmounts[inst.id] ?? ''}
@@ -793,7 +793,7 @@ export const PaymentsPage: React.FC = () => {
                     <td className="py-3 tabular-nums">{toPersianDigits(due.dueDateJalali)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.patientCount)}</td>
                     <td className="py-3 tabular-nums">{toPersianDigits(due.installmentCount)}</td>
-                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatToman(due.totalDue)} ریال</td>
+                    <td className="py-3 font-bold text-[#2EC4A6] tabular-nums">{formatRial(due.totalDue)} ریال</td>
                     <td className="py-3"><button type="button" onClick={() => setSelectedOrganizationDue(due)} className="rounded-lg bg-[#2B2D39] px-3 py-1.5 text-[10px] font-semibold text-[#59A7F5] hover:bg-[#343644]">جزئیات و پرداخت</button></td>
                   </tr>
                 ))}
@@ -812,7 +812,7 @@ export const PaymentsPage: React.FC = () => {
             </div>
             <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-bold text-[#F4F3F8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatToman(selectedOrganizationDue.totalDue)} ریال</span>
+                <span className="text-sm font-bold text-[#F4F3F8]">{toPersianDigits(selectedOrganizationDue.items.length)} قسط · {formatRial(selectedOrganizationDue.totalDue)} ریال</span>
                 {canRecordRestrictedInstallments && <button type="button" onClick={() => {
                   if (!window.confirm('تمام اقساط این سررسید با روش پرداخت انتخاب‌شده ثبت شوند؟ هر قسط یک رسید مستقل خواهد داشت.')) return;
                   const failed = selectedOrganizationDue.items.filter((item) => !payOrganizationDueItem(item));
@@ -836,14 +836,14 @@ export const PaymentsPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div><p className="text-sm font-extrabold text-white">{group.patientName} <span className="text-[#59A7F5]">· پرونده {toPersianDigits(group.fileNumber)}</span></p><p className="mt-1.5 text-[11px] font-semibold text-[#D0D1DC]">کد ملی: <span className="text-white font-bold">{group.patientNationalId || '—'}</span> · تماس: <span className="text-white font-bold">{group.patientPhone || '—'}</span></p></div>
                   {canRecordRestrictedInstallments && <button type="button" onClick={() => {
-                    if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatToman(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
+                    if (!window.confirm(`تمام اقساط سررسید این بیمار، به مبلغ ${formatRial(group.items.reduce((sum,item)=>sum+item.remaining,0))} ریال پرداخت شود؟`)) return;
                     const failed = group.items.filter((item) => !payOrganizationDueItem(item));
                     if (failed.length) alert(`پرداخت ${toPersianDigits(failed.length)} قسط انجام نشد؛ مجوز و وضعیت روز کاری را بررسی کنید.`);
                     else alert('اقساط سررسید این بیمار ثبت شد.');
                   }} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2EC4A6] px-3 py-2 text-[10px] font-extrabold text-[#111820] shadow-md hover:brightness-110 transition"><CreditCard size={13} /> پرداخت اقساط این بیمار</button>}
                 </div>
                 <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-right text-[11px]"><thead><tr className="border-b border-[#3D4050] text-[#85869A]"><th className="py-2">قسط</th><th>مانده (ریال)</th><th>عملیات</th></tr></thead><tbody className="divide-y divide-[#30323E]">
-                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatToman(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#367DC3] bg-[#367DC3] px-3 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-[#2F66A6] hover:border-[#2F66A6] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
+                  {group.items.map((item) => <tr key={item.installmentId}><td className="py-2">{toPersianDigits(item.installmentIndex)}</td><td className="font-bold text-[#2EC4A6]">{formatRial(item.remaining)} ریال</td><td>{canRecordRestrictedInstallments ? <button type="button" onClick={() => { const ok=payOrganizationDueItem(item); if(!ok) alert('پرداخت این قسط انجام نشد.'); }} className="inline-flex items-center gap-1.5 rounded-lg border border-[#367DC3] bg-[#367DC3] px-3 py-2 text-[10px] font-bold text-white shadow-sm hover:bg-[#2F66A6] hover:border-[#2F66A6] transition"><CreditCard size={12} /> پرداخت این قسط</button> : <span className="text-[10px] text-[#85869A]">بدون مجوز پرداخت</span>}</td></tr>)}
                 </tbody></table></div>
               </div>)}
             </div>
@@ -914,8 +914,8 @@ export const PaymentsPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#C4C5D1] font-semibold">
-                  <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatToman(plan.totalAmount)} ریال</strong></div>
-                  <div>مانده اقساط: <strong className="text-[#2EC4A6] tabular-nums">{formatToman(plan.installments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))} ریال</strong></div>
+                  <div>مبلغ کل: <strong className="text-[#F4F3F8] tabular-nums">{formatRial(plan.totalAmount)} ریال</strong></div>
+                  <div>مانده اقساط: <strong className="text-[#2EC4A6] tabular-nums">{formatRial(plan.installments.reduce((sum, item) => sum + Math.max(0, item.amount - item.paidAmount), 0))} ریال</strong></div>
                   <div>تعداد اقساط: <strong className="text-[#F4F3F8] tabular-nums">{toPersianDigits(plan.installmentCount)} ماهه</strong></div>
                 </div>
 
@@ -940,9 +940,9 @@ export const PaymentsPage: React.FC = () => {
                           <tr key={inst.id} className="align-middle hover:bg-[#171821]/40">
                             <td className="px-3 py-3 font-semibold text-[#B9B8C8]">قسط {toPersianDigits(inst.installmentIndex)}</td>
                             <td className="px-3 py-3 tabular-nums text-[#B9B8C8]">{toPersianDigits(inst.dueDateJalali)}</td>
-                            <td className="px-3 py-3 font-bold text-[#F4F3F8] tabular-nums whitespace-nowrap">{formatToman(inst.amount)}</td>
-                            <td className="px-3 py-3 font-semibold text-[#2EC4A6] tabular-nums whitespace-nowrap">{formatToman(inst.paidAmount)}</td>
-                            <td className="px-3 py-3 font-semibold text-[#F5B544] tabular-nums whitespace-nowrap">{formatToman(remaining)}</td>
+                            <td className="px-3 py-3 font-bold text-[#F4F3F8] tabular-nums whitespace-nowrap">{formatRial(inst.amount)}</td>
+                            <td className="px-3 py-3 font-semibold text-[#2EC4A6] tabular-nums whitespace-nowrap">{formatRial(inst.paidAmount)}</td>
+                            <td className="px-3 py-3 font-semibold text-[#F5B544] tabular-nums whitespace-nowrap">{formatRial(remaining)}</td>
                             <td className="px-3 py-3 whitespace-nowrap">
                               {inst.status === 'paid' ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-[#2EC4A6]/15 px-2.5 py-1 text-[#2EC4A6] font-semibold">
@@ -973,7 +973,7 @@ export const PaymentsPage: React.FC = () => {
                                     inputMode="numeric"
                                     value={installmentAmounts[inst.id] ?? ''}
                                     onChange={(event) => setInstallmentAmounts((prev) => ({ ...prev, [inst.id]: formatCurrencyWithCommas(event.target.value) }))}
-                                    placeholder={`مبلغ تا ${formatToman(remaining)}`}
+                                    placeholder={`مبلغ تا ${formatRial(remaining)}`}
                                     aria-label={`مبلغ پرداخت قسط ${inst.installmentIndex}`}
                                     className="h-8 w-32 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-[10px] text-[#F4F3F8]"
                                   />
@@ -1067,7 +1067,7 @@ export const PaymentsPage: React.FC = () => {
                   <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
-                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatToman(p.netAmount)} ریال</td>
+                  <td className="py-3 text-[#2EC4A6] font-bold tabular-nums">{formatRial(p.netAmount)} ریال</td>
                   <td className="py-3 text-[#B9B8C8]">{p.paymentMethod}</td>
                   <td className="py-3 text-[#B9B8C8]">{p.discount > 0 ? <><span className="font-semibold">{p.discountCategory === 'clinic' ? 'تخفیف مطب' : p.discountCategory === 'employee' ? `تخفیف کارکنان · ${p.discountEmployeeName || 'کارمند'}` : 'تخفیف پزشک'}</span><small className="block text-[10px] text-[#85869A]">{p.discountReason || '—'}</small></> : '—'}</td>
                   <td className="py-3 font-mono text-[#85869A]">{p.trackingNumber || '—'}</td>
@@ -1221,7 +1221,7 @@ export const PaymentsPage: React.FC = () => {
               <button type="button" onClick={() => setEditingPayment(null)} className="rounded-lg p-2 text-[#B9B8C8] hover:bg-[#343644]" aria-label="بستن"><X size={18} /></button>
             </div>
             <div className="rounded-xl border border-[#59A7F5]/30 bg-[#59A7F5]/10 px-3 py-2 text-xs text-[#B9B8C8]">
-              تخفیف ثبت‌شده ({formatToman(editingPayment.discount)} ریال) و هویت رسید ثابت هستند. برای اصلاح مبلغ، مبلغ خالص و سهم نقد/کارتخوان را هماهنگ وارد کنید.
+              تخفیف ثبت‌شده ({formatRial(editingPayment.discount)} ریال) و هویت رسید ثابت هستند. برای اصلاح مبلغ، مبلغ خالص و سهم نقد/کارتخوان را هماهنگ وارد کنید.
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="text-xs text-[#B9B8C8]">مبلغ خالص دریافتی (ریال)
@@ -1310,7 +1310,7 @@ export const PaymentsPage: React.FC = () => {
                 {printedReceipt.discount > 0 && (
                   <div className="flex justify-between text-amber-700">
                     <span>مبلغ تخفیف اعطا شده:</span>
-                    <span className="font-bold tabular-nums">{formatToman(printedReceipt.discount)} ریال</span>
+                    <span className="font-bold tabular-nums">{formatRial(printedReceipt.discount)} ریال</span>
                   </div>
                 )}
                 {printedReceipt.discountReason && (
@@ -1330,7 +1330,7 @@ export const PaymentsPage: React.FC = () => {
                 }`}>
                   <span>مبلغ دریافت شده از بیمار:</span>
                   <span className="tabular-nums">
-                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ ت' : `${formatToman(printedReceipt.netAmount)} ریال`}
+                    {printedReceipt.isFullDiscountZeroReceipt ? '۰ ت' : `${formatRial(printedReceipt.netAmount)} ریال`}
                   </span>
                 </div>
 

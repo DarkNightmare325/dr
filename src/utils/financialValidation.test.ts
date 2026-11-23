@@ -19,7 +19,7 @@ import {
   validateTreatmentAmounts,
 } from './financialValidation';
 
-import { parseCurrencyNumber, formatToman, formatRialInputFromToman } from './jalali';
+import { parseRialInput, formatRial, formatCurrencyWithCommas } from './jalali';
 
 const treatment = {
   fileNumber: 1001, patientName: 'بیمار آزمایشی', doctorId: 'doc1', doctorName: 'پزشک',
@@ -204,18 +204,22 @@ test('rejects payments with invalid Jalali dates or receipt times', () => {
 });
 
 
-test('formats stored tomans as rials and parses rial input back to ledger tomans', () => {
-  assert.equal(formatToman(125000), '۱,۲۵۰,۰۰۰');
-  assert.equal(parseCurrencyNumber('۱,۲۵۰,۰۰۰'), 125000);
-  assert.equal(parseCurrencyNumber('۹۰'), 9);
+test('formats and parses Rial values without hidden unit conversion', () => {
+  assert.equal(formatRial(12_700_000), '۱۲,۷۰۰,۰۰۰');
+  assert.equal(parseRialInput('۱۲,۷۰۰,۰۰۰'), 12_700_000);
+  assert.equal(parseRialInput('۱,۲۵۰,۰۰۰'), 1_250_000);
+  assert.equal(parseRialInput('۹۰'), 90);
+  assert.equal(parseRialInput(''), 0);
+  assert.ok(Number.isNaN(parseRialInput('12.5')));
+  assert.ok(Number.isNaN(parseRialInput('9007199254740992')));
 });
 
-test('pre-fills rial edit inputs from stored toman tariffs without losing a zero', () => {
-  const storedToman = 13200000;
-  const editableRials = formatRialInputFromToman(storedToman);
-  assert.equal(editableRials, '132,000,000');
-  assert.equal(parseCurrencyNumber(editableRials), storedToman);
-  assert.equal(formatRialInputFromToman(0), '0');
+test('pre-fills Rial edit inputs without changing the stored integer', () => {
+  const storedRial = 12_700_000;
+  const editableValue = formatCurrencyWithCommas(String(storedRial));
+  assert.equal(editableValue, '12,700,000');
+  assert.equal(parseRialInput(editableValue), storedRial);
+  assert.equal(formatCurrencyWithCommas('0'), '0');
 });
 
 
