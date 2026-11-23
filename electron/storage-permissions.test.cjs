@@ -421,7 +421,7 @@ test('only active permission-tree nodes are assignable from the manager permissi
   const { ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
   const flattened = [];
   const visit = node => {
-    flattened.push(node.permission);
+    if (typeof node.permission === 'string') flattened.push(node.permission);
     (node.children || []).forEach(visit);
   };
   Object.values(registry.permissionTree).forEach(visit);
@@ -545,20 +545,21 @@ test('staff selector grants allow read-only staff identity projections without d
   assert.equal(hasKeyPermission(assistantPicker, 'staff', 'write'), false);
 });
 
-test('receptionist template has no storage access until its modules are rebuilt', () => {
+test('receptionist template exposes only its intended scoped storage workflows', () => {
   const receptionist = {
     role: 'receptionist',
     permissions: permissionRegistry.roleTemplates.receptionist,
   };
-  assert.deepEqual(receptionist.permissions, []);
-  for (const [key, operation] of [
-    ['patients', 'read'], ['patients', 'write'],
-    ['appointments', 'read'], ['appointments', 'write'],
-    ['payments', 'read'], ['payments', 'write'],
-    ['treatments', 'read'], ['installment_plans', 'write'], ['insurers', 'read'],
-    ['claims', 'read'], ['staff', 'read'], ['inventory', 'read'],
-  ]) assert.equal(hasKeyPermission(receptionist, key, operation), false, key + '.' + operation);
-
+  assert.ok(receptionist.permissions.includes('access_patients_page'));
+  assert.ok(receptionist.permissions.includes('access_appointments_page'));
+  assert.ok(receptionist.permissions.includes('access_payments_page'));
+  assert.equal(hasKeyPermission(receptionist, 'patients', 'read'), true);
+  assert.equal(hasKeyPermission(receptionist, 'appointments', 'read'), true);
+  assert.equal(hasKeyPermission(receptionist, 'payments', 'read'), true);
+  assert.equal(hasKeyPermission(receptionist, 'payments', 'write'), true);
+  assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'staff', 'read'), false);
+  assert.equal(hasKeyPermission(receptionist, 'inventory', 'read'), false);
   assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });
 
