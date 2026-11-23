@@ -394,7 +394,7 @@ test('organization payer is retained while the removed unit field is ignored', (
 test('field-level patient edits are allowed only with the matching data permissions', () => {
   const clinicalAndInsuranceUser: Pick<User, 'role' | 'permissions'> = {
     role: 'doctor',
-    permissions: ['edit_patients', 'view_national_id', 'view_insurance', 'view_treatments'],
+    permissions: ['edit_patients', 'view_national_id', 'view_insurance', 'view_treatments', 'edit_patient_medical_history'],
   };
   const requested = {
     firstName: 'نام جدید',
@@ -524,7 +524,7 @@ test('patient projections hide national ID, insurance, clinical and financial de
   assert.equal(balanceViewer.installmentBalance, 125000);
 
   const doctor = redactPatientForPermission(
-    { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id'] },
+    { role: 'doctor', permissions: ['view_patients', 'view_treatments', 'view_national_id', 'view_patient_medical_history'] },
     basePatient,
   );
   assert.equal(doctor.nationalId, '0012345678');
@@ -735,9 +735,9 @@ test('referral letters can be viewed, created and edited with independent permis
     insuranceNumber: 'INS-SECRET',
     referralLetters: [{ id: 'ref-1', number: 'R-1', insurerId: 'i-1', insurerName: 'Insurer', dateJalali: '1405/08/29' }],
   } as unknown as import('../types').Patient;
-  const readOnly: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['view_referral_letters'] };
-  const creator: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['create_referral_letters'] };
-  const editor: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: ['edit_referral_letters'] };
+  const readOnly: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: normalizePermissionTreeSelection(['view_referral_letters']) };
+  const creator: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: normalizePermissionTreeSelection(['create_referral_letters']) };
+  const editor: Pick<User, 'role' | 'permissions'> = { role: 'receptionist', permissions: normalizePermissionTreeSelection(['edit_referral_letters']) };
   for (const user of [readOnly, creator, editor]) {
     const projected = redactPatientForPermission(user, patient);
     assert.equal(projected.referralLetters?.[0].number, 'R-1');
@@ -1186,7 +1186,6 @@ test('hierarchical permission selection adds ancestors and removing a parent cle
   assert.equal(hasCompletePermissionTreeSelection(nested), true);
   assert.deepEqual(nested, [
     'access_patients_page',
-    'view_patients',
     'open_patient_record',
     'view_referral_letters',
     'edit_referral_letters',
@@ -1195,7 +1194,7 @@ test('hierarchical permission selection adds ancestors and removing a parent cle
   assert.ok(nested.includes('view_referral_letters'));
   assert.ok(nested.includes('edit_referral_letters'));
   const withoutRecord = togglePermissionTreeSelection(nested, 'open_patient_record');
-  assert.deepEqual(withoutRecord, ['access_patients_page', 'view_patient_page_header', 'create_patients', 'view_patients']);
+  assert.deepEqual(withoutRecord, ['access_patients_page']);
   assert.equal(hasCompletePermissionTreeSelection(['edit_referral_letters']), false);
 });
 
