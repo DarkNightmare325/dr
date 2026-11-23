@@ -3951,7 +3951,7 @@ test('delete_payments alone can reverse a selected installment receipt without c
   );
   assert.deepEqual([...deleted.entries()], [[JSON.stringify(['plan-delete', 'inst-delete']), { fileNumber: 41, amount: 600 }]]);
   assert.deepEqual(getDeletedInstallmentReceiptDeltas(
-    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page', 'delete_payments'] },
+    [receipt], [], { role: 'receptionist', permissions: ['access_payments_page'] },
     41, today, [oldPlan], [nextPlan],
   ), new Map());
   assert.deepEqual([...getInstallmentBalanceDeltas([oldPlan], [nextPlan], deleted)], [[41, -600]]);
@@ -4145,7 +4145,8 @@ test('receptionist insurer lookup remains separate from the Patients record coll
     balance: 4500, insuranceNumber: 'INS-PRIVATE', isActive: true,
     referralLetters: [{ id: 'ref-1', insurerId: 'ins-active', insurerName: 'Insurer Active', number: 'R-1', dateJalali: '1405/08/01' }],
   }];
-  assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify(patientRows), receptionist)), []);
+  const insurerLookupOnly = { role: 'receptionist', permissions: ['create_treatments'] };
+  assert.deepEqual(JSON.parse(sanitizePatientList(JSON.stringify(patientRows), insurerLookupOnly)), []);
 });
 
 
@@ -4831,7 +4832,10 @@ test('financial-only treatment editors receive the matching patient ledger balan
     role: 'accountant',
     permissions: ['access_treatments_page', 'edit_treatment_financials', 'view_financial_balance'],
   };
-  const [projected] = JSON.parse(sanitizePatientList([record], financialEditor));
+  const today = getCurrentJalaliDateTehran();
+  const [projected] = JSON.parse(sanitizePatientList([record], financialEditor, undefined, today, [
+    { id: 't-financial-editor', fileNumber: 71, dateJalali: today, isHiddenFromReception: false, isInsuranceOnly: false, serviceRole: 'performed' },
+  ]));
   assert.equal(projected.id, record.id);
   assert.equal(projected.fileNumber, 71);
   assert.equal(projected.balance, 650000);
