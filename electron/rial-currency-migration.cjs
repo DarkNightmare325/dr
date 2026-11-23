@@ -249,6 +249,7 @@ function normalizeLegacyRialData(source) {
     }
     if (plan.status !== 'voided') plan.status = allPaid ? 'completed' : 'active';
   }
+
   for (const staff of array('staffList')) {
     // StaffPage excludes doctors from its payroll form and parses staff adjustments directly as Rials.
     // The old AccountingPage adjustment form was exclusively for doctors and used parseCurrencyNumber.
@@ -479,8 +480,7 @@ function normalizeLegacyRialData(source) {
     return { ...original };
   });
 
-  const normalizedTreatmentsById = new Map(normalizedTreatments.map(treatment => [treatment.id, treatment]));
-  const normalizedClaims = array('claims').map(original => {
+  const normalizedTreatmentsById = new Map(normalizedTreatments.map(treatment => [treatment.id, treatment]));  const normalizedClaims = array('claims').map(original => {
     const claim = { ...original };
     const linked = normalizedTreatmentsById.get(claim.treatmentId);
     const parent = linked?.parentTreatmentId
@@ -507,7 +507,7 @@ function normalizeLegacyRialData(source) {
     claim.expectedInsuranceAmount = parent.insuranceShare;
     claim.grossTreatmentAmount = parent.grossAmount;
     return claim;
-  });
+  });;
   data.treatments = normalizedTreatments;
   data.claims = normalizedClaims;
 
@@ -537,8 +537,7 @@ function normalizeLegacyRialData(source) {
         plan.fileNumber === patient.fileNumber &&
         ((payment.installmentPlanId && plan.id === payment.installmentPlanId) ||
           (planNumber && String(plan.planNumber) === planNumber))
-      );
-      const isInstallmentReceipt = payment.installmentPaymentKind === 'installment' ||
+      );      const isInstallmentReceipt = payment.installmentPaymentKind === 'installment' ||
         Boolean(payment.installmentId) || /پرداخت قسط/.test(note);
       const isDownpaymentReceipt = payment.installmentPaymentKind === 'downpayment' ||
         /پیش‌پرداخت طرح اقساط/.test(note);
@@ -558,7 +557,7 @@ function normalizeLegacyRialData(source) {
       // A downpayment is excluded only when its plan transferred the whole
       // principal out of the current balance; otherwise it remains an ordinary
       // patient-ledger receipt.
-      if (linkedPlan?.balanceTransferred === true && isDownpaymentReceipt) continue;
+      if (linkedPlan?.balanceTransferred === true && isDownpaymentReceipt) continue;;
       const deduction = payment.isFullDiscountZeroReceipt
         ? payment.discount
         : addSafe(payment.netAmount, payment.discount, 'کسر رسید از مانده بیمار');
