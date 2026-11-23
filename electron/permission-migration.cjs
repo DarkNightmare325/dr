@@ -108,6 +108,12 @@ function normalizePermissions(user) {
     // Remove only the inherited view parent when no directory/search action exists.
     if (!hasDirectoryGrant) source = source.filter(permission => permission !== 'view_patients');
   }
+  if (schemaVersion === 23 && source.includes('create_installment_plans') &&
+      !source.includes('pay_installments') && !source.includes('manage_installments_restricted')) {
+    // Schema 23 temporarily nested plan creation under patient-installment viewing.
+    // Remove that inherited grant when upgrading to the corrected independent action.
+    source = source.filter(permission => permission !== 'view_patient_installments');
+  }
   return normalizePermissionSelection(source.filter(permission =>
     permissionAllowedForRole(permission, user.role) &&
     !MANAGER_ONLY_PERMISSION_IDS.has(permission) &&
