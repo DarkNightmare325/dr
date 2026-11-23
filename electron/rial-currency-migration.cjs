@@ -557,13 +557,10 @@ function normalizeLegacyRialData(source) {
         if (!linkedPlan) {
           throw new Error('رسید قسط ' + payment.id + ' به طرح اقساط مشخصی متصل نیست؛ برای جلوگیری از محاسبه دوباره بدهی، مهاجرت متوقف شد.');
         }
-        // A transferred plan has already moved its principal out of the current
-        // balance, so its installment receipts only reduce installmentBalance.
-        // An untransferred legacy plan still lives in the current balance; its
-        // paid installments must reduce that balance as well.
-        if (linkedPlan.balanceTransferred === true) continue;
-        const installmentDeduction = addSafe(payment.netAmount, payment.discount, 'کسر پرداخت قسط از مانده بیمار');
-        balance = addSafe(balance, -installmentDeduction, 'مانده بیمار پس از پرداخت قسط قدیمی');
+        // The historical addPayment path excluded every installment receipt
+        // from the current patient balance; payInstallment updates the plan
+        // schedule separately. Preserve that behavior for transferred and
+        // untransferred legacy plans alike.
         continue;
       }
       // A downpayment is excluded only when its plan transferred the whole

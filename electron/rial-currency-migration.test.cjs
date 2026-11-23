@@ -301,7 +301,7 @@ test('rebuilds patient and installment balances without subtracting installment 
   assert.equal(migrated.patients[0].installmentBalance, 20_000_000);
 });
 
-test('reduces the current balance for downpayments and installments on a legacy untransferred plan', () => {
+test('preserves the legacy rule that installment receipts do not change current balance', () => {
   const source = legacyData({
     patients: [
       { id: 'patient-1', fileNumber: 1, balance: 0, referralLetters: [] },
@@ -336,7 +336,7 @@ test('reduces the current balance for downpayments and installments on a legacy 
   });
 
   const migrated = normalizeLegacyRialData(source);
-  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 85_000_000, 'the untransferred principal remains in current balance, less downpayment and paid installments');
+  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 90_000_000, 'installment receipts are excluded from current balance, while downpayments are deducted normally');
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).installmentBalance, 0);
 });
 
