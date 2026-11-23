@@ -663,6 +663,9 @@ test('rebuilds rejected insurer amounts on ordinary patients but never transfers
     }],
   });
   const migrated = normalizeLegacyRialData(source);
+  const ordinaryClaim = migrated.claims.find(item => item.id === 'claim-ordinary');
+  assert.equal(ordinaryClaim.managerDecision, 'transfer_to_patient', 'legacy applied-to-patient flag recovers the missing decision enum');
+  assert.equal(ordinaryClaim.decisionAppliedToPatient, true);
   assert.equal(migrated.patients.find(item => item.fileNumber === 1).balance, 1_800_000);
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 0);
   const insuranceOnlyClaim = migrated.claims.find(item => item.id === 'claim-insurance-only');
@@ -924,6 +927,42 @@ test('fails closed for zero-franchise services whose referral record is missing'
     }],
   });
   assert.throws(() => normalizeLegacyRialData(source), /معرفی‌نامه لازم برای درمان بیمه‌ای/);
+});
+
+test('rejects unknown legacy insurer decision values instead of leaving the patient ledger ambiguous', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه',
+      freePrice: 0, contractPrice: 8_000_000,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    treatments: [{
+      id: 't-invalid-decision', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت بیمه',
+      insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+    claims: [{
+      id: 'claim-invalid-decision', fileNumber: 1,
+      treatmentId: 't-invalid-decision', insurerId: 'ins-1',
+      acceptedAmount: 0, rejectedAmount: 0,
+      managerDecision: 'unknown_decision',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /تصمیم ثبت‌شده برای مطالبه بیمه claim-invalid-decision معتبر نیست/);
 });
 
 test('rejects orphaned or mismatched insurer receipt records', () => {

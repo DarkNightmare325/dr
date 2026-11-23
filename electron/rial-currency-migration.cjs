@@ -531,11 +531,23 @@ function normalizeLegacyRialData(source) {
       : linked;
     if (!parent) throw new Error('درمان متصل به مطالبه بیمه ' + claim.id + ' پیدا نشد.');
     claim.isInsuranceOnly = Boolean(claim.isInsuranceOnly || parent.isInsuranceOnly);
+    const storedDecision = claim.managerDecision ?? undefined;
+    if (storedDecision !== undefined &&
+        !['transfer_to_patient', 'discount', 'remain_receivable'].includes(storedDecision)) {
+      throw new Error('تصمیم ثبت‌شده برای مطالبه بیمه ' + claim.id + ' معتبر نیست؛ مهاجرت متوقف شد.');
+    }
     if (claim.isInsuranceOnly) {
       // The live workflow forces insurance-only claims to remain insurer receivables;
       // legacy claim rows may predate the duplicated flag on InsuranceClaim.
       claim.managerDecision = 'remain_receivable';
       claim.decisionAppliedToPatient = false;
+    } else if (storedDecision === 'transfer_to_patient') {
+      claim.decisionAppliedToPatient = true;
+    } else if (storedDecision === 'discount' || storedDecision === 'remain_receivable') {
+      claim.decisionAppliedToPatient = false;
+    } else if (claim.decisionAppliedToPatient === true) {
+      // Older releases persisted only the applied-to-patient flag.
+      claim.managerDecision = 'transfer_to_patient';
     }
     claim.acceptedAmount = rialFromLegacyToman(claim.acceptedAmount ?? 0, 'مبلغ تأیید مطالبه ' + claim.id);
     claim.rejectedAmount = rialFromLegacyToman(claim.rejectedAmount ?? 0, 'مبلغ رد مطالبه ' + claim.id);
