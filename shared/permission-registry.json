@@ -1,5 +1,5 @@
 {
-  "version": 23,
+  "version": 24,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -1346,16 +1346,16 @@
                           "permission": "manage_installments_restricted"
                         },
                         {
-                          "id": "create_installment_plans",
-                          "label": "ایجاد اقساط",
-                          "permission": "create_installment_plans"
-                        },
-                        {
                           "id": "pay_installments",
                           "label": "پرداخت اقساط",
                           "permission": "pay_installments"
                         }
                       ]
+                    },
+                    {
+                      "id": "create_installment_plans",
+                      "label": "ایجاد اقساط",
+                      "permission": "create_installment_plans"
                     }
                   ]
                 },
@@ -1953,5 +1953,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 23
+  "permissionSchemaVersion": 24
 }
