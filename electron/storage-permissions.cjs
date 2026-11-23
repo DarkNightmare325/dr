@@ -71,7 +71,7 @@ const FORM_OPERATION_PERMISSIONS = Object.freeze({
     delete: ['delete_tariffs', 'manage_tariffs'],
   },
   claims: {
-    read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'create_treatments'],
+    read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'view_accounting', 'create_treatments'],
     create: ['submit_insurance_claims'],
     update: ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments'],
     delete: [],
