@@ -239,6 +239,9 @@ function hasPatientWritePermission(session) {
   if (p.has('delete_patients') && hasPatientRecordContext(session)) return true;
 
   const demographics = p.has('edit_patients');
+  if (demographics) return true;
+  if (!hasPatientRecordContext(session)) return false;
+
   const medicalHistory = p.has('edit_patient_medical_history');
   const dentalChart = p.has('view_dental_chart') && p.has('edit_dental_chart');
   const treatments = p.has('view_treatments') &&
