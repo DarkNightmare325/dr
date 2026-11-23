@@ -994,11 +994,6 @@
           "children": []
         },
         {
-          "id": "delete_patients",
-          "label": "حذف پرونده بیمار",
-          "permission": "delete_patients"
-        },
-        {
           "id": "open-record",
           "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
           "permission": "open_patient_record",
@@ -1243,7 +1238,6 @@
             {
               "id": "view_insurance_services",
               "label": "مشاهده خدمات بیمه‌ای",
-              "permission": "view_insurance_services",
               "children": [
                 {
                   "id": "print_insurance_services",
@@ -1251,26 +1245,6 @@
                   "permission": "print_insurance_services"
                 }
               ]
-            },
-            {
-              "id": "create_insurance_services",
-              "label": "ایجاد خدمات بیمه‌ای",
-              "permission": "create_insurance_services"
-            },
-            {
-              "id": "edit_insurance_services",
-              "label": "ویرایش خدمات بیمه‌ای",
-              "permission": "edit_insurance_services"
-            },
-            {
-              "id": "delete_insurance_services",
-              "label": "حذف خدمات بیمه‌ای",
-              "permission": "delete_insurance_services"
-            },
-            {
-              "id": "approve_insurance_services",
-              "label": "تأیید خدمات بیمه‌ای",
-              "permission": "approve_insurance_services"
             }
           ]
         }
@@ -1428,11 +1402,6 @@
               "permission": "view_accounting",
               "children": [
                 {
-                  "id": "manage_accounting",
-                  "label": "مدیریت حسابداری",
-                  "permission": "manage_accounting"
-                },
-                {
                   "id": "export_accounting",
                   "label": "خروجی حسابداری",
                   "permission": "export_accounting"
@@ -1464,21 +1433,6 @@
                   "id": "create_expenses",
                   "label": "ایجاد هزینه‌ها",
                   "permission": "create_expenses"
-                },
-                {
-                  "id": "edit_expenses",
-                  "label": "ویرایش هزینه‌ها",
-                  "permission": "edit_expenses"
-                },
-                {
-                  "id": "delete_expenses",
-                  "label": "حذف هزینه‌ها",
-                  "permission": "delete_expenses"
-                },
-                {
-                  "id": "approve_expenses",
-                  "label": "تأیید هزینه‌ها",
-                  "permission": "approve_expenses"
                 }
               ]
             }
@@ -1759,11 +1713,6 @@
                   "permission": "manage_inventory"
                 },
                 {
-                  "id": "export_inventory",
-                  "label": "خروجی انبار",
-                  "permission": "export_inventory"
-                },
-                {
                   "id": "view_inventory_transactions",
                   "label": "مشاهده انبار",
                   "permission": "view_inventory_transactions"
@@ -1807,11 +1756,6 @@
                   "id": "print_documents",
                   "label": "چاپ اسناد",
                   "permission": "print_documents"
-                },
-                {
-                  "id": "manage_document_templates",
-                  "label": "مدیریت اسناد",
-                  "permission": "manage_document_templates"
                 }
               ]
             }
@@ -1832,13 +1776,7 @@
               "id": "view_settings",
               "label": "مشاهده تنظیمات",
               "permission": "view_settings",
-              "children": [
-                {
-                  "id": "manage_settings",
-                  "label": "مدیریت تنظیمات",
-                  "permission": "manage_settings"
-                }
-              ]
+              "children": []
             }
           ]
         }
@@ -1852,46 +1790,7 @@
           "id": "view_users",
           "label": "مشاهده کاربران",
           "permission": "view_users",
-          "children": [
-            {
-              "id": "reset_user_passwords",
-              "label": "بازنشانی کاربران",
-              "permission": "reset_user_passwords"
-            }
-          ]
-        },
-        {
-          "id": "create_users",
-          "label": "ایجاد کاربران",
-          "permission": "create_users"
-        },
-        {
-          "id": "edit_users",
-          "label": "ویرایش کاربران",
-          "permission": "edit_users"
-        },
-        {
-          "id": "deactivate_users",
-          "label": "غیرفعال‌سازی کاربران",
-          "permission": "deactivate_users"
-        }
-      ]
-    },
-    "permissions": {
-      "id": "permissions",
-      "label": "مجوزها",
-      "children": [
-        {
-          "id": "view_permissions",
-          "label": "مشاهده مجوزها",
-          "permission": "view_permissions",
-          "children": [
-            {
-              "id": "manage_permissions",
-              "label": "مدیریت مجوزها",
-              "permission": "manage_permissions"
-            }
-          ]
+          "children": []
         }
       ]
     },
@@ -1908,30 +1807,8 @@
               "id": "export_audit",
               "label": "خروجی سوابق فعالیت",
               "permission": "export_audit"
-            },
-            {
-              "id": "record_audit_events",
-              "label": "دسترسی سوابق فعالیت",
-              "permission": "record_audit_events"
             }
           ]
-        }
-      ]
-    },
-    "backup": {
-      "id": "backup",
-      "label": "پشتیبان‌گیری",
-      "children": [
-        {
-          "id": "create_backup",
-          "label": "ایجاد پشتیبان‌گیری",
-          "permission": "create_backup",
-          "children": []
-        },
-        {
-          "id": "restore_backup",
-          "label": "دسترسی پشتیبان‌گیری",
-          "permission": "restore_backup"
         }
       ]
     },
