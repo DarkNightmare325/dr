@@ -46,7 +46,7 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
         typeof x.serviceCode !== 'string' || !x.serviceCode.trim() || typeof x.serviceName !== 'string' || !x.serviceName.trim() ||
         typeof x.version !== 'string' || !x.version.trim() || typeof x.validFromJalali !== 'string' || !/^\d{4}\/\d{2}\/\d{2}$/.test(x.validFromJalali) ||
         !['freePrice','contractPrice','insuranceShare','patientShare'].every(k => Number.isSafeInteger(x[k]) && Number(x[k]) >= 0) ||
-        Number(x.insuranceShare) + Number(x.patientShare) !== Number(x.contractPrice) ||
+        (Number(x.insuranceShare) + Number(x.patientShare) !== 0 && Number(x.insuranceShare) + Number(x.patientShare) !== Number(x.contractPrice)) ||
         (x.isActive !== undefined && typeof x.isActive !== 'boolean')) throw new Error('یکی از تعرفه‌ها ناقص یا نامعتبر است؛ ارتباط بیمه، تاریخ و مبالغ را بررسی کنید.');
     const key = [hasInsurance ? x.insuranceId : 'free',norm(x.serviceCode),norm(x.version)].join('|');
     if (tariffKeys.has(key)) throw new Error('در بسته، کد خدمت و نسخه تعرفه برای یک بیمه تکراری است.');

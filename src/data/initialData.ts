@@ -22,6 +22,7 @@ import {
   FeatureFlag,
   AuditLog,
 } from '../types';
+import { IRAN_1405_V1_TARIFFS } from './iran-1405-v1-tariffs';
 
 export const INITIAL_CLINIC_IDENTITY: ClinicIdentity = {
   // A fresh installation must not contain clinic-specific identity or sample data.
@@ -93,9 +94,7 @@ export const INITIAL_INSURERS: InsuranceCompany[] = [
   { id: 'ins_bank_keshavarzi', name: 'بانک کشاورزی', contractNumber: '', validityJalali: '', capAmount: null, isActive: true, notes: 'شماره قرارداد و تاریخ اعتبار باید توسط مدیر ثبت شود.' },
 ];
 
-export const INITIAL_TARIFFS: TariffItem[] = [
-
-];
+export const INITIAL_TARIFFS: TariffItem[] = IRAN_1405_V1_TARIFFS;
 
 export const INITIAL_INSURANCE_CLAIMS: InsuranceClaim[] = [
 

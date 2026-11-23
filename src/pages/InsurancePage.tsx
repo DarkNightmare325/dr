@@ -344,7 +344,7 @@ export const InsurancePage: React.FC = () => {
     setSelectedInsurerIdForTariff(tariff.insuranceId || '');
     setServiceCode(tariff.serviceCode);
     setServiceName(tariff.serviceName);
-    setFreePrice(formatCurrencyWithCommas(tariff.freePrice));
+    setFreePrice(tariff.freePrice > 0 ? formatCurrencyWithCommas(tariff.freePrice) : '');
     setContractPrice(formatCurrencyWithCommas(tariff.contractPrice));
     setTariffVersion(tariff.version);
     setIsTariffModalOpen(true);

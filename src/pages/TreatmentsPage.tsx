@@ -21,6 +21,7 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { DentalChart } from '../components/dental/DentalChart';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
+import { TariffSearchPicker } from '../components/treatments/TariffSearchPicker';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatToman, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient, TreatmentRecord } from '../types';
@@ -608,38 +609,40 @@ export const TreatmentsPage: React.FC = () => {
             </div>
           )}
 
-          {/* Actual service tariff */}
+          {/* Actual service tariff: searchable; the full list is shown while the query is empty. */}
           <div className="md:col-span-2">
-            <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت واقعی انجام‌شده (تعرفه آزاد یا بیمه)</label>
-            <select
+            <label className="mb-1 block font-medium text-[#B9B8C8]">خدمت واقعی انجام‌شده (تعرفه آزاد یا بیمه)</label>
+            <TariffSearchPicker
+              options={availablePerformedTariffs}
               value={selectedTariffId}
-              onChange={(e) => { setSelectedTariffId(e.target.value); if (e.target.value) { setServiceCustomName(''); setServiceCustomPrice(''); } }}
-              className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
-            >
-              <option value="">-- انتخاب خدمت از تعرفه‌های آزاد یا بیمه --</option>
-              {availablePerformedTariffs.map((tar) => {
-                const type = tariffTypeOf(tar);
-                const price = type === 'insurance' ? tar.contractPrice : tar.freePrice;
-                return <option key={tar.id} value={tar.id}>
-                  {tar.serviceName} ({tar.serviceCode}) — {type === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} — نسخه {tar.version}{canViewTreatmentFinancialDetails ? ` — مبلغ: ${formatToman(price)} ریال` : ''}
-                </option>;
-              })}
-            </select>
+              onChange={(nextId) => {
+                setSelectedTariffId(nextId);
+                if (nextId) { setServiceCustomName(''); setServiceCustomPrice(''); }
+              }}
+              placeholder="نام خدمت یا بخشی از کد را تایپ کنید؛ با خالی گذاشتن، همه خدمات نمایش داده می‌شوند"
+              ariaLabel="جستجوی خدمت واقعی انجام‌شده"
+              allowClear
+              clearLabel="بدون انتخاب از فهرست تعرفه‌ها"
+              priceForOption={(tar) => tariffTypeOf(tar) === 'insurance' ? tar.contractPrice : tar.freePrice}
+              descriptionForOption={(tar) => `${tariffTypeOf(tar) === 'insurance' ? 'تعرفه بیمه' : 'تعرفه آزاد'} · نسخه ${tar.version}`}
+            />
           </div>
           {selectedInsurerId && (
             <>
               {hasInsuranceCoverage && (
                 <div className="md:col-span-2">
-                  <label className="block text-[#B9B8C8] mb-1 font-medium">خدمت معادل برای درج در اسناد بیمه (اختیاری)</label>
-                  <select value={selectedInsuranceTariffId} onChange={(e) => setSelectedInsuranceTariffId(e.target.value)}
-                    className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]">
-                    <option value="">بدون خدمت معادل — محاسبه بر اساس خدمت واقعی</option>
-                    {availableInsuranceTariffs.map((tar) => (
-                      <option key={tar.id} value={tar.id}>
-                        {tar.serviceName} ({tar.serviceCode}) — نسخه {tar.version}{canViewTreatmentFinancialDetails ? ` — مبنای سند: ${formatToman(tar.contractPrice)} ریال` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="mb-1 block font-medium text-[#B9B8C8]">خدمت معادل برای درج در اسناد بیمه (اختیاری)</label>
+                  <TariffSearchPicker
+                    options={availableInsuranceTariffs}
+                    value={selectedInsuranceTariffId}
+                    onChange={setSelectedInsuranceTariffId}
+                    placeholder="نام خدمت بیمه‌ای یا بخشی از کد را تایپ کنید؛ با خالی گذاشتن، همه خدمات نمایش داده می‌شوند"
+                    ariaLabel="جستجوی خدمت معادل بیمه‌ای"
+                    allowClear
+                    clearLabel="بدون خدمت معادل — محاسبه بر اساس خدمت واقعی"
+                    priceForOption={(tar) => canViewTreatmentFinancialDetails ? tar.contractPrice : null}
+                    descriptionForOption={(tar) => `نسخه ${tar.version}`}
+                  />
                 </div>
               )}
               <div>

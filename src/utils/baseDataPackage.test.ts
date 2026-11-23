@@ -18,3 +18,23 @@ test('exports and imports free tariffs without insurer references',()=>{
   assert.equal(r.data.tariffs[0].insuranceId,undefined);
   assert.equal(r.data.tariffs[0].tariffType,'free');
 });
+
+
+test('accepts insurer tariffs whose shares are calculated later from the patient referral franchise, including a zero-priced source row', () => {
+  const dynamicSplitTariff: TariffItem = {
+    id:'iran-dynamic', insuranceId:'ins-a', tariffType:'insurance',
+    serviceCode:'D7140', serviceName:'کشیدن دندان', freePrice:0,
+    contractPrice:12700000, insuranceShare:0, patientShare:0,
+    version:'1405-V1', validFromJalali:'1405/02/01', isActive:true,
+  };
+  const zeroTariff: TariffItem = {
+    ...dynamicSplitTariff, id:'iran-zero', serviceCode:'D2950',
+    serviceName:'فایبر پست', contractPrice:0,
+  };
+  const parsed = parseBaseDataPackage(createBaseDataPackage({
+    insurers, tariffs:[dynamicSplitTariff,zeroTariff], options:[],
+  }));
+  assert.equal(parsed.contents.tariffs.length, 2);
+  assert.equal(parsed.contents.tariffs[0].insuranceShare, 0);
+  assert.equal(parsed.contents.tariffs[1].contractPrice, 0);
+});
