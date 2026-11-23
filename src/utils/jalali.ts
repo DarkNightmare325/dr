@@ -294,6 +294,16 @@ export function formatCurrencyWithCommas(val: string | number | undefined | null
   return cleanStr.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+/**
+ * Convert an internally stored toman amount to the rial value expected by
+ * editable currency inputs. Keep the conversion in decimal-string form so
+ * large safe integers do not lose precision during multiplication.
+ */
+export function formatRialInputFromToman(amount: number | undefined | null): string {
+  if (amount === undefined || amount === null || !Number.isSafeInteger(amount) || amount < 0) return '';
+  return formatCurrencyWithCommas(`${amount}0`);
+}
+
 // Section 14.7: Parse clean numeric integer from currency string
 export function parseCurrencyNumber(val: string | undefined | null): number {
   if (!val) return 0;
