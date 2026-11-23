@@ -20,7 +20,7 @@ import {
   Image,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { formatToman, toPersianDigits, formatCurrencyWithCommas, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
+import { formatToman, toPersianDigits, formatCurrencyWithCommas, formatRialInputFromToman, parseCurrencyNumber, getCurrentJalaliDate, jalaliToGregorian } from '../utils/jalali';
 import { InsuranceCompany, TariffItem, Patient } from '../types';
 import { toEnglishDigits } from '../utils/jalali';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
@@ -266,7 +266,7 @@ export const InsurancePage: React.FC = () => {
     setInsurerName(ins.name);
     setInsurerContractNo(ins.contractNumber);
     setInsurerValidity(ins.validityJalali);
-    setInsurerCapAmount(ins.capAmount ? formatCurrencyWithCommas(ins.capAmount) : '');
+    setInsurerCapAmount(ins.capAmount !== null && ins.capAmount !== undefined ? formatRialInputFromToman(ins.capAmount) : '');
     setInsurerIsActive(ins.isActive);
     setIsInsurerModalOpen(true);
   };
@@ -344,8 +344,8 @@ export const InsurancePage: React.FC = () => {
     setSelectedInsurerIdForTariff(tariff.insuranceId || '');
     setServiceCode(tariff.serviceCode);
     setServiceName(tariff.serviceName);
-    setFreePrice(tariff.freePrice > 0 ? formatCurrencyWithCommas(tariff.freePrice) : '');
-    setContractPrice(formatCurrencyWithCommas(tariff.contractPrice));
+    setFreePrice(tariff.freePrice > 0 ? formatRialInputFromToman(tariff.freePrice) : '');
+    setContractPrice(formatRialInputFromToman(tariff.contractPrice));
     setTariffVersion(tariff.version);
     setIsTariffModalOpen(true);
   };
