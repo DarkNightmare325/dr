@@ -592,12 +592,13 @@ test('staff directory access does not reveal payroll or bank details', () => {
 });
 
 
-test('patient context requires explicit Patients page entry and basic patient-data visibility', () => {
+test('opening a patient record requires page entry and its dedicated record permission', () => {
   assert.equal(canAccessPatientRecords(null), false);
   assert.equal(canAccessPatientRecords({ role: 'tech_admin', permissions: ['manage_features', 'view_audit'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page'] }), false);
   assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['view_patients'] }), false);
-  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page', 'view_patients'] }), true);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page', 'view_patients'] }), false);
+  assert.equal(canAccessPatientRecords({ role: 'receptionist', permissions: ['access_patients_page', 'open_patient_record'] }), true);
   assert.equal(canAccessPatientRecords({ role: 'manager', permissions: [] }), true);
   const unrelatedGrants = [
     ['view_appointments'], ['view_all_patients'], ['edit_patients'], ['create_patients'],
