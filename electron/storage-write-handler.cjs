@@ -54,7 +54,34 @@ function createClinicStorageSetManyHandler({
     if (domainAuthorizedFormKeys.has(key)) {
       const hasExplicitRecordMutation = changes.some(change => change.source !== 'omitted');
       if (hasExplicitRecordMutation && !hasKeyPermission(session, key, 'write')) {
-        throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+        // Payments, treatments and insurance decisions are allowed to update
+        // the patient ledger, but never demographics or clinical form fields.
+        // The patient merger independently verifies every delta against the
+        // matching validated source transaction before accepting it.
+        const ledgerFields = new Set(['balance', 'installmentBalance', 'lastVisitJalali']);
+        const ledgerOnlyPatientProjection = key === 'patients' && changes.length > 0 &&
+          changes.every(change => change.source === 'record' && change.operation === 'update' &&
+            change.previous && change.record &&
+            [...new Set([...Object.keys(change.previous), ...Object.keys(change.record)])]
+              .filter(field => JSON.stringify(change.previous[field]) !== JSON.stringify(change.record[field]))
+              .every(field => ledgerFields.has(field)));
+        const permissions = new Set(session.permissions || []);
+        const linkedLedgerWorkflow = (
+          permissions.has('access_payments_page') &&
+          ['create_payments', 'edit_payments', 'delete_payments', 'approve_payments', 'pay_installments']
+            .some(permission => permissions.has(permission))
+        ) || (
+          permissions.has('access_treatments_page') &&
+          ['create_treatments', 'edit_treatments', 'edit_treatment_financials']
+            .some(permission => permissions.has(permission))
+        ) || (
+          permissions.has('access_insurance_page') &&
+          ['submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments']
+            .some(permission => permissions.has(permission))
+        );
+        if (!(ledgerOnlyPatientProjection && linkedLedgerWorkflow)) {
+          throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+        }
       }
       continue;
     }
