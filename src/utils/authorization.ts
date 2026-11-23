@@ -181,10 +181,10 @@ const PATIENT_RECORD_FIELDS = new Set<keyof Patient>([
   'notes',
 ]);
 
-/** Basic patient context requires entering the patient page and permission to view patient data. */
+/** Opening a patient record is separate from searching or viewing the patient directory. */
 export function canAccessPatientRecords(user: PermissionSubject): boolean {
   return hasPermission(user, 'access_patients_page') &&
-    hasPermission(user, 'view_patients');
+    hasPermission(user, 'open_patient_record');
 }
 
 export function canViewInsuranceWorklist(user: PermissionSubject): boolean {
@@ -335,7 +335,8 @@ export function filterPatientUpdatesByPermission(
       if (field === 'referralLetters') {
         return hasPermission(user, 'create_referral_letters') ||
           hasPermission(user, 'edit_referral_letters') ||
-          hasPermission(user, 'delete_referral_letters');
+          hasPermission(user, 'delete_referral_letters') ||
+          hasPermission(user, 'submit_insurance_claims');
       }
       const requiredPermission = fieldPermissions[field as keyof Patient];
       if (requiredPermission === 'edit_patient_medical_history') {
@@ -400,11 +401,13 @@ export function redactPatientForPermission(user: PermissionSubject, patient: Pat
   const canViewInsurance = hasPermission(user, 'view_insurance');
   const canViewReferralLetters = hasPermission(user, 'view_referral_letters') ||
     hasPermission(user, 'create_referral_letters') || hasPermission(user, 'edit_referral_letters') ||
-    hasPermission(user, 'delete_referral_letters');
+    hasPermission(user, 'delete_referral_letters') || hasPermission(user, 'submit_insurance_claims');
   const canViewTreatmentReferralLimits = hasPermission(user, 'create_treatments') || hasPermission(user, 'edit_treatments');
   const canViewTreatments = hasPermission(user, 'view_treatments');
   const canViewTreatmentSafetyInfo = hasPermission(user, 'view_patient_medical_history') ||
-    hasPermission(user, 'edit_patient_medical_history');
+    hasPermission(user, 'edit_patient_medical_history') ||
+    hasPermission(user, 'create_treatments') ||
+    hasPermission(user, 'edit_treatments');
   const canViewDentalChart = hasPermission(user, 'view_dental_chart') || hasPermission(user, 'edit_dental_chart');
   const canViewNationalId = hasPermission(user, 'view_national_id');
   const canViewFinancialBalance = hasPermission(user, 'view_financial_balance');
