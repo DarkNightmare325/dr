@@ -1,5 +1,5 @@
 {
-  "version": 22,
+  "version": 23,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -1038,6 +1038,21 @@
                   "id": "referral-print",
                   "label": "چاپ معرفی‌نامه بیمه",
                   "permission": "print_referral_letters"
+                },
+                {
+                  "id": "referral-create",
+                  "label": "ثبت معرفی‌نامه بیمه",
+                  "permission": "create_referral_letters"
+                },
+                {
+                  "id": "referral-edit",
+                  "label": "ویرایش معرفی‌نامه بیمه",
+                  "permission": "edit_referral_letters"
+                },
+                {
+                  "id": "referral-delete",
+                  "label": "حذف معرفی‌نامه بیمه",
+                  "permission": "delete_referral_letters"
                 }
               ]
             },
@@ -1068,21 +1083,6 @@
               "id": "medical-history-edit",
               "label": "ویرایش سوابق پزشکی و حساسیت‌ها",
               "permission": "edit_patient_medical_history"
-            },
-            {
-              "id": "referral-create",
-              "label": "ثبت معرفی‌نامه بیمه",
-              "permission": "create_referral_letters"
-            },
-            {
-              "id": "referral-edit",
-              "label": "ویرایش معرفی‌نامه بیمه",
-              "permission": "edit_referral_letters"
-            },
-            {
-              "id": "referral-delete",
-              "label": "حذف معرفی‌نامه بیمه",
-              "permission": "delete_referral_letters"
             }
           ]
         }
@@ -1344,18 +1344,18 @@
                           "id": "manage_installments_restricted",
                           "label": "ثبت محدود پرداخت اقساط",
                           "permission": "manage_installments_restricted"
+                        },
+                        {
+                          "id": "create_installment_plans",
+                          "label": "ایجاد اقساط",
+                          "permission": "create_installment_plans"
+                        },
+                        {
+                          "id": "pay_installments",
+                          "label": "پرداخت اقساط",
+                          "permission": "pay_installments"
                         }
                       ]
-                    },
-                    {
-                      "id": "create_installment_plans",
-                      "label": "ایجاد اقساط",
-                      "permission": "create_installment_plans"
-                    },
-                    {
-                      "id": "pay_installments",
-                      "label": "پرداخت اقساط",
-                      "permission": "pay_installments"
                     }
                   ]
                 },
@@ -1953,5 +1953,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 22
+  "permissionSchemaVersion": 23
 }
