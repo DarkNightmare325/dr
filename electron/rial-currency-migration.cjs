@@ -498,6 +498,13 @@ function normalizeLegacyRialData(source) {
       ? normalizedTreatmentsById.get(linked.parentTreatmentId)
       : linked;
     if (!parent) throw new Error('درمان متصل به مطالبه بیمه ' + claim.id + ' پیدا نشد.');
+    claim.isInsuranceOnly = Boolean(claim.isInsuranceOnly || parent.isInsuranceOnly);
+    if (claim.isInsuranceOnly) {
+      // The live workflow forces insurance-only claims to remain insurer receivables;
+      // legacy claim rows may predate the duplicated flag on InsuranceClaim.
+      claim.managerDecision = 'remain_receivable';
+      claim.decisionAppliedToPatient = false;
+    }
     claim.acceptedAmount = rialFromLegacyToman(claim.acceptedAmount ?? 0, 'مبلغ تأیید مطالبه ' + claim.id);
     claim.rejectedAmount = rialFromLegacyToman(claim.rejectedAmount ?? 0, 'مبلغ رد مطالبه ' + claim.id);
     const acceptedAndRejected = addSafe(claim.acceptedAmount, claim.rejectedAmount, 'مجموع تأیید و رد مطالبه ' + claim.id);
@@ -519,13 +526,57 @@ function normalizeLegacyRialData(source) {
     claim.grossTreatmentAmount = parent.grossAmount;
     return claim;
   });
+  const normalizedClaimsById = new Map(normalizedClaims.map(claim => [claim.id, claim]));
+  for (const receipt of array('insuranceReceipts')) {
+    const claim = normalizedClaimsById.get(receipt.claimId);
+    if (!claim || receipt.treatmentId !== claim.treatmentId ||
+        receipt.fileNumber !== claim.fileNumber || receipt.insurerId !== claim.insurerId ||
+        !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) {
+      throw new Error('رسید وصول بیمه ' + receipt.id + ' به مطالبه، درمان، بیمار یا بیمه‌گر معتبر متصل نیست؛ مهاجرت متوقف شد.');
+    }
+  }
   data.treatments = normalizedTreatments;
   data.claims = normalizedClaims;
+  data.insuranceReceipts = array('insuranceReceipts');
 
   // Payment records tagged as installment/downpayment are already represented in the plan;
   // subtracting them again would double-count the same principal in the patient balance.
   const normalizedPlans = array('installmentPlans');
   const normalizedPayments = array('payments');
+  const installmentReceiptTotals = new Map();
+  for (const payment of normalizedPayments) {
+    const note = toEnglishDigits(String(payment.notes || payment.note || ''));
+    const installmentNote = note.match(/پرداخت قسط\s*(\d+)\s*از طرح شماره\s*(\d+)/);
+    const planNumber = installmentNote?.[2] ||
+      note.match(/(?:پیش‌پرداخت طرح اقساط|طرح اقساط)\s*(\d+)/)?.[1];
+    const plan = normalizedPlans.find(item =>
+      item.fileNumber === payment.fileNumber &&
+      ((payment.installmentPlanId && item.id === payment.installmentPlanId) ||
+        (planNumber && String(item.planNumber) === planNumber))
+    );
+    const isInstallmentReceipt = payment.installmentPaymentKind === 'installment' ||
+      Boolean(payment.installmentId) || /پرداخت قسط/.test(note);
+    if (!isInstallmentReceipt) continue;
+    if (!plan) {
+      throw new Error('رسید قسط ' + payment.id + ' به طرح اقساط مشخصی متصل نیست؛ مهاجرت متوقف شد.');
+    }
+    const installmentIndex = installmentNote ? Number(installmentNote[1]) : null;
+    const installment = plan.installments.find(item =>
+      (payment.installmentId && item.id === payment.installmentId) ||
+      (!payment.installmentId && installmentIndex !== null && item.installmentIndex === installmentIndex)
+    );
+    if (!installment) {
+      throw new Error('رسید قسط ' + payment.id + ' به ردیف قسط معتبری در طرح ' + plan.planNumber + ' متصل نیست؛ مهاجرت متوقف شد.');
+    }
+    const key = plan.id + ':' + installment.id;
+    const receiptTotal = addSafe(installmentReceiptTotals.get(key) || 0,
+      addSafe(payment.netAmount, payment.discount, 'مبلغ رسید قسط ' + payment.id),
+      'جمع رسیدهای قسط ' + installment.id);
+    if (receiptTotal > installment.paidAmount) {
+      throw new Error('جمع رسیدهای ثبت‌شده برای قسط ' + installment.id + ' از مبلغ پرداخت‌شده در طرح بیشتر است؛ مهاجرت متوقف شد.');
+    }
+    installmentReceiptTotals.set(key, receiptTotal);
+  }
   for (const patient of patients) {
     let balance = 0;
     const patientTreatments = normalizedTreatments.filter(item =>
@@ -543,7 +594,9 @@ function normalizeLegacyRialData(source) {
     for (const payment of normalizedPayments) {
       if (payment.fileNumber !== patient.fileNumber) continue;
       const note = String(payment.notes || payment.note || '');
-      const planNumber = toEnglishDigits(note).match(/(?:پیش‌پرداخت طرح اقساط|طرح اقساط)\s*(\d+)/)?.[1];
+      const installmentNote = toEnglishDigits(note).match(/پرداخت قسط\s*(\d+)\s*از طرح شماره\s*(\d+)/);
+      const planNumber = installmentNote?.[2] ||
+        toEnglishDigits(note).match(/(?:پیش‌پرداخت طرح اقساط|طرح اقساط)\s*(\d+)/)?.[1];
       const linkedPlan = normalizedPlans.find(plan =>
         plan.fileNumber === patient.fileNumber &&
         ((payment.installmentPlanId && plan.id === payment.installmentPlanId) ||

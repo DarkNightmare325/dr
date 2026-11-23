@@ -353,6 +353,25 @@ test('fails closed for installment receipts that cannot be linked to a plan', ()
   assert.throws(() => normalizeLegacyRialData(source), /به طرح اقساط مشخصی متصل نیست/);
 });
 
+test('rejects installment receipts that exceed the amount marked paid on their linked installment', () => {
+  const source = legacyData({
+    installmentPlans: [{
+      id: 'plan-55', planNumber: 55, fileNumber: 1,
+      totalAmount: 1_000, downpayment: 0, installmentCount: 1,
+      status: 'active', balanceTransferred: true,
+      installments: [{ id: 'installment-1', installmentIndex: 1, amount: 1_000, paidAmount: 100 }],
+    }],
+    payments: [{
+      id: 'receipt-overpaid', fileNumber: 1,
+      grossAmount: 200, discount: 0, netAmount: 200,
+      cashAmount: 200, cardAmount: 0,
+      installmentPaymentKind: 'installment',
+      notes: 'پرداخت قسط 1 از طرح شماره 55',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /جمع رسیدهای ثبت‌شده برای قسط installment-1 از مبلغ پرداخت‌شده در طرح بیشتر است/);
+});
+
 test('rejects an installment plan whose schedule does not reconcile to its total and downpayment', () => {
   const source = legacyData({
     installmentPlans: [{
@@ -606,13 +625,23 @@ test('rebuilds rejected insurer amounts on ordinary patients but never transfers
       {
         id: 'claim-insurance-only', fileNumber: 2, treatmentId: 'claim-line-2',
         insurerId: 'ins-1', acceptedAmount: 1_000_000, rejectedAmount: 2_000_000,
-        decisionAppliedToPatient: true, isInsuranceOnly: true,
+        managerDecision: 'transfer_to_patient', decisionAppliedToPatient: true,
       },
     ],
+    insuranceReceipts: [{
+      id: 'receipt-insurance-only', claimId: 'claim-insurance-only',
+      treatmentId: 'claim-line-2', fileNumber: 2, insurerId: 'ins-1',
+      amount: 3_000_000, dateJalali: '1405/01/02', method: 'واریز',
+    }],
   });
   const migrated = normalizeLegacyRialData(source);
   assert.equal(migrated.patients.find(item => item.fileNumber === 1).balance, 20_800_000);
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 0);
+  const insuranceOnlyClaim = migrated.claims.find(item => item.id === 'claim-insurance-only');
+  assert.equal(insuranceOnlyClaim.isInsuranceOnly, true);
+  assert.equal(insuranceOnlyClaim.managerDecision, 'remain_receivable');
+  assert.equal(insuranceOnlyClaim.decisionAppliedToPatient, false);
+  assert.equal(migrated.insuranceReceipts[0].amount, 30_000_000);
 });
 
 test('accepts the optional no-equivalent path when the stored insurance base equals performed gross', () => {
@@ -870,6 +899,19 @@ test('fails closed for zero-franchise services whose referral record is missing'
     }],
   });
   assert.throws(() => normalizeLegacyRialData(source), /معرفی‌نامه لازم برای درمان بیمه‌ای/);
+});
+
+test('rejects orphaned or mismatched insurer receipt records', () => {
+  const base = {
+    id: 'receipt-1', claimId: 'claim-1', treatmentId: 'treatment-1',
+    doctorId: 'doctor-1', doctorName: 'پزشک', fileNumber: 1,
+    patientName: 'بیمار', insurerId: 'ins-1', insurerName: 'بیمه',
+    amount: 100, dateJalali: '1405/01/01', method: 'واریز',
+    createdBy: 'کاربر',
+  };
+  assert.throws(() => normalizeLegacyRialData(legacyData({
+    insuranceReceipts: [base],
+  })), /به مطالبه، درمان، بیمار یا بیمه‌گر معتبر متصل نیست/);
 });
 
 test('does not guess an insurance claim base when its tariff version is missing', () => {
