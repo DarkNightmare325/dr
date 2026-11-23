@@ -19,7 +19,7 @@ import {
   validateTreatmentAmounts,
 } from './financialValidation';
 
-import { parseCurrencyNumber, formatToman } from './jalali';
+import { parseCurrencyNumber, formatToman, formatRialInputFromToman } from './jalali';
 
 const treatment = {
   fileNumber: 1001, patientName: 'بیمار آزمایشی', doctorId: 'doc1', doctorName: 'پزشک',
@@ -208,6 +208,13 @@ test('formats stored tomans as rials and parses rial input back to ledger tomans
   assert.equal(formatToman(125000), '۱,۲۵۰,۰۰۰');
   assert.equal(parseCurrencyNumber('۱,۲۵۰,۰۰۰'), 125000);
   assert.equal(parseCurrencyNumber('۹۰'), 9);
+});
+
+test('pre-fills rial edit inputs from stored toman tariffs without losing a zero', () => {
+  const storedToman = 13200000;
+  const editableRials = formatRialInputFromToman(storedToman);
+  assert.equal(editableRials, '132,000,000');
+  assert.equal(parseCurrencyNumber(editableRials), storedToman);
 });
 
 
