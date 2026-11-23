@@ -30,6 +30,17 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
+test('refuses a database whose persistent Rial currency marker is missing', (t) => {
+  const f = fixture();
+  f.store.db.prepare('DELETE FROM financial_currency_metadata WHERE id = 1').run();
+  f.store.close();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  assert.throws(
+    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
+    /نشانگر واحد پول دیتابیس معتبر نیست/,
+  );
+});
+
 test('refuses databases created by a newer unsupported schema version', (t) => {
   const f = fixture();
   f.store.db.prepare('UPDATE schema_migrations SET version = 999 WHERE version = 1').run();

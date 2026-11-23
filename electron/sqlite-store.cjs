@@ -297,6 +297,7 @@ class ClinicSqliteStore {
         }
       }
       createSchema(this.db);
+      this.assertCurrencyMetadata();
       this.db.pragma('journal_mode = WAL');
       this.db.pragma('wal_autocheckpoint = 1000');
       const check = this.db.pragma('quick_check');
@@ -305,6 +306,22 @@ class ClinicSqliteStore {
     } catch (error) {
       try { this.db.close(); } catch {}
       throw error;
+    }
+  }
+
+  assertCurrencyMetadata() {
+    let metadata;
+    try {
+      metadata = this.db.prepare(
+        'SELECT currency_unit, migration_version, applied_at FROM financial_currency_metadata WHERE id = 1'
+      ).get();
+    } catch {
+      throw new Error('نشانگر واحد پول دیتابیس در دسترس نیست؛ برای جلوگیری از محاسبه با واحد نامشخص، دیتابیس باز نشد.');
+    }
+    if (!metadata || metadata.currency_unit !== 'IRR' ||
+        !Number.isSafeInteger(metadata.migration_version) || metadata.migration_version < 1 ||
+        typeof metadata.applied_at !== 'string' || !Number.isFinite(Date.parse(metadata.applied_at))) {
+      throw new Error('نشانگر واحد پول دیتابیس معتبر نیست؛ برای جلوگیری از محاسبه با واحد نامشخص، بازیابی امن لازم است.');
     }
   }
 
