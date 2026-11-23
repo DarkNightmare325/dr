@@ -563,6 +563,48 @@ test('converts a historical manual insurance-tariff snapshot using its tariff ID
   assert.equal(migrated.treatments[0].patientShare, 3_500_000);
 });
 
+test('uses stored treatment order to break equal-time referral cap ties chronologically', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+        insuranceCapAmount: 1_000_000,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه',
+      freePrice: 0, contractPrice: 8_000_000,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    // The UI prepends new treatments. Both were entered in the same minute,
+    // so the second array item is chronologically older and must consume the cap first.
+    treatments: ['t-new', 't-old'].map((id) => ({
+      id, fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت بیمه',
+      insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      referralInsuranceCapAmount: 1_000_000,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    })),
+  });
+
+  const migrated = normalizeLegacyRialData(source);
+  const treatments = new Map(migrated.treatments.map((item) => [item.id, item]));
+  assert.equal(treatments.get('t-old').referralInsuranceUsedBefore, 0);
+  assert.equal(treatments.get('t-old').insuranceShare, 7_200_000);
+  assert.equal(treatments.get('t-new').referralInsuranceUsedBefore, 7_200_000);
+  assert.equal(treatments.get('t-new').referralInsuranceRemainingBefore, 2_800_000);
+  assert.equal(treatments.get('t-new').insuranceShare, 2_800_000);
+  assert.equal(treatments.get('t-new').patientShare, 5_200_000);
+});
+
 test('does not guess an insurance claim base when its tariff version is missing', () => {
   const source = legacyData({
     patients: [{

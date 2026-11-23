@@ -250,13 +250,16 @@ function normalizeLegacyRialData(source) {
 
   const originalTreatments = array('treatments');
   const orderedParents = originalTreatments
-    .filter(treatment => treatment.serviceRole !== 'insurance_claim' && !treatment.parentTreatmentId)
-    .slice()
+    .map((treatment, index) => ({ treatment, index }))
+    .filter(({ treatment }) => treatment.serviceRole !== 'insurance_claim' && !treatment.parentTreatmentId)
     .sort((left, right) => {
-      const leftKey = toEnglishDigits(left.dateJalali) + ' ' + toEnglishDigits(left.time || '');
-      const rightKey = toEnglishDigits(right.dateJalali) + ' ' + toEnglishDigits(right.time || '');
-      return leftKey.localeCompare(rightKey) || String(left.id).localeCompare(String(right.id));
-    });
+      const leftKey = toEnglishDigits(left.treatment.dateJalali) + ' ' + toEnglishDigits(left.treatment.time || '');
+      const rightKey = toEnglishDigits(right.treatment.dateJalali) + ' ' + toEnglishDigits(right.treatment.time || '');
+      // Treatments are prepended when recorded, so for equal timestamps the
+      // later source-array entry was recorded first and must consume the cap first.
+      return leftKey.localeCompare(rightKey) || right.index - left.index;
+    })
+    .map(({ treatment }) => treatment);
   const normalizedParents = new Map();
   const referralUsage = new Map();
 
