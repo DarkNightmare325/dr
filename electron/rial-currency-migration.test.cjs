@@ -195,6 +195,49 @@ test('converts legacy manual tariffs and user-entered ledger amounts to Rial, wi
   assert.equal(migrated.workDay.snapshot.expensesTotal, 5_000_000);
 });
 
+test('fails closed for manual-tariff treatments with audit history from the legacy raw-Rial edit path', () => {
+  const source = legacyData({
+    tariffs: [{
+      id: 'tar_legacy-free', tariffType: 'free',
+      serviceCode: 'MANUAL-EDIT', serviceName: 'درمان دستی',
+      freePrice: 2_000_000, contractPrice: 2_000_000,
+      insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/01/01',
+    }],
+    treatments: [{
+      id: 't-edited-direct-rial', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'MANUAL-EDIT', serviceName: 'درمان دستی',
+      tariffVersion: '1405-V1', performedTariffId: 'tar_legacy-free',
+      grossAmount: 2_000_000, insuranceShare: 0, patientShare: 2_000_000,
+      discount: 0, netPayable: 2_000_000,
+      dateJalali: '1405/01/01', time: '09:00',
+    }],
+    auditLogs: [{
+      id: 'audit-treatment-edit', module: 'ثبت درمان',
+      action: 'ویرایش درمان ثبت‌شده', target: 't-edited-direct-rial',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /واحد مبلغ قابل اثبات نیست/);
+});
+
+test('fails closed for manual-price treatments without a tariff ID when the legacy audit log shows an edit', () => {
+  const source = legacyData({
+    treatments: [{
+      id: 't-manual-edited', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'MANUAL-ONLY', serviceName: 'قیمت دستی',
+      tariffVersion: 'ثبت دستی', grossAmount: 2_000_000,
+      insuranceShare: 0, patientShare: 2_000_000,
+      discount: 0, netPayable: 2_000_000,
+      dateJalali: '1405/01/01', time: '09:00',
+    }],
+    auditLogs: [{
+      id: 'audit-manual-edit', module: 'ثبت درمان',
+      action: 'ویرایش درمان ثبت‌شده', target: 't-manual-edited',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /واحد مبلغ قابل اثبات نیست/);
+});
+
 test('rebuilds insurance split and scales the historical referral-cap snapshot once', () => {
   const source = legacyData({
     insurers: [{ id: 'ins-iran', name: 'ایران', capAmount: 5_000_000 }],
@@ -343,6 +386,38 @@ test('preserves the legacy rule that installment receipts do not change current 
   assert.equal(migrated.patients.find(item => item.fileNumber === 2).installmentBalance, 0);
 });
 
+
+test('rejects orphaned installment downpayment receipts', () => {
+  const source = legacyData({
+    payments: [{
+      id: 'orphan-downpayment', fileNumber: 1,
+      grossAmount: 100, discount: 0, netAmount: 100,
+      cashAmount: 100, cardAmount: 0,
+      installmentPaymentKind: 'downpayment',
+      notes: 'پیش‌پرداخت طرح اقساط 99',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /رسید پیش‌پرداخت orphan-downpayment به طرح اقساط مشخصی متصل نیست/);
+});
+
+test('rejects downpayment receipts whose combined total exceeds the plan downpayment', () => {
+  const source = legacyData({
+    installmentPlans: [{
+      id: 'plan-downpayment', planNumber: 9, fileNumber: 1,
+      totalAmount: 1_000, downpayment: 100, installmentCount: 1,
+      status: 'active', balanceTransferred: true,
+      installments: [{ id: 'plan-down-i1', installmentIndex: 1, amount: 900, paidAmount: 0 }],
+    }],
+    payments: [{
+      id: 'overpaid-downpayment', fileNumber: 1,
+      grossAmount: 200, discount: 0, netAmount: 200,
+      cashAmount: 200, cardAmount: 0,
+      installmentPaymentKind: 'downpayment',
+      notes: 'پیش‌پرداخت طرح اقساط 9',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /جمع رسیدهای پیش‌پرداخت طرح 9 از مبلغ پیش‌پرداخت ثبت‌شده در طرح بیشتر است/);
+});
 
 test('fails closed for installment receipts that cannot be linked to a plan', () => {
   const source = legacyData({
@@ -924,6 +999,29 @@ test('rejects an insured treatment whose insurer name has no matching referral',
     }],
   });
   assert.throws(() => normalizeLegacyRialData(source), /معرفی‌نامه لازم برای درمان بیمه‌ای/);
+});
+
+test('fails closed when an insured treatment has no tariff ID and its original tariff row was removed', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    treatments: [{
+      id: 't-insured-no-tariff', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'DELETED-1', serviceName: 'خدمت بیمه‌ای قدیمی',
+      tariffVersion: '1405-V1', grossAmount: 700_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceCode: 'INS-DELETED-1',
+      insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 800_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /واحد مبلغ قابل اثبات نیست/);
 });
 
 test('fails closed when a legacy insured treatment has no performed tariff ID and both tariff types match', () => {

@@ -326,6 +326,10 @@ function normalizeLegacyRialData(source) {
     .map(({ treatment }) => treatment);
   const normalizedParents = new Map();
   const referralUsage = new Map();
+  const editedTreatmentIds = new Set(array('auditLogs')
+    .filter(log => log && log.module === 'ثبت درمان' &&
+      log.action === 'ویرایش درمان ثبت‌شده' && typeof log.target === 'string' && log.target.trim())
+    .map(log => log.target.trim()));
 
   for (const original of orderedParents) {
     const treatment = { ...original };
@@ -378,6 +382,20 @@ function normalizeLegacyRialData(source) {
       }
     } else {
       performedTariff = matchTariff(tariffs, treatment.serviceCode, version, null, 'free');
+    }
+
+    if (hasInsuranceBillingData && !performedTariff && !missingTariffUnit) {
+      throw new Error('درمان بیمه‌ای ' + treatment.id + ' شناسه تعرفه واقعی ندارد و تعرفه قابل تطبیق نیز در سوابق نیست؛ واحد مبلغ قابل اثبات نیست و مهاجرت متوقف شد.');
+    }
+
+    const hasLegacyDirectEditPath = editedTreatmentIds.has(treatment.id) &&
+      (performedTariff ? classifyTariff(performedTariff) === 'TOMAN' : missingTariffUnit !== 'IRR');
+    if (hasLegacyDirectEditPath) {
+      // One historical editor saved treatment prices as raw Rials, while the
+      // other editor and the original tariff picker saved Toman-scaled values.
+      // Existing audit rows identify an edit but do not record changed fields,
+      // so the stored treatment unit cannot be proven for this record.
+      throw new Error('درمان قدیمی ' + treatment.id + ' سابقه ویرایش دارد اما نسخه قدیمی تغییر مبلغ را از تغییرات غیرمالی جدا ثبت نکرده؛ واحد مبلغ قابل اثبات نیست و مهاجرت متوقف شد.');
     }
 
     let grossAmount;
@@ -602,6 +620,7 @@ function normalizeLegacyRialData(source) {
   const normalizedPlans = array('installmentPlans');
   const normalizedPayments = array('payments');
   const installmentReceiptTotals = new Map();
+  const downpaymentReceiptTotals = new Map();
   for (const payment of normalizedPayments) {
     const note = toEnglishDigits(String(payment.notes || payment.note || ''));
     const installmentNote = note.match(/پرداخت قسط\s*(\d+)\s*از طرح شماره\s*(\d+)/);
@@ -614,10 +633,22 @@ function normalizeLegacyRialData(source) {
     );
     const isInstallmentReceipt = payment.installmentPaymentKind === 'installment' ||
       Boolean(payment.installmentId) || /پرداخت قسط/.test(note);
-    if (!isInstallmentReceipt) continue;
+    const isDownpaymentReceipt = payment.installmentPaymentKind === 'downpayment' ||
+      /پیش‌پرداخت طرح اقساط/.test(note);
+    if (!isInstallmentReceipt && !isDownpaymentReceipt) continue;
     if (!plan) {
-      throw new Error('رسید قسط ' + payment.id + ' به طرح اقساط مشخصی متصل نیست؛ مهاجرت متوقف شد.');
+      throw new Error('رسید ' + (isInstallmentReceipt ? 'قسط ' : 'پیش‌پرداخت ') + payment.id + ' به طرح اقساط مشخصی متصل نیست؛ مهاجرت متوقف شد.');
     }
+    if (isDownpaymentReceipt) {
+      const downpaymentTotal = addSafe(downpaymentReceiptTotals.get(plan.id) || 0,
+        addSafe(payment.netAmount, payment.discount, 'مبلغ پیش‌پرداخت ' + payment.id),
+        'جمع پیش‌پرداخت‌های طرح ' + plan.planNumber);
+      if (downpaymentTotal > plan.downpayment) {
+        throw new Error('جمع رسیدهای پیش‌پرداخت طرح ' + plan.planNumber + ' از مبلغ پیش‌پرداخت ثبت‌شده در طرح بیشتر است؛ مهاجرت متوقف شد.');
+      }
+      downpaymentReceiptTotals.set(plan.id, downpaymentTotal);
+    }
+    if (!isInstallmentReceipt) continue;
     const installmentIndex = installmentNote ? Number(installmentNote[1]) : null;
     const installment = plan.installments.find(item =>
       (payment.installmentId && item.id === payment.installmentId) ||

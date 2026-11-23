@@ -30,6 +30,49 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
+test('rolls back schema v4 and preserves legacy payloads when Rial provenance is unknown', (t) => {
+  const f = fixture();
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    tariffs: [{
+      id: 'unknown-imported-tariff', tariffType: 'insurance',
+      insuranceId: 'ins-1', serviceCode: 'I-1',
+      serviceName: 'تعرفه با واحد نامعلوم',
+      freePrice: 0, contractPrice: 900,
+      insuranceShare: 0, patientShare: 0,
+      version: '1', validFromJalali: '1405/01/01',
+    }],
+  });
+  f.store.db.exec("DELETE FROM schema_migrations WHERE version > 1; DROP TABLE IF EXISTS financial_currency_metadata;");
+  f.store.close();
+  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+
+  assert.throws(
+    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
+    /واحد پول تعرفه قدیمی/,
+  );
+
+  const raw = new Database(f.databasePath);
+  try {
+    raw.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
+    raw.exec('PRAGMA key = "x\'' + f.key.toString('hex') + '\'";');
+    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [
+      { version: 1 }, { version: 2 }, { version: 3 },
+    ]);
+    const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
+    assert.equal(tariff.contractPrice, 900, 'the original legacy amount stays untouched after migration failure');
+    assert.equal(
+      raw.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_currency_metadata'").get(),
+      undefined,
+      'no Rial marker is written for a failed migration',
+    );
+  } finally {
+    raw.close();
+  }
+  assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
+});
+
 test('refuses a database whose persistent Rial currency marker is missing', (t) => {
   const f = fixture();
   f.store.db.prepare('DELETE FROM financial_currency_metadata WHERE id = 1').run();
