@@ -939,6 +939,37 @@ test('rejects orphaned or mismatched insurer receipt records', () => {
   })), /به مطالبه، درمان، بیمار یا بیمه‌گر معتبر متصل نیست/);
 });
 
+test('rejects discounts on insurance-only treatments during historical migration', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه',
+      freePrice: 0, contractPrice: 8_000_000,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    treatments: [{
+      id: 't-insurance-only-discount', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت بیمه',
+      insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      isInsuranceOnly: true, discount: 10_000,
+      dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /روی خدمت فقط‌وصول‌از‌بیمه ثبت شده/);
+});
+
 test('does not guess an insurance claim base when its tariff version is missing', () => {
   const source = legacyData({
     patients: [{

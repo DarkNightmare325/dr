@@ -488,8 +488,8 @@ function normalizeLegacyRialData(source) {
       treatment.franchiseAmount = treatment.isFreeByZeroFranchise ? 0 : treatment.franchiseAmount;
     }
 
-    if (discount > patientShare) {
-      throw new Error('تخفیف درمان ' + treatment.id + ' از سهم بیمار بیشتر است؛ مهاجرت بدون اصلاح دستی سوابق متوقف شد.');
+    if (discount > patientShare || (treatment.isInsuranceOnly && discount !== 0)) {
+      throw new Error('تخفیف درمان ' + treatment.id + ' از سهم بیمار بیشتر است یا روی خدمت فقط‌وصول‌از‌بیمه ثبت شده؛ مهاجرت بدون اصلاح دستی سوابق متوقف شد.');
     }
     treatment.grossAmount = grossAmount;
     treatment.insuranceShare = insuranceShare;
