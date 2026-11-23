@@ -1,5 +1,5 @@
 {
-  "version": 15,
+  "version": 16,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -29,6 +29,14 @@
   ],
   "roleRestricted": {
     "manage_features": [
+      "tech_admin"
+    ],
+    "access_inventory_page": [
+      "receptionist",
+      "insurance_manager",
+      "assistant",
+      "doctor",
+      "accountant",
       "tech_admin"
     ]
   }
