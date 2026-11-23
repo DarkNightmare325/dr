@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "managerOnly": [
     "create_users",
     "edit_users",
@@ -18,12 +18,11 @@
     "delete_expenses",
     "approve_expenses",
     "view_insurance_services",
-    "access_insurance_services_page",
     "create_insurance_services",
     "edit_insurance_services",
     "delete_insurance_services",
     "approve_insurance_services",
-    "print_insurance_services"
+    "export_inventory"
   ],
   "systemOnly": [
     "record_audit_events"
