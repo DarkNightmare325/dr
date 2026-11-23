@@ -170,6 +170,20 @@ function normalizeLegacyRialData(source) {
         safeAmount(tariff[field] ?? 0, 'تعرفه رسمی ' + tariff.id + ' / ' + field);
       }
     }
+    const type = tariffType(tariff);
+    const freePrice = tariff.freePrice ?? 0;
+    const contractPrice = tariff.contractPrice ?? 0;
+    const insuranceShare = tariff.insuranceShare ?? 0;
+    const patientShare = tariff.patientShare ?? 0;
+    const allocatedShares = addSafe(insuranceShare, patientShare, 'سهم‌های تعرفه ' + tariff.id);
+    if (type === 'free') {
+      if (freePrice <= 0 || contractPrice !== freePrice || insuranceShare !== 0 || patientShare !== 0) {
+        throw new Error('ساختار تعرفه آزاد ' + tariff.id + ' با قیمت و سهم‌های ذخیره‌شده سازگار نیست؛ مهاجرت متوقف شد.');
+      }
+    } else if (contractPrice <= 0 ||
+        (allocatedShares !== 0 && allocatedShares !== contractPrice)) {
+      throw new Error('ساختار تعرفه بیمه ' + tariff.id + ' با مبلغ قرارداد و سهم‌های ذخیره‌شده سازگار نیست؛ مهاجرت متوقف شد.');
+    }
   }
 
   // Every pre-migration cap entered through parseCurrencyNumber and was held as Toman.

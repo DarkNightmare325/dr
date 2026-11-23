@@ -444,6 +444,51 @@ test('is idempotent after recording the Rial currency marker', () => {
   assert.equal(once.payments[0].netAmount, 1_000);
 });
 
+test('preserves the official zero-priced D2950 tariff reference in Rial', () => {
+  const source = legacyData({
+    insurers: [{ id: 'ins_iran', name: 'ایران' }],
+    tariffs: [{
+      id: 'iran-1405-v1-d2950', insuranceId: 'ins_iran',
+      tariffType: 'insurance', serviceCode: 'D2950',
+      serviceName: 'فایبر پست مرجع معادل D2951',
+      freePrice: 0, contractPrice: 0,
+      insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/02/01',
+    }],
+  });
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.tariffs[0].contractPrice, 0);
+  assert.equal(migrated.tariffs[0].freePrice, 0);
+  assert.equal(migrated.tariffs[0].id, 'iran-1405-v1-d2950');
+});
+
+test('rejects legacy free tariffs whose free and contract prices differ', () => {
+  const source = legacyData({
+    tariffs: [{
+      id: 'tar_bad_free', tariffType: 'free',
+      serviceCode: 'F-1', serviceName: 'تعرفه آزاد ناسازگار',
+      freePrice: 100, contractPrice: 120,
+      insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/01/01',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /ساختار تعرفه آزاد tar_bad_free/);
+});
+
+test('rejects legacy insurance tariffs whose shares do not reconcile to contract price', () => {
+  const source = legacyData({
+    insurers: [{ id: 'ins-1', name: 'بیمه نمونه' }],
+    tariffs: [{
+      id: 'tar_bad_insurance', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'تعرفه بیمه ناسازگار',
+      freePrice: 0, contractPrice: 1_000,
+      insuranceShare: 200, patientShare: 300,
+      version: '1405-V1', validFromJalali: '1405/01/01',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /ساختار تعرفه بیمه tar_bad_insurance/);
+});
+
 test('fails closed for tariff IDs whose historical currency provenance is unknown', () => {
   const source = legacyData({
     tariffs: [{
