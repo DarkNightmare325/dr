@@ -341,10 +341,15 @@ async function readLegacyEncryptedStores() {
       const parsed = JSON.parse(decoded);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid legacy store');
       for (const key of Object.keys(parsed)) {
-        if (!STORAGE_KEYS.has(key)) throw new Error('Unknown legacy storage key');
+        if (!STORAGE_KEYS.has(key)) {
+          const error = new Error('کلید ذخیره‌سازی ناشناخته «' + key + '» در فایل رمز‌شده وجود دارد؛ ممکن است فایل متعلق به نسخه جدیدتری باشد و بازیابی از بکاپ قدیمی‌تر ایمن نیست.');
+          error.code = 'ERR_LEGACY_STORAGE_SCHEMA';
+          throw error;
+        }
       }
       decodedStores.push({ file, store: parsed });
     } catch (error) {
+      if (error?.code === 'ERR_LEGACY_STORAGE_SCHEMA') throw error;
       console.error('A legacy encrypted clinic store could not be imported:', path.basename(file), error.message);
     }
   }
