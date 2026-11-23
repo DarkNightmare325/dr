@@ -301,6 +301,7 @@ export function formatCurrencyWithCommas(val: string | number | undefined | null
  */
 export function formatRialInputFromToman(amount: number | undefined | null): string {
   if (amount === undefined || amount === null || !Number.isSafeInteger(amount) || amount < 0) return '';
+  if (amount === 0) return '0';
   return formatCurrencyWithCommas(`${amount}0`);
 }
 
