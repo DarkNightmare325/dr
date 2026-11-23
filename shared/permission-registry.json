@@ -1382,23 +1382,23 @@
                           "id": "manage_installments",
                           "label": "مدیریت اقساط",
                           "permission": "manage_installments"
+                        },
+                        {
+                          "id": "edit_installment_plans",
+                          "label": "ویرایش اقساط",
+                          "permission": "edit_installment_plans"
+                        },
+                        {
+                          "id": "void_installment_plans",
+                          "label": "دسترسی اقساط",
+                          "permission": "void_installment_plans"
+                        },
+                        {
+                          "id": "approve_installments",
+                          "label": "تأیید اقساط",
+                          "permission": "approve_installments"
                         }
                       ]
-                    },
-                    {
-                      "id": "edit_installment_plans",
-                      "label": "ویرایش اقساط",
-                      "permission": "edit_installment_plans"
-                    },
-                    {
-                      "id": "void_installment_plans",
-                      "label": "دسترسی اقساط",
-                      "permission": "void_installment_plans"
-                    },
-                    {
-                      "id": "approve_installments",
-                      "label": "تأیید اقساط",
-                      "permission": "approve_installments"
                     }
                   ]
                 }
