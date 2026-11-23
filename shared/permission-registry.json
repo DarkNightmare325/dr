@@ -875,8 +875,8 @@
       "create_payments",
       "create_zero_discount_receipts",
       "view_patient_installments",
-      "create_installment_plans",
-      "pay_installments"
+      "pay_installments",
+      "create_installment_plans"
     ],
     "doctor": [
       "access_patients_page",
