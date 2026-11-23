@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+const { getCurrentJalaliDateTehran } = require('./storage-authorization.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
   const values = new Map(Object.entries(initial).map(([key, value]) => [
@@ -667,10 +668,11 @@ test('omitted rows in a restricted collection projection do not trigger unrelate
 
 
 test('payment action-only patient projection preserves unrelated rows while reconciling the payment ledger', () => {
+  const today = getCurrentJalaliDateTehran();
   const existingPayment = {
     id: 'payment-edit-only', receiptNumber: 12, fileNumber: 1, patientName: 'A B',
     grossAmount: 100, discount: 0, netAmount: 100, cashAmount: 100, cardAmount: 0,
-    paymentMethod: 'نقدی', trackingNumber: '', dateJalali: '1405/08/29',
+    paymentMethod: 'نقدی', trackingNumber: '', dateJalali: today,
     time: '10:00', notes: '', createdBy: 'Cashier',
   };
   const store = createFakeStore({
