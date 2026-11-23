@@ -774,6 +774,57 @@ test('uses stored treatment order to break equal-time referral cap ties chronolo
   assert.equal(treatments.get('t-new').patientShare, 5_200_000);
 });
 
+test('fails closed when a legacy insured treatment has no performed tariff ID and both tariff types match', () => {
+  const source = legacyData({
+    insurers: [{ id: 'ins-1', name: 'بیمه نمونه' }],
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [
+      {
+        id: 'iran-1405-v1-free', tariffType: 'free',
+        serviceCode: 'SAME-1', serviceName: 'خدمت یکسان',
+        freePrice: 7_000_000, contractPrice: 7_000_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+      {
+        id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+        serviceCode: 'SAME-1', serviceName: 'خدمت یکسان',
+        freePrice: 0, contractPrice: 8_000_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+    ],
+    treatments: [{
+      id: 't-ambiguous-performed', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'SAME-1', serviceName: 'خدمت یکسان', tariffVersion: '1405-V1',
+      grossAmount: 7_000_000, insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت بیمه',
+      insuranceClaimServiceCode: 'INS-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /شناسه تعرفهٔ واقعی ندارد و هم‌زمان تعرفه آزاد و بیمه‌ای/);
+});
+
+test('fails closed for zero-franchise services whose referral record is missing', () => {
+  const source = legacyData({
+    treatments: [{
+      id: 't-zero-without-referral', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'FREE-1', serviceName: 'خدمت آزاد', tariffVersion: 'تعرفه آزاد · 1405-V1',
+      grossAmount: 700_000, isFreeByZeroFranchise: true,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  assert.throws(() => normalizeLegacyRialData(source), /معرفی‌نامه لازم برای درمان بیمه‌ای/);
+});
+
 test('does not guess an insurance claim base when its tariff version is missing', () => {
   const source = legacyData({
     patients: [{

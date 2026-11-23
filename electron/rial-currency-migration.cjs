@@ -294,7 +294,15 @@ function normalizeLegacyRialData(source) {
     const patient = patientsByFile.get(treatment.fileNumber);
     const referral = findReferralLetter(patient, treatment);
     const referralInsurerId = referral?.insurerId;
-    const treatmentInsurerId = treatment.insurerId || (treatment.isFreeByZeroFranchise ? referralInsurerId : undefined);
+    const hasInsuranceBillingData = Boolean(
+      treatment.insurerId || treatment.isInsuranceOnly || treatment.isFreeByZeroFranchise ||
+      (Number.isSafeInteger(treatment.insuranceClaimBaseAmount) && treatment.insuranceClaimBaseAmount > 0) ||
+      (Number.isSafeInteger(treatment.insuranceShare) && treatment.insuranceShare > 0)
+    );
+    if (hasInsuranceBillingData && !referral) {
+      throw new Error('معرفی‌نامه لازم برای درمان بیمه‌ای ' + treatment.id + ' پیدا نشد؛ مهاجرت متوقف شد.');
+    }
+    const treatmentInsurerId = treatment.insurerId || (hasInsuranceBillingData ? referralInsurerId : undefined);
     const version = normalizeVersion(treatment.tariffVersion);
     let performedTariff = null;
     let missingTariffUnit = null;
@@ -306,20 +314,26 @@ function normalizeLegacyRialData(source) {
         else if (treatment.performedTariffId.startsWith('tar_')) missingTariffUnit = 'TOMAN';
         else throw new Error('واحد پول تعرفه حذف‌شده در درمان ' + treatment.id + ' قابل تشخیص نیست؛ مهاجرت متوقف شد.');
       }
-    } else {
-      const expectedPerformedType = treatmentInsurerId ? 'insurance' : 'free';
-      performedTariff = matchTariff(
-        tariffs,
-        treatment.serviceCode,
-        version,
-        treatmentInsurerId || referralInsurerId,
-        expectedPerformedType
+    } else if (treatmentInsurerId) {
+      const insurerPerformedTariff = matchTariff(
+        tariffs, treatment.serviceCode, version, treatmentInsurerId, 'insurance'
       );
-      // Some insurer-backed visits intentionally use the tariff's freePrice
-      // (zero-franchise mode); the source row is still an insurer tariff.
-      if (!performedTariff && treatmentInsurerId && !treatment.isFreeByZeroFranchise) {
-        performedTariff = matchTariff(tariffs, treatment.serviceCode, version, null, 'free');
+      const freePerformedTariff = matchTariff(
+        tariffs, treatment.serviceCode, version, null, 'free'
+      );
+      if (treatment.isFreeByZeroFranchise) {
+        // Zero-franchise registration deliberately omits performedTariffId
+        // only when the selected source was an insurer tariff; its freePrice
+        // is then used as the performed-service price.
+        performedTariff = insurerPerformedTariff || freePerformedTariff;
+      } else {
+        if (insurerPerformedTariff && freePerformedTariff) {
+          throw new Error('درمان قدیمی ' + treatment.id + ' شناسه تعرفهٔ واقعی ندارد و هم‌زمان تعرفه آزاد و بیمه‌ای با همان کد و نسخه وجود دارند؛ مبلغ واقعی قابل تشخیص نیست.');
+        }
+        performedTariff = insurerPerformedTariff || freePerformedTariff;
       }
+    } else {
+      performedTariff = matchTariff(tariffs, treatment.serviceCode, version, null, 'free');
     }
 
     let grossAmount;
