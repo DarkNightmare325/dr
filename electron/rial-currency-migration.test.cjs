@@ -348,7 +348,7 @@ test('uses the historical referral-cap snapshot even after the current referral 
   assert.equal(migrated.treatments[0].patientShare, 800_000);
 });
 
-test('rejects capped insurance treatments without an immutable historical cap snapshot', () => {
+test('does not retroactively apply a later referral cap to a treatment without a historical snapshot', () => {
   const source = legacyData({
     patients: [{
       id: 'patient-1', fileNumber: 1,
@@ -374,7 +374,193 @@ test('rejects capped insurance treatments without an immutable historical cap sn
       discount: 0, dateJalali: '1405/01/01', time: '09:00',
     }],
   });
-  assert.throws(() => normalizeLegacyRialData(source), /فاقد تصویر ثابت تاریخی است/);
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.treatments[0].referralInsuranceCapAmount, undefined);
+  assert.equal(migrated.treatments[0].insuranceShare, 7_200_000);
+  assert.equal(migrated.treatments[0].patientShare, 800_000);
+});
+
+test('rebuilds rejected insurer amounts on ordinary patients but never transfers them to insurance-only patients', () => {
+  const referral = (id) => ({
+    id, insurerId: 'ins-1', insurerName: 'بیمه نمونه',
+    number: 'R-' + id, dateJalali: '1405/01/01',
+    franchisePercent: 10,
+  });
+  const source = legacyData({
+    patients: [
+      { id: 'patient-1', fileNumber: 1, referralLetters: [referral('ref-1')] },
+      { id: 'patient-2', fileNumber: 2, referralLetters: [referral('ref-2')] },
+    ],
+    tariffs: [{
+      id: 'iran-1405-v1-ins', tariffType: 'insurance', insuranceId: 'ins-1',
+      serviceCode: 'I-1', serviceName: 'خدمت بیمه',
+      freePrice: 0, contractPrice: 8_000_000, insuranceShare: 0, patientShare: 0,
+      version: '1405-V1', validFromJalali: '1405/01/01',
+    }],
+    treatments: [
+      {
+        id: 't-ordinary', fileNumber: 1, serviceRole: 'performed',
+        serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+        performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+        insurerId: 'ins-1', referralLetterId: 'ref-1',
+        insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+        insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10, discount: 0,
+        dateJalali: '1405/01/01', time: '09:00',
+      },
+      {
+        id: 't-insurance-only', fileNumber: 2, serviceRole: 'performed',
+        serviceCode: 'I-1', serviceName: 'خدمت بیمه', tariffVersion: '1405-V1',
+        performedTariffId: 'iran-1405-v1-ins', grossAmount: 8_000_000,
+        insurerId: 'ins-1', referralLetterId: 'ref-2',
+        insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+        insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+        isInsuranceOnly: true, discount: 0,
+        dateJalali: '1405/01/01', time: '09:01',
+      },
+      {
+        id: 'claim-line-1', fileNumber: 1, serviceRole: 'insurance_claim',
+        parentTreatmentId: 't-ordinary', grossAmount: 0, insuranceShare: 0,
+        patientShare: 0, discount: 0, netPayable: 0,
+      },
+      {
+        id: 'claim-line-2', fileNumber: 2, serviceRole: 'insurance_claim',
+        parentTreatmentId: 't-insurance-only', grossAmount: 0, insuranceShare: 0,
+        patientShare: 0, discount: 0, netPayable: 0,
+      },
+    ],
+    claims: [
+      {
+        id: 'claim-ordinary', fileNumber: 1, treatmentId: 'claim-line-1',
+        insurerId: 'ins-1', acceptedAmount: 1_000_000, rejectedAmount: 2_000_000,
+        decisionAppliedToPatient: true,
+      },
+      {
+        id: 'claim-insurance-only', fileNumber: 2, treatmentId: 'claim-line-2',
+        insurerId: 'ins-1', acceptedAmount: 1_000_000, rejectedAmount: 2_000_000,
+        decisionAppliedToPatient: true, isInsuranceOnly: true,
+      },
+    ],
+  });
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.patients.find(item => item.fileNumber === 1).balance, 20_800_000);
+  assert.equal(migrated.patients.find(item => item.fileNumber === 2).balance, 0);
+});
+
+test('accepts the optional no-equivalent path when the stored insurance base equals performed gross', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [{
+      id: 'iran-1405-v1-performed', tariffType: 'free',
+      serviceCode: 'P-1', serviceName: 'خدمت واقعی',
+      freePrice: 8_000_000, contractPrice: 8_000_000,
+      insuranceShare: 0, patientShare: 0, version: '1405-V1',
+      validFromJalali: '1405/01/01',
+    }],
+    treatments: [{
+      id: 't-no-equivalent', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'P-1', serviceName: 'خدمت واقعی', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-performed', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceCode: 'P-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.treatments[0].grossAmount, 8_000_000);
+  assert.equal(migrated.treatments[0].insuranceClaimBaseAmount, 8_000_000);
+  assert.equal(migrated.treatments[0].insuranceShare, 7_200_000);
+  assert.equal(migrated.treatments[0].patientShare, 800_000);
+});
+
+test('keeps the performed-service basis when the optional equivalent picker was left blank despite a matching insurer tariff', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [
+      {
+        id: 'iran-1405-v1-performed', tariffType: 'free',
+        serviceCode: 'P-1', serviceName: 'خدمت واقعی',
+        freePrice: 8_000_000, contractPrice: 8_000_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+      {
+        id: 'tar_legacy_ins', tariffType: 'insurance', insuranceId: 'ins-1',
+        serviceCode: 'P-1', serviceName: 'خدمت واقعی',
+        freePrice: 0, contractPrice: 500_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+    ],
+    treatments: [{
+      id: 't-no-equivalent-with-catalogue-match', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'P-1', serviceName: 'خدمت واقعی', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-performed', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت واقعی',
+      insuranceClaimServiceCode: 'P-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.treatments[0].insuranceClaimBaseAmount, 8_000_000);
+  assert.equal(migrated.treatments[0].insuranceShare, 7_200_000);
+  assert.equal(migrated.treatments[0].patientShare, 800_000);
+});
+
+test('converts a historical manual insurance-tariff snapshot using its tariff ID provenance', () => {
+  const source = legacyData({
+    patients: [{
+      id: 'patient-1', fileNumber: 1,
+      referralLetters: [{
+        id: 'ref-1', insurerId: 'ins-1', number: 'R-1',
+        dateJalali: '1405/01/01', franchisePercent: 10,
+      }],
+    }],
+    tariffs: [
+      {
+        id: 'iran-1405-v1-performed', tariffType: 'free',
+        serviceCode: 'P-1', serviceName: 'خدمت واقعی',
+        freePrice: 8_000_000, contractPrice: 8_000_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+      {
+        id: 'tar_legacy_ins', tariffType: 'insurance', insuranceId: 'ins-1',
+        serviceCode: 'I-1', serviceName: 'خدمت معادل بیمه',
+        freePrice: 0, contractPrice: 500_000,
+        insuranceShare: 0, patientShare: 0, version: '1405-V1',
+        validFromJalali: '1405/01/01',
+      },
+    ],
+    treatments: [{
+      id: 't-selected-equivalent', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'P-1', serviceName: 'خدمت واقعی', tariffVersion: '1405-V1',
+      performedTariffId: 'iran-1405-v1-performed', grossAmount: 8_000_000,
+      insurerId: 'ins-1', referralLetterId: 'ref-1',
+      insuranceClaimServiceName: 'خدمت معادل بیمه',
+      insuranceClaimServiceCode: 'I-1', insuranceClaimTariffVersion: '1405-V1',
+      insuranceClaimBaseAmount: 500_000, franchisePercent: 10,
+      discount: 0, dateJalali: '1405/01/01', time: '09:00',
+    }],
+  });
+  const migrated = normalizeLegacyRialData(source);
+  assert.equal(migrated.treatments[0].insuranceClaimBaseAmount, 5_000_000);
+  assert.equal(migrated.treatments[0].insuranceShare, 4_500_000);
+  assert.equal(migrated.treatments[0].patientShare, 3_500_000);
 });
 
 test('does not guess an insurance claim base when its tariff version is missing', () => {
@@ -399,9 +585,9 @@ test('does not guess an insurance claim base when its tariff version is missing'
       performedTariffId: 'iran-1405-v1-performed', grossAmount: 8_000_000,
       insurerId: 'ins-1', referralLetterId: 'ref-1',
       insuranceClaimServiceCode: 'MISSING', insuranceClaimTariffVersion: '1405-V1',
-      insuranceClaimBaseAmount: 8_000_000, franchisePercent: 10,
+      insuranceClaimBaseAmount: 6_000_000, franchisePercent: 10,
       discount: 0, dateJalali: '1405/01/01', time: '09:00',
     }],
   });
-  assert.throws(() => normalizeLegacyRialData(source), /تعرفه معادل بیمه.*پیدا نشد/);
+  assert.throws(() => normalizeLegacyRialData(source), /مبلغ پایهٔ تاریخی قابل اثبات نیست/);
 });

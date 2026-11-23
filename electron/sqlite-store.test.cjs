@@ -145,8 +145,49 @@ test('stores free tariffs without an insurer and preserves insurer foreign keys'
 test('migrates a version-1 tariff table without losing existing insurer tariffs', (t) => {
   const f = fixture();
   f.store.setMany({
-    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    patients: [patient('p-1', 1, '0012345678')],
+    appointments: [{
+      id: 'apt-legacy', fileNumber: 1, patientName: 'آزمایشی بیمار', patientPhone: '',
+      doctorId: 'doctor-1', doctorName: 'پزشک', dateJalali: '1405/08/20',
+      time: '09:00', durationMinutes: 30, reason: 'معاینه',
+      amount: 12_500_000, status: 'registered', createdBy: 'مدیر',
+      createdAtJalali: '1405/08/20',
+    }],
+    treatments: [{
+      id: 't-legacy', fileNumber: 1, serviceRole: 'performed',
+      serviceCode: 'MANUAL-1', serviceName: 'خدمت دستی',
+      tariffVersion: 'ثبت دستی', grossAmount: 1_000,
+      insuranceShare: 0, patientShare: 1_000, discount: 100,
+      netPayable: 900, dateJalali: '1405/08/20', time: '09:00',
+    }],
+    payments: [{
+      id: 'pay-legacy', fileNumber: 1, receiptNumber: 10,
+      grossAmount: 900, discount: 0, netAmount: 900,
+      cashAmount: 900, cardAmount: 0, paymentMethod: 'نقدی',
+      dateJalali: '1405/08/20', time: '10:00', createdBy: 'صندوق',
+    }],
+    expenses: [{
+      id: 'expense-legacy', dateJalali: '1405/08/20',
+      category: 'مواد مصرفی', amount: 500, method: 'نقدی',
+      description: 'هزینه قدیمی', createdBy: 'مدیر',
+    }],
+    staff: [{
+      id: 'assistant-1', fullName: 'دستیار آزمایشی', nationalId: '',
+      role: 'assistant', status: 'active', baseRate: 80_000_000,
+      overtimeRate: 2_500_000,
+      payrollAdjustments: [{ id: 'adjustment-1', amount: 3_000_000 }],
+      payrollPayments: [{ id: 'salary-1', amount: 4_000_000 }],
+    }],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی', capAmount: 100 }],
     tariffs: [{ id: 'tar_ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
+    workday: {
+      dateJalali: '1405/08/20', isOpen: false, openedAtJalali: '1405/08/20 - 08:00',
+      snapshot: {
+        appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0,
+        insuranceCollected: 0, cashCollected: 0, posCollected: 0,
+        expensesTotal: 0, inventoryChanges: 0,
+      },
+    },
   });
   f.store.db.exec([
     'ALTER TABLE tariffs RENAME TO tariffs_v2',
@@ -163,6 +204,24 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
   assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
   assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar_ins', insurer_id: 'ins-1' }]);
   assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 9_000);
+  assert.equal(JSON.parse(migrated.getItem('insurers'))[0].capAmount, 1_000);
+  assert.equal(JSON.parse(migrated.getItem('appointments'))[0].amount, 12_500_000);
+  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].grossAmount, 10_000);
+  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].netPayable, 9_000);
+  assert.equal(JSON.parse(migrated.getItem('payments'))[0].netAmount, 9_000);
+  assert.equal(JSON.parse(migrated.getItem('expenses'))[0].amount, 5_000);
+  const migratedPatient = JSON.parse(migrated.getItem('patients'))[0];
+  assert.equal(migratedPatient.balance, 0);
+  assert.equal(JSON.parse(migrated.getItem('staff'))[0].baseRate, 80_000_000);
+  assert.equal(JSON.parse(migrated.getItem('staff'))[0].overtimeRate, 2_500_000);
+  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollAdjustments[0].amount, 3_000_000);
+  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollPayments[0].amount, 40_000_000);
+  const migratedWorkday = JSON.parse(migrated.getItem('workday'));
+  assert.equal(migratedWorkday.snapshot.appointmentsCount, 1);
+  assert.equal(migratedWorkday.snapshot.treatmentsCount, 1);
+  assert.equal(migratedWorkday.snapshot.grossRevenue, 9_000);
+  assert.equal(migratedWorkday.snapshot.cashCollected, 9_000);
+  assert.equal(migratedWorkday.snapshot.expensesTotal, 5_000);
   assert.deepEqual(migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(), [{ currency_unit: 'IRR', migration_version: 1 }]);
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
   assert.equal(migrated.integrityCheck(), true);

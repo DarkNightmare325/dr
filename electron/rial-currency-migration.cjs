@@ -330,13 +330,38 @@ function normalizeLegacyRialData(source) {
       const insuranceCode = treatment.insuranceClaimServiceCode || treatment.serviceCode;
       const insuranceVersion = treatment.insuranceClaimTariffVersion || treatment.tariffVersion;
       const insuranceTariff = matchTariff(tariffs, insuranceCode, insuranceVersion, treatmentInsurerId, 'insurance');
-      if (!insuranceTariff) {
-        throw new Error('تعرفه معادل بیمه برای درمان ' + treatment.id + ' در نسخه ثبت‌شده پیدا نشد؛ مبلغ پایه بیمه از روی مبلغ درمان حدس زده نمی‌شود.');
+      const insuranceBaseEqualsPerformed = original.insuranceClaimBaseAmount !== undefined &&
+        original.insuranceClaimBaseAmount !== null &&
+        original.insuranceClaimBaseAmount === original.grossAmount &&
+        String(treatment.insuranceClaimServiceName || '') === String(treatment.serviceName || '') &&
+        String(insuranceCode || '') === String(treatment.serviceCode || '') &&
+        normalizeVersion(insuranceVersion) === normalizeVersion(treatment.tariffVersion);
+      if (insuranceBaseEqualsPerformed) {
+        // With no equivalent service selected, the page copies the performed
+        // service's name, code, version and gross into the insurance snapshot.
+        // Prefer this explicit fallback even when a same-code insurer tariff
+        // happens to exist in the catalogue.
+        insuranceClaimBaseAmount = grossAmount;
+      } else if (original.insuranceClaimBaseAmount !== undefined &&
+          original.insuranceClaimBaseAmount !== null && insuranceTariff) {
+        // Otherwise the matched tariff ID proves the snapshot's original unit,
+        // while preserving the historical amount if the tariff row was edited.
+        const insuranceTariffUnit = classifyTariff(insuranceTariff);
+        insuranceClaimBaseAmount = insuranceTariffUnit === 'TOMAN'
+          ? rialFromLegacyToman(original.insuranceClaimBaseAmount, 'مبنای تاریخی بیمه درمان ' + treatment.id)
+          : safeAmount(original.insuranceClaimBaseAmount, 'مبنای تاریخی بیمه درمان ' + treatment.id);
+      } else if (original.insuranceClaimBaseAmount !== undefined &&
+          original.insuranceClaimBaseAmount !== null &&
+          original.insuranceClaimBaseAmount === original.grossAmount) {
+        insuranceClaimBaseAmount = grossAmount;
+      } else if (insuranceTariff) {
+        insuranceClaimBaseAmount = safeAmount(
+          insuranceTariff.contractPrice,
+          'تعرفه معادل بیمه درمان ' + treatment.id
+        );
+      } else {
+        throw new Error('تعرفه معادل بیمه درمان ' + treatment.id + ' پیدا نشد و مبلغ پایهٔ تاریخی قابل اثبات نیست؛ مهاجرت مبلغ پایه را حدس نمی‌زند.');
       }
-      insuranceClaimBaseAmount = safeAmount(
-        insuranceTariff.contractPrice,
-        'تعرفه معادل بیمه درمان ' + treatment.id
-      );
       const franchisePercent = treatment.franchisePercent ?? referral.franchisePercent;
       const split = splitInsurance(grossAmount, insuranceClaimBaseAmount, franchisePercent, treatment.id);
       franchiseAmount = split.franchiseAmount;
@@ -345,14 +370,9 @@ function normalizeLegacyRialData(source) {
       let finalInsuranceShare = split.insuranceShare;
       const hasHistoricalCapSnapshot = original.referralInsuranceCapAmount !== undefined &&
         original.referralInsuranceCapAmount !== null;
-      const hasCurrentReferralCap = referral.insuranceCapAmount !== undefined &&
-        referral.insuranceCapAmount !== null;
-      if (hasHistoricalCapSnapshot || hasCurrentReferralCap) {
-        // Use the immutable cap captured when the service was registered, even
-        // if the referral letter was edited or its cap was later removed.
-        if (!hasHistoricalCapSnapshot) {
-          throw new Error('سقف معرفی‌نامه برای درمان قدیمی ' + treatment.id + ' فاقد تصویر ثابت تاریخی است؛ برای جلوگیری از محاسبه اشتباه سهم بیمار و بیمه، مهاجرت متوقف شد.');
-        }
+      if (hasHistoricalCapSnapshot) {
+        // A cap added later to the referral letter must not retroactively change
+        // a treatment that was registered before the cap existed.
         const cap = rialFromLegacyToman(original.referralInsuranceCapAmount, 'سقف ذخیره‌شده درمان ' + treatment.id);
         const remainingBefore = Math.max(0, cap - usedBefore);
         finalInsuranceShare = Math.min(split.insuranceShare, remainingBefore);
@@ -447,7 +467,8 @@ function normalizeLegacyRialData(source) {
       balance = addSafe(balance, safeAmount(treatment.netPayable, 'مانده درمان ' + treatment.id), 'مانده بیمار');
     }
     for (const claim of normalizedClaims) {
-      if (claim.fileNumber === patient.fileNumber && claim.decisionAppliedToPatient === true) {
+      if (claim.fileNumber === patient.fileNumber && !claim.isInsuranceOnly &&
+          claim.decisionAppliedToPatient === true) {
         balance = addSafe(balance, safeAmount(claim.rejectedAmount ?? 0, 'کسورات بیمه ' + claim.id), 'مانده بیمار');
       }
     }
