@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const permissionRegistry = require('../shared/permission-registry.json');
 const permissionPolicy = require('../shared/permission-policy.json');
-const { PERMISSION_SCHEMA_VERSION, ACTIVE_PERMISSION_IDS, normalizePermissionSelection, hasCompletePermissionTree } = require('./permission-migration.cjs');
+const { PERMISSION_SCHEMA_VERSION, ACTIVE_PERMISSION_IDS, normalizePermissionSelection, normalizePermissions, hasCompletePermissionTree } = require('./permission-migration.cjs');
 const ACTIVE_PERMISSION_ID_SET = new Set(ACTIVE_PERMISSION_IDS);
 const NON_DELEGABLE_PERMISSION_IDS = new Set([
   ...permissionPolicy.managerOnly,
@@ -80,10 +80,7 @@ async function verifyPassword(password, storedHash) {
 function effectiveUserPermissions(user) {
   if (user?.role === 'manager') return Array.from(ALL_PERMISSION_IDS);
   if (user?.role === 'software_support') return [];
-  return Array.isArray(user?.permissions)
-    ? normalizePermissionSelection(user.permissions.filter(permission =>
-        ACTIVE_PERMISSION_ID_SET.has(permission) && permissionAllowedForRole(permission, user.role)))
-    : [];
+  return Array.isArray(user?.permissions) ? normalizePermissions(user) : [];
 }
 
 function publicUser(user) {
