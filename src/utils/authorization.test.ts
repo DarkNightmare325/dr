@@ -43,6 +43,8 @@ test('inventory entry is separate from export and inventory mutation permissions
   const pageEntry: TestPermissionSubject = { role: 'accountant', permissions: ['access_inventory_page'] };
   assert.equal(canAccessClinicModule(pageEntry, 'inventory'), true);
   assert.equal(canAssignPermission('access_inventory_page'), false);
+  assert.equal(canAssignPermission('access_inventory_page', 'accountant'), true);
+  assert.equal(getPermissionAssignmentRestriction('access_inventory_page'), 'role-restricted');
 });
 
 test('insurance actions do not open modules; each insurance module has a dedicated entry grant', () => {
@@ -161,6 +163,7 @@ test('only implemented delegable permissions can be assigned to staff accounts',
   assert.equal(canAssignPermission('access_dashboard_page'), true);
   assert.equal(canAssignPermission('access_appointments_page'), true);
   assert.equal(canAssignPermission('access_treatments_page'), true);
+  assert.equal(canAssignPermission('access_inventory_page', 'assistant'), true);
   assert.equal(canAssignPermission('view_treatments'), true);
   assert.equal(canAssignPermission('create_treatments'), true);
   assert.equal(canAssignPermission('create_insurance_only_treatments'), true);
