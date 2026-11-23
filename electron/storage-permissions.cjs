@@ -10,8 +10,8 @@ const KEY_PERMISSIONS = Object.freeze({
   payments: { read: ['view_payments', 'view_all_payments', 'view_accounting', 'edit_payments', 'delete_payments', 'approve_payments', 'view_payroll', 'settle_doctors', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'], write: ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments', 'manage_discounts', 'approve_payroll'] },
   installment_plans: { read: ['view_all_installments', 'view_installments', 'manage_installments', 'delete_payments'], write: ['create_installment_plans', 'edit_installment_plans', 'manage_installments', 'manage_installments_restricted', 'pay_installments', 'delete_payments', 'void_installment_plans', 'approve_installments'] },
   insurers: { read: ['view_insurance', 'submit_insurance_claims', 'receive_insurance_payments', 'manage_tariffs', 'view_tariffs', 'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs', 'create_treatments', 'edit_treatments', 'create_referral_letters'], write: ['create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance'] },
-  tariffs: { read: ['view_tariffs', 'view_insurance', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs'], write: ['manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs'] },
-  claims: { read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'create_treatments'], write: ['create_treatments', 'submit_insurance_claims', 'receive_insurance_payments', 'approve_insurance'] },
+  tariffs: { read: ['view_tariffs', 'view_insurance', 'view_insurance_services', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs'], write: ['manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs', 'create_insurance_services', 'edit_insurance_services', 'delete_insurance_services', 'approve_insurance_services'] },
+  claims: { read: ['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments', 'view_accounting', 'create_treatments'], write: ['create_treatments', 'submit_insurance_claims', 'receive_insurance_payments', 'approve_insurance'] },
   insurance_receipts: { read: ['view_insurance', 'approve_insurance', 'receive_insurance_payments', 'view_accounting', 'settle_doctors', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'], write: ['receive_insurance_payments'] },
   expenses: { read: ['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'], write: ['manage_expenses', 'create_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses', 'create_payroll_payments', 'settle_doctors'] },
   staff: { read: ['view_staff', 'manage_staff', 'edit_staff', 'delete_staff', 'view_shifts', 'create_shifts', 'edit_shifts', 'manage_shifts', 'delete_shifts', 'approve_shifts', 'settle_doctors', 'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'create_patients', 'edit_patients', 'view_appointments', 'create_appointments', 'edit_appointments', 'cancel_appointments', 'delete_appointments', 'approve_appointments', 'view_treatments', 'view_all_treatments', 'create_treatments', 'edit_treatments', 'view_insurance_only_treatments', 'create_insurance_only_treatments', 'edit_insurance_only_treatments', 'view_reports', 'manage_discounts', 'select_doctors', 'select_assistants'], write: ['manage_staff', 'create_staff', 'edit_staff', 'delete_staff', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
@@ -235,47 +235,55 @@ function hasPatientWritePermission(session) {
   if (session?.role === 'manager') return true;
   const p = new Set(session?.permissions || []);
   if (!p.has('access_patients_page')) return false;
-  if (p.has('create_patients')) return true;
-  return [
-    'edit_patient_medical_history', 'edit_dental_chart', 'edit_treatments',
-    'delete_treatments', 'edit_treatment_financials', 'manage_hidden_treatments',
-    'edit_insurance_only_treatments', 'edit_payments', 'delete_payments',
-    'create_referral_letters', 'edit_referral_letters', 'delete_referral_letters',
-    'edit_patients', 'delete_patients',
-  ].some(permission => p.has(permission));
-}
+  if (p.has('create_patients') || p.has('delete_patients')) return true;
+  if (!hasPatientRecordContext(session)) return false;
 
+  const demographics = p.has('view_patients') && p.has('edit_patients');
+  const medicalHistory = p.has('view_patient_medical_history') && p.has('edit_patient_medical_history');
+  const dentalChart = p.has('view_dental_chart') && p.has('edit_dental_chart');
+  const treatments = p.has('view_treatments') &&
+    (p.has('edit_treatments') || p.has('delete_treatments') ||
+      (p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||
+      (p.has('view_hidden_treatments') && p.has('manage_hidden_treatments')));
+  const insuranceOnlyTreatments = p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments');
+  const payments = p.has('view_payments') && (p.has('edit_payments') || p.has('delete_payments'));
+  const referralWorkflow = ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters',
+    'submit_insurance_claims'].some(permission => p.has(permission));
+  return demographics || medicalHistory || dentalChart || treatments || insuranceOnlyTreatments || payments || referralWorkflow;
+}
 function hasPatientRecordContext(session) {
   if (session?.role === 'manager') return true;
   const p = new Set(session?.permissions || []);
-  return p.has('access_patients_page') &&
-    (p.has('view_patients') || p.has('open_patient_record'));
+  return p.has('access_patients_page') && p.has('open_patient_record');
 }
 
 function hasTreatmentReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  const canOperate = ['view_treatments', 'edit_treatments', 'delete_treatments', 'view_all_treatments']
-    .some(permission => permissions.has(permission)) ||
+  if (permissions.has('view_insurance_only_treatments')) return true;
+  if (!hasPatientRecordContext(session)) return false;
+  return permissions.has('view_treatments') ||
+    permissions.has('edit_treatments') || permissions.has('delete_treatments') ||
     (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
-  return (hasPatientRecordContext(session) || permissions.has('access_treatments_page')) && canOperate;
 }
 
 function hasTreatmentWritePermission(session) {
   if (session?.role === 'manager') return true;
   const p = new Set(session?.permissions || []);
-  return ['create_treatments', 'edit_treatments', 'delete_treatments',
-    'edit_treatment_financials', 'manage_hidden_treatments',
-    'edit_insurance_only_treatments'].some(permission => p.has(permission));
+  if (p.has('create_treatments') || p.has('create_insurance_only_treatments')) return true;
+  if (!hasPatientRecordContext(session)) return false;
+  const standardView = p.has('view_treatments');
+  return (standardView && (p.has('edit_treatments') || p.has('delete_treatments'))) ||
+    (standardView && p.has('view_financial_balance') && p.has('edit_treatment_financials')) ||
+    (standardView && p.has('view_hidden_treatments') && p.has('manage_hidden_treatments')) ||
+    (p.has('view_insurance_only_treatments') && p.has('edit_insurance_only_treatments'));
 }
 
 function hasAppointmentsReadPermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  const canOperate = ['view_appointments', 'create_appointments', 'edit_appointments',
-    'cancel_appointments', 'delete_appointments', 'approve_appointments']
-    .some(permission => permissions.has(permission));
-  return (hasPatientRecordContext(session) || permissions.has('access_appointments_page')) && canOperate;
+  return permissions.has('view_appointments') &&
+    (hasPatientRecordContext(session) || permissions.has('access_appointments_page'));
 }
 
 function hasAppointmentsWritePermission(session) {
@@ -303,11 +311,12 @@ function hasPaymentsReadPermission(session) {
 function hasPaymentsWritePermission(session) {
   if (session?.role === 'manager') return true;
   const permissions = new Set(session?.permissions || []);
-  const patientSectionWrite = hasPatientRecordContext(session) &&
+  const patientSectionWrite = hasPatientRecordContext(session) && permissions.has('view_payments') &&
     ['create_payments', 'edit_payments', 'delete_payments', 'approve_payments', 'pay_installments']
       .some(permission => permissions.has(permission));
   const paymentsModuleWrite = permissions.has('access_payments_page') &&
-    ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments']
+    ['create_payments', 'create_zero_discount_receipts', 'edit_payments', 'delete_payments', 'approve_payments',
+      'create_installment_plans', 'pay_installments', 'manage_installments_restricted']
       .some(permission => permissions.has(permission));
   return patientSectionWrite || paymentsModuleWrite || permissions.has('approve_payroll');
 }
