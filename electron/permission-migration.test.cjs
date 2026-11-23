@@ -309,7 +309,7 @@ test('schema 24 repairs referral permission ancestors without granting general p
   assert.ok(user.permissions.includes('edit_referral_letters'));
   assert.equal(user.permissions.includes('view_patients'), false);
   assert.equal(hasCompletePermissionTree(user.permissions), true);
-  assert.equal(user.permissionSchemaVersion, 23);
+  assert.equal(user.permissionSchemaVersion, 24);
 });
 
 
