@@ -1,6 +1,6 @@
 'use strict';
 
-const { getFormChangeEvents, hasFormOperationPermission } = require('./storage-permissions.cjs');
+const { getFormChangeEvents, hasFormOperationPermission, hasKeyPermission } = require('./storage-permissions.cjs');
 const { mergeSafeUserUpdates } = require('./user-management.cjs');
 const { MANAGER_PERMISSIONS } = require('./auth-service.cjs');
 const {
@@ -48,12 +48,16 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    // Rich collections have dedicated Main-process mergers which classify create,
-    // edit, delete, redacted projections, and linked side effects at record level.
-    // A second generic preflight would mistake a linked claim or redacted row for
-    // a separate user-initiated CRUD action.
-    if (domainAuthorizedFormKeys.has(key)) continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
+    // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
+    // reach an unrelated domain merger through a crafted direct IPC payload.
+    if (domainAuthorizedFormKeys.has(key)) {
+      const hasExplicitRecordMutation = changes.some(change => change.source !== 'omitted');
+      if (hasExplicitRecordMutation && !hasKeyPermission(session, key, 'write')) {
+        throw new Error('مجوز لازم برای تغییر بخش «' + key + '» وجود ندارد.');
+      }
+      continue;
+    }
     for (const change of changes) {
       // Omitted rows are not an instruction by themselves: restricted readers
       // submit projections. The collection merger below decides whether an
