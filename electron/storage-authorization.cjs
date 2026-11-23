@@ -160,7 +160,6 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
       nationalId: '',
       firstName: patient.firstName,
       lastName: patient.lastName,
-      mobile: patient.mobile || '',
       primaryDoctorName: patient.primaryDoctorName,
       lastVisitJalali: patient.lastVisitJalali || '',
       isActive: patient.isActive !== false,
@@ -206,8 +205,8 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
-    balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
-    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? patient.installmentBalance : 0,
+    balance: canViewFinancialBalance || canViewPaymentBalance ? (patient.balance ?? 0) : 0,
+    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? (patient.installmentBalance ?? 0) : 0,
   })));
 }
 
