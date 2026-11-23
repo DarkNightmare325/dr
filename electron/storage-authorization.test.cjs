@@ -1806,7 +1806,7 @@ test('Main-process treatment reader enforces separate view and edit/delete scope
       serviceName: 'Hidden' },
   ];
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments'] }, '1405/08/29')).map(row => row.id), ['today']);
-  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
+  assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'doctor', permissions: ['view_treatments', 'view_all_treatments'] }, '1405/08/29')).map(row => row.id), ['today', 'old']);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'accountant', permissions: ['view_accounting'] }, '1405/08/29')), []);
   assert.deepEqual(JSON.parse(sanitizeTreatmentList(rows, { role: 'assistant', permissions: ['create_treatments'] }, '1405/08/29')), []);
 
@@ -2524,7 +2524,7 @@ test('daily treatment readers cannot edit older records or omit visible same-day
 test('view-all treatment permission allows historical edits but never direct deletion', () => {
   const today = '1405/08/28';
   const existing = [{ id: 't-old', dateJalali: '1405/08/27', serviceName: 'Past', notes: 'before' }];
-  const session = { role: 'doctor', userId: 'u-1', permissions: ['view_all_treatments', 'edit_treatments'] };
+  const session = { role: 'doctor', userId: 'u-1', permissions: ['view_treatments', 'view_all_treatments', 'edit_treatments'] };
   const merged = JSON.parse(mergeTreatments(existing, [{ ...existing[0], notes: 'after' }], session, undefined, today));
   assert.equal(merged[0].notes, 'after');
   assert.throws(() => mergeTreatments(existing, [], session, undefined, today), /حذف درمان ثبت‌شده/);
