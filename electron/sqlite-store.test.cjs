@@ -904,3 +904,15 @@ test('limited claim projection reads only expected insurer amounts through a SQL
     { id: 'claim-b', expectedInsuranceAmount: 550 },
   ]);
 });
+
+
+test('activity collection initialization guard distinguishes one-time import from an existing ledger', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  assert.equal(f.store.isCollectionInitialized('treatments'), false);
+  assert.equal(f.store.isCollectionInitialized('payments'), false);
+  f.store.setMany({ treatments: [], payments: [] });
+  assert.equal(f.store.isCollectionInitialized('treatments'), true);
+  assert.equal(f.store.isCollectionInitialized('payments'), true);
+  assert.throws(() => f.store.isCollectionInitialized('unknown'), /نام مجموعه/);
+});

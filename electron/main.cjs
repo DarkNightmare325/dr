@@ -1155,8 +1155,20 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'payments') value = mergePayments(store.getItem('payments'), value, session, getCurrentJalaliDateTehran(), store.getItem('users'));
     if (key === 'staff') value = mergeStaffUpdates(store.getItem('staff'), value, session, store.getItem('users'));
     if (key === 'insurers') value = mergeInsurers(store.getItem('insurers'), value, session);
-    if (key === 'tariffs') value = mergeTariffs(store.getItem('tariffs'), value, session,
-      store.getItem('insurers'), store.getItem('treatments'));
+    if (key === 'tariffs') {
+      const insurersForTariffValidation = store.getItem('insurers');
+      value = mergeTariffs(
+        store.getItem('tariffs'),
+        value,
+        session,
+        insurersForTariffValidation,
+        '[]',
+        (tariff, insurers) => store.hasTreatmentUsingTariff({
+          ...tariff,
+          insuranceName: insurers.find(insurer => insurer.id === tariff.insuranceId)?.name,
+        }),
+      );
+    }
     if (key === 'expenses') value = mergeExpenses(store.getItem('expenses'), value, session,
       store.getItem('users'), store.getItem('options'), store.getItem('workday'));
     if (key === 'claims') {
