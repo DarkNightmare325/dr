@@ -146,7 +146,7 @@ function normalizeActivityChanges({
           JSON.stringify([previous]), '[]', session, today, usersRaw,
           oldPlansRaw, nextPlansRaw,
         );
-        if (session.role !== 'manager' && session.permissions.includes('manage_installments_restricted')) {
+        if (session.role !== 'manager' && Number.isSafeInteger(selectedFileNumber)) {
           const oldPlan = linkedPlanId ? store.getClinicRecord('installment_plans', linkedPlanId) : null;
           const submittedPlan = linkedPlanId ? incomingPlans.find(plan => plan.id === linkedPlanId) : null;
           const nextPlan = submittedPlan || oldPlan;
@@ -485,7 +485,7 @@ function createClinicStorageSetManyHandler({
       throw new Error('تغییر مانده اقساط باید همراه با پرونده بیمار در یک تراکنش ثبت شود.');
     }
   }
-  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments') || activityPatchWrite)) {
+  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments') || activityPatchWrite && Boolean(values.activity_changes?.payments))) {
     validateRestrictedInstallmentReceipts(
       activityPatchWrite ? JSON.stringify(activityRowChanges.payments.before) : store.getItem('payments'),
       restrictedInstallmentValidationPayments ?? (activityPatchWrite ? JSON.stringify(activityRowChanges.payments.after) : values.payments),
@@ -518,9 +518,11 @@ function createClinicStorageSetManyHandler({
   // Activity patches contain only changed rows. Let server-side mergers see all
   // authoritative rows so hidden, untouched history is preserved rather than
   // misclassified as deleted. This does not grant any additional write rights.
-  const claimLinkedTreatments = activityPatchWrite
-    ? [...store.getTreatmentsForClaims(), ...activityRowChanges.treatments.after]
-    : store.getTreatmentsForClaims();
+  const needsClaimTreatmentContext = Object.prototype.hasOwnProperty.call(values, 'claims') ||
+    Object.prototype.hasOwnProperty.call(values, 'insurance_receipts');
+  const claimLinkedTreatments = needsClaimTreatmentContext
+    ? [...store.getTreatmentsForClaims(), ...(activityPatchWrite ? activityRowChanges.treatments.after : [])]
+    : [];
 
   // Normalize financial records in Main before trusting any matching patient-ledger update.
   const premergedFinancialKeys = new Set();
