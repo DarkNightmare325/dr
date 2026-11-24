@@ -881,3 +881,26 @@ test('referral insurance cap context retrieves more than 500 claims using patien
   assert.equal(context.treatments[0].id, 'ref-perf-0');
   assert.equal(context.treatments[context.treatments.length - 1].id, 'ref-bill-519');
 });
+
+
+test('limited claim projection reads only expected insurer amounts through a SQL join', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments: [
+      { id: 'performed-a', fileNumber: 1, serviceRole: 'performed', insuranceShare: 700 },
+      { id: 'billing-a', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-a' },
+      { id: 'performed-b', fileNumber: 1, serviceRole: 'performed', insuranceShare: 500 },
+    ],
+    claims: [
+      { id: 'claim-a', fileNumber: 1, treatmentId: 'billing-a', insurerId: 'ins-1', claimedAmount: 800 },
+      { id: 'claim-b', fileNumber: 1, treatmentId: 'performed-b', insurerId: 'ins-1', claimedAmount: 600, expectedInsuranceAmount: 550 },
+    ],
+  });
+  assert.deepEqual(f.store.getClaimExpectedInsuranceAmounts(), [
+    { claimId: 'claim-a', expectedInsuranceAmount: 700 },
+    { claimId: 'claim-b', expectedInsuranceAmount: 550 },
+  ]);
+});

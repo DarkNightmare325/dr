@@ -959,7 +959,15 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     })), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(JSON.stringify(clinicStore.getRecentPayments({
       limit: 10,
       dateJalali: (activeSession.role === 'manager' || activeSession.permissions.includes('view_all_payments') || activeSession.permissions.includes('view_accounting')) ? undefined : getCurrentJalaliDateTehran(),
-    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession, JSON.stringify(clinicStore.getTreatmentsForClaims())) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(
+      clinicStore.getItem(key),
+      activeSession,
+      (activeSession.role !== 'manager' &&
+        activeSession.permissions.includes('create_treatments') &&
+        !['view_insurance', 'submit_insurance_claims', 'approve_insurance'].some(permission => activeSession.permissions.includes(permission)))
+        ? JSON.stringify(clinicStore.getClaimExpectedInsuranceAmounts())
+        : '[]'
+    ) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 
