@@ -729,6 +729,19 @@ ipcMain.handle('clinic-patient:get-payments', (event, request = {}) => {
 
 
 
+ipcMain.handle('clinic-accounting:get-payment-summary', (event) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canRead = session.role === 'manager' || permissions.has('view_accounting') ||
+      permissions.has('view_all_payments') || permissions.has('view_payments');
+    if (!canRead || !hasKeyPermission(session, 'payments', 'read')) return { ok: true, value: { recordCount: 0, netRevenue: 0 } };
+    return { ok: true, value: store.getPaymentSummary() };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
   try {
     const { store, session } = requireStorage(event);

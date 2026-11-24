@@ -554,6 +554,16 @@ class ClinicSqliteStore {
     return this.db.prepare(sql).all(...params, ...params).map(row => JSON.parse(row.payload_json));
   }
 
+  getPaymentSummary() {
+    const row = this.db.prepare(
+      "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(json_extract(payload_json, '$.netAmount') AS INTEGER)), 0) AS net_revenue FROM payments"
+    ).get();
+    return {
+      recordCount: Number.isSafeInteger(row.record_count) ? row.record_count : 0,
+      netRevenue: Number.isSafeInteger(row.net_revenue) ? row.net_revenue : 0,
+    };
+  }
+
   getMaximumReceiptNumber() {
     return this.db.prepare('SELECT COALESCE(MAX(receipt_number), 5000) AS value FROM payments').get().value;
   }

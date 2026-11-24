@@ -51,6 +51,11 @@ contextBridge.exposeInMainWorld('clinicStorage', {
   },
 
 
+  getPaymentSummary: async () => {
+    const result = await ipcRenderer.invoke('clinic-accounting:get-payment-summary');
+    if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه پرداخت‌ها ناموفق بود.');
+    return result.value;
+  },
   getClaimTreatments: async (claimIds) => {
     const result = await ipcRenderer.invoke('clinic-insurance:get-claim-treatments', claimIds);
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت درمان‌های اسناد بیمه ناموفق بود.');

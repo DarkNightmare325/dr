@@ -160,6 +160,7 @@ interface ClinicContextType {
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
   getLatestPayments: () => Promise<PaymentRecord[]>;
+  getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
   queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getClaimTreatments: (claimIds: string[]) => Promise<TreatmentRecord[]>;
@@ -283,6 +284,7 @@ declare global {
       getItem: (key: string) => string | null;
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
+      getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
       queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -3902,6 +3904,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       .slice(0, 10);
   }, [currentUser, treatments]);
 
+
+  const getPaymentSummary = useCallback(async (): Promise<{ recordCount: number; netRevenue: number }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPaymentSummary) {
+      return window.clinicStorage.getPaymentSummary();
+    }
+    return {
+      recordCount: payments.length,
+      netRevenue: payments.reduce((sum, payment) => sum + payment.netAmount, 0),
+    };
+  }, [payments]);
+
   const getLatestPayments = useCallback(async (): Promise<PaymentRecord[]> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestPayments) {
       const serialized = await window.clinicStorage.getLatestPayments();
@@ -4181,6 +4194,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ),
         ),
         getLatestPayments,
+        getPaymentSummary,
         queryPayments,
         getPatientPayments,
         getClaimTreatments,
