@@ -618,6 +618,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     treatments,
     payments,
   });
+  const recentActivityCacheRef = useRef<{ treatments: TreatmentRecord[]; payments: PaymentRecord[] }>({
+    treatments,
+    payments,
+  });
+  recentActivityCacheRef.current = { treatments, payments };
   const pendingActivityChangesRef = useRef<{
     treatments: { upsert: TreatmentRecord[]; deleteIds: string[] };
     payments: { upsert: PaymentRecord[]; deleteIds: string[] };
@@ -670,16 +675,18 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const cachePatientActivityRows = (key: 'treatments' | 'payments', fileNumber: number, records: Array<TreatmentRecord | PaymentRecord>) => {
     if (key === 'treatments') {
       const existingForPatient = activityCacheRef.current.treatments.filter(item => item.fileNumber === fileNumber);
-      const latestIds = new Set(treatments.map(item => item.id));
-      const next = [...treatments, ...existingForPatient, ...(records as TreatmentRecord[])];
+      const recentRows = recentActivityCacheRef.current.treatments;
+      const recentIds = new Set(recentRows.map(item => item.id));
+      const next = [...recentRows, ...existingForPatient, ...(records as TreatmentRecord[])];
       activityCacheRef.current.treatments = [...new Map(next.map(item => [item.id, item])).values()]
-        .filter(item => latestIds.has(item.id) || item.fileNumber === fileNumber);
+        .filter(item => recentIds.has(item.id) || item.fileNumber === fileNumber);
     } else {
       const existingForPatient = activityCacheRef.current.payments.filter(item => item.fileNumber === fileNumber);
-      const latestIds = new Set(payments.map(item => item.id));
-      const next = [...payments, ...existingForPatient, ...(records as PaymentRecord[])];
+      const recentRows = recentActivityCacheRef.current.payments;
+      const recentIds = new Set(recentRows.map(item => item.id));
+      const next = [...recentRows, ...existingForPatient, ...(records as PaymentRecord[])];
       activityCacheRef.current.payments = [...new Map(next.map(item => [item.id, item])).values()]
-        .filter(item => latestIds.has(item.id) || item.fileNumber === fileNumber);
+        .filter(item => recentIds.has(item.id) || item.fileNumber === fileNumber);
     }
   };
 
@@ -4043,7 +4050,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const serialized = await window.clinicStorage.getLatestTreatments();
       return parseStoredValue<TreatmentRecord[]>(serialized, [], 'latest_treatments');
     }
-    const cachedTreatments = activityCacheRef.current.treatments;
+    const cachedTreatments = recentActivityCacheRef.current.treatments;
     const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
     return (canViewAll
       ? cachedTreatments
@@ -4071,7 +4078,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const serialized = await window.clinicStorage.getLatestPayments();
       return parseStoredValue<PaymentRecord[]>(serialized, [], 'latest_payments');
     }
-    const cachedPayments = activityCacheRef.current.payments;
+    const cachedPayments = recentActivityCacheRef.current.payments;
     const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
     const visible = canViewAll
       ? cachedPayments
