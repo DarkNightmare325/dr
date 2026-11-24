@@ -2739,9 +2739,10 @@ function mergePayments(existingRaw, incomingRaw, session, today = getCurrentJala
   const canViewAll = manager || permissions.has('view_all_payments');
   const canViewToday = manager || canViewAll || permissions.has('view_payments') ||
     (canAccessPayments && ['edit_payments', 'delete_payments'].some(permission => permissions.has(permission)));
-  const canSeeExistingPayment = payment => canViewToday &&
-    (canViewAll || normalizeJalaliDate(payment.dateJalali) === today);
   const canApprovePayroll = manager || permissions.has('approve_payroll');
+  const canSeeExistingPayment = payment =>
+    (canViewToday && (canViewAll || normalizeJalaliDate(payment.dateJalali) === today)) ||
+    (canApprovePayroll && payment.discountCategory === 'employee');
   const deletedInstallmentReceiptDeltas = getDeletedInstallmentReceiptDeltas(existing, incoming, session, null, today, existingPlansRaw, incomingPlansRaw);
 
   for (const [id, previous] of before) {

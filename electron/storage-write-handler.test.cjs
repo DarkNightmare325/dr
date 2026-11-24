@@ -864,3 +864,49 @@ test('activity patch cannot delete a performed treatment that remains linked to 
   }), /به سند مطالبه بیمه متصل است/);
   assert.equal(store.read('treatments').some(row => row.id === treatment.id), true);
 });
+
+
+test('payroll-only redacted payment projection can change only the employee salary deduction flag', () => {
+  const today = getCurrentJalaliDateTehran();
+  const originalPayment = {
+    id: 'pay-payroll-projection', receiptNumber: 17001, fileNumber: 12,
+    patientName: 'Sensitive Patient', grossAmount: 10000, discount: 1000, netAmount: 9000,
+    cashAmount: 9000, cardAmount: 0, paymentMethod: 'نقدی', trackingNumber: '',
+    dateJalali: today, time: '10:00', notes: 'جزئیات خصوصی', createdBy: 'مدیر',
+    discountReason: 'تخفیف', discountCategory: 'employee',
+    discountEmployeeId: 'staff-1', discountDeductFromSalary: false,
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-payroll', fullName: 'مسئول حقوق', role: 'accountant', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    treatments: [], payments: [originalPayment], claims: [], insurance_receipts: [],
+    installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-payroll', role: 'accountant', permissions: ['approve_payroll'] },
+  });
+  const result = handler({ sender: { id: 104 } }, {
+    activity_changes: {
+      payments: {
+        upsert: [{
+          id: originalPayment.id,
+          dateJalali: originalPayment.dateJalali,
+          discount: originalPayment.discount,
+          discountCategory: 'employee',
+          discountEmployeeId: 'staff-1',
+          discountDoctorId: undefined,
+          discountDeductFromSalary: true,
+        }],
+        deleteIds: [],
+      },
+    },
+  });
+  assert.equal(result.ok, true);
+  const saved = store.read('payments')[0];
+  assert.equal(saved.discountDeductFromSalary, true);
+  assert.equal(saved.grossAmount, originalPayment.grossAmount);
+  assert.equal(saved.netAmount, originalPayment.netAmount);
+  assert.equal(saved.patientName, originalPayment.patientName);
+  assert.equal(saved.notes, originalPayment.notes);
+});

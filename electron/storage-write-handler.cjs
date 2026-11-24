@@ -78,6 +78,28 @@ function parseIncomingRows(value, label) {
   return parsed;
 }
 
+
+function normalizePayrollPaymentProjection(previous, submitted, session) {
+  if (!previous || !submitted || session.role === 'manager' ||
+      !(session.permissions || []).includes('approve_payroll') ||
+      previous.discountCategory !== 'employee' ||
+      typeof submitted.discountDeductFromSalary !== 'boolean') return submitted;
+  const allowedFields = new Set([
+    'id', 'dateJalali', 'discount', 'discountCategory',
+    'discountEmployeeId', 'discountDoctorId', 'discountDeductFromSalary',
+  ]);
+  if (Object.keys(submitted).some(field => !allowedFields.has(field)) ||
+      submitted.id !== previous.id ||
+      submitted.dateJalali !== previous.dateJalali ||
+      submitted.discount !== previous.discount ||
+      submitted.discountCategory !== previous.discountCategory ||
+      submitted.discountEmployeeId !== previous.discountEmployeeId ||
+      submitted.discountDoctorId !== previous.discountDoctorId) {
+    return submitted;
+  }
+  return { ...previous, discountDeductFromSalary: submitted.discountDeductFromSalary };
+}
+
 function normalizeActivityChanges({
   store, rawChanges, values, session, usersRaw, today, selectedFileNumber,
 }) {
@@ -97,6 +119,9 @@ function normalizeActivityChanges({
     const after = [];
     for (const submitted of patch.upsert) {
       const previous = store.getActivityRecord(key, submitted.id);
+      const normalizedSubmitted = key === 'payments'
+        ? normalizePayrollPaymentProjection(previous, submitted, session)
+        : submitted;
       const oldRows = previous ? [previous] : [];
       let oldPlansRaw;
       let nextPlansRaw;
@@ -113,7 +138,7 @@ function normalizeActivityChanges({
       const mergedRaw = key === 'treatments'
         ? mergeTreatments(JSON.stringify(oldRows), JSON.stringify([submitted]), session, usersRaw, today)
         : mergePayments(
-            JSON.stringify(oldRows), JSON.stringify([submitted]), session, today, usersRaw,
+            JSON.stringify(oldRows), JSON.stringify([normalizedSubmitted]), session, today, usersRaw,
             oldPlansRaw, nextPlansRaw,
           );
       const mergedRows = JSON.parse(mergedRaw);
