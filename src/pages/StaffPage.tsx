@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Users,
@@ -78,8 +78,7 @@ const STAFF_ROLE_LABELS: Record<Staff['role'], string> = {
 export const StaffPage: React.FC = () => {
   const {
     staffList,
-    treatments,
-    payments,
+    queryPayments,
     getOptionsFor,
     addStaff,
     updateStaff,
@@ -119,6 +118,34 @@ export const StaffPage: React.FC = () => {
   const [shiftNotes, setShiftNotes] = useState('');
   const [shiftDate, setShiftDate] = useState('');
   const [payrollMonth, setPayrollMonth] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 7));
+  const [employeeDiscountPayments, setEmployeeDiscountPayments] = useState<import('../types').PaymentRecord[]>([]);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const rows: import('../types').PaymentRecord[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await queryPayments({
+          dateStart: payrollMonth + '/01',
+          dateEnd: payrollMonth + '/31',
+          discountCategory: 'employee',
+          limit: 200,
+          offset,
+        });
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      if (active) setEmployeeDiscountPayments(rows);
+    })().catch(error => {
+      console.error('Could not load employee discount receipts for payroll month:', error);
+      if (active) setEmployeeDiscountPayments([]);
+    });
+    return () => { active = false; };
+  }, [payrollMonth, queryPayments]);
+
   const [payrollYear, setPayrollYear] = useState(toEnglishDigits(getCurrentJalaliDate()).slice(0, 4));
   const [payrollPaymentAmount, setPayrollPaymentAmount] = useState('');
   const [payrollPaymentMethod, setPayrollPaymentMethod] = useState('');
@@ -216,7 +243,7 @@ export const StaffPage: React.FC = () => {
         ? Math.round((payrollSlipWorkedHours + payrollSlipOvertimeHours) * payrollSlipStaff.baseRate)
         : payrollSlipUnits * payrollSlipStaff.baseRate;
   const payrollSlipAdjustments = payrollSlipStaff?.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
-  const payrollSlipEmployeeDiscounts = payrollSlipStaff ? payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === payrollSlipStaff.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth)) : [];
+  const payrollSlipEmployeeDiscounts = payrollSlipStaff ? employeeDiscountPayments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === payrollSlipStaff.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth)) : [];
   const payrollSlipAdditions = payrollSlipAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipSalaryDiscounts = payrollSlipEmployeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
@@ -958,7 +985,7 @@ export const StaffPage: React.FC = () => {
                   const monthAdjustments = ast.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
                   const adjustmentAdditions = monthAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
                   const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
-                  const employeeDiscounts = payments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === ast.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth));
+                  const employeeDiscounts = employeeDiscountPayments.filter((payment) => payment.discountCategory === 'employee' && payment.discountEmployeeId === ast.id && toEnglishDigits(payment.dateJalali).startsWith(payrollMonth));
                   const employeeDiscountDeductions = employeeDiscounts.filter((payment) => payment.discountDeductFromSalary).reduce((sum, payment) => sum + payment.discount, 0);
                   const finalPay = Math.max(0, totalPay + adjustmentAdditions - adjustmentDeductions - employeeDiscountDeductions);
                   const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatCurrencyWithCommas(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
