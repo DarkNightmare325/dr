@@ -448,6 +448,7 @@ function saveManyToStorage(data: Record<string, unknown>, onComplete?: (success:
     const error = new Error('پل ذخیره‌سازی امن دسکتاپ در دسترس نیست.') as Error & { code: string };
     error.code = 'STORAGE_UNAVAILABLE';
     reportFailure(error);
+    onComplete?.(false);
     return;
   }
   if (window.clinicStorage) {
@@ -849,7 +850,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (snapshot.installment_plans === transientPlans) delete changed.installment_plans;
       transientInstallmentPlansRef.current = null;
     }
-    if (Object.keys(changed).length === 0) return;
+    const pending = pendingActivityChangesRef.current;
+    const hasActivityChanges = (['treatments', 'payments'] as const).some(key =>
+      pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
+    );
+    if (Object.keys(changed).length === 0 && !hasActivityChanges) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
     const persistenceParents: Record<string, string[]> = {
@@ -884,10 +889,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const orderedChanges = Object.fromEntries(Object.entries(snapshot).filter(([key]) =>
       Object.prototype.hasOwnProperty.call(changed, key)
     ));
-    const pending = pendingActivityChangesRef.current;
-    const hasActivityChanges = (['treatments', 'payments'] as const).some(key =>
-      pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
-    );
     if (hasActivityChanges) {
       const outgoing = JSON.parse(JSON.stringify(pending)) as typeof pending;
       orderedChanges.activity_changes = outgoing;
@@ -2085,7 +2086,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const deleteTreatment = (treatmentId: string): boolean => {
     if (!requirePermission('delete_treatments', 'ثبت درمان', 'حذف درمان ثبت‌شده')) return false;
-    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    const existing = findActivityRecord<TreatmentRecord>('treatments', treatmentId);
     const isInsuranceProtected = Boolean(existing && (
       existing.insurerId || (existing.insuranceName && existing.insuranceName !== 'آزاد') ||
       existing.isFreeByZeroFranchise || existing.isInsuranceOnly || existing.insuranceShare > 0 ||
