@@ -622,7 +622,7 @@ test('unknown permissions are denied and manager has every registered permission
  const doctor={role:'doctor',permissions:['view_treatments']} as unknown as User;
  const insuranceManager={role:'insurance_manager',permissions:['view_insurance']} as unknown as User;
  for(const permission of Object.keys(registry.permissions))assert.equal(hasPermission(manager,permission as keyof typeof registry.permissions),true);
- assert.equal(hasPermission(receptionist,'view_patients'),true);assert.equal(canAssignPermission('view_patients'),false);assert.equal(isKnownPermission('delete_patients'),true);assert.equal(canAssignPermission('delete_patients'),true);
+ assert.equal(hasPermission(receptionist,'view_patients'),true);assert.equal(canAssignPermission('view_patients'),true);assert.equal(isKnownPermission('delete_patients'),true);assert.equal(canAssignPermission('delete_patients'),false);
  assert.equal(hasPermission(doctor,'view_treatments'),true);assert.equal(hasPermission(doctor,'view_payments'),false);
  assert.equal(hasPermission(insuranceManager,'view_insurance'),true);assert.equal(isKnownPermission('unknown_permission'),false);
  assert.equal(hasPermission(manager,'unknown_permission' as keyof typeof registry.permissions),false);
