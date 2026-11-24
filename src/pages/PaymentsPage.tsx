@@ -32,8 +32,8 @@ export const PaymentsPage: React.FC = () => {
     setActivePatient,
     patients,
     searchPatients,
-    payments,
     getLatestPayments,
+    queryPayments,
     addPayment,
     updatePayment,
     deletePayment,
@@ -105,6 +105,42 @@ export const PaymentsPage: React.FC = () => {
   // Section 14.6: Secretary restriction - only manager and accountant see full installment management
   const canCreatePayments = hasPermission(currentUser, 'create_payments');
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
+  const [installmentReceiptRows, setInstallmentReceiptRows] = useState<PaymentRecord[]>([]);
+  const [installmentReceiptsLoading, setInstallmentReceiptsLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!canDeletePayments) {
+      setInstallmentReceiptRows([]);
+      setInstallmentReceiptsLoading(false);
+      return;
+    }
+    setInstallmentReceiptsLoading(true);
+    (async () => {
+      const rows: PaymentRecord[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await queryPayments({
+          installmentPaymentKind: 'installment',
+          limit: 200,
+          offset,
+        });
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      if (active) setInstallmentReceiptRows(rows);
+    })().catch(error => {
+      console.error('Could not load installment receipts:', error);
+      if (active) setInstallmentReceiptRows([]);
+    }).finally(() => {
+      if (active) setInstallmentReceiptsLoading(false);
+    });
+    return () => { active = false; };
+  }, [canDeletePayments, queryPayments]);
+
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
@@ -406,6 +442,7 @@ export const PaymentsPage: React.FC = () => {
       alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
       return;
     }
+    setInstallmentReceiptRows(previous => previous.filter(item => item.id !== payment.id));
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
@@ -466,7 +503,7 @@ export const PaymentsPage: React.FC = () => {
       alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
       return;
     }
-    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => setPrintedReceipt(receipt));
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => { setPrintedReceipt(receipt); setInstallmentReceiptRows(previous => [receipt, ...previous]); });
     if (!success) {
       alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
       return;
@@ -968,7 +1005,7 @@ export const PaymentsPage: React.FC = () => {
                             <td className="px-3 py-2">
                               {inst.status === 'paid' ? (
                                 (() => {
-                                  const linkedReceipts = canDeletePayments ? payments.filter((item) =>
+                                  const linkedReceipts = canDeletePayments ? installmentReceiptRows.filter((item) =>
                                     item.installmentPaymentKind === 'installment' && item.installmentPlanId === plan.id && item.installmentId === inst.id
                                   ) : [];
                                   return linkedReceipts.length > 0 ? (

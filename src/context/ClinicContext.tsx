@@ -160,7 +160,7 @@ interface ClinicContextType {
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
   getLatestPayments: () => Promise<PaymentRecord[]>;
-  queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
+  queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
@@ -283,7 +283,7 @@ declare global {
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
-      queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
@@ -3931,7 +3931,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [treatments]);
 
   const queryPayments = useCallback(async (
-    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number } = {},
+    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number } = {},
   ): Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPayments) {
       const result = await window.clinicStorage.queryPayments(options);
@@ -3942,6 +3942,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (!options.discountEmployeeId || record.discountEmployeeId === options.discountEmployeeId) &&
       (!options.discountDoctorId || record.discountDoctorId === options.discountDoctorId) &&
       (!options.discountCategory || record.discountCategory === options.discountCategory) &&
+      (!options.installmentPaymentKind || record.installmentPaymentKind === options.installmentPaymentKind) &&
       (!options.installmentPlanId || record.installmentPlanId === options.installmentPlanId) &&
       (!options.installmentId || record.installmentId === options.installmentId) &&
       (!options.dateStart || normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(options.dateStart)) &&
