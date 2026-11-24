@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createClinicStorageSetManyHandler } = require('./storage-write-handler.cjs');
+const { createClinicStorageSetManyHandler, assertActivityCollectionUsesPatch } = require('./storage-write-handler.cjs');
 const { getCurrentJalaliDateTehran } = require('./storage-authorization.cjs');
 
 function createFakeStore(initial = {}, options = {}) {
@@ -964,4 +964,12 @@ test('new claim paired with an activity patch validates only the linked treatmen
   assert.equal(result.ok, true);
   assert.equal(store.claimTreatmentFullReads, 0);
   assert.equal(store.read('claims').length, 1);
+});
+
+
+test('legacy full collection writes are disabled for treatments and payments', () => {
+  assert.throws(() => assertActivityCollectionUsesPatch('treatments'), /فقط از مسیر تغییرات رکوردی/);
+  assert.throws(() => assertActivityCollectionUsesPatch('payments'), /فقط از مسیر تغییرات رکوردی/);
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('staff'));
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('patients'));
 });

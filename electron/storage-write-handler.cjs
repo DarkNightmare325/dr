@@ -220,6 +220,12 @@ function normalizeActivityChanges({
   return { changes: normalized, rowChanges };
 }
 
+function assertActivityCollectionUsesPatch(key) {
+  if (key === 'treatments' || key === 'payments') {
+    throw new Error('ذخیره درمان و پرداخت فقط از مسیر تغییرات رکوردی و اتمیک مجاز است؛ ارسال کل فهرست غیرفعال شده است.');
+  }
+}
+
 function createClinicStorageSetManyHandler({
   requireStorage,
   restrictedInstallmentSelectionBySender,
@@ -792,4 +798,4 @@ function createClinicStorageSetManyIpcHandler(options) {
   };
 }
 
-module.exports = { createClinicStorageSetManyHandler, createClinicStorageSetManyIpcHandler };
+module.exports = { createClinicStorageSetManyHandler, createClinicStorageSetManyIpcHandler, assertActivityCollectionUsesPatch };

@@ -5,7 +5,7 @@ const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBack
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission, canReadTreatmentTariffCatalog, hasScopedStaffSelectionPermission } = require('./storage-permissions.cjs');
-const { createClinicStorageSetManyIpcHandler } = require('./storage-write-handler.cjs');
+const { createClinicStorageSetManyIpcHandler, assertActivityCollectionUsesPatch } = require('./storage-write-handler.cjs');
 const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate, createWorkDaySnapshotFromRecords } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
@@ -1124,6 +1124,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   }
   try {
     const { store, session } = requireStorage(event);
+    assertActivityCollectionUsesPatch(key);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
     if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'), store.getItem('insurers'));
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
