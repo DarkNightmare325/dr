@@ -663,6 +663,70 @@ ipcMain.handle('clinic-activity:get-latest-payments', (event) => {
   return { ok: true, value: sanitizePaymentList(JSON.stringify(rows), session, today) };
 });
 
+
+ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canOpenPatientRecord = manager ||
+      (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+    const canAccessTreatmentPage = manager || (permissions.has('access_treatments_page') &&
+      ['view_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)));
+    if (!hasKeyPermission(session, 'treatments', 'read') || (!canOpenPatientRecord && !canAccessTreatmentPage)) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const fileNumber = request.fileNumber;
+    const canViewAll = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
+    const today = getCurrentJalaliDateTehran();
+    const page = store.getTreatmentsForPatient(fileNumber, {
+      limit: request.limit,
+      offset: request.offset,
+      dateJalali: canViewAll ? undefined : today,
+      excludeHidden: !(manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'))),
+      excludeInsuranceOnly: !(manager || permissions.has('view_insurance_only_treatments')),
+      excludeInsuranceClaim: true,
+    });
+    return {
+      ok: true,
+      value: sanitizeTreatmentList(JSON.stringify(page.rows), session, today),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-patient:get-payments', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canOpenPatientRecord = manager ||
+      (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+    const canAccessPaymentsPage = manager || permissions.has('access_payments_page');
+    if (!hasKeyPermission(session, 'payments', 'read') || (!canOpenPatientRecord && !canAccessPaymentsPage)) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const canViewAll = manager || permissions.has('view_all_payments') || permissions.has('view_accounting');
+    const today = getCurrentJalaliDateTehran();
+    const page = store.getPaymentsForPatient(request.fileNumber, {
+      limit: request.limit,
+      offset: request.offset,
+      dateJalali: canViewAll ? undefined : today,
+    });
+    return {
+      ok: true,
+      value: sanitizePaymentList(JSON.stringify(page.rows), session, today),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
   if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }
@@ -681,7 +745,16 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     const limitedTreatmentTariffRead = key === 'tariffs' && canReadTreatmentTariffCatalog(activeSession);
     const limitedStaffSelectionRead = key === 'staff' && hasScopedStaffSelectionPermission(activeSession);
     if (!hasKeyPermission(activeSession, key, 'read') && !limitedTreatmentTariffRead && !limitedStaffSelectionRead) { event.returnValue = { ok: true, value: null }; return; }
-    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(clinicStore.getItem(key), activeSession, clinicStore.getItem('payments'), getCurrentJalaliDateTehran(), clinicStore.getItem('treatments')) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession, clinicStore.getItem('treatments')) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    event.returnValue = { ok: true, value: key === 'users' ? JSON.stringify(safeUserList(clinicStore, activeSession)) : key === 'workday' ? safeWorkDay(clinicStore, activeSession) : key === 'patients' ? sanitizePatientList(
+      clinicStore.getItem(key),
+      activeSession,
+      JSON.stringify(clinicStore.getActivityPatientFileNumbers('payments', getCurrentJalaliDateTehran())
+        .map(fileNumber => ({ fileNumber, dateJalali: getCurrentJalaliDateTehran() }))),
+      getCurrentJalaliDateTehran(),
+      JSON.stringify(clinicStore.getActivityPatientFileNumbers('treatments', getCurrentJalaliDateTehran(), {
+        excludeHidden: true, excludeInsuranceOnly: true, excludeInsuranceClaim: true,
+      }).map(fileNumber => ({ fileNumber, dateJalali: getCurrentJalaliDateTehran() })))
+    ) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession, JSON.stringify(clinicStore.getTreatmentsForClaims())) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 

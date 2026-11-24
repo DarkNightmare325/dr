@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
   reopened.close();
 });
 
@@ -84,7 +84,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -436,4 +436,67 @@ test('recent payment query reads only the ten newest matching receipts from its 
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_recent_ordinal'));
   assert.ok(indexes.includes('idx_payments_date_recent'));
+});
+
+
+test('patient-scoped activity queries return only the requested patient and bounded page', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    treatments: Array.from({ length: 35 }, (_, index) => ({
+      id: 't-' + index,
+      fileNumber: index % 2 === 0 ? 1 : 2,
+      dateJalali: '1405/03/01',
+      serviceRole: 'performed',
+    })),
+    payments: Array.from({ length: 31 }, (_, index) => ({
+      id: 'pay-' + index,
+      fileNumber: index % 2 === 0 ? 1 : 2,
+      receiptNumber: 7000 + index,
+      dateJalali: '1405/03/01',
+      netAmount: 1000 + index,
+    })),
+  });
+  const treatments = f.store.getTreatmentsForPatient(1, { limit: 7, offset: 3 });
+  assert.equal(treatments.total, 18);
+  assert.equal(treatments.rows.length, 7);
+  assert.equal(treatments.hasMore, true);
+  assert.ok(treatments.rows.every(row => row.fileNumber === 1));
+  assert.deepEqual(treatments.rows.map(row => row.id), ['t-6', 't-8', 't-10', 't-12', 't-14', 't-16', 't-18']);
+
+  const payments = f.store.getPaymentsForPatient(2, { limit: 5, offset: 2 });
+  assert.equal(payments.total, 15);
+  assert.equal(payments.rows.length, 5);
+  assert.ok(payments.rows.every(row => row.fileNumber === 2));
+  assert.deepEqual(payments.rows.map(row => row.id), ['pay-5', 'pay-7', 'pay-9', 'pay-11', 'pay-13']);
+  assert.throws(() => f.store.getTreatmentsForPatient(1, { limit: 201 }), /بین ۱ تا ۲۰۰/);
+});
+
+test('activity patient lookup and claim-linked treatment query avoid full unrelated ledgers', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    treatments: [
+      { id: 't-1', fileNumber: 1, dateJalali: '1405/03/01', serviceRole: 'performed' },
+      { id: 't-2', fileNumber: 2, dateJalali: '1405/03/01', serviceRole: 'insurance_claim', parentTreatmentId: 't-3' },
+      { id: 't-3', fileNumber: 2, dateJalali: '1405/03/01', serviceRole: 'performed' },
+      { id: 't-4', fileNumber: 2, dateJalali: '1405/03/01', isHiddenFromReception: true, serviceRole: 'performed' },
+    ],
+    claims: [{ id: 'clm-1', fileNumber: 2, treatmentId: 't-2', insurerId: 'ins-1', status: 'submitted' }],
+  });
+  assert.deepEqual(
+    f.store.getActivityPatientFileNumbers('treatments', '1405/03/01', {
+      excludeHidden: true, excludeInsuranceOnly: true, excludeInsuranceClaim: true,
+    }),
+    [1, 2],
+  );
+  assert.deepEqual(f.store.getTreatmentsForClaims().map(row => row.id), ['t-2']);
+  assert.equal(f.store.getMaximumReceiptNumber(), 5000);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_claims_treatment'));
+  assert.ok(indexes.includes('idx_treatments_doctor_date'));
+  assert.ok(indexes.includes('idx_payments_discount_employee_date'));
 });

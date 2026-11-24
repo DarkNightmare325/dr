@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -54,6 +54,19 @@ function recentLimit(value = 10) {
     throw new Error('تعداد رکوردهای آخر باید عدد صحیحی بین ۱ تا ۱۰ باشد.');
   }
   return value;
+}
+
+
+function activityPage(options = {}) {
+  const limit = options.limit === undefined ? 100 : options.limit;
+  const offset = options.offset === undefined ? 0 : options.offset;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+    throw new Error('تعداد رکوردهای هر صفحه باید عدد صحیحی بین ۱ تا ۲۰۰ باشد.');
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    throw new Error('موقعیت صفحه‌بندی رکوردها معتبر نیست.');
+  }
+  return { limit, offset };
 }
 
 function jalaliDateVariants(value) {
@@ -212,12 +225,25 @@ function applySchemaV5(db) {
   ].join(';'));
 }
 
+
+function applySchemaV6(db) {
+  // Index the lookup paths used by patient history, claim printing, and payroll
+  // so each view can query only its own records instead of hydrating clinic-wide ledgers.
+  db.exec([
+    'CREATE INDEX IF NOT EXISTS idx_claims_treatment ON claims(treatment_id)',
+    "CREATE INDEX IF NOT EXISTS idx_treatments_doctor_date ON treatments(json_extract(payload_json, '$.doctorId'), date_jalali, ordinal)",
+    "CREATE INDEX IF NOT EXISTS idx_payments_discount_employee_date ON payments(date_jalali, json_extract(payload_json, '$.discountEmployeeId'), ordinal)",
+    "CREATE INDEX IF NOT EXISTS idx_payments_discount_doctor_date ON payments(date_jalali, json_extract(payload_json, '$.discountDoctorId'), ordinal)",
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
   { version: 3, up: applySchemaV3 },
   { version: 4, up: applySchemaV4 },
   { version: 5, up: applySchemaV5 },
+  { version: 6, up: applySchemaV6 },
 ]);
 
 function createSchema(db) {
@@ -374,6 +400,84 @@ class ClinicSqliteStore {
       (where.length ? ' WHERE ' + where.join(' AND ') : '') +
       ' ORDER BY ordinal ASC LIMIT ?';
     return this.db.prepare(sql).all(...params, limit).map(row => JSON.parse(row.payload_json));
+  }
+
+
+  getTreatmentsForPatient(fileNumber, options = {}) {
+    const normalizedFileNumber = intOrNull(fileNumber);
+    if (!Number.isSafeInteger(normalizedFileNumber) || normalizedFileNumber <= 0) {
+      throw new Error('شماره پرونده برای دریافت سوابق درمان معتبر نیست.');
+    }
+    const { limit, offset } = activityPage(options);
+    const where = ['patient_file_number = ?'];
+    const params = [normalizedFileNumber];
+    const dates = jalaliDateVariants(options.dateJalali);
+    if (dates.length) {
+      where.push('date_jalali IN (' + dates.map(() => '?').join(', ') + ')');
+      params.push(...dates);
+    }
+    if (options.excludeHidden === true) where.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    if (options.excludeInsuranceOnly === true) where.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    if (options.excludeInsuranceClaim === true) where.push("COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'");
+    const clause = ' WHERE ' + where.join(' AND ');
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM treatments' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM treatments' + clause + ' ORDER BY ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getPaymentsForPatient(fileNumber, options = {}) {
+    const normalizedFileNumber = intOrNull(fileNumber);
+    if (!Number.isSafeInteger(normalizedFileNumber) || normalizedFileNumber <= 0) {
+      throw new Error('شماره پرونده برای دریافت سوابق پرداخت معتبر نیست.');
+    }
+    const { limit, offset } = activityPage(options);
+    const where = ['patient_file_number = ?'];
+    const params = [normalizedFileNumber];
+    const dates = jalaliDateVariants(options.dateJalali);
+    if (dates.length) {
+      where.push('date_jalali IN (' + dates.map(() => '?').join(', ') + ')');
+      params.push(...dates);
+    }
+    if (typeof options.installmentPlanId === 'string' && options.installmentPlanId) {
+      where.push("json_extract(payload_json, '$.installmentPlanId') = ?");
+      params.push(options.installmentPlanId);
+    }
+    if (typeof options.installmentId === 'string' && options.installmentId) {
+      where.push("json_extract(payload_json, '$.installmentId') = ?");
+      params.push(options.installmentId);
+    }
+    const clause = ' WHERE ' + where.join(' AND ');
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM payments' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM payments' + clause + ' ORDER BY ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getActivityPatientFileNumbers(key, dateJalali, options = {}) {
+    if (!['treatments', 'payments'].includes(key)) throw new Error('نوع گردش پرونده برای جستجوی بیماران معتبر نیست.');
+    const dates = jalaliDateVariants(dateJalali);
+    if (!dates.length) throw new Error('تاریخ گردش پرونده برای جستجوی بیماران الزامی است.');
+    const where = ['date_jalali IN (' + dates.map(() => '?').join(', ') + ')'];
+    if (key === 'treatments') {
+      if (options.excludeHidden === true) where.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+      if (options.excludeInsuranceOnly === true) where.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+      if (options.excludeInsuranceClaim === true) where.push("COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'");
+    }
+    return this.db.prepare(
+      'SELECT DISTINCT patient_file_number FROM ' + COLLECTIONS[key].table +
+      ' WHERE ' + where.join(' AND ') + ' ORDER BY patient_file_number'
+    ).all(...dates).map(row => row.patient_file_number);
+  }
+
+  getTreatmentsForClaims() {
+    return this.db.prepare(
+      'SELECT t.payload_json FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id ORDER BY t.ordinal ASC'
+    ).all().map(row => JSON.parse(row.payload_json));
+  }
+
+  getMaximumReceiptNumber() {
+    return this.db.prepare('SELECT COALESCE(MAX(receipt_number), 5000) AS value FROM payments').get().value;
   }
 
   setItem(key, value) { this.setMany({ [key]: value }); }

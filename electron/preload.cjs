@@ -49,6 +49,17 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت ده درمان آخر ناموفق بود.');
     return result.value;
   },
+
+  getPatientTreatments: async (fileNumber, options = {}) => {
+    const result = await ipcRenderer.invoke('clinic-patient:get-treatments', { fileNumber, ...options });
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت سوابق درمان پرونده ناموفق بود.');
+    return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
+  },
+  getPatientPayments: async (fileNumber, options = {}) => {
+    const result = await ipcRenderer.invoke('clinic-patient:get-payments', { fileNumber, ...options });
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت سوابق پرداخت پرونده ناموفق بود.');
+    return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
+  },
   getLatestPayments: async () => {
     const result = await ipcRenderer.invoke('clinic-activity:get-latest-payments');
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت ده پرداخت آخر ناموفق بود.');

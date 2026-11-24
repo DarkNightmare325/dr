@@ -149,6 +149,9 @@ interface ClinicContextType {
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
   getLatestTreatments: () => Promise<TreatmentRecord[]>;
+
+  getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
+
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
   deleteTreatment: (treatmentId: string) => boolean;
@@ -276,6 +279,8 @@ declare global {
       getItem: (key: string) => string | null;
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
+      getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -3901,6 +3906,54 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
     return projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate()).slice(0, 10);
   }, [currentUser, payments]);
+
+  const getPatientTreatments = useCallback(async (
+    fileNumber: number,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientTreatments) {
+      const result = await window.clinicStorage.getPatientTreatments(fileNumber, options);
+      return {
+        records: parseStoredValue<TreatmentRecord[]>(result.value, [], 'patient_treatments'),
+        total: result.total,
+        hasMore: result.hasMore,
+      };
+    }
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    const visible = (canViewAll ? treatments : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record => record.fileNumber === fileNumber &&
+        (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim')
+      .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record);
+    const offset = options.offset ?? 0;
+    const limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: visible.slice(offset, offset + limit), total: visible.length, hasMore: offset + limit < visible.length };
+  }, [currentUser, treatments]);
+
+  const getPatientPayments = useCallback(async (
+    fileNumber: number,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientPayments) {
+      const result = await window.clinicStorage.getPatientPayments(fileNumber, options);
+      return {
+        records: parseStoredValue<PaymentRecord[]>(result.value, [], 'patient_payments'),
+        total: result.total,
+        hasMore: result.hasMore,
+      };
+    }
+    const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+    const visible = (canViewAll ? payments : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate()))
+      .filter(payment => payment.fileNumber === fileNumber);
+    const projected = projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate());
+    const offset = options.offset ?? 0;
+    const limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: projected.slice(offset, offset + limit), total: projected.length, hasMore: offset + limit < projected.length };
+  }, [currentUser, payments]);
+
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
