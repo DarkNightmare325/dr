@@ -647,11 +647,11 @@ test('four CRUD operations are evaluated independently for each form', () => {
   });
 });
 
-test('treatment creation also authorizes its automatically linked insurance claim row', () => {
+test('treatment creation does not grant independent claim CRUD permission', () => {
   const { hasFormOperationPermission } = require('./storage-permissions.cjs');
   const creator = { role: 'receptionist', permissions: ['create_treatments'] };
   assert.equal(hasFormOperationPermission(creator, 'treatments', 'create'), true);
-  assert.equal(hasFormOperationPermission(creator, 'claims', 'create'), true);
+  assert.equal(hasFormOperationPermission(creator, 'claims', 'create'), false);
   assert.equal(hasFormOperationPermission(creator, 'insurers', 'update'), false);
 });
 
