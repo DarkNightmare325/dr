@@ -30,7 +30,7 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
-test('schema v4 preserves unmarked legacy payloads byte-for-byte and records Rial-only mode', (t) => {
+test('schema v4 refuses to label an unmarked non-empty ledger and preserves every value', (t) => {
   const f = fixture();
   f.store.setMany({
     patients: [patient('p-1', 1, '0012345678')],
@@ -48,17 +48,23 @@ test('schema v4 preserves unmarked legacy payloads byte-for-byte and records Ria
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
 
-  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [
-    { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 },
-  ]);
-  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 900);
-  assert.deepEqual(
-    migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(),
-    [{ currency_unit: 'IRR', migration_version: 2 }],
+  assert.throws(
+    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
+    /دیتابیس قدیمی نشانگر معتبر واحد پول ندارد/,
   );
+
+  const raw = new Database(f.databasePath);
+  try {
+    raw.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
+    raw.exec('PRAGMA key = "x\\'' + f.key.toString('hex') + '\\'";');
+    const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
+    assert.equal(tariff.contractPrice, 900);
+    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+    assert.equal(raw.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_currency_metadata'").get(), undefined);
+  } finally {
+    raw.close();
+  }
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
-  migrated.close();
 });
 test('refuses a database whose persistent Rial currency marker is missing', (t) => {
   const f = fixture();
@@ -183,92 +189,29 @@ test('stores free tariffs without an insurer and preserves insurer foreign keys'
   assert.equal(f.store.integrityCheck(), true);
 });
 
-test('migrates a version-1 tariff table without changing existing monetary payloads', (t) => {
+test('migrates an empty version-1 tariff table without touching financial values', (t) => {
   const f = fixture();
-  f.store.setMany({
-    patients: [patient('p-1', 1, '0012345678')],
-    appointments: [{
-      id: 'apt-legacy', fileNumber: 1, patientName: 'آزمایشی بیمار', patientPhone: '',
-      doctorId: 'doctor-1', doctorName: 'پزشک', dateJalali: '1405/08/20',
-      time: '09:00', durationMinutes: 30, reason: 'معاینه',
-      amount: 12_500_000, status: 'registered', createdBy: 'مدیر',
-      createdAtJalali: '1405/08/20',
-    }],
-    treatments: [{
-      id: 't-legacy', fileNumber: 1, serviceRole: 'performed',
-      serviceCode: 'MANUAL-1', serviceName: 'خدمت دستی',
-      tariffVersion: 'ثبت دستی', grossAmount: 1_000,
-      insuranceShare: 0, patientShare: 1_000, discount: 100,
-      netPayable: 900, dateJalali: '1405/08/20', time: '09:00',
-    }],
-    payments: [{
-      id: 'pay-legacy', fileNumber: 1, receiptNumber: 10,
-      grossAmount: 900, discount: 0, netAmount: 900,
-      cashAmount: 900, cardAmount: 0, paymentMethod: 'نقدی',
-      dateJalali: '1405/08/20', time: '10:00', createdBy: 'صندوق',
-    }],
-    expenses: [{
-      id: 'expense-legacy', dateJalali: '1405/08/20',
-      category: 'مواد مصرفی', amount: 500, method: 'نقدی',
-      description: 'هزینه قدیمی', createdBy: 'مدیر',
-    }],
-    staff: [{
-      id: 'assistant-1', fullName: 'دستیار آزمایشی', nationalId: '',
-      role: 'assistant', status: 'active', baseRate: 80_000_000,
-      overtimeRate: 2_500_000,
-      payrollAdjustments: [{ id: 'adjustment-1', amount: 3_000_000 }],
-      payrollPayments: [{ id: 'salary-1', amount: 4_000_000 }],
-    }],
-    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی', capAmount: 100 }],
-    tariffs: [{ id: 'tar_ins', tariffType: 'insurance', insuranceId: 'ins-1', serviceCode: 'I-1', serviceName: 'خدمت بیمه', freePrice: 0, contractPrice: 900, insuranceShare: 0, patientShare: 0, version: '1', validFromJalali: '1405/01/01' }],
-    workday: {
-      dateJalali: '1405/08/20', isOpen: false, openedAtJalali: '1405/08/20 - 08:00',
-      snapshot: {
-        appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0,
-        insuranceCollected: 0, cashCollected: 0, posCollected: 0,
-        expensesTotal: 0, inventoryChanges: 0,
-      },
-    },
-  });
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
   f.store.db.exec([
     'ALTER TABLE tariffs RENAME TO tariffs_v2',
     'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
-    'INSERT INTO tariffs SELECT * FROM tariffs_v2',
     'DROP TABLE tariffs_v2',
     'DELETE FROM schema_migrations WHERE version > 1',
     'DROP TABLE doctor_payroll_payments',
     'DROP TABLE IF EXISTS financial_currency_metadata',
   ].join(';'));
   f.store.close();
-  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
-  assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar_ins', insurer_id: 'ins-1' }]);
-  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 900);
-  assert.equal(JSON.parse(migrated.getItem('insurers'))[0].capAmount, 100);
-  assert.equal(JSON.parse(migrated.getItem('appointments'))[0].amount, 12_500_000);
-  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].grossAmount, 1_000);
-  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].netPayable, 900);
-  assert.equal(JSON.parse(migrated.getItem('payments'))[0].netAmount, 900);
-  assert.equal(JSON.parse(migrated.getItem('expenses'))[0].amount, 500);
-  const migratedPatient = JSON.parse(migrated.getItem('patients'))[0];
-  assert.equal(migratedPatient.balance, undefined);
-  assert.equal(JSON.parse(migrated.getItem('staff'))[0].baseRate, 80_000_000);
-  assert.equal(JSON.parse(migrated.getItem('staff'))[0].overtimeRate, 2_500_000);
-  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollAdjustments[0].amount, 3_000_000);
-  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollPayments[0].amount, 4_000_000);
-  const migratedWorkday = JSON.parse(migrated.getItem('workday'));
-  assert.equal(migratedWorkday.snapshot.appointmentsCount, 0);
-  assert.equal(migratedWorkday.snapshot.treatmentsCount, 0);
-  assert.equal(migratedWorkday.snapshot.grossRevenue, 0);
-  assert.equal(migratedWorkday.snapshot.cashCollected, 0);
-  assert.equal(migratedWorkday.snapshot.expensesTotal, 0);
-  assert.deepEqual(migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(), [{ currency_unit: 'IRR', migration_version: 2 }]);
-  assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
+  const tariffColumns = migrated.db.prepare('PRAGMA table_info(tariffs)').all();
+  assert.equal(tariffColumns.find(column => column.name === 'insurer_id').notnull, 0);
+  assert.deepEqual(
+    migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(),
+    [{ currency_unit: 'IRR', migration_version: 2 }],
+  );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
 });
-
 test('rejects orphaned payment records and rolls back the entire transaction', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
