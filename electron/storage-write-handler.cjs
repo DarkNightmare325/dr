@@ -101,12 +101,21 @@ function createClinicStorageSetManyHandler({
               JSON.stringify(change.record[field]) === JSON.stringify(change.previous[field]));
         };
         for (const change of explicitChanges) {
-          if (hasFormOperationPermission(session, key, change.operation, change.record)) continue;
-          if (treatmentOnlyClaimGrant &&
-              ((change.operation === 'create' && isNewLinkedTreatmentClaim(change.record)) ||
-               (change.operation === 'update' && isUnchangedRedactedClaimProjection(change)))) {
-            continue;
+          if (treatmentOnlyClaimGrant && key === 'claims') {
+            const permissions = new Set(session.permissions || []);
+            const hasDedicatedClaimWorkflow = [
+              'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
+            ].some(permission => permissions.has(permission));
+            if (change.operation === 'create' && !hasDedicatedClaimWorkflow) {
+              if (isNewLinkedTreatmentClaim(change.record)) continue;
+              throw new Error('ثبت سند بیمه فقط همراه با درمان جدید و مرتبط یا با مجوز مستقل بیمه مجاز است.');
+            }
+            if (change.operation === 'update' && !hasDedicatedClaimWorkflow) {
+              if (isUnchangedRedactedClaimProjection(change)) continue;
+              throw new Error('برای ویرایش مستقل سند بیمه، مجوز مستقل لازم است.');
+            }
           }
+          if (hasFormOperationPermission(session, key, change.operation, change.record)) continue;
           if (key === 'claims' && treatmentOnlyClaimGrant) {
             throw new Error('برای ثبت یا ویرایش مستقل سند بیمه، مجوز مستقل لازم است.');
           }

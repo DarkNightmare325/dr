@@ -223,8 +223,8 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     currentMedications: canViewTreatmentSafetyInfo ? patient.currentMedications : undefined,
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
-    balance: canViewFinancialBalance || canViewPaymentBalance ? (patient.balance ?? 0) : 0,
-    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? (patient.installmentBalance ?? 0) : 0,
+    balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
+    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? patient.installmentBalance : 0,
   })));
 }
 
@@ -2202,10 +2202,7 @@ function sanitizeInsurerList(raw, session) {
   if (referenceOnly) {
     return JSON.stringify(insurers
       .filter(insurer => insurer.isActive === true)
-      .map(insurer => ({
-        id: insurer.id, name: insurer.name, isActive: true,
-        contractNumber: '', validityJalali: '', capAmount: undefined, notes: undefined,
-      })));
+      .map(insurer => ({ id: insurer.id, name: insurer.name, isActive: true })));
   }
 
   return JSON.stringify(insurers.map(insurer => ({
@@ -2239,25 +2236,6 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
       claimedAmount: claim.claimedAmount,
       expectedInsuranceAmount: claim.expectedInsuranceAmount,
       grossTreatmentAmount: claim.grossTreatmentAmount,
-      acceptedAmount: claim.acceptedAmount,
-      rejectedAmount: claim.rejectedAmount,
-      status: claim.status,
-      submissionStatus: claim.submissionStatus,
-      managerDecision: claim.managerDecision,
-      isInsuranceOnly: claim.isInsuranceOnly,
-      isClosed: claim.isClosed,
-    })));
-  }
-  if (!canViewFullClaims && permissions.has('view_accounting')) {
-    // Accounting receives the minimum claim ledger fields, not patient identity or claim documents.
-    return JSON.stringify(claims.map(claim => ({
-      id: claim.id,
-      fileNumber: claim.fileNumber,
-      insurerId: claim.insurerId,
-      insurerName: claim.insurerName,
-      treatmentId: claim.treatmentId,
-      claimedAmount: claim.claimedAmount,
-      expectedInsuranceAmount: claim.expectedInsuranceAmount,
       acceptedAmount: claim.acceptedAmount,
       rejectedAmount: claim.rejectedAmount,
       status: claim.status,

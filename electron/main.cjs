@@ -827,6 +827,10 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'expenses') value = mergeExpenses(store.getItem('expenses'), value, session,
       store.getItem('users'), store.getItem('options'), store.getItem('workday'));
     if (key === 'claims') {
+      if (session.role !== 'manager' && session.permissions.includes('create_treatments') &&
+          !session.permissions.includes('submit_insurance_claims')) {
+        throw new Error('ثبت سند بیمه با مجوز ثبت درمان فقط در ذخیره‌سازی اتمیک درمان و سند مرتبط مجاز است.');
+      }
       value = mergeClaims(store.getItem('claims'), value, session, store.getItem('treatments'), store.getItem('users'));
       validateInsuranceClaimReceipts(value, store.getItem('insurance_receipts'), store.getItem('treatments'), {
         receiptsRaw: store.getItem('insurance_receipts'),
