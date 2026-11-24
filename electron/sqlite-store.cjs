@@ -145,8 +145,23 @@ function applySchemaV3(db) {
 }
 
 function applySchemaV4(db) {
-  // Preserve every existing payload byte-for-byte. This migration records the
-  // Rial-only contract; it never converts, recalculates, or rewrites amounts.
+  // A database without a currency marker cannot be relabelled safely. Refuse
+  // non-empty historical ledgers instead of converting or guessing any amount.
+  const financialTables = [
+    'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
+    'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
+    'doctor_commission_payments', 'doctor_payroll_payments',
+  ];
+  const hasFinancialRows = financialTables.some(table =>
+    db.prepare('SELECT 1 FROM ' + table + ' LIMIT 1').get()
+  );
+  const hasWorkdaySnapshot = db.prepare(
+    "SELECT 1 FROM clinic_settings WHERE setting_key = 'workday' LIMIT 1"
+  ).get();
+  if (hasFinancialRows || hasWorkdaySnapshot) {
+    throw new Error('دیتابیس قدیمی نشانگر معتبر واحد پول ندارد؛ هیچ مبلغی تغییر نکرد و نسخه پشتیبان ایمنی ساخته شد. برای جلوگیری از تفسیر اشتباه مبالغ، بازیابی خودکار متوقف شد.');
+  }
+
   db.exec([
     "CREATE TABLE IF NOT EXISTS financial_currency_metadata(id INTEGER PRIMARY KEY CHECK(id = 1), currency_unit TEXT NOT NULL CHECK(currency_unit = 'IRR'), migration_version INTEGER NOT NULL, applied_at TEXT NOT NULL)",
   ].join(';'));
