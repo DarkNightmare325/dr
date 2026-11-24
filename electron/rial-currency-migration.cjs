@@ -44,6 +44,7 @@ function normalizeLegacyStorageSnapshot(source) {
   };
 
   const result = { ...source };
+  delete result.currencyUnit;
   const mappings = [
     ['patients', 'patients'],
     ['appointments', 'appointments'],
