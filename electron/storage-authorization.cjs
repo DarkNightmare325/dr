@@ -2282,7 +2282,7 @@ function sanitizeClaimList(raw, session, treatmentsRaw) {
       }));
     } else {
       const summaries = treatmentsRaw == null ? [] : parseRecordArray(treatmentsRaw, 'خلاصه مبلغ سهم بیمه مطالبات');
-      expectedAmountsByClaimId = new Map(summaries.map(row => [row.claimId, row.expectedInsuranceAmount]));
+      expectedAmountsByClaimId = new Map(summaries.map(row => [row.id, row.expectedInsuranceAmount]));
     }
     return JSON.stringify(claims.map(claim => {
       const expectedInsuranceAmount = claim.expectedInsuranceAmount ??

@@ -900,7 +900,7 @@ test('limited claim projection reads only expected insurer amounts through a SQL
     ],
   });
   assert.deepEqual(f.store.getClaimExpectedInsuranceAmounts(), [
-    { claimId: 'claim-a', expectedInsuranceAmount: 700 },
-    { claimId: 'claim-b', expectedInsuranceAmount: 550 },
+    { id: 'claim-a', expectedInsuranceAmount: 700 },
+    { id: 'claim-b', expectedInsuranceAmount: 550 },
   ]);
 });

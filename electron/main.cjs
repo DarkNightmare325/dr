@@ -733,8 +733,7 @@ ipcMain.handle('clinic-accounting:get-payment-summary', (event) => {
   try {
     const { store, session } = requireStorage(event);
     const permissions = new Set(session.permissions || []);
-    const canRead = session.role === 'manager' || permissions.has('view_accounting') ||
-      permissions.has('view_all_payments') || permissions.has('view_payments');
+    const canRead = session.role === 'manager' || permissions.has('view_accounting');
     if (!canRead || !hasKeyPermission(session, 'payments', 'read')) return { ok: true, value: { recordCount: 0, netRevenue: 0 } };
     return { ok: true, value: store.getPaymentSummary() };
   } catch (error) {
@@ -745,7 +744,10 @@ ipcMain.handle('clinic-accounting:get-payment-summary', (event) => {
 ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
   try {
     const { store, session } = requireStorage(event);
-    if (!hasKeyPermission(session, 'claims', 'read')) {
+    const canReadClaimTreatmentDetails = session.role === 'manager' ||
+      ['view_insurance', 'submit_insurance_claims', 'approve_insurance',
+        'receive_insurance_payments', 'view_accounting'].some(permission => permissions.has(permission));
+    if (!canReadClaimTreatmentDetails || !hasKeyPermission(session, 'claims', 'read')) {
       return { ok: true, value: '[]' };
     }
     const rows = store.getTreatmentsForClaims(claimIds);
@@ -865,7 +867,7 @@ ipcMain.on('clinic-tariffs:has-treatment-history', (event, tariff) => {
   try {
     const { store, session } = requireStorage(event);
     if (session.role !== 'manager' &&
-        !['edit_tariffs', 'manage_tariffs', 'delete_tariffs'].some(permission => session.permissions.includes(permission))) {
+        !['edit_tariffs', 'manage_tariffs', 'delete_tariffs', 'edit_insurance_services'].some(permission => session.permissions.includes(permission))) {
       throw new Error('مجوز بررسی سوابق نسخه تعرفه وجود ندارد.');
     }
     event.returnValue = { ok: true, value: store.hasTreatmentUsingTariff(tariff) };
@@ -877,7 +879,10 @@ ipcMain.on('clinic-tariffs:has-treatment-history', (event, tariff) => {
 ipcMain.on('clinic-insurance:get-claim-treatment', (event, claimId) => {
   try {
     const { store, session } = requireStorage(event);
-    if (!hasKeyPermission(session, 'claims', 'read')) {
+    const canReadClaimTreatmentDetails = session.role === 'manager' ||
+      ['view_insurance', 'submit_insurance_claims', 'approve_insurance',
+        'receive_insurance_payments', 'view_accounting'].some(permission => session.permissions.includes(permission));
+    if (!canReadClaimTreatmentDetails || !hasKeyPermission(session, 'claims', 'read')) {
       event.returnValue = { ok: true, value: null };
       return;
     }
