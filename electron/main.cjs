@@ -637,6 +637,7 @@ ipcMain.handle('clinic-activity:get-latest-treatments', (event) => {
     dateJalali: canViewAll ? undefined : today,
     excludeHidden: !canViewHidden,
     excludeInsuranceOnly: !canViewInsuranceOnly,
+    excludeInsuranceClaim: true,
   });
   return { ok: true, value: sanitizeTreatmentList(JSON.stringify(rows), session, today) };
 });

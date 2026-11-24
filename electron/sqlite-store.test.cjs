@@ -396,6 +396,7 @@ test('recent treatment query reads at most ten visible rows from SQLite with fil
     dateJalali: '1405/01/02',
     excludeHidden: true,
     excludeInsuranceOnly: true,
+    excludeInsuranceClaim: true,
   });
   assert.equal(allVisible.length, 10);
   assert.ok(allVisible.every(record =>

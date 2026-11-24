@@ -347,6 +347,8 @@ class ClinicSqliteStore {
     }
     if (options.excludeInsuranceOnly === true) {
       where.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    }
+    if (options.excludeInsuranceClaim === true) {
       where.push("COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'");
     }
     const sql = 'SELECT payload_json FROM treatments' +
