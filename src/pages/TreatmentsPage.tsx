@@ -35,7 +35,6 @@ export const TreatmentsPage: React.FC = () => {
     activePatient,
     setActivePatient,
     searchPatients,
-    treatments,
     getLatestTreatments,
     getPatientTreatments,
     claims,
@@ -352,6 +351,7 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (capOverrunConfirmed = false) => {
     if (treatmentSubmitLock.current) return;
+    if (activePatientTreatmentLoading) { alert('سوابق درمان پرونده هنوز در حال دریافت است؛ پس از تکمیل بارگذاری ثبت را انجام دهید.'); return; }
     if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
@@ -885,8 +885,8 @@ export const TreatmentsPage: React.FC = () => {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={isSavingTreatment}
-            aria-busy={isSavingTreatment}
+            disabled={isSavingTreatment || activePatientTreatmentLoading}
+            aria-busy={isSavingTreatment || activePatientTreatmentLoading}
             className="h-11 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] active:bg-[#367DC3] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Check size={16} />
