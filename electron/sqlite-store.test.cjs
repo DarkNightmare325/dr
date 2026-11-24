@@ -30,42 +30,63 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
-test('schema v4 refuses to label an unmarked non-empty ledger and preserves every value', (t) => {
+test('schema v4 records the Rial marker for an existing ledger without changing any amount', (t) => {
   const f = fixture();
-  f.store.setMany({
-    patients: [patient('p-1', 1, '0012345678')],
+  const original = {
+    patients: [{
+      ...patient('p-1', 1, '0012345678'),
+      balance: 1_450_000,
+      installmentBalance: 230_000,
+    }],
     insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    treatments: [{
+      id: 't-1', fileNumber: 1, serviceName: 'درمان آزمایشی',
+      grossAmount: 500_000, discount: 25_000, netPayable: 475_000,
+      insuranceShare: 300_000, patientShare: 175_000,
+    }],
+    payments: [{
+      id: 'pay-1', fileNumber: 1, receiptNumber: 5001,
+      grossAmount: 475_000, discount: 0, netAmount: 475_000,
+      cashAmount: 200_000, cardAmount: 275_000,
+    }],
     tariffs: [{
       id: 'unknown-imported-tariff', tariffType: 'insurance',
       insuranceId: 'ins-1', serviceCode: 'I-1',
-      serviceName: 'تعرفه با واحد نامعلوم',
-      freePrice: 0, contractPrice: 900,
-      insuranceShare: 0, patientShare: 0,
+      serviceName: 'تعرفه قدیمی',
+      freePrice: 0, contractPrice: 900_000,
+      insuranceShare: 720_000, patientShare: 180_000,
       version: '1', validFromJalali: '1405/01/01',
     }],
-  });
-  f.store.db.exec("DELETE FROM schema_migrations WHERE version > 1; DROP TABLE IF EXISTS financial_currency_metadata;");
+    claims: [{
+      id: 'claim-1', fileNumber: 1, treatmentId: 't-1', insurerId: 'ins-1',
+      claimedAmount: 300_000, expectedInsuranceAmount: 300_000,
+      acceptedAmount: 250_000, rejectedAmount: 50_000,
+    }],
+    expenses: [{ id: 'expense-1', amount: 125_000, category: 'سایر' }],
+  };
+  f.store.setMany(original);
+  // Simulate the installed pre-v4 database: schema v3, with no currency marker.
+  f.store.db.exec("DELETE FROM schema_migrations WHERE version > 3; DROP TABLE IF EXISTS financial_currency_metadata;");
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
 
-  assert.throws(
-    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
-    /دیتابیس قدیمی نشانگر معتبر واحد پول ندارد/,
-  );
-
-  const raw = new Database(f.databasePath);
-  try {
-    raw.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
-    raw.exec('PRAGMA key = "x\'' + f.key.toString('hex') + '\'";');
-    const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
-    assert.equal(tariff.contractPrice, 900);
-    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
-    assert.equal(raw.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_currency_metadata'").get(), undefined);
-  } finally {
-    raw.close();
+  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  for (const [key, expected] of Object.entries(original)) {
+    assert.deepEqual(JSON.parse(migrated.getItem(key)), expected, key + ' payloads and amounts must remain unchanged');
   }
+  assert.deepEqual(
+    migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(),
+    [{ currency_unit: 'IRR', migration_version: 2 }],
+  );
+  assert.deepEqual(
+    migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }],
+  );
+  assert.equal(migrated.integrityCheck(), true);
+  migrated.close();
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
 });
+
 test('refuses a database whose persistent Rial currency marker is missing', (t) => {
   const f = fixture();
   f.store.db.prepare('DELETE FROM financial_currency_metadata WHERE id = 1').run();
