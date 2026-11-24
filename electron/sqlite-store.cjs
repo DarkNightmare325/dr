@@ -145,29 +145,25 @@ function applySchemaV3(db) {
 }
 
 function applySchemaV4(db) {
-  // A database without a currency marker cannot be relabelled safely. Refuse
-  // non-empty historical ledgers instead of converting or guessing any amount.
-  const financialTables = [
-    'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
-    'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses', 'staff',
-    'doctor_commission_payments', 'doctor_payroll_payments',
-  ];
-  const hasFinancialRows = financialTables.some(table =>
-    db.prepare('SELECT 1 FROM ' + table + ' LIMIT 1').get()
+  // The clinic application's persisted monetary contract is integer Rials.
+  // Schema v4 records that contract for databases created by earlier versions;
+  // it intentionally does not read, scale, recalculate, or rewrite any payload.
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS financial_currency_metadata(id INTEGER PRIMARY KEY CHECK(id = 1), currency_unit TEXT NOT NULL CHECK(currency_unit = 'IRR'), migration_version INTEGER NOT NULL, applied_at TEXT NOT NULL)"
   );
-  const hasWorkdaySnapshot = db.prepare(
-    "SELECT 1 FROM clinic_settings WHERE setting_key = 'workday' LIMIT 1"
+  const existing = db.prepare(
+    'SELECT currency_unit, migration_version, applied_at FROM financial_currency_metadata WHERE id = 1'
   ).get();
-  if (hasFinancialRows || hasWorkdaySnapshot) {
-    throw new Error('دیتابیس قدیمی نشانگر معتبر واحد پول ندارد؛ هیچ مبلغی تغییر نکرد و نسخه پشتیبان ایمنی ساخته شد. برای جلوگیری از تفسیر اشتباه مبالغ، بازیابی خودکار متوقف شد.');
+  if (existing) {
+    if (existing.currency_unit !== 'IRR' ||
+        !Number.isSafeInteger(existing.migration_version) || existing.migration_version < 1 ||
+        typeof existing.applied_at !== 'string' || !Number.isFinite(Date.parse(existing.applied_at))) {
+      throw new Error('نشانگر واحد پول موجود در دیتابیس معتبر نیست؛ هیچ مبلغی تغییر نکرد.');
+    }
+    return;
   }
-
-  db.exec([
-    "CREATE TABLE IF NOT EXISTS financial_currency_metadata(id INTEGER PRIMARY KEY CHECK(id = 1), currency_unit TEXT NOT NULL CHECK(currency_unit = 'IRR'), migration_version INTEGER NOT NULL, applied_at TEXT NOT NULL)",
-  ].join(';'));
-  db.prepare('INSERT INTO financial_currency_metadata(id, currency_unit, migration_version, applied_at) VALUES (1, ?, ?, ?)').run(
-    'IRR', 2, new Date().toISOString()
-  );
+  db.prepare('INSERT INTO financial_currency_metadata(id, currency_unit, migration_version, applied_at) VALUES (1, ?, ?, ?)')
+    .run('IRR', 2, new Date().toISOString());
 }
 
 const MIGRATIONS = Object.freeze([
