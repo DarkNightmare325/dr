@@ -32,6 +32,166 @@ const {
   mergeInventoryUpdates,
 } = require('./storage-authorization.cjs');
 
+
+function parseActivityPatch(value) {
+  const data = typeof value === 'string' ? JSON.parse(value) : value;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('ساختار تغییرات محدود درمان و پرداخت معتبر نیست.');
+  }
+  const result = {};
+  for (const [key, patch] of Object.entries(data)) {
+    if (!['treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' ||
+        Array.isArray(patch) || !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
+        patch.upsert.length > 500 || patch.deleteIds.length > 500) {
+      throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
+    }
+    const upsertIds = new Set();
+    for (const record of patch.upsert) {
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 ||
+          upsertIds.has(record.id)) {
+        throw new Error('شناسه رکورد ارسالی درمان یا پرداخت معتبر یا یکتا نیست.');
+      }
+      upsertIds.add(record.id);
+    }
+    const deleteIds = new Set();
+    for (const id of patch.deleteIds) {
+      if (typeof id !== 'string' || !id.trim() || id.length > 128 ||
+          deleteIds.has(id) || upsertIds.has(id)) {
+        throw new Error('شناسه حذف درمان یا پرداخت معتبر نیست یا هم‌زمان ویرایش شده است.');
+      }
+      deleteIds.add(id);
+    }
+    result[key] = { upsert: patch.upsert, deleteIds: [...deleteIds] };
+  }
+  if (!Object.keys(result).length) throw new Error('هیچ تغییر معتبری برای ثبت ارسال نشده است.');
+  return result;
+}
+
+function parseIncomingRows(value, label) {
+  if (value === undefined) return [];
+  let parsed = value;
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value); } catch { throw new Error('فهرست «' + label + '» معتبر نیست.'); }
+  }
+  if (!Array.isArray(parsed)) throw new Error('فهرست «' + label + '» معتبر نیست.');
+  return parsed;
+}
+
+function normalizeActivityChanges({
+  store, rawChanges, values, session, usersRaw, today, selectedFileNumber,
+}) {
+  const changes = parseActivityPatch(rawChanges);
+  const normalized = {};
+  const rowChanges = {
+    treatments: { before: [], after: [] },
+    payments: { before: [], after: [] },
+  };
+  const incomingPlans = parseIncomingRows(values.installment_plans, 'طرح‌های اقساط');
+
+  for (const key of ['treatments', 'payments']) {
+    const patch = changes[key];
+    if (!patch) continue;
+    const upsert = [];
+    const before = [];
+    const after = [];
+    for (const submitted of patch.upsert) {
+      const previous = store.getActivityRecord(key, submitted.id);
+      const oldRows = previous ? [previous] : [];
+      let oldPlansRaw;
+      let nextPlansRaw;
+      if (key === 'payments') {
+        const linkedPlanId = submitted.installmentPlanId || previous?.installmentPlanId;
+        if (linkedPlanId) {
+          const oldPlan = store.getClinicRecord('installment_plans', linkedPlanId);
+          const submittedPlan = incomingPlans.find(plan => plan.id === linkedPlanId);
+          const nextPlan = submittedPlan || oldPlan;
+          oldPlansRaw = JSON.stringify(oldPlan ? [oldPlan] : []);
+          nextPlansRaw = JSON.stringify(nextPlan ? [nextPlan] : []);
+        }
+      }
+      const mergedRaw = key === 'treatments'
+        ? mergeTreatments(JSON.stringify(oldRows), JSON.stringify([submitted]), session, usersRaw, today)
+        : mergePayments(
+            JSON.stringify(oldRows), JSON.stringify([submitted]), session, today, usersRaw,
+            oldPlansRaw, nextPlansRaw,
+          );
+      const mergedRows = JSON.parse(mergedRaw);
+      if (!Array.isArray(mergedRows) || mergedRows.length !== 1) {
+        throw new Error('تغییر رکورد «' + key + '» پس از اعتبارسنجی قابل ثبت نیست.');
+      }
+      const record = mergedRows[0];
+      if (previous) before.push(previous);
+      after.push(record);
+      upsert.push(record);
+    }
+    const deleteIds = [];
+    for (const id of patch.deleteIds) {
+      const previous = store.getActivityRecord(key, id);
+      if (!previous) throw new Error('سابقه موردنظر برای حذف در دیتابیس پیدا نشد.');
+      if (key === 'treatments') {
+        mergeTreatments(JSON.stringify([previous]), '[]', session, usersRaw, today);
+      } else {
+        let oldPlansRaw;
+        let nextPlansRaw;
+        const linkedPlanId = previous.installmentPlanId;
+        if (linkedPlanId) {
+          const oldPlan = store.getClinicRecord('installment_plans', linkedPlanId);
+          const submittedPlan = incomingPlans.find(plan => plan.id === linkedPlanId);
+          const nextPlan = submittedPlan || oldPlan;
+          oldPlansRaw = JSON.stringify(oldPlan ? [oldPlan] : []);
+          nextPlansRaw = JSON.stringify(nextPlan ? [nextPlan] : []);
+        }
+        mergePayments(
+          JSON.stringify([previous]), '[]', session, today, usersRaw,
+          oldPlansRaw, nextPlansRaw,
+        );
+        if (session.role !== 'manager' && session.permissions.includes('manage_installments_restricted')) {
+          const oldPlan = linkedPlanId ? store.getClinicRecord('installment_plans', linkedPlanId) : null;
+          const submittedPlan = linkedPlanId ? incomingPlans.find(plan => plan.id === linkedPlanId) : null;
+          const nextPlan = submittedPlan || oldPlan;
+          getDeletedInstallmentReceiptDeltas(
+            JSON.stringify([previous]), '[]', session, selectedFileNumber, today,
+            oldPlansRaw, nextPlansRaw,
+          );
+        }
+      }
+      before.push(previous);
+      deleteIds.push(id);
+    }
+    normalized[key] = { upsert, deleteIds };
+    rowChanges[key] = { before, after };
+  }
+
+  for (const record of rowChanges.treatments.after) {
+    const previous = store.getActivityRecord('treatments', record.id);
+    if (previous) {
+      validateReferralInsuranceCapTreatmentUpdates(
+        JSON.stringify([previous]), JSON.stringify([record]), '[]', '[]',
+      );
+      continue;
+    }
+    if (!record.insurerId) {
+      validateReferralInsuranceCapTreatmentUpdates('[]', JSON.stringify([record]), '[]', '[]');
+      continue;
+    }
+    const patient = store.getPatientByFileNumber(record.fileNumber);
+    const referralLetters = Array.isArray(patient?.referralLetters) ? patient.referralLetters : [];
+    const referral = referralLetters[referralLetters.length - 1];
+    const capContext = referral
+      ? store.getReferralInsuranceCapContext(record.fileNumber, record.insurerId, referral)
+      : { claims: [], treatments: [] };
+    validateReferralInsuranceCapTreatmentUpdates(
+      JSON.stringify(capContext.treatments),
+      JSON.stringify([record]),
+      JSON.stringify(patient ? [patient] : []),
+      JSON.stringify(capContext.claims),
+    );
+  }
+
+  return { changes: normalized, rowChanges };
+}
+
 function createClinicStorageSetManyHandler({
   requireStorage,
   restrictedInstallmentSelectionBySender,
@@ -43,42 +203,26 @@ function createClinicStorageSetManyHandler({
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
 
   const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
+  let activityRowChanges = {
+    treatments: { before: [], after: [] },
+    payments: { before: [], after: [] },
+  };
   if (activityPatchWrite) {
-    const activityChanges = values.activity_changes;
-    if (!activityChanges || typeof activityChanges !== 'object' || Array.isArray(activityChanges) ||
-        Object.keys(activityChanges).some(key => !['treatments', 'payments'].includes(key))) {
-      throw new Error('ساختار تغییرات محدود درمان و پرداخت معتبر نیست.');
+    if (Object.prototype.hasOwnProperty.call(values, 'treatments') ||
+        Object.prototype.hasOwnProperty.call(values, 'payments')) {
+      throw new Error('ارسال فهرست کامل همراه با تغییرات رکوردی درمان یا پرداخت مجاز نیست.');
     }
-    const expanded = { ...values };
-    delete expanded.activity_changes;
-    for (const key of ['treatments', 'payments']) {
-      const patch = activityChanges[key];
-      if (patch === undefined) continue;
-      if (Object.prototype.hasOwnProperty.call(expanded, key)) {
-        throw new Error('ارسال هم‌زمان تصویر کامل و تغییرات محدود «' + key + '» مجاز نیست.');
-      }
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
-          !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
-          patch.upsert.length > 500 || patch.deleteIds.length > 500 ||
-          !patch.upsert.every(record => record && typeof record === 'object' &&
-            !Array.isArray(record) && typeof record.id === 'string' && record.id.trim() && record.id.length <= 128) ||
-          !patch.deleteIds.every(id => typeof id === 'string' && id.trim() && id.length <= 128)) {
-        throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
-      }
-      const rows = JSON.parse(store.getItem(key) || '[]');
-      const byId = new Map(rows.map(record => [record.id, record]));
-      const uniqueDeletes = new Set(patch.deleteIds);
-      for (const id of uniqueDeletes) byId.delete(id);
-      for (const record of patch.upsert) {
-        if (uniqueDeletes.has(record.id)) {
-          throw new Error('یک سابقه نمی‌تواند هم‌زمان ویرایش و حذف شود.');
-        }
-        const existing = byId.get(record.id);
-        byId.set(record.id, existing ? { ...existing, ...record } : record);
-      }
-      expanded[key] = [...byId.values()];
-    }
-    values = expanded;
+    const normalized = normalizeActivityChanges({
+      store,
+      rawChanges: values.activity_changes,
+      values,
+      session,
+      usersRaw: store.getItem('users'),
+      today: getCurrentJalaliDateTehran(),
+      selectedFileNumber: restrictedInstallmentSelectionBySender.get(event.sender.id),
+    });
+    values = { ...values, activity_changes: normalized.changes };
+    activityRowChanges = normalized.rowChanges;
   }
 
   const domainAuthorizedFormKeys = new Set([
@@ -88,6 +232,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
+    if (key === 'activity_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -105,9 +250,11 @@ function createClinicStorageSetManyHandler({
             const parsed = typeof value === 'string' ? JSON.parse(value) : value;
             return Array.isArray(parsed) ? parsed : [];
           };
-          const existingTreatments = parseRows(store.getItem('treatments'));
-          const submittedTreatments = Object.prototype.hasOwnProperty.call(values, 'treatments')
-            ? parseRows(values.treatments) : existingTreatments;
+          const existingTreatments = [];
+          const submittedTreatments = activityPatchWrite
+            ? (values.activity_changes?.treatments?.upsert || [])
+            : Object.prototype.hasOwnProperty.call(values, 'treatments')
+              ? parseRows(values.treatments) : existingTreatments;
           const existingIds = new Set(existingTreatments.map(treatment => treatment?.id));
           newTreatmentsById = new Map(submittedTreatments
             .filter(treatment => treatment && typeof treatment.id === 'string' && !existingIds.has(treatment.id))
