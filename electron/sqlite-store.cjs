@@ -589,7 +589,7 @@ class ClinicSqliteStore {
 
   getClaimExpectedInsuranceAmounts() {
     return this.db.prepare(
-      "SELECT c.record_id AS id, COALESCE(CAST(json_extract(c.payload_json, '$.expectedInsuranceAmount') AS INTEGER), CASE WHEN json_extract(billing.payload_json, '$.serviceRole') = 'insurance_claim' AND json_extract(billing.payload_json, '$.parentTreatmentId') IS NOT NULL THEN CAST(json_extract(parent.payload_json, '$.insuranceShare') AS INTEGER) ELSE CAST(json_extract(billing.payload_json, '$.insuranceShare') AS INTEGER) END, CAST(json_extract(c.payload_json, '$.claimedAmount') AS INTEGER), 0) AS expected_insurance_amount FROM claims AS c LEFT JOIN treatments AS billing ON billing.record_id = c.treatment_id LEFT JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId') ORDER BY c.ordinal ASC"
+      "SELECT c.record_id AS id, COALESCE(json_extract(c.payload_json, '$.expectedInsuranceAmount'), CASE WHEN json_extract(billing.payload_json, '$.serviceRole') = 'insurance_claim' AND json_extract(billing.payload_json, '$.parentTreatmentId') IS NOT NULL THEN json_extract(parent.payload_json, '$.insuranceShare') ELSE json_extract(billing.payload_json, '$.insuranceShare') END, json_extract(c.payload_json, '$.claimedAmount'), 0) AS expected_insurance_amount FROM claims AS c LEFT JOIN treatments AS billing ON billing.record_id = c.treatment_id LEFT JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId') ORDER BY c.ordinal ASC"
     ).all().map(row => {
       if (!Number.isSafeInteger(row.expected_insurance_amount) || row.expected_insurance_amount < 0) {
         throw new Error('مبلغ سهم بیمه یکی از مطالبات از محدوده عددی امن خارج شده است.');

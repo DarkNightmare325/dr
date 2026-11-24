@@ -916,3 +916,19 @@ test('activity collection initialization guard distinguishes one-time import fro
   assert.equal(f.store.isCollectionInitialized('payments'), true);
   assert.throws(() => f.store.isCollectionInitialized('unknown'), /نام مجموعه/);
 });
+
+
+test('limited claim summary rejects numeric strings and unsafe insurer-share values instead of converting them', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments: [{ id: 't-1', fileNumber: 1, serviceRole: 'performed', insuranceShare: 700 }],
+    claims: [{
+      id: 'claim-string', fileNumber: 1, treatmentId: 't-1', insurerId: 'ins-1',
+      claimedAmount: 700, expectedInsuranceAmount: '700',
+    }],
+  });
+  assert.throws(() => f.store.getClaimExpectedInsuranceAmounts(), /محدوده عددی امن/);
+});
