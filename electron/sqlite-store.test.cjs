@@ -500,3 +500,51 @@ test('activity patient lookup and claim-linked treatment query avoid full unrela
   assert.ok(indexes.includes('idx_treatments_doctor_date'));
   assert.ok(indexes.includes('idx_payments_discount_employee_date'));
 });
+
+
+test('date-range activity queries apply indexed patient and doctor filters before pagination', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    treatments: Array.from({ length: 24 }, (_, index) => ({
+      id: 'range-t-' + index,
+      fileNumber: index % 2 ? 1 : 2,
+      doctorId: index % 3 ? 'doctor-a' : 'doctor-b',
+      dateJalali: '1405/04/' + String(index % 12 + 1).padStart(2, '0'),
+      serviceRole: 'performed',
+    })),
+    payments: Array.from({ length: 24 }, (_, index) => ({
+      id: 'range-pay-' + index,
+      fileNumber: index % 2 ? 1 : 2,
+      receiptNumber: 9000 + index,
+      dateJalali: '1405/04/' + String(index % 12 + 1).padStart(2, '0'),
+      discountEmployeeId: index % 3 ? 'staff-a' : 'staff-b',
+      discountCategory: index % 3 ? 'employee' : 'doctor',
+      netAmount: 5000 + index,
+    })),
+  });
+
+  const treatmentPage = f.store.getTreatmentsByFilter({
+    dateStart: '1405/04/03', dateEnd: '1405/04/08',
+    doctorId: 'doctor-a', limit: 50,
+  });
+  assert.ok(treatmentPage.total > 0);
+  assert.equal(treatmentPage.rows.length, treatmentPage.total);
+  assert.ok(treatmentPage.rows.every(row =>
+    row.doctorId === 'doctor-a' && row.dateJalali >= '1405/04/03' && row.dateJalali <= '1405/04/08'
+  ));
+
+  const paymentPage = f.store.getPaymentsByFilter({
+    dateStart: '1405/04/01', dateEnd: '1405/04/12',
+    discountEmployeeId: 'staff-a', discountCategory: 'employee',
+    limit: 4, offset: 1,
+  });
+  assert.equal(paymentPage.total, 8);
+  assert.equal(paymentPage.rows.length, 4);
+  assert.equal(paymentPage.hasMore, true);
+  assert.ok(paymentPage.rows.every(row =>
+    row.discountEmployeeId === 'staff-a' && row.discountCategory === 'employee'
+  ));
+  assert.throws(() => f.store.getPaymentsByFilter({ dateStart: '1405/04/01' }), /شروع و پایان/);
+});
