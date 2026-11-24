@@ -548,9 +548,39 @@ function createClinicStorageSetManyHandler({
   // misclassified as deleted. This does not grant any additional write rights.
   const needsClaimTreatmentContext = Object.prototype.hasOwnProperty.call(values, 'claims') ||
     Object.prototype.hasOwnProperty.call(values, 'insurance_receipts');
-  const claimLinkedTreatments = needsClaimTreatmentContext
-    ? [...store.getTreatmentsForClaims(), ...(activityPatchWrite ? activityRowChanges.treatments.after : [])]
-    : [];
+  const claimLinkedTreatments = [];
+  if (needsClaimTreatmentContext) {
+    if (!activityPatchWrite) {
+      claimLinkedTreatments.push(...store.getTreatmentsForClaims());
+    } else {
+      const treatmentById = new Map();
+      for (const treatment of activityRowChanges.treatments.after) treatmentById.set(treatment.id, treatment);
+      const collectLinkedTreatment = treatmentId => {
+        if (typeof treatmentId !== 'string' || !treatmentId.trim()) return;
+        let billing = treatmentById.get(treatmentId) || store.getClinicRecord('treatments', treatmentId);
+        if (!billing) return;
+        treatmentById.set(billing.id, billing);
+        if (typeof billing.parentTreatmentId === 'string' && billing.parentTreatmentId.trim()) {
+          const parent = treatmentById.get(billing.parentTreatmentId) ||
+            store.getClinicRecord('treatments', billing.parentTreatmentId);
+          if (parent) treatmentById.set(parent.id, parent);
+        }
+      };
+      if (Object.prototype.hasOwnProperty.call(values, 'claims')) {
+        const submittedClaims = parseIncomingRows(values.claims, 'اسناد بیمه');
+        for (const claim of submittedClaims) {
+          if (!store.getClinicRecord('claims', claim.id)) collectLinkedTreatment(claim.treatmentId);
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
+        const submittedReceipts = parseIncomingRows(values.insurance_receipts, 'رسیدهای بیمه');
+        for (const receipt of submittedReceipts) {
+          if (!store.getClinicRecord('insurance_receipts', receipt.id)) collectLinkedTreatment(receipt.treatmentId);
+        }
+      }
+      claimLinkedTreatments.push(...treatmentById.values());
+    }
+  }
 
   // Normalize financial records in Main before trusting any matching patient-ledger update.
   const premergedFinancialKeys = new Set();

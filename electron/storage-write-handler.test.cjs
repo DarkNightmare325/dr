@@ -33,6 +33,15 @@ function createFakeStore(initial = {}, options = {}) {
       const parentIds = new Set(billing.map(treatment => treatment.parentTreatmentId).filter(Boolean));
       return this.read('treatments').filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
     },
+    getTreatmentsForClaims(claimIds) {
+      this.claimTreatmentFullReads = (this.claimTreatmentFullReads || 0) + 1;
+      const ids = claimIds ? new Set(claimIds) : null;
+      const claims = this.read('claims').filter(claim => !ids || ids.has(claim.id));
+      const treatmentIds = new Set(claims.map(claim => claim.treatmentId));
+      const linked = this.read('treatments').filter(row => treatmentIds.has(row.id));
+      const parents = new Set(linked.map(row => row.parentTreatmentId).filter(Boolean));
+      return this.read('treatments').filter(row => treatmentIds.has(row.id) || parents.has(row.id));
+    },
     isTreatmentLinkedToClaim(id) {
       const claims = this.read('claims');
       const treatments = this.read('treatments');
@@ -909,4 +918,48 @@ test('payroll-only redacted payment projection can change only the employee sala
   assert.equal(saved.netAmount, originalPayment.netAmount);
   assert.equal(saved.patientName, originalPayment.patientName);
   assert.equal(saved.notes, originalPayment.notes);
+});
+
+
+test('new claim paired with an activity patch validates only the linked treatment rows', () => {
+  const today = getCurrentJalaliDateTehran();
+  const performed = {
+    id: 'perf-new-claim', fileNumber: 12, dateJalali: today, time: '10:00',
+    serviceCode: 'S-1', serviceName: 'درمان بیمه‌ای', toothNumber: '11',
+    doctorId: 'doctor-1', doctorName: 'دکتر', grossAmount: 1000, discount: 0,
+    netPayable: 200, patientShare: 200, insuranceShare: 800, serviceRole: 'performed',
+    insurerId: 'insurer-1', insuranceName: 'بیمه', referralLetterId: 'ref-1',
+    createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
+  };
+  const billing = {
+    ...performed, id: 'billing-new-claim', serviceRole: 'insurance_claim',
+    parentTreatmentId: performed.id, grossAmount: 0, discount: 0, netPayable: 0,
+    patientShare: 0, insuranceShare: 0,
+  };
+  const claim = {
+    id: 'claim-new-linked', fileNumber: 12, treatmentId: billing.id,
+    insurerId: 'insurer-1', insurerName: 'بیمه', referralLetterId: 'ref-1',
+    serviceName: billing.serviceName, claimedAmount: 800, expectedInsuranceAmount: 800,
+    acceptedAmount: 0, rejectedAmount: 0, submissionStatus: 'unsubmitted', status: 'submitted',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    insurers: [{ id: 'insurer-1', name: 'بیمه' }],
+    treatments: [], payments: [], claims: [], insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  store.claimTreatmentFullReads = 0;
+  const handler = createHandler({
+    store, session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 105 } }, {
+    activity_changes: {
+      treatments: { upsert: [performed, billing], deleteIds: [] },
+    },
+    claims: [claim],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 200, isActive: true }],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.claimTreatmentFullReads, 0);
+  assert.equal(store.read('claims').length, 1);
 });

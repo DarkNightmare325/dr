@@ -704,7 +704,7 @@ class ClinicSqliteStore {
 
 
   getClinicRecord(key, id) {
-    if (!['treatments', 'payments', 'installment_plans', 'claims'].includes(key) ||
+    if (!['treatments', 'payments', 'installment_plans', 'claims', 'insurance_receipts'].includes(key) ||
         typeof id !== 'string' || !id.trim() || id.length > 128) {
       throw new Error('شناسه رکورد برای دریافت اطلاعات معتبر نیست.');
     }
