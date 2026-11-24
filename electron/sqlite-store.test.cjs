@@ -68,9 +68,13 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   // Simulate the installed pre-v4 database: schema v3, with no currency marker.
   f.store.db.exec("DELETE FROM schema_migrations WHERE version > 3; DROP TABLE IF EXISTS financial_currency_metadata;");
   f.store.close();
-  t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
+  let migrated = null;
+  t.after(() => {
+    try { migrated?.close(); } catch {}
+    fs.rmSync(f.directory, { recursive: true, force: true });
+  });
 
-  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
   for (const [key, expected] of Object.entries(original)) {
     assert.deepEqual(JSON.parse(migrated.getItem(key)), expected, key + ' payloads and amounts must remain unchanged');
   }
@@ -84,6 +88,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
+  migrated = null;
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
 });
 
