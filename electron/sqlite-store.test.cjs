@@ -59,7 +59,7 @@ test('schema v4 refuses to label an unmarked non-empty ledger and preserves ever
     raw.exec('PRAGMA key = "x\'' + f.key.toString('hex') + '\'";');
     const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
     assert.equal(tariff.contractPrice, 900);
-    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
+    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
     assert.equal(raw.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_currency_metadata'").get(), undefined);
   } finally {
     raw.close();
