@@ -718,10 +718,14 @@ class ClinicSqliteStore {
       });
     }
     for (const entry of prepared) {
-      let nextOrdinal = entry.nextOrdinal.get().value;
+      const existingOrdinals = new Map(entry.patch.upsert.map(record => [
+        record.id, entry.existingOrdinal.get(record.id)?.ordinal ?? null,
+      ]));
+      const newRecordCount = [...existingOrdinals.values()].filter(ordinal => ordinal === null).length;
+      let nextOrdinal = entry.nextOrdinal.get().value - Math.max(0, newRecordCount - 1);
       for (const record of entry.patch.upsert) {
-        const previous = entry.existingOrdinal.get(record.id);
-        const ordinal = previous ? previous.ordinal : nextOrdinal--;
+        const previousOrdinal = existingOrdinals.get(record.id);
+        const ordinal = previousOrdinal === null ? nextOrdinal++ : previousOrdinal;
         entry.upsert.run(record.id, ordinal, ...COLLECTIONS[entry.key].columns(record), JSON.stringify(record));
       }
       for (const id of entry.patch.deleteIds) entry.remove.run(id);
