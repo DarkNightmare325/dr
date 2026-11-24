@@ -49,10 +49,10 @@ test('imports an explicitly Rial-marked legacy storage snapshot verbatim', () =>
   };
   const before = JSON.stringify(source);
   const result = normalizeLegacyStorageSnapshot(source);
-  assert.deepEqual(JSON.parse(result.patients), [{ id: 'p-1', fileNumber: 1, balance: 12_345_678 }]);
+  assert.deepEqual(result.patients, [{ id: 'p-1', fileNumber: 1, balance: 12_345_678 }]);
   assert.deepEqual(result.payments, [{ id: 'pay-1', fileNumber: 1, netAmount: 2_500_000 }]);
   assert.deepEqual(result.tariffs, [{ id: 'tar-1', contractPrice: 15_000_000 }]);
-  assert.equal(JSON.parse(result.workday).dateJalali, '1405/08/20');
+  assert.equal(result.workday.dateJalali, '1405/08/20');
   assert.deepEqual(source && JSON.stringify(source), before);
 });
 
