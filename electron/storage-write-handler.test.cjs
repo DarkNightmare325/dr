@@ -10,12 +10,47 @@ function createFakeStore(initial = {}, options = {}) {
     key, typeof value === 'string' ? value : JSON.stringify(value),
   ]));
   let writeCount = 0;
+  const itemReads = new Map();
   return {
-    getItem(key) { return values.has(key) ? values.get(key) : '[]'; },
+    getItem(key) {
+      itemReads.set(key, (itemReads.get(key) || 0) + 1);
+      return values.has(key) ? values.get(key) : '[]';
+    },
+    getActivityRecord(key, id) {
+      return this.read(key).find(record => record.id === id) || null;
+    },
+    getClinicRecord(key, id) {
+      return this.read(key).find(record => record.id === id) || null;
+    },
+    getPatientByFileNumber(fileNumber) {
+      return this.read('patients').find(patient => patient.fileNumber === fileNumber) || null;
+    },
+    getTreatmentsForClaims(claimIds) {
+      const ids = claimIds ? new Set(claimIds) : null;
+      const claims = this.read('claims').filter(claim => !ids || ids.has(claim.id));
+      const treatmentIds = new Set(claims.map(claim => claim.treatmentId));
+      const billing = this.read('treatments').filter(treatment => treatmentIds.has(treatment.id));
+      const parentIds = new Set(billing.map(treatment => treatment.parentTreatmentId).filter(Boolean));
+      return this.read('treatments').filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
+    },
+    getReferralInsuranceCapContext() { return { claims: [], treatments: [] }; },
     setMany(nextValues) {
       const snapshot = new Map(values);
       try {
-        for (const [key, value] of Object.entries(nextValues)) values.set(key, value);
+        for (const [key, value] of Object.entries(nextValues)) {
+          if (key !== 'activity_changes') {
+            values.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+            continue;
+          }
+          const patches = typeof value === 'string' ? JSON.parse(value) : value;
+          for (const [collection, patch] of Object.entries(patches)) {
+            const rows = this.read(collection);
+            const byId = new Map(rows.map(record => [record.id, record]));
+            for (const id of patch.deleteIds) byId.delete(id);
+            for (const record of patch.upsert) byId.set(record.id, record);
+            values.set(collection, JSON.stringify([...byId.values()]));
+          }
+        }
         if (options.failOnAudit && Object.prototype.hasOwnProperty.call(nextValues, 'audit')) {
           throw new Error('injected audit write failure');
         }
@@ -31,6 +66,7 @@ function createFakeStore(initial = {}, options = {}) {
       const raw = values.has(key) ? values.get(key) : '[]';
       return typeof raw === 'string' ? JSON.parse(raw) : raw;
     },
+    getItemReadCount(key) { return itemReads.get(key) || 0; },
     get writeCount() { return writeCount; },
   };
 }
@@ -699,4 +735,88 @@ test('payment action-only patient projection preserves unrelated rows while reco
   assert.equal(store.read('patients').length, 2);
   assert.equal(store.read('patients').find(patient => patient.id === 'p2').balance, 700);
   assert.equal(store.read('patients').find(patient => patient.id === 'p1').balance, 120);
+});
+
+
+test('activity row patches validate and update individual treatment/payment records without loading either full collection', () => {
+  const today = getCurrentJalaliDateTehran();
+  const existingTreatment = {
+    id: 't-patch-1', fileNumber: 12, dateJalali: today,
+    time: '10:00', serviceCode: 'S-1', serviceName: 'درمان قدیم',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 1000,
+    patientShare: 1000, insuranceShare: 0, serviceRole: 'performed',
+    createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
+  };
+  const existingPayment = {
+    id: 'pay-patch-1', receiptNumber: 13001, fileNumber: 12, patientName: 'A B',
+    grossAmount: 1000, discount: 0, netAmount: 1000, cashAmount: 1000, cardAmount: 0,
+    paymentMethod: 'نقدی', trackingNumber: '', dateJalali: today, time: '10:00',
+    notes: 'یادداشت قدیم', createdBy: 'مدیر',
+  };
+  const unrelatedTreatments = Array.from({ length: 40 }, (_, index) => ({
+    ...existingTreatment, id: 'unrelated-t-' + index, fileNumber: 100 + index,
+  }));
+  const unrelatedPayments = Array.from({ length: 35 }, (_, index) => ({
+    ...existingPayment, id: 'unrelated-pay-' + index, fileNumber: 200 + index, receiptNumber: 14000 + index,
+  }));
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    treatments: [existingTreatment, ...unrelatedTreatments],
+    payments: [existingPayment, ...unrelatedPayments],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    claims: [], insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 101 } }, {
+    activity_changes: {
+      treatments: {
+        upsert: [{ ...existingTreatment, serviceName: 'درمان اصلاح‌شده' }],
+        deleteIds: [],
+      },
+      payments: {
+        upsert: [{ ...existingPayment, notes: 'یادداشت اصلاح‌شده' }],
+        deleteIds: [],
+      },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('treatments'), 0);
+  assert.equal(store.getItemReadCount('payments'), 0);
+  assert.equal(store.read('treatments').length, 41);
+  assert.equal(store.read('payments').length, 36);
+  assert.equal(store.read('treatments').find(row => row.id === 't-patch-1').serviceName, 'درمان اصلاح‌شده');
+  assert.equal(store.read('payments').find(row => row.id === 'pay-patch-1').notes, 'یادداشت اصلاح‌شده');
+  assert.equal(store.read('treatments').find(row => row.id === 'unrelated-t-39').id, 'unrelated-t-39');
+  assert.equal(store.read('payments').find(row => row.id === 'unrelated-pay-34').id, 'unrelated-pay-34');
+});
+
+test('activity row patch rejects an out-of-scope treatment edit without altering the ledger', () => {
+  const today = getCurrentJalaliDateTehran();
+  const protectedTreatment = {
+    id: 't-protected', fileNumber: 12, dateJalali: '1405/01/01',
+    time: '10:00', serviceCode: 'S-1', serviceName: 'قدیمی',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 1000, patientShare: 1000,
+    insuranceShare: 0, serviceRole: 'performed', createdBy: 'مدیر',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-today', fullName: 'پذیرش', role: 'receptionist', isActive: true }],
+    treatments: [protectedTreatment], payments: [], patients: [], claims: [],
+    insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'u-today', role: 'receptionist', permissions: ['view_treatments', 'edit_treatments'] },
+  });
+  const result = handler({ sender: { id: 102 } }, {
+    activity_changes: {
+      treatments: { upsert: [{ ...protectedTreatment, serviceName: 'نباید ثبت شود' }], deleteIds: [] },
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(store.read('treatments')[0].serviceName, 'قدیمی');
 });
