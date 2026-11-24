@@ -50,6 +50,17 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     return result.value;
   },
 
+
+  queryTreatments: async (options = {}) => {
+    const result = await ipcRenderer.invoke('clinic-activity:query-treatments', options);
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت فهرست درمان‌ها ناموفق بود.');
+    return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
+  },
+  queryPayments: async (options = {}) => {
+    const result = await ipcRenderer.invoke('clinic-activity:query-payments', options);
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت فهرست پرداخت‌ها ناموفق بود.');
+    return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
+  },
   getPatientTreatments: async (fileNumber, options = {}) => {
     const result = await ipcRenderer.invoke('clinic-patient:get-treatments', { fileNumber, ...options });
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت سوابق درمان پرونده ناموفق بود.');
