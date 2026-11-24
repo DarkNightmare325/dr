@@ -76,7 +76,7 @@ function decryptBackup(raw, password) {
     }
     sourceData = parsed.data;
   }
-  // Unmarked historical backups are normalized using tariff provenance before they reach SQLite.
+  // Only explicitly Rial-marked backups are accepted; no historical amount is scaled or inferred.
   return validateData(normalizeLegacyRialData(sourceData));
 }
 function createEncryptedBackup(raw, password, trustedUsers) {
