@@ -162,6 +162,7 @@ interface ClinicContextType {
   getLatestPayments: () => Promise<PaymentRecord[]>;
   queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
+  getClaimTreatments: (claimIds: string[]) => Promise<TreatmentRecord[]>;
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
   deletePayment: (paymentId: string) => boolean;
@@ -286,6 +287,7 @@ declare global {
       queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getClaimTreatments: (claimIds: string[]) => Promise<string>;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -3952,6 +3954,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
   }, [payments]);
 
+
+  const getClaimTreatments = useCallback(async (claimIds: string[]): Promise<TreatmentRecord[]> => {
+    if (!Array.isArray(claimIds) || !claimIds.length) return [];
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getClaimTreatments) {
+      const serialized = await window.clinicStorage.getClaimTreatments(claimIds);
+      return parseStoredValue<TreatmentRecord[]>(serialized, [], 'claim_treatments');
+    }
+    const ids = new Set(claimIds);
+    const relevantClaims = claims.filter(claim => ids.has(claim.id));
+    const treatmentIds = new Set(relevantClaims.map(claim => claim.treatmentId));
+    const billingRows = treatments.filter(treatment => treatmentIds.has(treatment.id));
+    const parentIds = new Set(billingRows.map(row => row.parentTreatmentId).filter((id): id is string => Boolean(id)));
+    return treatments.filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
+  }, [claims, treatments]);
+
   const getPatientTreatments = useCallback(async (
     fileNumber: number,
     options: { limit?: number; offset?: number } = {},
@@ -4166,6 +4183,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getLatestPayments,
         queryPayments,
         getPatientPayments,
+        getClaimTreatments,
         addPayment,
         updatePayment,
         deletePayment,

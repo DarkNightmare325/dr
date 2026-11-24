@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   ShieldCheck,
@@ -32,7 +32,7 @@ export const InsurancePage: React.FC = () => {
     insurers,
     tariffs,
     patients,
-    treatments,
+    getClaimTreatments,
     clinicIdentity,
     insuranceReferralPatients,
     claims,
@@ -80,6 +80,23 @@ export const InsurancePage: React.FC = () => {
         : 'tariffs';
   const [activeTab, setActiveTab] = useState<'patient_claims' | 'submission_history' | 'insurers' | 'tariffs' | 'deductions'>(initialInsuranceTab);
   const [selectedPrintBatchKey, setSelectedPrintBatchKey] = useState<string | null>(null);
+  const [selectedPrintTreatments, setSelectedPrintTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  useEffect(() => {
+    const batch = submissionHistory.find(item => item.key === selectedPrintBatchKey);
+    if (!batch) {
+      setSelectedPrintTreatments([]);
+      return;
+    }
+    let active = true;
+    getClaimTreatments(batch.claims.map(claim => claim.id)).then(rows => {
+      if (active) setSelectedPrintTreatments(rows);
+    }).catch(error => {
+      console.error('Could not load batch-linked treatment rows for insurance print:', error);
+      if (active) setSelectedPrintTreatments([]);
+    });
+    return () => { active = false; };
+  }, [selectedPrintBatchKey, getClaimTreatments]);
+
 
   // Selected Insurer for Patient Claims Tab (Section 14.9: Insurer selection first)
   const [selectedInsurerIdForClaims, setSelectedInsurerIdForClaims] = useState<string>('ins_iran');
@@ -824,7 +841,7 @@ export const InsurancePage: React.FC = () => {
                   </tfoot>
                 </table>
               </div>
-              {selectedPrintBatchKey === batch.key && <div className="border-t border-[#3D4050] p-3"><InsuranceSubmissionPrintPreview batch={batch} patients={patients} treatments={treatments} clinicIdentity={clinicIdentity} /></div>}
+              {selectedPrintBatchKey === batch.key && <div className="border-t border-[#3D4050] p-3"><InsuranceSubmissionPrintPreview batch={batch} patients={patients} treatments={selectedPrintTreatments} clinicIdentity={clinicIdentity} /></div>}
             </section>
           ))}
           {submissionHistory.length === 0 && (

@@ -533,10 +533,25 @@ class ClinicSqliteStore {
     ).all(...dates).map(row => row.patient_file_number);
   }
 
-  getTreatmentsForClaims() {
-    return this.db.prepare(
-      'SELECT t.payload_json FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id ORDER BY t.ordinal ASC'
-    ).all().map(row => JSON.parse(row.payload_json));
+  getTreatmentsForClaims(claimIds) {
+    let where = '';
+    let params = [];
+    if (claimIds !== undefined) {
+      if (!Array.isArray(claimIds) || claimIds.length < 1 || claimIds.length > 500 ||
+          !claimIds.every(id => typeof id === 'string' && id.trim() && id.length <= 128)) {
+        throw new Error('فهرست شناسه اسناد بیمه برای دریافت درمان‌های مرتبط معتبر نیست.');
+      }
+      where = ' WHERE c.record_id IN (' + claimIds.map(() => '?').join(', ') + ')';
+      params = claimIds;
+    }
+    const sql = [
+      'SELECT DISTINCT related.payload_json, related.ordinal FROM (',
+      'SELECT t.payload_json, t.ordinal FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id' + where,
+      'UNION',
+      "SELECT parent.payload_json, parent.ordinal FROM treatments AS billing INNER JOIN claims AS c ON c.treatment_id = billing.record_id INNER JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId')" + where,
+      ') AS related ORDER BY related.ordinal ASC',
+    ].join(' ');
+    return this.db.prepare(sql).all(...params, ...params).map(row => JSON.parse(row.payload_json));
   }
 
   getMaximumReceiptNumber() {

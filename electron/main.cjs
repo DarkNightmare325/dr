@@ -728,6 +728,33 @@ ipcMain.handle('clinic-patient:get-payments', (event, request = {}) => {
 });
 
 
+
+ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'claims', 'read')) {
+      return { ok: true, value: '[]' };
+    }
+    const rows = store.getTreatmentsForClaims(claimIds);
+    const projection = rows.map(treatment => ({
+      id: treatment.id,
+      fileNumber: treatment.fileNumber,
+      dateJalali: treatment.dateJalali,
+      doctorName: treatment.doctorName,
+      grossAmount: treatment.grossAmount,
+      insuranceShare: treatment.insuranceShare,
+      franchisePercent: treatment.franchisePercent,
+      serviceName: treatment.serviceName,
+      serviceRole: treatment.serviceRole,
+      parentTreatmentId: treatment.parentTreatmentId,
+      insuranceClaimServiceName: treatment.insuranceClaimServiceName,
+    }));
+    return { ok: true, value: JSON.stringify(projection) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-activity:query-treatments', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);

@@ -568,3 +568,33 @@ test('installment receipt filter reads only linked installment payments', (t) =>
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_installment_receipts'));
 });
+
+
+test('claim treatment lookup returns only batch-linked billing and performed treatment rows', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    treatments: [
+      { id: 'performed-1', fileNumber: 1, doctorName: 'دکتر الف', grossAmount: 10000, insuranceShare: 8000, serviceRole: 'performed' },
+      { id: 'billing-1', fileNumber: 1, parentTreatmentId: 'performed-1', serviceRole: 'insurance_claim' },
+      { id: 'performed-2', fileNumber: 2, doctorName: 'دکتر ب', grossAmount: 20000, insuranceShare: 15000, serviceRole: 'performed' },
+      { id: 'billing-2', fileNumber: 2, parentTreatmentId: 'performed-2', serviceRole: 'insurance_claim' },
+      { id: 'unlinked', fileNumber: 2, doctorName: 'دکتر ج', serviceRole: 'performed' },
+    ],
+    claims: [
+      { id: 'claim-a', fileNumber: 1, treatmentId: 'billing-1', insurerId: 'ins-1' },
+      { id: 'claim-b', fileNumber: 2, treatmentId: 'billing-2', insurerId: 'ins-1' },
+    ],
+  });
+  assert.deepEqual(
+    f.store.getTreatmentsForClaims(['claim-a']).map(row => row.id),
+    ['performed-1', 'billing-1'],
+  );
+  assert.deepEqual(
+    f.store.getTreatmentsForClaims().map(row => row.id),
+    ['performed-1', 'billing-1', 'performed-2', 'billing-2'],
+  );
+  assert.throws(() => f.store.getTreatmentsForClaims([]), /شناسه اسناد بیمه/);
+});
