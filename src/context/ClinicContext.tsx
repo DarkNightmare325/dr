@@ -2277,7 +2277,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const deletePayment = (paymentId: string): boolean => {
     if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('delete_payments', 'پرداخت', 'حذف رسید پرداخت')) return false;
-    const existing = payments.find((payment) => payment.id === paymentId);
+    const existing = findActivityRecord<PaymentRecord>('payments', paymentId);
     if (!existing) return false;
     const note = typeof existing.notes === 'string' ? existing.notes : '';
     const isDownpayment = existing.installmentPaymentKind === 'downpayment' || note.includes('پیش‌پرداخت طرح اقساط');
