@@ -812,11 +812,10 @@ test('activity row patch rejects an out-of-scope treatment edit without altering
     store,
     session: { userId: 'u-today', role: 'receptionist', permissions: ['view_treatments', 'edit_treatments'] },
   });
-  const result = handler({ sender: { id: 102 } }, {
+  assert.throws(() => handler({ sender: { id: 102 } }, {
     activity_changes: {
       treatments: { upsert: [{ ...protectedTreatment, serviceName: 'نباید ثبت شود' }], deleteIds: [] },
     },
-  });
-  assert.equal(result.ok, false);
+  }), /ویرایش این سابقه درمان خارج از محدوده مشاهده مجاز است/);
   assert.equal(store.read('treatments')[0].serviceName, 'قدیمی');
 });
