@@ -290,6 +290,8 @@ declare global {
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getClaimTreatments: (claimIds: string[]) => Promise<string>;
+      getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
+      getMaximumReceiptNumberSync: () => number;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -416,8 +418,8 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-function saveManyToStorage(data: Record<string, unknown>): void {
-  if (hasStorageReadFailure || hasStorageWriteFailure) return;
+function saveManyToStorage(data: Record<string, unknown>, onComplete?: (success: boolean) => void): void {
+  if (hasStorageReadFailure || hasStorageWriteFailure) { onComplete?.(false); return; }
   const reportFailure = (error: unknown) => {
     console.error('Atomic clinic data save failed:', error);
     const issue = error as { code?: unknown; message?: unknown } | null;
@@ -451,16 +453,19 @@ function saveManyToStorage(data: Record<string, unknown>): void {
   if (window.clinicStorage) {
     // Structured data crosses IPC directly; SQLite transactions and encrypted disk I/O happen in Electron's main process.
     void window.clinicStorage.setMany(data).then((result) => {
-      if (!result?.installmentPlanNumbers?.length) return;
-      window.dispatchEvent(new CustomEvent('clinic-installment-plan-numbers', {
-        detail: result.installmentPlanNumbers,
-      }));
-    }).catch(reportFailure);
+      if (result?.installmentPlanNumbers?.length) {
+        window.dispatchEvent(new CustomEvent('clinic-installment-plan-numbers', {
+          detail: result.installmentPlanNumbers,
+        }));
+      }
+      onComplete?.(true);
+    }).catch((error) => { reportFailure(error); onComplete?.(false); });
     return;
   }
   try {
     for (const [key, value] of Object.entries(data)) localStorage.setItem(`saadat_${key}`, JSON.stringify(value));
-  } catch (error) { reportFailure(error); }
+    onComplete?.(true);
+  } catch (error) { reportFailure(error); onComplete?.(false); }
 }
 
 export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -603,6 +608,73 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Payments & Installments
   const [payments, setPayments] = useState<PaymentRecord[]>(() => loadFromStorage<PaymentRecord[]>('payments', []));
+
+  const activityCacheRef = useRef<{ treatments: TreatmentRecord[]; payments: PaymentRecord[] }>({
+    treatments,
+    payments,
+  });
+  const pendingActivityChangesRef = useRef<{
+    treatments: { upsert: TreatmentRecord[]; deleteIds: string[] };
+    payments: { upsert: PaymentRecord[]; deleteIds: string[] };
+  }>({
+    treatments: { upsert: [], deleteIds: [] },
+    payments: { upsert: [], deleteIds: [] },
+  });
+  const emptyActivityChanges = () => ({
+    treatments: { upsert: [] as TreatmentRecord[], deleteIds: [] as string[] },
+    payments: { upsert: [] as PaymentRecord[], deleteIds: [] as string[] },
+  });
+  const queueActivityUpsert = (key: 'treatments' | 'payments', record: TreatmentRecord | PaymentRecord) => {
+    const patch = pendingActivityChangesRef.current[key] as { upsert: Array<TreatmentRecord | PaymentRecord>; deleteIds: string[] };
+    patch.deleteIds = patch.deleteIds.filter(id => id !== record.id);
+    const existingIndex = patch.upsert.findIndex(item => item.id === record.id);
+    if (existingIndex >= 0) patch.upsert[existingIndex] = record;
+    else patch.upsert.push(record);
+    if (key === 'treatments') {
+      const rows = activityCacheRef.current.treatments.filter(item => item.id !== record.id);
+      activityCacheRef.current.treatments = [...rows, record as TreatmentRecord];
+    } else {
+      const rows = activityCacheRef.current.payments.filter(item => item.id !== record.id);
+      activityCacheRef.current.payments = [...rows, record as PaymentRecord];
+    }
+  };
+  const queueActivityDelete = (key: 'treatments' | 'payments', id: string) => {
+    const patch = pendingActivityChangesRef.current[key] as { upsert: Array<TreatmentRecord | PaymentRecord>; deleteIds: string[] };
+    patch.upsert = patch.upsert.filter(item => item.id !== id);
+    if (!patch.deleteIds.includes(id)) patch.deleteIds.push(id);
+    if (key === 'treatments') activityCacheRef.current.treatments = activityCacheRef.current.treatments.filter(item => item.id !== id);
+    else activityCacheRef.current.payments = activityCacheRef.current.payments.filter(item => item.id !== id);
+  };
+  const findActivityRecord = <T extends TreatmentRecord | PaymentRecord>(key: 'treatments' | 'payments', id: string): T | null => {
+    const cached = (key === 'treatments' ? activityCacheRef.current.treatments : activityCacheRef.current.payments)
+      .find(item => item.id === id);
+    if (cached) return cached as T;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getActivityRecordSync) {
+      try {
+        const record = window.clinicStorage.getActivityRecordSync(key, id);
+        if (record) return record as T;
+      } catch (error) {
+        console.error('Could not load one activity record:', error);
+      }
+    }
+    return null;
+  };
+  const cachePatientActivityRows = (key: 'treatments' | 'payments', fileNumber: number, records: Array<TreatmentRecord | PaymentRecord>) => {
+    if (key === 'treatments') {
+      const existingForPatient = activityCacheRef.current.treatments.filter(item => item.fileNumber === fileNumber);
+      const latestIds = new Set(treatments.map(item => item.id));
+      const next = [...treatments, ...existingForPatient, ...(records as TreatmentRecord[])];
+      activityCacheRef.current.treatments = [...new Map(next.map(item => [item.id, item])).values()]
+        .filter(item => latestIds.has(item.id) || item.fileNumber === fileNumber);
+    } else {
+      const existingForPatient = activityCacheRef.current.payments.filter(item => item.fileNumber === fileNumber);
+      const latestIds = new Set(payments.map(item => item.id));
+      const next = [...payments, ...existingForPatient, ...(records as PaymentRecord[])];
+      activityCacheRef.current.payments = [...new Map(next.map(item => [item.id, item])).values()]
+        .filter(item => latestIds.has(item.id) || item.fileNumber === fileNumber);
+    }
+  };
+
   const [installmentPlans, setInstallmentPlans] = useState<InstallmentPlan[]>(() => loadFromStorage<InstallmentPlan[]>('installment_plans', []));
   // Patient-scoped installment projections are read-only UI state, never a full
   // collection snapshot. Keep their exact array identity so persistence can skip
@@ -744,8 +816,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       identity: clinicIdentity,
       patients,
       appointments,
-      treatments,
-      payments,
       installment_plans: installmentPlans,
       insurers,
       tariffs,
@@ -811,7 +881,39 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const orderedChanges = Object.fromEntries(Object.entries(snapshot).filter(([key]) =>
       Object.prototype.hasOwnProperty.call(changed, key)
     ));
-    saveManyToStorage(orderedChanges);
+    const pending = pendingActivityChangesRef.current;
+    const hasActivityChanges = (['treatments', 'payments'] as const).some(key =>
+      pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
+    );
+    if (hasActivityChanges) {
+      const outgoing = JSON.parse(JSON.stringify(pending)) as typeof pending;
+      orderedChanges.activity_changes = outgoing;
+      pendingActivityChangesRef.current = emptyActivityChanges();
+      saveManyToStorage(orderedChanges, success => {
+        if (success) return;
+        const current = pendingActivityChangesRef.current;
+        for (const key of ['treatments', 'payments'] as const) {
+          const upserts = new Map<string, TreatmentRecord | PaymentRecord>();
+          const deletes = new Set<string>(outgoing[key].deleteIds);
+          for (const record of outgoing[key].upsert) upserts.set(record.id, record);
+          for (const id of outgoing[key].deleteIds) upserts.delete(id);
+          for (const record of current[key].upsert) {
+            deletes.delete(record.id);
+            upserts.set(record.id, record);
+          }
+          for (const id of current[key].deleteIds) {
+            upserts.delete(id);
+            deletes.add(id);
+          }
+          pendingActivityChangesRef.current[key] = {
+            upsert: [...upserts.values()] as typeof pendingActivityChangesRef.current[typeof key]['upsert'],
+            deleteIds: [...deletes],
+          };
+        }
+      });
+      return;
+    }
+    if (Object.keys(orderedChanges).length) saveManyToStorage(orderedChanges);
   }, [
     canExposeClinicData, currentUser, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments, inventory, inventoryTransactions,
