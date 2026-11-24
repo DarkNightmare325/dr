@@ -914,6 +914,16 @@ class ClinicSqliteStore {
       this.db.prepare('SELECT COUNT(*) AS count FROM clinic_settings').get().count > 0;
   }
 
+  isCollectionInitialized(key) {
+    if (!Object.prototype.hasOwnProperty.call(COLLECTIONS, key)) {
+      throw new Error('نام مجموعه برای بررسی مقداردهی اولیه معتبر نیست.');
+    }
+    const marker = this.db.prepare('SELECT 1 FROM collection_state WHERE collection = ?').get(key);
+    if (marker) return true;
+    const table = COLLECTIONS[key].table;
+    return Boolean(this.db.prepare('SELECT 1 FROM ' + table + ' LIMIT 1').get());
+  }
+
   getCounts() {
     const counts = {};
     for (const [key, config] of Object.entries(COLLECTIONS)) counts[key] = this.db.prepare('SELECT COUNT(*) AS count FROM ' + config.table).get().count;

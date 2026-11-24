@@ -220,9 +220,13 @@ function normalizeActivityChanges({
   return { changes: normalized, rowChanges };
 }
 
-function assertActivityCollectionUsesPatch(key) {
-  if (key === 'treatments' || key === 'payments') {
-    throw new Error('ذخیره درمان و پرداخت فقط از مسیر تغییرات رکوردی و اتمیک مجاز است؛ ارسال کل فهرست غیرفعال شده است.');
+function assertActivityCollectionUsesPatch(key, store) {
+  if (key !== 'treatments' && key !== 'payments') return;
+  if (!store || typeof store.isCollectionInitialized !== 'function') {
+    throw new Error('وضعیت دیتابیس برای بررسی مسیر ذخیره درمان و پرداخت در دسترس نیست.');
+  }
+  if (store.isCollectionInitialized(key)) {
+    throw new Error('فهرست کامل درمان و پرداخت پس از مقداردهی اولیه قابل ذخیره نیست؛ فقط تغییرات رکوردی و اتمیک مجاز است.');
   }
 }
 

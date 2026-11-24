@@ -967,9 +967,13 @@ test('new claim paired with an activity patch validates only the linked treatmen
 });
 
 
-test('legacy full collection writes are disabled for treatments and payments', () => {
-  assert.throws(() => assertActivityCollectionUsesPatch('treatments'), /فقط از مسیر تغییرات رکوردی/);
-  assert.throws(() => assertActivityCollectionUsesPatch('payments'), /فقط از مسیر تغییرات رکوردی/);
-  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('staff'));
-  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('patients'));
+test('legacy full activity writes are blocked after initialization but allowed for one-time empty-table migration', () => {
+  const initialized = key => key === 'treatments' || key === 'payments';
+  const empty = () => false;
+  assert.throws(() => assertActivityCollectionUsesPatch('treatments', { isCollectionInitialized: initialized }), /فقط تغییرات رکوردی/);
+  assert.throws(() => assertActivityCollectionUsesPatch('payments', { isCollectionInitialized: initialized }), /فقط تغییرات رکوردی/);
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('treatments', { isCollectionInitialized: empty }));
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('payments', { isCollectionInitialized: empty }));
+  assert.doesNotThrow(() => assertActivityCollectionUsesPatch('staff', { isCollectionInitialized: initialized }));
+  assert.throws(() => assertActivityCollectionUsesPatch('treatments', {}), /وضعیت دیتابیس/);
 });

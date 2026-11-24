@@ -1124,7 +1124,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
   }
   try {
     const { store, session } = requireStorage(event);
-    assertActivityCollectionUsesPatch(key);
+    assertActivityCollectionUsesPatch(key, store);
     if (!hasKeyPermission(session, key, 'write')) throw new Error('مجوز لازم برای تغییر این بخش وجود ندارد.');
     if (key === 'patients') value = mergePatientUpdates(store.getItem('patients'), value, session, undefined, undefined, store.getItem('staff'), store.getItem('insurers'));
     if (key === 'appointments') value = mergeAppointments(store.getItem('appointments'), value, session);
