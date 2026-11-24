@@ -41,7 +41,7 @@ import { getWorkDayForCurrentDate, isWorkDayOpenForDate } from '../utils/workDay
 import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
-import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
+import { normalizeJalaliDateKey, validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
@@ -149,6 +149,7 @@ interface ClinicContextType {
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
   getLatestTreatments: () => Promise<TreatmentRecord[]>;
+  queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
 
   getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
 
@@ -159,6 +160,7 @@ interface ClinicContextType {
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
   getLatestPayments: () => Promise<PaymentRecord[]>;
+  queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
@@ -280,6 +282,8 @@ declare global {
       getItem: (key: string) => string | null;
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
+      queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
@@ -3908,6 +3912,45 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate()).slice(0, 10);
   }, [currentUser, payments]);
 
+
+  const queryTreatments = useCallback(async (
+    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryTreatments) {
+      const result = await window.clinicStorage.queryTreatments(options);
+      return { records: parseStoredValue<TreatmentRecord[]>(result.value, [], 'queried_treatments'), total: result.total, hasMore: result.hasMore };
+    }
+    const selected = treatments.filter(record =>
+      (options.fileNumber === undefined || record.fileNumber === options.fileNumber) &&
+      (!options.doctorId || record.doctorId === options.doctorId) &&
+      (!options.dateStart || normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(options.dateStart)) &&
+      (!options.dateEnd || normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(options.dateEnd))
+    );
+    const offset = options.offset ?? 0, limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [treatments]);
+
+  const queryPayments = useCallback(async (
+    options: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number } = {},
+  ): Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPayments) {
+      const result = await window.clinicStorage.queryPayments(options);
+      return { records: parseStoredValue<PaymentRecord[]>(result.value, [], 'queried_payments'), total: result.total, hasMore: result.hasMore };
+    }
+    const selected = payments.filter(record =>
+      (options.fileNumber === undefined || record.fileNumber === options.fileNumber) &&
+      (!options.discountEmployeeId || record.discountEmployeeId === options.discountEmployeeId) &&
+      (!options.discountDoctorId || record.discountDoctorId === options.discountDoctorId) &&
+      (!options.discountCategory || record.discountCategory === options.discountCategory) &&
+      (!options.installmentPlanId || record.installmentPlanId === options.installmentPlanId) &&
+      (!options.installmentId || record.installmentId === options.installmentId) &&
+      (!options.dateStart || normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(options.dateStart)) &&
+      (!options.dateEnd || normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(options.dateEnd))
+    );
+    const offset = options.offset ?? 0, limit = Math.min(200, Math.max(1, options.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [payments]);
+
   const getPatientTreatments = useCallback(async (
     fileNumber: number,
     options: { limit?: number; offset?: number } = {},
@@ -4102,6 +4145,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
         ),
         getLatestTreatments,
+        queryTreatments,
         getPatientTreatments,
         addTreatment,
         updateTreatment,
@@ -4119,6 +4163,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ),
         ),
         getLatestPayments,
+        queryPayments,
         getPatientPayments,
         addPayment,
         updatePayment,
