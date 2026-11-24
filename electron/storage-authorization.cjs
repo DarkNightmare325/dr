@@ -224,7 +224,11 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
     imagingHandedToReception: canViewTreatmentSafetyInfo ? patient.imagingHandedToReception : false,
     notes: canViewTreatments ? patient.notes : undefined,
     balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
-    installmentBalance: canViewFinancialBalance || canViewPaymentBalance ? patient.installmentBalance : 0,
+    installmentBalance: manager
+      ? patient.installmentBalance
+      : canViewFinancialBalance || canViewPaymentBalance
+        ? (patient.installmentBalance ?? 0)
+        : 0,
   })));
 }
 
