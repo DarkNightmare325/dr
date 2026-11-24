@@ -141,8 +141,27 @@ export async function encryptClinicBackup(backupJson: string, password: string):
   if (!backupJson || new TextEncoder().encode(backupJson).byteLength > MAX_BACKUP_TEXT_LENGTH) {
     throw new Error('حجم فایل پشتیبان معتبر نیست.');
   }
-  const parsedBackup = parseClinicBackup(backupJson);
+  let parsedBackup = parseClinicBackup(backupJson);
   if (!parsedBackup) {
+    // Distinguish a structurally valid legacy backup with no unit marker from
+    // malformed input. The temporary marker is applied only to a parsed copy;
+    // the original backup bytes and all monetary values remain untouched.
+    let isStructurallyValidLegacyBackup = false;
+    try {
+      const root: unknown = JSON.parse(backupJson);
+      if (isRecord(root)) {
+        const isEnvelope = 'schemaVersion' in root || 'application' in root || 'data' in root;
+        const candidate = isEnvelope && isRecord(root.data)
+          ? { ...root, data: { ...root.data, currencyUnit: 'IRR' } }
+          : { ...root, currencyUnit: 'IRR' };
+        isStructurallyValidLegacyBackup = parseClinicBackup(JSON.stringify(candidate)) !== null;
+      }
+    } catch {
+      // Keep malformed JSON on the generic structure-error path.
+    }
+    if (isStructurallyValidLegacyBackup) {
+      throw new Error('فقط می‌توان از اطلاعاتی که واحد پول آن‌ها صریحاً ریال است نسخه جدید گرفت.');
+    }
     throw new Error('ساختار فایل پشتیبان معتبر نیست.');
   }
   if (parsedBackup.currencyUnit !== 'IRR') {
