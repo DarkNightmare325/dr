@@ -147,10 +147,10 @@ test('rejects encrypted backup tampering and altered cryptographic metadata', as
 });
 
 
-test('accepts legacy unmarked backups for desktop migration but rejects unknown currency markers', () => {
+test('rejects backups without an explicit Rial marker', () => {
   const legacy = validData() as Record<string, unknown>;
   delete legacy.currencyUnit;
-  assert.ok(parseClinicBackup(JSON.stringify(legacy)));
+  assert.equal(parseClinicBackup(JSON.stringify(legacy)), null);
   const invalid = { ...validData(), currencyUnit: 'TOMAN' };
   assert.equal(parseClinicBackup(JSON.stringify(invalid)), null);
 });
