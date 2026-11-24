@@ -11,21 +11,37 @@ function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function currencyError() {
-  const error = new Error('واحد پول اطلاعات قدیمی صریحاً ریال (IRR) نیست؛ برای جلوگیری از تغییر مبلغ‌ها، فایل بدون تغییر حفظ شد و بازیابی خودکار انجام نشد.');
+function currencyError(source) {
+  const collectionKeys = [
+    'patients', 'appointments', 'treatments', 'payments',
+    'installmentPlans', 'installment_plans', 'insurers', 'claims',
+    'insurance_receipts', 'expenses', 'staff', 'staffList', 'shifts',
+    'doctor_commission_payments', 'doctorCommissionPayments',
+    'doctor_payroll_payments', 'doctorPayrollPayments',
+    'inventory', 'inventory_tx', 'inventoryTransactions',
+    'configurableOptions', 'featureFlags', 'auditLogs',
+  ];
+  const hasOtherRecords = collectionKeys.some(key =>
+    Array.isArray(source?.[key]) && source[key].length > 0);
+  const tariffOnly = Array.isArray(source?.tariffs) &&
+    source.tariffs.length > 0 && !hasOtherRecords;
+  const message = tariffOnly
+    ? 'واحد پول تعرفه‌های اطلاعات قدیمی صریحاً ریال (IRR) نیست؛ برای جلوگیری از تغییر مبلغ‌ها، فایل بدون تغییر حفظ شد و بازیابی متوقف شد.'
+    : 'واحد پول اطلاعات قدیمی صریحاً ریال (IRR) نیست؛ برای جلوگیری از تغییر مبلغ‌ها، فایل بدون تغییر حفظ شد و بازیابی خودکار انجام نشد.';
+  const error = new Error(message);
   error.code = 'ERR_RIAL_CURRENCY_MIGRATION';
   return error;
 }
 
 function normalizeLegacyRialData(source) {
   if (!isRecord(source)) throw new Error('ساختار داده برای بازیابی معتبر نیست.');
-  if (source.currencyUnit !== 'IRR') throw currencyError();
+  if (source.currencyUnit !== 'IRR') throw currencyError(source);
   return source;
 }
 
 function normalizeLegacyStorageSnapshot(source) {
   if (!isRecord(source)) throw new Error('ساختار فایل ذخیره‌سازی قدیمی معتبر نیست.');
-  if (source.currencyUnit !== 'IRR') throw currencyError();
+  if (source.currencyUnit !== 'IRR') throw currencyError(source);
 
   const read = (key) => {
     if (!Object.prototype.hasOwnProperty.call(source, key)) return undefined;
