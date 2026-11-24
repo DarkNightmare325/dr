@@ -1,7 +1,6 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { normalizeLegacyRialData } = require('./rial-currency-migration.cjs');
 
 const COLLECTIONS = Object.freeze({
   users: { table: 'users', columns: r => [r.username ?? null, r.role ?? null, r.isActive === false ? 0 : 1] },
@@ -146,69 +145,13 @@ function applySchemaV3(db) {
 }
 
 function applySchemaV4(db) {
-  const readCollection = (table) => db.prepare('SELECT payload_json FROM ' + table + ' ORDER BY ordinal')
-    .all().map(row => JSON.parse(row.payload_json));
-  const readSetting = (key) => {
-    const row = db.prepare('SELECT payload_json FROM clinic_settings WHERE setting_key = ?').get(key);
-    return row ? JSON.parse(row.payload_json) : undefined;
-  };
-  const legacyData = {
-    patients: readCollection('patients'),
-    appointments: readCollection('appointments'),
-    treatments: readCollection('treatments'),
-    payments: readCollection('payments'),
-    installmentPlans: readCollection('installment_plans'),
-    insurers: readCollection('insurers'),
-    tariffs: readCollection('tariffs'),
-    claims: readCollection('claims'),
-    insuranceReceipts: readCollection('insurance_receipts'),
-    expenses: readCollection('expenses'),
-    staffList: readCollection('staff'),
-    shifts: readCollection('shifts'),
-    doctorCommissionPayments: readCollection('doctor_commission_payments'),
-    doctorPayrollPayments: readCollection('doctor_payroll_payments'),
-    inventory: readCollection('inventory'),
-    inventoryTransactions: readCollection('inventory_tx'),
-    configurableOptions: readCollection('options'),
-    featureFlags: readCollection('features'),
-    auditLogs: readCollection('audit'),
-    workDay: readSetting('workday'),
-  };
-  const normalized = normalizeLegacyRialData(legacyData);
-  const writes = [
-    ['patients', normalized.patients],
-    ['appointments', normalized.appointments],
-    ['treatments', normalized.treatments],
-    ['payments', normalized.payments],
-    ['installment_plans', normalized.installmentPlans],
-    ['insurers', normalized.insurers],
-    ['tariffs', normalized.tariffs],
-    ['claims', normalized.claims],
-    ['insurance_receipts', normalized.insuranceReceipts],
-    ['expenses', normalized.expenses],
-    ['staff', normalized.staffList],
-    ['shifts', normalized.shifts],
-    ['doctor_commission_payments', normalized.doctorCommissionPayments],
-    ['doctor_payroll_payments', normalized.doctorPayrollPayments],
-    ['inventory', normalized.inventory],
-    ['inventory_tx', normalized.inventoryTransactions],
-    ['options', normalized.configurableOptions],
-    ['features', normalized.featureFlags],
-    ['audit', normalized.auditLogs],
-  ];
-  for (const [table, records] of writes) {
-    const update = db.prepare('UPDATE ' + table + ' SET payload_json = ? WHERE record_id = ?');
-    for (const record of records || []) update.run(JSON.stringify(record), record.id);
-  }
-  if (normalized.workDay) {
-    db.prepare('INSERT INTO clinic_settings(setting_key, payload_json) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET payload_json = excluded.payload_json')
-      .run('workday', JSON.stringify(normalized.workDay));
-  }
+  // Preserve every existing payload byte-for-byte. This migration records the
+  // Rial-only contract; it never converts, recalculates, or rewrites amounts.
   db.exec([
     "CREATE TABLE IF NOT EXISTS financial_currency_metadata(id INTEGER PRIMARY KEY CHECK(id = 1), currency_unit TEXT NOT NULL CHECK(currency_unit = 'IRR'), migration_version INTEGER NOT NULL, applied_at TEXT NOT NULL)",
   ].join(';'));
   db.prepare('INSERT INTO financial_currency_metadata(id, currency_unit, migration_version, applied_at) VALUES (1, ?, ?, ?)').run(
-    'IRR', normalized.currencyMigrationVersion || 1, new Date().toISOString()
+    'IRR', 2, new Date().toISOString()
   );
 }
 
