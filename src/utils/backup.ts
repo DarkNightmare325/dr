@@ -74,7 +74,7 @@ export function parseClinicBackup(raw: string): ClinicBackupData | null {
       typeof data.workDay.isOpen !== 'boolean' ||
       typeof data.workDay.openedAtJalali !== 'string'
     ) return null;
-    if (data.currencyUnit !== undefined && data.currencyUnit !== 'IRR') return null;
+    if (data.currencyUnit !== 'IRR') return null;
 
     const identity = data.clinicIdentity ?? data.identity;
     if (identity !== undefined && !isRecord(identity)) return null;
