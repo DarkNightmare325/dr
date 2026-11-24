@@ -90,7 +90,15 @@ export function hasPermission(user: PermissionSubject, permission: Permission): 
   // Receptionist accounts must never open the dashboard, including when an
   // older stored account still carries the deprecated role-template grant.
   if (user?.role === 'receptionist' && permission === 'view_dashboard') return false;
-  return canAssignPermission(permission, user?.role) && Boolean(user?.permissions?.includes(permission));
+
+  // Keep already-stored grants for registry permissions marked legacy, but do
+  // not make them assignable in the current permission editor. Policy blocks
+  // (manager-only, unavailable, system-only and role-restricted) still apply.
+  const legacyStoredGrant = Boolean(
+    (permissionRegistry.permissions as Record<string, { legacy?: boolean }>)[permission]?.legacy
+  ) && getPermissionAssignmentRestriction(permission, user?.role) === null;
+  return (canAssignPermission(permission, user?.role) || legacyStoredGrant) &&
+    Boolean(user?.permissions?.includes(permission));
 }
 
 /** View only the current debt and installment balances, without granting accounting access. */
@@ -735,3 +743,4 @@ export function redactShiftForPayroll(user: PermissionSubject, shift: StaffShift
     notes: undefined,
   };
 }
+
