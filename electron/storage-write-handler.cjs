@@ -42,7 +42,8 @@ function createClinicStorageSetManyHandler({
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
 
-  if (Object.prototype.hasOwnProperty.call(values, 'activity_changes')) {
+  const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
+  if (activityPatchWrite) {
     const activityChanges = values.activity_changes;
     if (!activityChanges || typeof activityChanges !== 'object' || Array.isArray(activityChanges) ||
         Object.keys(activityChanges).some(key => !['treatments', 'payments'].includes(key))) {
@@ -335,17 +336,28 @@ function createClinicStorageSetManyHandler({
     };
   }
 
+  // Activity patches contain only changed rows. Let server-side mergers see all
+  // authoritative rows so hidden, untouched history is preserved rather than
+  // misclassified as deleted. This does not grant any additional write rights.
+  const mergeSession = activityPatchWrite ? {
+    ...session,
+    permissions: [...new Set([
+      ...(session.permissions || []),
+      'view_treatments', 'view_all_treatments', 'view_hidden_treatments',
+      'view_insurance_only_treatments', 'view_payments', 'view_all_payments',
+    ])],
+  } : session;
   // Normalize financial records in Main before trusting any matching patient-ledger update.
   const premergedFinancialKeys = new Set();
   for (const [key, merger] of [['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims]]) {
     if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
     const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
     const merged = key === 'treatments'
-      ? merger(store.getItem(key), incoming, session, store.getItem('users'))
+      ? merger(store.getItem(key), incoming, mergeSession, store.getItem('users'))
       : key === 'claims'
         ? merger(store.getItem(key), incoming, session, values.treatments ?? store.getItem('treatments'), store.getItem('users'))
         : key === 'payments'
-          ? merger(store.getItem(key), incoming, session, getCurrentJalaliDateTehran(), store.getItem('users'),
+          ? merger(store.getItem(key), incoming, mergeSession, getCurrentJalaliDateTehran(), store.getItem('users'),
               store.getItem('installment_plans'), values.installment_plans ?? store.getItem('installment_plans'))
           : merger(store.getItem(key), incoming, session);
     values = { ...values, [key]: merged };
