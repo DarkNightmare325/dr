@@ -250,12 +250,13 @@ function createClinicStorageSetManyHandler({
             const parsed = typeof value === 'string' ? JSON.parse(value) : value;
             return Array.isArray(parsed) ? parsed : [];
           };
-          const existingTreatments = [];
           const submittedTreatments = activityPatchWrite
             ? (values.activity_changes?.treatments?.upsert || [])
             : Object.prototype.hasOwnProperty.call(values, 'treatments')
-              ? parseRows(values.treatments) : existingTreatments;
-          const existingIds = new Set(existingTreatments.map(treatment => treatment?.id));
+              ? parseRows(values.treatments) : [];
+          const existingIds = new Set(submittedTreatments
+            .filter(treatment => store.getActivityRecord('treatments', treatment?.id))
+            .map(treatment => treatment.id));
           newTreatmentsById = new Map(submittedTreatments
             .filter(treatment => treatment && typeof treatment.id === 'string' && !existingIds.has(treatment.id))
             .map(treatment => [treatment.id, treatment]));
@@ -363,8 +364,12 @@ function createClinicStorageSetManyHandler({
     const existingPlanIds = new Set(existingRows.map(plan => plan.id));
     const newPlanRows = incomingRows.filter(plan => !existingPlanIds.has(plan.id));
     const existingPlanUpdates = incomingRows.filter(plan => existingPlanIds.has(plan.id));
-    const existingPayments = store.getItem('payments');
-    const incomingPayments = Object.prototype.hasOwnProperty.call(values, 'payments') ? values.payments : existingPayments;
+    const existingPayments = activityPatchWrite
+      ? JSON.stringify(activityRowChanges.payments.before)
+      : store.getItem('payments');
+    const incomingPayments = activityPatchWrite
+      ? JSON.stringify(activityRowChanges.payments.after)
+      : Object.prototype.hasOwnProperty.call(values, 'payments') ? values.payments : existingPayments;
     const deletedInstallmentDeltas = getDeletedInstallmentReceiptDeltas(
       existingPayments, incomingPayments, session, selectedFileNumber, getCurrentJalaliDateTehran(), existingPlans, incoming,
     );
@@ -385,8 +390,10 @@ function createClinicStorageSetManyHandler({
         .filter(plan => !existingPlanIds.has(plan.id))
         .map(plan => ({ id: plan.id, planNumber: plan.planNumber }));
       const planNumberById = new Map(installmentPlanNumbers.map(item => [item.id, item.planNumber]));
-      if (Object.prototype.hasOwnProperty.call(values, 'payments')) {
-        const payments = typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
+      if (Object.prototype.hasOwnProperty.call(values, 'payments') || activityPatchWrite && values.activity_changes?.payments) {
+        const payments = activityPatchWrite
+          ? (values.activity_changes?.payments?.upsert || [])
+          : typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
         const assignedPayments = payments.map(payment => {
           const assignedNumber = payment.installmentPaymentKind === 'downpayment'
             ? planNumberById.get(payment.installmentPlanId) : undefined;
@@ -395,7 +402,15 @@ function createClinicStorageSetManyHandler({
             notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber,
           };
         });
-        values = { ...values, payments: assignedPayments };
+        if (activityPatchWrite) {
+          values = { ...values, activity_changes: {
+            ...values.activity_changes,
+            payments: { ...values.activity_changes.payments, upsert: assignedPayments },
+          } };
+          activityRowChanges.payments.after = assignedPayments;
+        } else {
+          values = { ...values, payments: assignedPayments };
+        }
         const newPlanIds = new Set(newPlanRows.map(plan => plan.id));
         restrictedInstallmentValidationPayments = assignedPayments.filter(payment =>
           !(payment.installmentPaymentKind === 'downpayment' && newPlanIds.has(payment.installmentPlanId))
@@ -423,8 +438,12 @@ function createClinicStorageSetManyHandler({
   } else if (Object.prototype.hasOwnProperty.call(values, 'installment_plans')) {
     const incoming = typeof values.installment_plans === 'string' ? values.installment_plans : JSON.stringify(values.installment_plans);
     const existingPlans = store.getItem('installment_plans');
-    const existingPayments = store.getItem('payments');
-    const incomingPayments = Object.prototype.hasOwnProperty.call(values, 'payments') ? values.payments : existingPayments;
+    const existingPayments = activityPatchWrite
+      ? JSON.stringify(activityRowChanges.payments.before)
+      : store.getItem('payments');
+    const incomingPayments = activityPatchWrite
+      ? JSON.stringify(activityRowChanges.payments.after)
+      : Object.prototype.hasOwnProperty.call(values, 'payments') ? values.payments : existingPayments;
     const deletedInstallmentDeltas = getDeletedInstallmentReceiptDeltas(
       existingPayments, incomingPayments, session, null, getCurrentJalaliDateTehran(), existingPlans, incoming,
     );
@@ -454,9 +473,10 @@ function createClinicStorageSetManyHandler({
       throw new Error('تغییر مانده اقساط باید همراه با پرونده بیمار در یک تراکنش ثبت شود.');
     }
   }
-  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments'))) {
+  if (restrictedInstallmentSession && (installmentBalanceDeltas.size || Object.prototype.hasOwnProperty.call(values, 'payments') || activityPatchWrite)) {
     validateRestrictedInstallmentReceipts(
-      store.getItem('payments'), restrictedInstallmentValidationPayments ?? values.payments,
+      activityPatchWrite ? JSON.stringify(activityRowChanges.payments.before) : store.getItem('payments'),
+      restrictedInstallmentValidationPayments ?? (activityPatchWrite ? JSON.stringify(activityRowChanges.payments.after) : values.payments),
       restrictedInstallmentPaymentDeltas,
     );
   }
@@ -486,25 +506,21 @@ function createClinicStorageSetManyHandler({
   // Activity patches contain only changed rows. Let server-side mergers see all
   // authoritative rows so hidden, untouched history is preserved rather than
   // misclassified as deleted. This does not grant any additional write rights.
-  const mergeSession = activityPatchWrite ? {
-    ...session,
-    permissions: [...new Set([
-      ...(session.permissions || []),
-      'view_treatments', 'view_all_treatments', 'view_hidden_treatments',
-      'view_insurance_only_treatments', 'view_payments', 'view_all_payments',
-    ])],
-  } : session;
+  const claimLinkedTreatments = activityPatchWrite
+    ? [...store.getTreatmentsForClaims(), ...activityRowChanges.treatments.after]
+    : store.getTreatmentsForClaims();
+
   // Normalize financial records in Main before trusting any matching patient-ledger update.
   const premergedFinancialKeys = new Set();
   for (const [key, merger] of [['treatments', mergeTreatments], ['payments', mergePayments], ['claims', mergeClaims]]) {
     if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
     const incoming = typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key]);
     const merged = key === 'treatments'
-      ? merger(store.getItem(key), incoming, mergeSession, store.getItem('users'))
+      ? merger(store.getItem(key), incoming, session, store.getItem('users'))
       : key === 'claims'
-        ? merger(store.getItem(key), incoming, session, values.treatments ?? store.getItem('treatments'), store.getItem('users'))
+        ? merger(store.getItem(key), incoming, session, JSON.stringify(claimLinkedTreatments), store.getItem('users'))
         : key === 'payments'
-          ? merger(store.getItem(key), incoming, mergeSession, getCurrentJalaliDateTehran(), store.getItem('users'),
+          ? merger(store.getItem(key), incoming, session, getCurrentJalaliDateTehran(), store.getItem('users'),
               store.getItem('installment_plans'), values.installment_plans ?? store.getItem('installment_plans'))
           : merger(store.getItem(key), incoming, session);
     values = { ...values, [key]: merged };
@@ -520,11 +536,28 @@ function createClinicStorageSetManyHandler({
     );
   }
 
+  const changedClaimOldRows = Object.prototype.hasOwnProperty.call(values, 'claims')
+    ? store.getItem('claims') : '[]';
+  const changedClaimNextRows = Object.prototype.hasOwnProperty.call(values, 'claims')
+    ? values.claims : '[]';
+  const oldPlanRows = Object.prototype.hasOwnProperty.call(values, 'installment_plans')
+    ? store.getItem('installment_plans')
+    : JSON.stringify([...new Map(activityRowChanges.payments.before
+        .map(payment => payment.installmentPlanId)
+        .filter(Boolean)
+        .map(id => [id, store.getClinicRecord('installment_plans', id)] )
+        .filter(([, plan]) => Boolean(plan)).map(([id, plan]) => [id, plan])).values()]);
+  const nextPlanRows = Object.prototype.hasOwnProperty.call(values, 'installment_plans')
+    ? values.installment_plans : oldPlanRows;
   const patientBalanceDeltas = calculatePatientBalanceDeltas(
-    store.getItem('treatments'), values.treatments ?? store.getItem('treatments'),
-    store.getItem('payments'), values.payments ?? store.getItem('payments'),
-    store.getItem('claims'), values.claims ?? store.getItem('claims'),
-    store.getItem('installment_plans'), values.installment_plans ?? store.getItem('installment_plans'),
+    activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.before) : store.getItem('treatments'),
+    activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.after) : values.treatments ?? store.getItem('treatments'),
+    activityPatchWrite ? JSON.stringify(activityRowChanges.payments.before) : store.getItem('payments'),
+    activityPatchWrite ? JSON.stringify(activityRowChanges.payments.after) : values.payments ?? store.getItem('payments'),
+    changedClaimOldRows,
+    changedClaimNextRows,
+    oldPlanRows,
+    nextPlanRows,
     session, getCurrentJalaliDateTehran(),
   );
   if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
@@ -571,7 +604,7 @@ function createClinicStorageSetManyHandler({
       } else if (key === 'insurance_receipts') {
         mergedValue = merger(store.getItem(key), incoming, session,
           values.claims ?? store.getItem('claims'),
-          values.treatments ?? store.getItem('treatments'),
+          JSON.stringify(claimLinkedTreatments),
           store.getItem('users'),
           store.getItem('claims'),
           store.getItem('treatments'));
@@ -597,29 +630,45 @@ function createClinicStorageSetManyHandler({
     validateInsuranceClaimReceipts(
       values.claims ?? store.getItem('claims'),
       values.insurance_receipts ?? store.getItem('insurance_receipts'),
-      values.treatments ?? store.getItem('treatments'),
+      JSON.stringify(claimLinkedTreatments),
       {
         receiptsRaw: store.getItem('insurance_receipts'),
         claimsRaw: store.getItem('claims'),
-        treatmentsRaw: store.getItem('treatments'),
+        treatmentsRaw: JSON.stringify(claimLinkedTreatments),
       },
     );
   }
   const previousFinancialState = {};
   const nextFinancialState = {};
+  const previousFinancialState = {};
+  const nextFinancialState = {};
   for (const key of ['payments', 'claims', 'insurance_receipts', 'installment_plans',
     'expenses', 'doctor_commission_payments', 'doctor_payroll_payments', 'staff']) {
-    previousFinancialState[key] = store.getItem(key);
-    nextFinancialState[key] = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : store.getItem(key);
+    if (activityPatchWrite && key === 'payments') {
+      previousFinancialState[key] = JSON.stringify(activityRowChanges.payments.before);
+      nextFinancialState[key] = JSON.stringify(activityRowChanges.payments.after);
+    } else if (activityPatchWrite && !Object.prototype.hasOwnProperty.call(values, key)) {
+      previousFinancialState[key] = '[]';
+      nextFinancialState[key] = '[]';
+    } else {
+      previousFinancialState[key] = store.getItem(key);
+      nextFinancialState[key] = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : previousFinancialState[key];
+    }
   }
   const generatedFinancialEvents = createFinancialAuditEvents(
     previousFinancialState, nextFinancialState, session, store.getItem('users'),
   );
-  const generatedTreatmentEvents = Object.prototype.hasOwnProperty.call(values, 'treatments')
+  const generatedTreatmentEvents = activityPatchWrite
     ? createTreatmentFinancialAuditEvents(
-        store.getItem('treatments'), values.treatments, session, store.getItem('users'),
+        JSON.stringify(activityRowChanges.treatments.before),
+        JSON.stringify(activityRowChanges.treatments.after),
+        session, store.getItem('users'),
       )
-    : [];
+    : Object.prototype.hasOwnProperty.call(values, 'treatments')
+      ? createTreatmentFinancialAuditEvents(
+          store.getItem('treatments'), values.treatments, session, store.getItem('users'),
+        )
+      : [];
   if (generatedFinancialEvents.length || generatedTreatmentEvents.length) {
     const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
     values = { ...values, audit: JSON.stringify([...generatedFinancialEvents, ...generatedTreatmentEvents, ...currentAudit]) };
