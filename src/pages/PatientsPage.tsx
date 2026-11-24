@@ -60,7 +60,9 @@ export const PatientsPage: React.FC = () => {
     staffList,
     appointments,
     treatments,
+    getPatientTreatments,
     payments,
+    getPatientPayments,
     currentUser,
   } = useClinic();
 
@@ -81,6 +83,54 @@ export const PatientsPage: React.FC = () => {
     setShowAllPatients(true);
   }, [currentUser?.id, currentUser?.role, setActivePatient]);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
+  const [patientTreatmentRows, setPatientTreatmentRows] = useState<TreatmentRecord[]>([]);
+  const [patientPaymentRows, setPatientPaymentRows] = useState<PaymentRecord[]>([]);
+  const [patientActivityLoading, setPatientActivityLoading] = useState(false);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setPatientTreatmentRows([]);
+      setPatientPaymentRows([]);
+      setPatientActivityLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientActivityLoading(true);
+    setPatientTreatmentRows([]);
+    setPatientPaymentRows([]);
+    const loadAllPages = async <T,>(loadPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>) => {
+      const rows: T[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await loadPage(offset);
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      return rows;
+    };
+    Promise.all([
+      loadAllPages(offset => getPatientTreatments(fileNumber, { limit: 200, offset })),
+      loadAllPages(offset => getPatientPayments(fileNumber, { limit: 200, offset })),
+    ]).then(([treatmentRows, paymentRows]) => {
+      if (!active) return;
+      setPatientTreatmentRows(treatmentRows);
+      setPatientPaymentRows(paymentRows);
+    }).catch(error => {
+      console.error('Could not load patient treatment/payment history:', error);
+      if (active) {
+        setPatientTreatmentRows([]);
+        setPatientPaymentRows([]);
+      }
+    }).finally(() => {
+      if (active) setPatientActivityLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, getPatientTreatments, getPatientPayments]);
+
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
   const [newReferralDate, setNewReferralDate] = useState(getCurrentJalaliDate());
@@ -585,8 +635,8 @@ export const PatientsPage: React.FC = () => {
 
   // Filtered relations
   const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
-  const patientTreatments = activePatient ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim') : [];
-  const patientPayments = activePatient ? payments.filter((p) => p.fileNumber === activePatient.fileNumber) : [];
+  const patientTreatments = activePatient ? patientTreatmentRows.filter((t) => t.serviceRole !== 'insurance_claim') : [];
+  const patientPayments = activePatient ? patientPaymentRows : [];
 
   const allergyValue = activePatient?.drugAllergies?.trim() || '';
   const diseaseValue = activePatient?.chronicDiseases?.trim() || '';

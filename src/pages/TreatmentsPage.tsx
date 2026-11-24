@@ -37,6 +37,7 @@ export const TreatmentsPage: React.FC = () => {
     searchPatients,
     treatments,
     getLatestTreatments,
+    getPatientTreatments,
     claims,
     addTreatment,
     updateTreatment,
@@ -56,6 +57,40 @@ export const TreatmentsPage: React.FC = () => {
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
 
   const [latestClinicTreatments, setLatestClinicTreatments] = useState<TreatmentRecord[]>([]);
+  const [activePatientTreatmentRows, setActivePatientTreatmentRows] = useState<TreatmentRecord[]>([]);
+  const [activePatientTreatmentLoading, setActivePatientTreatmentLoading] = useState(false);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setActivePatientTreatmentRows([]);
+      setActivePatientTreatmentLoading(false);
+      return;
+    }
+    let active = true;
+    setActivePatientTreatmentRows([]);
+    setActivePatientTreatmentLoading(true);
+    (async () => {
+      const loaded: TreatmentRecord[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await getPatientTreatments(fileNumber, { limit: 200, offset });
+        loaded.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      if (active) setActivePatientTreatmentRows(loaded);
+    })().catch(error => {
+      console.error('Could not load patient treatment history:', error);
+      if (active) setActivePatientTreatmentRows([]);
+    }).finally(() => {
+      if (active) setActivePatientTreatmentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, getPatientTreatments]);
+
   useEffect(() => {
     let active = true;
     getLatestTreatments().then((rows) => {
@@ -248,7 +283,7 @@ export const TreatmentsPage: React.FC = () => {
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
   const referralInsuranceUsed = latestReferralLetter && activePatient
-    ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, activePatient.fileNumber)
+    ? getReferralInsuranceUsage(claims, activePatientTreatmentRows, latestReferralLetter, activePatient.fileNumber)
     : 0;
   const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
     ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)
@@ -481,9 +516,7 @@ export const TreatmentsPage: React.FC = () => {
   };
 
   // Get teeth with treatments for this patient
-  const patientTreatments = (activePatient
-    ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : latestClinicTreatments)
+  const patientTreatments = (activePatient ? activePatientTreatmentRows : latestClinicTreatments)
     .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const teethHistory = patientTreatments.map((t) => t.toothNumber);
   const visibleTreatmentHistory = patientTreatments;
