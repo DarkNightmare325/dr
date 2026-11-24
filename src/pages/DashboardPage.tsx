@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import packageJson from '../../package.json';
 import {
   Calendar as CalendarIcon,
@@ -37,8 +37,8 @@ import {
 export const DashboardPage: React.FC = () => {
   const {
     appointments,
-    treatments,
-    payments,
+    queryTreatments,
+    queryPayments,
     insuranceReceipts,
     inventory,
     patients,
@@ -63,6 +63,54 @@ export const DashboardPage: React.FC = () => {
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
   const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
 
+  const [dashboardTreatments, setDashboardTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  const [dashboardTodayPayments, setDashboardTodayPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [dashboardMonthPayments, setDashboardMonthPayments] = useState<import('../types').PaymentRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const collectPages = async <T,>(
+      fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
+    ): Promise<T[]> => {
+      const rows: T[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await fetchPage(offset);
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      return rows;
+    };
+    (async () => {
+      const [treatmentsForToday, paymentsForToday, paymentsForMonth] = await Promise.all([
+        collectPages(offset => queryTreatments({ dateStart: todayKey, dateEnd: todayKey, limit: 200, offset })),
+        collectPages(offset => queryPayments({ dateStart: todayKey, dateEnd: todayKey, limit: 200, offset })),
+        collectPages(offset => queryPayments({
+          dateStart: monthPrefix + '01',
+          dateEnd: monthPrefix + '31',
+          limit: 200,
+          offset,
+        })),
+      ]);
+      if (!active) return;
+      setDashboardTreatments(treatmentsForToday);
+      setDashboardTodayPayments(paymentsForToday);
+      setDashboardMonthPayments(paymentsForMonth);
+    })().catch(error => {
+      console.error('Could not load dashboard activity:', error);
+      if (active) {
+        setDashboardTreatments([]);
+        setDashboardTodayPayments([]);
+        setDashboardMonthPayments([]);
+      }
+    });
+    return () => { active = false; };
+  }, [todayKey, monthPrefix, queryTreatments, queryPayments]);
+
+
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
     const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
     counts[key] = (counts[key] || 0) + 1;
@@ -75,8 +123,8 @@ export const DashboardPage: React.FC = () => {
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
   const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const todayTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
-  const todayPayments = payments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
+  const todayTreatments = dashboardTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
+  const todayPayments = dashboardTodayPayments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
   const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
   const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
@@ -85,7 +133,7 @@ export const DashboardPage: React.FC = () => {
   const activeInventoryItems = activeInventory.filter((item) => item.status !== 'depleted').length;
   const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
   const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const monthPayments = payments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
+  const monthPayments = dashboardMonthPayments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
   const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
   const monthInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali).startsWith(monthPrefix));
   const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
