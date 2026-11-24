@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   BarChart3,
@@ -33,8 +33,8 @@ import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientC
 export const ReportsPage: React.FC = () => {
   const {
     appointments,
-    treatments,
-    payments,
+    queryTreatments,
+    queryPayments,
     expenses,
     staffList,
     patients,
@@ -63,7 +63,75 @@ export const ReportsPage: React.FC = () => {
     const month = ((monthIndex - 1) % 12 + 12) % 12 + 1;
     const adjustedYear = monthIndex <= 0 ? todayParts[0] - 1 : year;
     return { value: `${adjustedYear}/${String(month).padStart(2, '0')}`, label: `${JALALI_MONTH_NAMES[month - 1]} ${toPersianDigits(adjustedYear)}` };
-  });
+  })
+
+  const [reportTreatments, setReportTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  const [reportPayments, setReportPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const collectAllPages = async <T,>(
+      fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
+    ): Promise<T[]> => {
+      const rows: T[] = [];
+      let offset = 0;
+      let hasMore = true;
+      while (hasMore && active) {
+        const page = await fetchPage(offset);
+        rows.push(...page.records);
+        offset += page.records.length;
+        hasMore = page.hasMore;
+        if (page.records.length === 0) break;
+      }
+      return rows;
+    };
+    setActivityLoading(true);
+    (async () => {
+      const monthlyStart = selectedMonth + '/01';
+      const monthlyEnd = selectedMonth + '/31';
+      const validRange = isValidJalaliDate(rangeStart) && isValidJalaliDate(rangeEnd) &&
+        normalizeJalaliDateKey(rangeStart) <= normalizeJalaliDateKey(rangeEnd);
+      const [
+        rangeTreatmentRows, rangePaymentRows, dailyTreatmentRows,
+        dailyPaymentRows, doctorTreatmentRows, doctorPaymentRows,
+      ] = await Promise.all([
+        validRange
+          ? collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+          : Promise.resolve([]),
+        validRange
+          ? collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+          : Promise.resolve([]),
+        isValidJalaliDate(reportDate)
+          ? collectAllPages(offset => queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
+          : Promise.resolve([]),
+        isValidJalaliDate(reportDate)
+          ? collectAllPages(offset => queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
+          : Promise.resolve([]),
+        selectedDoctorId
+          ? collectAllPages(offset => queryTreatments({ dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId, limit: 200, offset }))
+          : Promise.resolve([]),
+        selectedDoctorId
+          ? collectAllPages(offset => queryPayments({ dateStart: monthlyStart, dateEnd: monthlyEnd, discountDoctorId: selectedDoctorId, limit: 200, offset }))
+          : Promise.resolve([]),
+      ]);
+      if (!active) return;
+      const uniqueById = <T extends { id: string }>(rows: T[]) =>
+        [...new Map(rows.map(row => [row.id, row])).values()];
+      setReportTreatments(uniqueById([...rangeTreatmentRows, ...dailyTreatmentRows, ...doctorTreatmentRows]));
+      setReportPayments(uniqueById([...rangePaymentRows, ...dailyPaymentRows, ...doctorPaymentRows]));
+    })().catch(error => {
+      console.error('Could not load report activity for the selected period:', error);
+      if (active) {
+        setReportTreatments([]);
+        setReportPayments([]);
+      }
+    }).finally(() => {
+      if (active) setActivityLoading(false);
+    });
+    return () => { active = false; };
+  }, [rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments]);
+;
 
   // Reports are a composition of separately authorized data sources. The
   // report grant opens the workspace; each source remains filtered by Context
@@ -84,13 +152,13 @@ export const ReportsPage: React.FC = () => {
   const normalizeDate = normalizeJalaliDateKey;
   const reportDateKey = normalizeDate(reportDate);
   const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
-  const dailyTreatments = treatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
+  const dailyTreatments = reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
   
   // Real payments (excluding 100% full discount zero receipts)
-  const dailyRealPayments = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
+  const dailyRealPayments = reportPayments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && !p.isFullDiscountZeroReceipt && p.netAmount > 0);
   
   // Discounts and zero receipts (Section 14.14 Table 4)
-  const dailyDiscountsAndZeros = payments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
+  const dailyDiscountsAndZeros = reportPayments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
   
   // Daily expenses
   const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
@@ -109,8 +177,8 @@ export const ReportsPage: React.FC = () => {
     return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
   const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeTreatments = treatments.filter((item) => item.serviceRole !== 'insurance_claim' && isWithinReportRange(item.dateJalali));
-  const rangePayments = payments.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeTreatments = reportTreatments.filter((item) => item.serviceRole !== 'insurance_claim' && isWithinReportRange(item.dateJalali));
+  const rangePayments = reportPayments.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeTotals = {
@@ -138,14 +206,14 @@ export const ReportsPage: React.FC = () => {
 
   // 2. Doctor Performance Data (Section 14.15)
   const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
-  const doctorTreatments = selectedDoctorId ? treatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
+  const doctorTreatments = selectedDoctorId ? reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
   const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
   const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
   const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
   const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
   const commissionPercent = currentSelectedDoctor?.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-  const docCommissionBase = getPatientCommissionBase(treatments, currentSelectedDoctor?.id || '', selectedMonth);
-  const docPaymentDoctorDiscount = payments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === currentSelectedDoctor?.id && normalizeDate(payment.dateJalali).startsWith(selectedMonth)).reduce((sum, payment) => sum + payment.discount, 0);
+  const docCommissionBase = getPatientCommissionBase(reportTreatments, currentSelectedDoctor?.id || '', selectedMonth);
+  const docPaymentDoctorDiscount = reportPayments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === currentSelectedDoctor?.id && normalizeDate(payment.dateJalali).startsWith(selectedMonth)).reduce((sum, payment) => sum + payment.discount, 0);
   const docCommissionEarnings = Math.max(0, calculateCommissionAccrual(docCommissionBase, commissionPercent) - docPaymentDoctorDiscount);
 
   // 3. Debtors
@@ -171,14 +239,14 @@ export const ReportsPage: React.FC = () => {
   const handleExportReport = () => {
     const headers = ['نوع', 'تاریخ', 'شماره پرونده', 'نام بیمار', 'شرح', 'مبلغ کل (ریال)', 'سهم بیمه (ریال)', 'سهم بیمار/دریافت (ریال)'];
     const rows: unknown[][] = [];
-    const addTreatmentRows = (records: typeof treatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
+    const addTreatmentRows = (records: typeof reportTreatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
       'درمان', t.dateJalali, t.fileNumber, t.patientName, t.serviceName, t.grossAmount,
       t.insuranceShare, t.netPayable,
     ]));
     const addAppointmentRows = (records: typeof appointments) => records.forEach(a => rows.push([
       'نوبت', a.dateJalali, a.fileNumber, a.patientName, a.time + ' · ' + a.status, '', '', '',
     ]));
-    const addPaymentRows = (records: typeof payments) => records.forEach(p => rows.push([
+    const addPaymentRows = (records: typeof reportPayments) => records.forEach(p => rows.push([
       'دریافت', p.dateJalali, p.fileNumber, p.patientName, p.paymentMethod + (p.notes ? ' · ' + p.notes : ''),
       p.grossAmount, '', p.netAmount,
     ]));
