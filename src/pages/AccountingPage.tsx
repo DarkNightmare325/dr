@@ -943,7 +943,7 @@ export const AccountingPage: React.FC = () => {
                   inputMode="numeric"
                   value={expenseAmount}
                   onChange={(e) => setExpenseAmount(formatCurrencyWithCommas(e.target.value))}
-                  placeholder="مبلغ به ت"
+                  placeholder="مبلغ به ریال"
                   className="w-full h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
                   required
                 />
