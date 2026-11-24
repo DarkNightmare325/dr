@@ -72,36 +72,15 @@ export function parseBaseDataPackage(raw: string): BaseDataPackage {
   }
 
   if (!isRecord(parsed) || parsed.format !== BASE_DATA_PACKAGE_FORMAT ||
-      (parsed.version !== 1 && parsed.version !== BASE_DATA_PACKAGE_VERSION) ||
+      parsed.version !== BASE_DATA_PACKAGE_VERSION ||
       (parsed.version === BASE_DATA_PACKAGE_VERSION && parsed.currencyUnit !== 'IRR') ||
       !isRecord(parsed.contents) || !Array.isArray(parsed.contents.insurers) ||
       !Array.isArray(parsed.contents.tariffs) || !Array.isArray(parsed.contents.options)) {
     throw new Error('قالب یا نسخه یا واحد پول فایل اطلاعات پایه پشتیبانی نمی‌شود.');
   }
 
-  // Version 1 packages predate the explicit currency marker. Their old
-  // app-created tariff IDs and official seed IDs carry sufficient provenance
-  // to normalize safely; unknown IDs are rejected instead of guessed.
-  const packageTariffs = (parsed.contents.tariffs as unknown[]).map((value, index) => {
-    if (parsed.version === BASE_DATA_PACKAGE_VERSION) return value;
-    if (!isRecord(value) || typeof value.id !== 'string') {
-      throw tariffError(index, value, 'شناسه تعرفه برای تشخیص واحد پول معتبر نیست.');
-    }
-    const fields = ['freePrice', 'contractPrice', 'insuranceShare', 'patientShare'] as const;
-    if (value.id.startsWith('iran-1405-v1-')) return value;
-    if (!value.id.startsWith('tar_')) {
-      throw tariffError(index, value, 'واحد پول این تعرفه قدیمی از روی شناسه قابل تشخیص نیست؛ فایل وارد نشد.');
-    }
-    const normalized: Record<string, unknown> = { ...value };
-    for (const field of fields) {
-      if (!Number.isSafeInteger(value[field]) || Number(value[field]) < 0 ||
-          !Number.isSafeInteger(Number(value[field]) * 10)) {
-        throw tariffError(index, value, 'مبلغ قدیمی «' + field + '» قابل تبدیل امن به ریال نیست.');
-      }
-      normalized[field] = Number(value[field]) * 10;
-    }
-    return normalized;
-  });
+  // Every imported tariff amount is already Rial; legacy unmarked packages are rejected.
+  const packageTariffs = parsed.contents.tariffs as unknown[];
 
   const ids = new Set<string>();
   const names = new Set<string>();
