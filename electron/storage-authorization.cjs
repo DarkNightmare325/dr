@@ -157,8 +157,8 @@ function sanitizePatientList(raw, session, paymentsRaw, today = getCurrentJalali
         insuranceNumber: patient.insuranceNumber,
         insuranceExpiry: patient.insuranceExpiry,
       } : {}),
-      ...(canViewFinancialBalance ? { balance: patient.balance } : {}),
-      ...(canViewPaymentBalance ? { installmentBalance: patient.installmentBalance } : {}),
+      balance: canViewFinancialBalance || canViewPaymentBalance ? patient.balance : 0,
+      installmentBalance: canViewFinancialBalance ? patient.installmentBalance : 0,
       ...(canViewTreatments ? { notes: patient.notes } : {}),
     })));
   }
@@ -2192,9 +2192,26 @@ function sanitizeInsurerList(raw, session) {
     ].some(permission => permissions.has(permission));
   if (fullDetails) return JSON.stringify(insurers);
 
+  const insuranceWorkflowReference = [
+    'submit_insurance_claims', 'receive_insurance_payments',
+  ].some(permission => permissions.has(permission));
+  if (insuranceWorkflowReference) {
+    return JSON.stringify(insurers
+      .filter(insurer => insurer.isActive === true)
+      .map(insurer => ({
+        id: insurer.id,
+        name: insurer.name,
+        isActive: true,
+        contractNumber: '',
+        validityJalali: '',
+        capAmount: undefined,
+        notes: undefined,
+      })));
+  }
+
   const referenceOnly = [
     'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
-    'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments',
+    'approve_insurance',
     'view_insurance_services', 'create_insurance_services', 'edit_insurance_services',
     'delete_insurance_services', 'approve_insurance_services',
     'create_referral_letters', 'create_treatments', 'edit_treatments',
