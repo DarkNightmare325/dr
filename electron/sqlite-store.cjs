@@ -667,6 +667,13 @@ class ClinicSqliteStore {
     return row ? JSON.parse(row.payload_json) : null;
   }
 
+  getPatientByFileNumber(fileNumber) {
+    const normalized = intOrNull(fileNumber);
+    if (!Number.isSafeInteger(normalized) || normalized <= 0) throw new Error('شماره پرونده معتبر نیست.');
+    const row = this.db.prepare('SELECT payload_json FROM patients WHERE file_number = ?').get(normalized);
+    return row ? JSON.parse(row.payload_json) : null;
+  }
+
   getReferralInsuranceCapContext(fileNumber, insurerId, referralLetter) {
     if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 ||
         typeof insurerId !== 'string' || !insurerId.trim() ||
