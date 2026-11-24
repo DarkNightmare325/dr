@@ -41,6 +41,45 @@ function createClinicStorageSetManyHandler({
   return (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
+
+  if (Object.prototype.hasOwnProperty.call(values, 'activity_changes')) {
+    const activityChanges = values.activity_changes;
+    if (!activityChanges || typeof activityChanges !== 'object' || Array.isArray(activityChanges) ||
+        Object.keys(activityChanges).some(key => !['treatments', 'payments'].includes(key))) {
+      throw new Error('ساختار تغییرات محدود درمان و پرداخت معتبر نیست.');
+    }
+    const expanded = { ...values };
+    delete expanded.activity_changes;
+    for (const key of ['treatments', 'payments']) {
+      const patch = activityChanges[key];
+      if (patch === undefined) continue;
+      if (Object.prototype.hasOwnProperty.call(expanded, key)) {
+        throw new Error('ارسال هم‌زمان تصویر کامل و تغییرات محدود «' + key + '» مجاز نیست.');
+      }
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+          !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
+          patch.upsert.length > 500 || patch.deleteIds.length > 500 ||
+          !patch.upsert.every(record => record && typeof record === 'object' &&
+            !Array.isArray(record) && typeof record.id === 'string' && record.id.trim() && record.id.length <= 128) ||
+          !patch.deleteIds.every(id => typeof id === 'string' && id.trim() && id.length <= 128)) {
+        throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
+      }
+      const rows = JSON.parse(store.getItem(key) || '[]');
+      const byId = new Map(rows.map(record => [record.id, record]));
+      const uniqueDeletes = new Set(patch.deleteIds);
+      for (const id of uniqueDeletes) byId.delete(id);
+      for (const record of patch.upsert) {
+        if (uniqueDeletes.has(record.id)) {
+          throw new Error('یک سابقه نمی‌تواند هم‌زمان ویرایش و حذف شود.');
+        }
+        const existing = byId.get(record.id);
+        byId.set(record.id, existing ? { ...existing, ...record } : record);
+      }
+      expanded[key] = [...byId.values()];
+    }
+    values = expanded;
+  }
+
   const domainAuthorizedFormKeys = new Set([
     'patients', 'appointments', 'treatments', 'payments', 'installment_plans',
     'insurers', 'tariffs', 'claims', 'insurance_receipts', 'expenses',
