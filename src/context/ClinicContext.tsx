@@ -292,6 +292,10 @@ declare global {
       getClaimTreatments: (claimIds: string[]) => Promise<string>;
       getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
       getMaximumReceiptNumberSync: () => number;
+      getDailyActivitySummarySync: (dateJalali: string) => { paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number };
+      getDoctorPatientCommissionTotalsSync: (doctorId: string, month: string) => { commissionBase: number; doctorDiscountTotal: number };
+      hasTreatmentUsingTariffSync: (tariff: unknown) => boolean;
+      getClaimTreatmentSync: (claimId: string) => TreatmentRecord | null;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -2747,16 +2751,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id,
     };
     const targetTariffType = target.tariffType ?? (target.insuranceId ? 'insurance' : 'free');
-    const usedByTreatment = treatments.some((treatment) =>
-      treatment.serviceRole !== 'insurance_claim' && (
-        treatment.performedTariffId === id || (!treatment.performedTariffId && (
-          targetTariffType === 'free'
-            ? treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version && !treatment.insurerId
-            : treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version &&
-              (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
-        ))
-      )
-    );
+    const usedByTreatment = isPackagedDesktopRuntime() && window.clinicStorage?.hasTreatmentUsingTariffSync
+      ? window.clinicStorage.hasTreatmentUsingTariffSync({
+          ...target,
+          insuranceName: insurers.find((item) => item.id === target.insuranceId)?.name,
+        })
+      : treatments.some((treatment) =>
+          treatment.serviceRole !== 'insurance_claim' && (
+            treatment.performedTariffId === id || (!treatment.performedTariffId && (
+              targetTariffType === 'free'
+                ? treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version && !treatment.insurerId
+                : treatment.serviceCode === target.serviceCode && treatment.tariffVersion === target.version &&
+                  (treatment.insurerId === target.insuranceId || (!treatment.insurerId && treatment.insuranceName === insurers.find((item) => item.id === target.insuranceId)?.name))
+            ))
+          )
+        );
     const protectedFields: (keyof TariffItem)[] = [
       'insuranceId', 'tariffType', 'serviceCode', 'serviceName', 'freePrice', 'contractPrice',
       'insuranceShare', 'patientShare', 'version', 'validFromJalali',
@@ -2932,7 +2941,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     let newReceipt: InsuranceReceiptRecord | null = null;
     if (receiptAmount > 0 && receipt) {
-      const treatment = treatments.find((item) => item.id === claim.treatmentId);
+      const treatment = isPackagedDesktopRuntime() && window.clinicStorage?.getClaimTreatmentSync
+        ? window.clinicStorage.getClaimTreatmentSync(claim.id)
+        : treatments.find((item) => item.id === claim.treatmentId);
       newReceipt = {
         id: createRecordId('insrec'),
         claimId, treatmentId: claim.treatmentId, doctorId: treatment?.doctorId || '',
@@ -3477,8 +3488,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? /^\d{4}\/(0[1-9]|1[0-2])$/.test(normalizedKey)
       : /^\d{4}-Q[1-4]$/.test(normalizedKey);
     if (!validKey) return false;
+    const sqlCommissionTotals = periodType === 'patient_month' &&
+      isPackagedDesktopRuntime() && window.clinicStorage?.getDoctorPatientCommissionTotalsSync
+      ? window.clinicStorage.getDoctorPatientCommissionTotalsSync(doctorId, normalizedKey)
+      : null;
     const commissionBase = periodType === 'patient_month'
-      ? getPatientCommissionBase(treatments, doctorId, normalizedKey)
+      ? (sqlCommissionTotals?.commissionBase ?? getPatientCommissionBase(treatments, doctorId, normalizedKey))
       : getInsuranceCommissionBase(insuranceReceipts, doctorId, normalizedKey);
     const commissionRate = doctor.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
     if (!Number.isSafeInteger(commissionRate) || commissionRate < 0 || commissionRate > 100) {
@@ -3486,12 +3501,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const doctorDiscountTotal = periodType === 'patient_month'
-      ? sumSafeIntegerAmounts(payments
+      ? (sqlCommissionTotals?.doctorDiscountTotal ?? sumSafeIntegerAmounts(payments
           .filter((payment) => payment.discount > 0 &&
             (payment.discountCategory === 'doctor' || !payment.discountCategory) &&
             payment.discountDoctorId === doctorId &&
             toEnglishDigits(payment.dateJalali).startsWith(normalizedKey))
-          .map((payment) => payment.discount))
+          .map((payment) => payment.discount)))
       : 0;
     if (doctorDiscountTotal === null) {
       logAuditEvent('کارانه پزشکان', 'رد محاسبه به دلیل تخفیف نامعتبر', 'مجموع تخفیف‌های سهم پزشک معتبر نیست؛ ابتدا سوابق پرداخت را بررسی کنید.', doctor.fullName, 'failure');
@@ -3765,12 +3780,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const today = getCurrentJalaliDate();
     const now = getCurrentTehranTime();
     const todayKey = toEnglishDigits(today);
-    const todayPayments = payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
+    const dailySqlSummary = isPackagedDesktopRuntime() && window.clinicStorage?.getDailyActivitySummarySync
+      ? window.clinicStorage.getDailyActivitySummarySync(todayKey)
+      : null;
+    const todayPayments = dailySqlSummary ? [] : payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
     const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
     const todayExpenses = expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
-    const cashCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
-    const posCollected = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
-    const paymentRevenue = sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
+    const cashCollected = dailySqlSummary?.cashCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
+    const posCollected = dailySqlSummary?.posCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
+    const paymentRevenue = dailySqlSummary?.paymentRevenue ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
     const insuranceCollected = sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
     const expensesTotal = sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
     const grossRevenue = paymentRevenue === null || insuranceCollected === null
@@ -3782,7 +3800,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const snapshot = {
       appointmentsCount: appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
-      treatmentsCount: treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
+      treatmentsCount: dailySqlSummary?.treatmentsCount ?? treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
       grossRevenue: grossRevenue!,
       insuranceCollected: insuranceCollected!,
       cashCollected: cashCollected!,
