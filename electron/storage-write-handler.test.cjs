@@ -929,6 +929,7 @@ test('new claim paired with an activity patch validates only the linked treatmen
     doctorId: 'doctor-1', doctorName: 'دکتر', grossAmount: 1000, discount: 0,
     netPayable: 200, patientShare: 200, insuranceShare: 800, serviceRole: 'performed',
     insurerId: 'insurer-1', insuranceName: 'بیمه', referralLetterId: 'ref-1',
+    insuranceClaimServiceName: 'درمان بیمه‌ای', insuranceClaimBaseAmount: 800,
     createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
   };
   const billing = {
