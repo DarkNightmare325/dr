@@ -106,30 +106,18 @@ test('decrypts backups encrypted by the renderer Web Crypto API', async () => {
   assert.equal(decryptBackup(file, password).patients.length, 0);
 });
 
-test('migrates legacy backup money into Rial and does not rescale official tariffs', () => {
-  const legacy = {
-    ...data,
-    tariffs: [{
-      id: 'tar_legacy_free', tariffType: 'free', serviceCode: 'M-1',
-      serviceName: 'خدمت دستی', freePrice: 100, contractPrice: 100,
-      insuranceShare: 0, patientShare: 0, version: '1405-V1',
-      validFromJalali: '1405/01/01',
-    }],
-    payments: [{
-      id: 'pay-legacy', fileNumber: 1, grossAmount: 200, discount: 0,
-      netAmount: 200, cashAmount: 100, cardAmount: 100,
-      dateJalali: '1405/08/20',
-    }],
-    expenses: [{ id: 'expense-legacy', amount: 50, dateJalali: '1405/08/20' }],
-  };
+test('rejects every unmarked legacy backup without changing any monetary value', () => {
+  const legacy = { ...data, tariffs: [{
+    id: 'tar_old', tariffType: 'free', serviceCode: 'F-1',
+    serviceName: 'تعرفه قدیمی', freePrice: 100,
+    contractPrice: 100, insuranceShare: 0, patientShare: 0,
+    version: '1', validFromJalali: '1405/01/01',
+  }], payments: [{ id: 'pay-old', netAmount: 200 }], expenses: [{ id: 'expense-old', amount: 50 }] };
   delete legacy.currencyUnit;
-  const restored = decryptBackup(envelope(legacy));
-  assert.equal(restored.currencyUnit, 'IRR');
-  assert.equal(restored.tariffs[0].contractPrice, 1_000);
-  assert.equal(restored.payments[0].netAmount, 2_000);
-  assert.equal(restored.expenses[0].amount, 500);
+  const original = JSON.stringify(legacy);
+  assert.throws(() => decryptBackup(envelope(legacy)), /واحد پول اطلاعات قدیمی صریحاً ریال/);
+  assert.equal(JSON.stringify(legacy), original);
 });
-
 test('fails closed when a legacy backup contains a tariff with unknown currency provenance', () => {
   const legacy = {
     ...data,
