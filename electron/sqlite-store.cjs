@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -237,6 +237,11 @@ function applySchemaV6(db) {
   ].join(';'));
 }
 
+
+function applySchemaV7(db) {
+  db.exec("CREATE INDEX IF NOT EXISTS idx_payments_installment_receipts ON payments(json_extract(payload_json, '$.installmentPaymentKind'), json_extract(payload_json, '$.installmentPlanId'), json_extract(payload_json, '$.installmentId'), ordinal)");
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -244,6 +249,7 @@ const MIGRATIONS = Object.freeze([
   { version: 4, up: applySchemaV4 },
   { version: 5, up: applySchemaV5 },
   { version: 6, up: applySchemaV6 },
+  { version: 7, up: applySchemaV7 },
 ]);
 
 function createSchema(db) {
@@ -447,7 +453,7 @@ class ClinicSqliteStore {
       starts.forEach((start, index) => params.push(start, ends[index]));
     }
     for (const [key, field] of [['discountEmployeeId', 'discountEmployeeId'], ['discountDoctorId', 'discountDoctorId'],
-      ['discountCategory', 'discountCategory'], ['installmentPlanId', 'installmentPlanId'], ['installmentId', 'installmentId']]) {
+      ['discountCategory', 'discountCategory'], ['installmentPaymentKind', 'installmentPaymentKind'], ['installmentPlanId', 'installmentPlanId'], ['installmentId', 'installmentId']]) {
       const value = options[key];
       if (value === undefined || value === null || value === '') continue;
       if (typeof value !== 'string' || value.length > 128) throw new Error('فیلتر پرداخت معتبر نیست.');

@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
   reopened.close();
 });
 
@@ -84,7 +84,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -547,4 +547,24 @@ test('date-range activity queries apply indexed patient and doctor filters befor
     row.discountEmployeeId === 'staff-a' && row.discountCategory === 'employee'
   ));
   assert.throws(() => f.store.getPaymentsByFilter({ dateStart: '1405/04/01' }), /شروع و پایان/);
+});
+
+
+test('installment receipt filter reads only linked installment payments', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    payments: [
+      { id: 'ordinary', fileNumber: 1, receiptNumber: 10001, dateJalali: '1405/05/01', installmentPaymentKind: undefined, netAmount: 10000 },
+      { id: 'installment-1', fileNumber: 1, receiptNumber: 10002, dateJalali: '1405/05/02', installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-1', netAmount: 2000 },
+      { id: 'installment-2', fileNumber: 1, receiptNumber: 10003, dateJalali: '1405/05/03', installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', installmentId: 'inst-2', netAmount: 3000 },
+      { id: 'downpayment', fileNumber: 1, receiptNumber: 10004, dateJalali: '1405/05/04', installmentPaymentKind: 'downpayment', installmentPlanId: 'plan-1', netAmount: 5000 },
+    ],
+  });
+  const page = f.store.getPaymentsByFilter({ installmentPaymentKind: 'installment', installmentPlanId: 'plan-1', limit: 10 });
+  assert.equal(page.total, 2);
+  assert.deepEqual(page.rows.map(row => row.id), ['installment-1', 'installment-2']);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_payments_installment_receipts'));
 });
