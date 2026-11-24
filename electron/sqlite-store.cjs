@@ -403,6 +403,63 @@ class ClinicSqliteStore {
   }
 
 
+
+  getTreatmentsByFilter(options = {}) {
+    const { limit, offset } = activityPage(options);
+    const where = [], params = [];
+    if (options.fileNumber !== undefined && options.fileNumber !== null) {
+      const number = intOrNull(options.fileNumber);
+      if (!Number.isSafeInteger(number) || number <= 0) throw new Error('شماره پرونده معتبر نیست.');
+      where.push('patient_file_number = ?'); params.push(number);
+    }
+    if (options.dateStart !== undefined || options.dateEnd !== undefined) {
+      if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') throw new Error('تاریخ شروع و پایان گزارش درمان باید مشخص باشند.');
+      const starts = jalaliDateVariants(options.dateStart), ends = jalaliDateVariants(options.dateEnd);
+      where.push('(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')');
+      starts.forEach((start, index) => params.push(start, ends[index]));
+    }
+    if (options.doctorId) {
+      if (typeof options.doctorId !== 'string' || options.doctorId.length > 128) throw new Error('شناسه پزشک معتبر نیست.');
+      where.push("json_extract(payload_json, '$.doctorId') = ?"); params.push(options.doctorId);
+    }
+    if (options.excludeHidden) where.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    if (options.excludeInsuranceOnly) where.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    if (options.excludeInsuranceClaim) where.push("COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'");
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM treatments' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM treatments' + clause + ' ORDER BY ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getPaymentsByFilter(options = {}) {
+    const { limit, offset } = activityPage(options);
+    const where = [], params = [];
+    if (options.fileNumber !== undefined && options.fileNumber !== null) {
+      const number = intOrNull(options.fileNumber);
+      if (!Number.isSafeInteger(number) || number <= 0) throw new Error('شماره پرونده معتبر نیست.');
+      where.push('patient_file_number = ?'); params.push(number);
+    }
+    if (options.dateStart !== undefined || options.dateEnd !== undefined) {
+      if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') throw new Error('تاریخ شروع و پایان گزارش پرداخت باید مشخص باشند.');
+      const starts = jalaliDateVariants(options.dateStart), ends = jalaliDateVariants(options.dateEnd);
+      where.push('(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')');
+      starts.forEach((start, index) => params.push(start, ends[index]));
+    }
+    for (const [key, field] of [['discountEmployeeId', 'discountEmployeeId'], ['discountDoctorId', 'discountDoctorId'],
+      ['discountCategory', 'discountCategory'], ['installmentPlanId', 'installmentPlanId'], ['installmentId', 'installmentId']]) {
+      const value = options[key];
+      if (value === undefined || value === null || value === '') continue;
+      if (typeof value !== 'string' || value.length > 128) throw new Error('فیلتر پرداخت معتبر نیست.');
+      where.push("json_extract(payload_json, '$." + field + "') = ?"); params.push(value);
+    }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM payments' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM payments' + clause + ' ORDER BY ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
   getTreatmentsForPatient(fileNumber, options = {}) {
     const normalizedFileNumber = intOrNull(fileNumber);
     if (!Number.isSafeInteger(normalizedFileNumber) || normalizedFileNumber <= 0) {
