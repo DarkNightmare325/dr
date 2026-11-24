@@ -3973,8 +3973,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setUsers(restoredUsers);
     setPatients(restoredPatients);
     setAppointments(restoredAppointments);
-    setTreatments(restoredTreatments);
-    setPayments(restoredPayments);
+    const restoredTreatmentCache = isPackagedDesktopRuntime() ? restoredTreatments.slice(0, 10) : restoredTreatments;
+    const restoredPaymentCache = isPackagedDesktopRuntime() ? restoredPayments.slice(0, 10) : restoredPayments;
+    activityCacheRef.current = { treatments: restoredTreatmentCache, payments: restoredPaymentCache };
+    pendingActivityChangesRef.current = emptyActivityChanges();
+    setTreatments(restoredTreatmentCache);
+    setPayments(restoredPaymentCache);
     setInstallmentPlans(restoredPlans);
     setInsurers(restoredInsurers);
     setTariffs(restoredTariffs);
