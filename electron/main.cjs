@@ -835,6 +835,42 @@ ipcMain.handle('clinic-activity:query-payments', (event, request = {}) => {
   }
 });
 
+
+ipcMain.on('clinic-activity:get-record', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!['treatments', 'payments'].includes(request.key) ||
+        !hasKeyPermission(session, request.key, 'read')) {
+      event.returnValue = { ok: true, value: null };
+      return;
+    }
+    const row = store.getActivityRecord(request.key, request.id);
+    if (!row) {
+      event.returnValue = { ok: true, value: null };
+      return;
+    }
+    const today = getCurrentJalaliDateTehran();
+    const value = request.key === 'treatments'
+      ? sanitizeTreatmentList(JSON.stringify([row]), session, today)
+      : sanitizePaymentList(JSON.stringify([row]), session, today);
+    const rows = JSON.parse(value || '[]');
+    event.returnValue = { ok: true, value: rows[0] || null };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-accounting:get-maximum-receipt-number', (event) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const allowed = session.role === 'manager' ||
+      ['create_payments', 'access_payments_page', 'pay_installments', 'create_installment_plans', 'manage_installments'].some(permission => session.permissions.includes(permission));
+    event.returnValue = { ok: true, value: allowed ? store.getMaximumReceiptNumber() : 5000 };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
   if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }
@@ -862,7 +898,16 @@ ipcMain.on('clinic-storage:get', (event, key) => {
       JSON.stringify(clinicStore.getActivityPatientFileNumbers('treatments', getCurrentJalaliDateTehran(), {
         excludeHidden: true, excludeInsuranceOnly: true, excludeInsuranceClaim: true,
       }).map(fileNumber => ({ fileNumber, dateJalali: getCurrentJalaliDateTehran() })))
-    ) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(clinicStore.getItem(key), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession, JSON.stringify(clinicStore.getTreatmentsForClaims())) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    ) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(JSON.stringify(clinicStore.getRecentTreatments({
+      limit: 10,
+      dateJalali: (activeSession.role === 'manager' || (activeSession.permissions.includes('view_treatments') && activeSession.permissions.includes('view_all_treatments'))) ? undefined : getCurrentJalaliDateTehran(),
+      excludeHidden: !(activeSession.role === 'manager' || (activeSession.permissions.includes('view_treatments') && activeSession.permissions.includes('view_hidden_treatments'))),
+      excludeInsuranceOnly: !(activeSession.role === 'manager' || activeSession.permissions.includes('view_insurance_only_treatments')),
+      excludeInsuranceClaim: true,
+    })), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(JSON.stringify(clinicStore.getRecentPayments({
+      limit: 10,
+      dateJalali: (activeSession.role === 'manager' || activeSession.permissions.includes('view_all_payments') || activeSession.permissions.includes('view_accounting')) ? undefined : getCurrentJalaliDateTehran(),
+    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(clinicStore.getItem(key), activeSession, JSON.stringify(clinicStore.getTreatmentsForClaims())) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
 });
 

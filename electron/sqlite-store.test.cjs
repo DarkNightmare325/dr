@@ -598,3 +598,23 @@ test('claim treatment lookup returns only batch-linked billing and performed tre
   );
   assert.throws(() => f.store.getTreatmentsForClaims([]), /شناسه اسناد بیمه/);
 });
+
+
+test('activity record and receipt maximum are fetched by indexed identifier and aggregate', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [{ id: 'single-treatment', fileNumber: 1, dateJalali: '1405/05/01', serviceRole: 'performed' }],
+    payments: [
+      { id: 'pay-a', fileNumber: 1, receiptNumber: 10001, dateJalali: '1405/05/01', netAmount: 1000 },
+      { id: 'pay-b', fileNumber: 1, receiptNumber: 10003, dateJalali: '1405/05/02', netAmount: 2500 },
+    ],
+  });
+  assert.equal(f.store.getActivityRecord('treatments', 'single-treatment').id, 'single-treatment');
+  assert.equal(f.store.getActivityRecord('payments', 'pay-a').receiptNumber, 10001);
+  assert.equal(f.store.getActivityRecord('payments', 'missing'), null);
+  assert.equal(f.store.getMaximumReceiptNumber(), 10003);
+  assert.deepEqual(f.store.getPaymentSummary(), { recordCount: 2, netRevenue: 3500 });
+  assert.throws(() => f.store.getActivityRecord('patients', 'p-1'), /شناسه سابقه مالی/);
+});

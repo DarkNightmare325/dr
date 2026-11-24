@@ -564,6 +564,15 @@ class ClinicSqliteStore {
     };
   }
 
+  getActivityRecord(key, id) {
+    if (!['treatments', 'payments'].includes(key) || typeof id !== 'string' || !id.trim() || id.length > 128) {
+      throw new Error('شناسه سابقه مالی معتبر نیست.');
+    }
+    const table = key === 'treatments' ? 'treatments' : 'payments';
+    const row = this.db.prepare('SELECT payload_json FROM ' + table + ' WHERE record_id = ?').get(id);
+    return row ? JSON.parse(row.payload_json) : null;
+  }
+
   getMaximumReceiptNumber() {
     return this.db.prepare('SELECT COALESCE(MAX(receipt_number), 5000) AS value FROM payments').get().value;
   }

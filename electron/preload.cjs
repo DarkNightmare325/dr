@@ -39,6 +39,16 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت اقساط پرونده ناموفق بود.');
     return result.value;
   },
+  getActivityRecordSync: (key, id) => {
+    const result = ipcRenderer.sendSync('clinic-activity:get-record', { key, id });
+    if (!result || !result.ok) throw new Error(result?.error || 'خواندن سابقه مالی ناموفق بود.');
+    return result.value ?? null;
+  },
+  getMaximumReceiptNumberSync: () => {
+    const result = ipcRenderer.sendSync('clinic-accounting:get-maximum-receipt-number');
+    if (!result || !result.ok || !Number.isSafeInteger(result.value)) throw new Error(result?.error || 'دریافت شماره رسید بعدی ناموفق بود.');
+    return result.value;
+  },
   getItem: (key) => {
     const result = ipcRenderer.sendSync('clinic-storage:get', key);
     if (!result || !result.ok) throw new Error(result?.error || 'خواندن اطلاعات امن ناموفق بود.');
