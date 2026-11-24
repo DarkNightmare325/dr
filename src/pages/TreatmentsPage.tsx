@@ -233,6 +233,12 @@ export const TreatmentsPage: React.FC = () => {
       alert('ویرایش درمان انجام نشد؛ مجوزها یا اطلاعات واردشده را بررسی کنید.');
       return;
     }
+    setActivePatientTreatmentRows(previous => previous.map(item =>
+      item.id === editingTreatment.id ? { ...item, ...updates } : item
+    ));
+    setLatestClinicTreatments(previous => previous.map(item =>
+      item.id === editingTreatment.id ? { ...item, ...updates } : item
+    ));
     setEditingTreatment(null);
     alert('اطلاعات درمان با موفقیت اصلاح شد.');
   };
@@ -251,6 +257,8 @@ export const TreatmentsPage: React.FC = () => {
       alert('حذف درمان انجام نشد؛ ممکن است رکورد محافظت‌شده باشد یا مانده قابل تطبیق نباشد.');
       return;
     }
+    setActivePatientTreatmentRows(previous => previous.filter(item => item.id !== treatment.id));
+    setLatestClinicTreatments(previous => previous.filter(item => item.id !== treatment.id));
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
 
@@ -500,6 +508,14 @@ export const TreatmentsPage: React.FC = () => {
       alert(isCurrentWorkDayOpen ? 'ثبت درمان انجام نشد. مجوز ثبت درمان، انتخاب بیمه و اعتبار مبالغ را بررسی کنید.' : 'روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.');
       return;
     }
+    setLatestClinicTreatments(previous =>
+      [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)].slice(0, 10)
+    );
+    setActivePatientTreatmentRows(previous =>
+      activePatient && activePatient.fileNumber === createdTreatment.fileNumber
+        ? [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)]
+        : previous
+    );
     alert(isFreeByZeroFranchise
       ? 'فرانشیز این خدمت صفر انتخاب شد؛ خدمت به‌صورت آزاد ثبت شد، مبلغ آن از بیمار محاسبه می‌شود و در فهرست خدمات ارسالی به بیمه نمایش داده نخواهد شد.'
       : isInsuranceOnly

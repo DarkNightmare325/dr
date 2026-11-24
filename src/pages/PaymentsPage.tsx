@@ -48,6 +48,17 @@ export const PaymentsPage: React.FC = () => {
   } = useClinic();
 
   const [latestClinicPayments, setLatestClinicPayments] = useState<PaymentRecord[]>([]);
+  const addLatestClinicPayment = (record: PaymentRecord) => {
+    setLatestClinicPayments(previous =>
+      [record, ...previous.filter(item => item.id !== record.id)].slice(0, 10)
+    );
+  };
+  const updateLatestClinicPayment = (record: PaymentRecord) => {
+    setLatestClinicPayments(previous => previous.map(item => item.id === record.id ? record : item));
+  };
+  const removeLatestClinicPayment = (id: string) => {
+    setLatestClinicPayments(previous => previous.filter(item => item.id !== id));
+  };
   useEffect(() => {
     let active = true;
     getLatestPayments().then((rows) => {
@@ -295,6 +306,7 @@ export const PaymentsPage: React.FC = () => {
       alert('روز کاری بسته است؛ برای ثبت دریافت وجه ابتدا مدیر مطب باید روز کاری را بازگشایی کند.');
       return;
     }
+    addLatestClinicPayment(recorded);
     setPrintedReceipt(recorded);
     setCashAmount('');
     setCardAmount('');
@@ -375,7 +387,7 @@ export const PaymentsPage: React.FC = () => {
       alert('ایجاد طرح اقساط انجام نشد؛ مانده حساب و وضعیت روز کاری را بررسی کنید.');
       return;
     }
-    if (result.receipt) setPrintedReceipt(result.receipt);
+    if (result.receipt) { addLatestClinicPayment(result.receipt); setPrintedReceipt(result.receipt); }
     alert('برنامه اقساط با موفقیت ثبت شد.');
     setIsPlanModalOpen(false);
   };
@@ -418,6 +430,10 @@ export const PaymentsPage: React.FC = () => {
       alert('ویرایش رسید انجام نشد؛ مجوز، مبالغ و اطلاعات پرداخت را بررسی کنید.');
       return;
     }
+    updateLatestClinicPayment({ ...editingPayment, netAmount, grossAmount: netAmount + editingPayment.discount,
+      cashAmount, cardAmount, paymentMethod: editPaymentForm.paymentMethod.trim(),
+      trackingNumber: editPaymentForm.trackingNumber.trim(), dateJalali: editPaymentForm.dateJalali.trim(),
+      time: editPaymentForm.time.trim(), notes: editPaymentForm.notes.trim() });
     setEditingPayment(null);
     alert('رسید پرداخت با موفقیت اصلاح شد و تغییر مانده بیمار ثبت گردید.');
   };
@@ -443,6 +459,7 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
     setInstallmentReceiptRows(previous => previous.filter(item => item.id !== payment.id));
+    removeLatestClinicPayment(payment.id);
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
@@ -468,7 +485,10 @@ export const PaymentsPage: React.FC = () => {
 
   const payOrganizationDueItem = (item: (typeof organizationInstallmentDues)[number]['items'][number]) => {
     if (organizationDuePaymentMethod === 'cash') {
-      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash');
+      return payInstallment(item.planId, item.installmentId, item.remaining, 'cash', undefined, undefined, (receipt) => {
+        addLatestClinicPayment(receipt);
+        setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+      });
     }
     const channel = organizationDuePaymentMethod === 'bank'
       ? paymentChannelOptions.find((option) => /بانک|انتقال/i.test(option.label))?.label
@@ -483,7 +503,10 @@ export const PaymentsPage: React.FC = () => {
       alert('برای پرداخت غیرنقدی، شماره پیگیری یا شماره مرجع الزامی است.');
       return false;
     }
-    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim());
+    return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim(), (receipt) => {
+      addLatestClinicPayment(receipt);
+      setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+    });
   };
 
   const handleInstallmentPayment = (planId: string, installmentId: string, remaining: number) => {
@@ -503,7 +526,7 @@ export const PaymentsPage: React.FC = () => {
       alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
       return;
     }
-    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => { setPrintedReceipt(receipt); setInstallmentReceiptRows(previous => [receipt, ...previous]); });
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => { addLatestClinicPayment(receipt); setPrintedReceipt(receipt); setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]); });
     if (!success) {
       alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
       return;
