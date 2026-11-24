@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Calculator,
@@ -32,12 +32,17 @@ export const AccountingPage: React.FC = () => {
     activePatient,
     setActivePatient,
     searchPatient,
-    payments,
+    getLatestPayments,
+    queryPayments,
+    queryTreatments,
+    getPatientPayments,
+    getPatientTreatments,
+    getClaimTreatments,
+    getPaymentSummary,
     expenses,
     addExpense,
     patients,
     staffList,
-    treatments,
     claims,
     insuranceReceipts,
     doctorCommissionPayments,
@@ -80,6 +85,133 @@ export const AccountingPage: React.FC = () => {
   const [selectedPayrollStaffId, setSelectedPayrollStaffId] = useState<string | null>(null);
   const [payrollSubTab, setPayrollSubTab] = useState<'calculation' | 'slips'>('calculation');
 
+  const [latestAccountPayments, setLatestAccountPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState({ recordCount: 0, netRevenue: 0 });
+  const [patientLedgerTreatments, setPatientLedgerTreatments] = useState<import('../types').TreatmentRecord[]>([]);
+  const [patientLedgerPayments, setPatientLedgerPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [payrollDoctorTreatmentRows, setPayrollDoctorTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
+  const [payrollDoctorPaymentRows, setPayrollDoctorPaymentRows] = useState<import('../types').PaymentRecord[]>([]);
+  const [payrollEmployeePaymentRows, setPayrollEmployeePaymentRows] = useState<import('../types').PaymentRecord[]>([]);
+  const [claimLinkedTreatmentRows, setClaimLinkedTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
+  const [isExportingAccounting, setIsExportingAccounting] = useState(false);
+
+  const collectPages = async <T,>(
+    fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
+  ): Promise<T[]> => {
+    const rows: T[] = [];
+    let offset = 0;
+    let hasMore = true;
+    while (hasMore) {
+      const page = await fetchPage(offset);
+      rows.push(...page.records);
+      offset += page.records.length;
+      hasMore = page.hasMore;
+      if (page.records.length === 0) break;
+    }
+    return rows;
+  };
+
+  useEffect(() => {
+    let active = true;
+    getLatestPayments().then(rows => { if (active) setLatestAccountPayments(rows); })
+      .catch(error => { console.error('Could not load recent accounting payments:', error); if (active) setLatestAccountPayments([]); });
+    getPaymentSummary().then(summary => { if (active) setPaymentSummary(summary); })
+      .catch(error => { console.error('Could not load payment summary:', error); if (active) setPaymentSummary({ recordCount: 0, netRevenue: 0 }); });
+    return () => { active = false; };
+  }, [getLatestPayments, getPaymentSummary]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'patient_account') {
+      setPatientLedgerTreatments([]);
+      setPatientLedgerPayments([]);
+      return;
+    }
+    let active = true;
+    Promise.all([
+      collectPages(offset => getPatientTreatments(fileNumber, { limit: 200, offset })),
+      collectPages(offset => getPatientPayments(fileNumber, { limit: 200, offset })),
+    ]).then(([treatmentsForPatient, paymentsForPatient]) => {
+      if (!active) return;
+      setPatientLedgerTreatments(treatmentsForPatient);
+      setPatientLedgerPayments(paymentsForPatient);
+    }).catch(error => {
+      console.error('Could not load patient accounting ledger:', error);
+      if (active) { setPatientLedgerTreatments([]); setPatientLedgerPayments([]); }
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, getPatientTreatments, getPatientPayments]);
+
+  useEffect(() => {
+    const selectedStaff = staffList.find(person => person.id === selectedPayrollStaffId);
+    if (!selectedStaff || activeTab !== 'settlements') {
+      setPayrollDoctorTreatmentRows([]);
+      setPayrollDoctorPaymentRows([]);
+      setPayrollEmployeePaymentRows([]);
+      return;
+    }
+    let active = true;
+    const monthStart = commissionMonth + '/01';
+    const monthEnd = commissionMonth + '/31';
+    const start = toEnglishDigits(selectedStaff.startDateJalali || '').slice(0, 10);
+    const dateStart = /^\d{4}\/\d{2}\/\d{2}$/.test(start) ? start : monthStart;
+    const isDoctor = selectedStaff.role === 'doctor';
+    const tasks = [
+      isDoctor
+        ? collectPages(offset => queryTreatments({
+            doctorId: selectedStaff.id, dateStart, dateEnd: monthEnd, limit: 200, offset,
+          }))
+        : Promise.resolve([] as import('../types').TreatmentRecord[]),
+      isDoctor
+        ? collectPages(offset => queryPayments({
+            discountDoctorId: selectedStaff.id, discountCategory: 'doctor',
+            dateStart: monthStart, dateEnd: monthEnd, limit: 200, offset,
+          }))
+        : Promise.resolve([] as import('../types').PaymentRecord[]),
+      !isDoctor
+        ? collectPages(offset => queryPayments({
+            discountEmployeeId: selectedStaff.id, discountCategory: 'employee',
+            dateStart, dateEnd: monthEnd, limit: 200, offset,
+          }))
+        : Promise.resolve([] as import('../types').PaymentRecord[]),
+    ];
+    Promise.all(tasks).then(([doctorTreatments, doctorPayments, employeePayments]) => {
+      if (!active) return;
+      setPayrollDoctorTreatmentRows(doctorTreatments);
+      setPayrollDoctorPaymentRows(doctorPayments);
+      setPayrollEmployeePaymentRows(employeePayments);
+    }).catch(error => {
+      console.error('Could not load selected staff payroll source records:', error);
+      if (active) {
+        setPayrollDoctorTreatmentRows([]);
+        setPayrollDoctorPaymentRows([]);
+        setPayrollEmployeePaymentRows([]);
+      }
+    });
+    return () => { active = false; };
+  }, [activeTab, selectedPayrollStaffId, commissionMonth, staffList, queryTreatments, queryPayments]);
+
+  useEffect(() => {
+    if (activeTab !== 'claims' || !claims.length || !canViewInsuranceClaims) {
+      setClaimLinkedTreatmentRows([]);
+      return;
+    }
+    let active = true;
+    (async () => {
+      const rows: import('../types').TreatmentRecord[] = [];
+      const claimIds = claims.map(claim => claim.id);
+      for (let offset = 0; offset < claimIds.length && active; offset += 500) {
+        rows.push(...await getClaimTreatments(claimIds.slice(offset, offset + 500)));
+      }
+      if (active) setClaimLinkedTreatmentRows(rows);
+    })().catch(error => {
+      console.error('Could not load claim-linked treatment records:', error);
+      if (active) setClaimLinkedTreatmentRows([]);
+    });
+    return () => { active = false; };
+  }, [activeTab, claims, canViewInsuranceClaims, getClaimTreatments]);
+
+
   const [doctorPayrollDrafts, setDoctorPayrollDrafts] = useState<Record<string, string>>({});
   const [doctorPayrollMethods, setDoctorPayrollMethods] = useState<Record<string, string>>({});
   const [doctorPayrollPurposes, setDoctorPayrollPurposes] = useState<Record<string, string>>({});
@@ -111,7 +243,7 @@ export const AccountingPage: React.FC = () => {
   const canManagePayrollAdjustments = hasPermission(currentUser, 'manage_payroll_adjustments');
 
   // KPI Calculations
-  const totalRevenue = payments.reduce((s, p) => s + p.netAmount, 0) + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const totalRevenue = paymentSummary.netRevenue + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
   const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
@@ -183,11 +315,21 @@ export const AccountingPage: React.FC = () => {
     setExpenseDesc('');
   };
 
-  const handleExportAccounting = () => {
+  const handleExportAccounting = async () => {
+    setIsExportingAccounting(true);
+    let exportPayments: import('../types').PaymentRecord[] = [];
+    try {
+      exportPayments = await collectPages(offset => queryPayments({ limit: 200, offset }));
+    } catch (error) {
+      console.error('Could not load payment records for accounting export:', error);
+      alert('دریافت کامل پرداخت‌ها برای خروجی انجام نشد. لطفاً دوباره تلاش کنید.');
+      setIsExportingAccounting(false);
+      return;
+    }
     const cell = (value: unknown) => '"' + (value == null ? '' : String(value)).replace(/"/g, '""') + '"';
     const rows: unknown[][] = [
       ['نوع سند', 'شماره/شناسه', 'تاریخ', 'شماره پرونده', 'نام بیمار/طرف حساب', 'شرح', 'مبلغ (ریال)', 'روش پرداخت', 'ثبت‌کننده'],
-      ...payments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
+      ...exportPayments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
       ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
       ...insuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
       ...(canViewFinancialBalance ? patients.filter(patient => patient.isActive && patient.balance !== 0).map(patient => [
@@ -208,6 +350,7 @@ export const AccountingPage: React.FC = () => {
     anchor.download = 'clinic-accounting-' + getCurrentJalaliDate().replaceAll('/', '') + '.csv';
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setIsExportingAccounting(false);
   };
 
   // Debtor patients are exposed only to users with explicit balance visibility.
@@ -442,7 +585,7 @@ export const AccountingPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#30323E]/50">
-                  {payments.slice(0, 5).map((p) => (
+                  {latestAccountPayments.map((p) => (
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                       <td className="py-3 font-semibold text-[#F4F3F8]">{p.patientName}</td>
@@ -483,8 +626,8 @@ export const AccountingPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {treatments
-                  .filter((t) => t.fileNumber === activePatient.fileNumber && t.serviceRole !== 'insurance_claim')
+                {patientLedgerTreatments
+                  .filter((t) => t.serviceRole !== 'insurance_claim')
                   .map((t) => (
                     <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(t.dateJalali)}</td>
@@ -494,8 +637,7 @@ export const AccountingPage: React.FC = () => {
                       <td className="py-2.5 text-[#B9B8C8]">{t.doctorName}</td>
                     </tr>
                   ))}
-                {payments
-                  .filter((p) => p.fileNumber === activePatient.fileNumber)
+                {patientLedgerPayments
                   .map((p) => (
                     <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                       <td className="py-2.5 tabular-nums">{toPersianDigits(p.dateJalali)}</td>
@@ -628,7 +770,7 @@ export const AccountingPage: React.FC = () => {
               const baseRates=historicalSettings?.rates||currentRates;
               const settings=doctorSettingsDrafts[doctor.id]||{free:String(baseRates.free),franchise:String(baseRates.franchise),insurance:String(baseRates.insurance),basis:historicalSettings?.insuranceBasis||doctor.insuranceCommissionBasis||'receipts',freeSchedule:historicalSettings?.schedules.free||doctor.doctorCommissionSchedules?.free||'monthly',franchiseSchedule:historicalSettings?.schedules.franchise||doctor.doctorCommissionSchedules?.franchise||'monthly',insuranceSchedule:historicalSettings?.schedules.insurance||doctor.doctorCommissionSchedules?.insurance||'quarterly'};
               const [year,mon]=commissionMonth.split('/').map(Number);const quarter=year+'-Q'+Math.ceil(mon/3);
-              const monthRows=treatments.filter((t)=>t.doctorId===doctor.id&&t.serviceRole!=='insurance_claim'&&isJalaliMonth(t.dateJalali,commissionMonth));
+              const monthRows=payrollDoctorTreatmentRows.filter((t)=>t.doctorId===doctor.id&&t.serviceRole!=='insurance_claim'&&isJalaliMonth(t.dateJalali,commissionMonth));
               const freeRows=monthRows.filter((t)=>!t.insurerId&&!t.franchiseAmount&&!t.insuranceShare);
               const franchiseRows=monthRows.filter((t)=>(t.franchiseAmount||0)>0);
               const insuranceRows=monthRows.filter((t)=>(t.insuranceShare||0)>0);
@@ -646,14 +788,14 @@ export const AccountingPage: React.FC = () => {
                 const history=[...(doctor.doctorCommissionRateHistory||[])].filter((entry)=>entry.effectiveFrom<=key).sort((left,right)=>left.effectiveFrom.localeCompare(right.effectiveFrom)).at(-1);
                 const monthRates=key===commissionMonth?{free:Number(settings.free),franchise:Number(settings.franchise),insurance:Number(settings.insurance)}:history?.rates||currentRates;
                 const basis=key===commissionMonth?settings.basis:history?.insuranceBasis||doctor.insuranceCommissionBasis||'receipts';
-                const rows=treatments.filter((t)=>t.doctorId===doctor.id&&t.serviceRole!=='insurance_claim'&&isJalaliMonth(t.dateJalali,key));
+                const rows=payrollDoctorTreatmentRows.filter((t)=>t.doctorId===doctor.id&&t.serviceRole!=='insurance_claim'&&isJalaliMonth(t.dateJalali,key));
                 const free=rows.filter((t)=>!t.insurerId&&!t.franchiseAmount&&!t.insuranceShare);
                 const franchise=rows.filter((t)=>(t.franchiseAmount||0)>0);
                 const insured=rows.filter((t)=>(t.insuranceShare||0)>0);
                 const freeBaseMonth=free.reduce((s,t)=>s+(t.grossAmount||t.patientShare||0),0);
                 const franchiseBaseMonth=franchise.reduce((s,t)=>s+(t.franchiseAmount||0),0);
                 const insuranceBaseMonth=basis==='receipts'?insuranceReceipts.filter((r)=>r.doctorId===doctor.id&&isJalaliMonth(r.dateJalali,key)).reduce((s,r)=>s+r.amount,0):insured.reduce((s,t)=>s+(t.insuranceShare||0),0);
-                const insuranceWriteOffMonth=basis==='receipts'?claims.filter((claim)=>claim.managerDecision==='discount'&&claim.rejectedAmount>0&&treatments.some((t)=>t.id===claim.treatmentId&&t.doctorId===doctor.id)&&isJalaliMonth(claim.decisionDateJalali||treatments.find((t)=>t.id===claim.treatmentId)?.dateJalali||'',key)).reduce((sum,claim)=>sum+claim.rejectedAmount,0):0;
+                const insuranceWriteOffMonth=basis==='receipts'?claims.filter((claim)=>claim.managerDecision==='discount'&&claim.rejectedAmount>0&&payrollDoctorTreatmentRows.some((t)=>t.id===claim.treatmentId)&&isJalaliMonth(claim.decisionDateJalali||payrollDoctorTreatmentRows.find((t)=>t.id===claim.treatmentId)?.dateJalali||'',key)).reduce((sum,claim)=>sum+claim.rejectedAmount,0):0;
                 accruedToDate.free+=Math.max(0,Math.round(freeBaseMonth*monthRates.free/100)-free.reduce((s,t)=>s+(t.discount||0),0));
                 accruedToDate.franchise+=Math.max(0,Math.round(franchiseBaseMonth*monthRates.franchise/100)-franchise.reduce((s,t)=>s+(t.discount||0),0));
                 accruedToDate.insurance+=Math.round(insuranceBaseMonth*monthRates.insurance/100)-insured.reduce((s,t)=>s+(t.discount||0),0)-insuranceWriteOffMonth;
@@ -708,7 +850,7 @@ export const AccountingPage: React.FC = () => {
               const adjustments=(person.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(commissionMonth));
               const additions=adjustments.filter((item)=>item.direction==='addition').reduce((sum,item)=>sum+item.amount,0);
               const deductions=adjustments.filter((item)=>item.direction==='deduction'&&item.deductFromSalary).reduce((sum,item)=>sum+item.amount,0);
-              const employeeDiscounts=payments.filter((payment)=>payment.discountCategory==='employee'&&payment.discountEmployeeId===person.id&&payment.discountDeductFromSalary&&toEnglishDigits(payment.dateJalali).startsWith(commissionMonth)).reduce((sum,payment)=>sum+payment.discount,0);
+              const employeeDiscounts=payrollEmployeePaymentRows.filter((payment)=>payment.discountCategory==='employee'&&payment.discountDeductFromSalary).reduce((sum,payment)=>sum+payment.discount,0);
               const net=Math.max(0,base+additions-deductions-employeeDiscounts);
               const startKey=toEnglishDigits(person.startDateJalali).slice(0,7);
               const monthOrdinal=(key:string)=>{const [y,m]=key.split('/').map(Number);return y*12+m-1;};
@@ -726,7 +868,7 @@ export const AccountingPage: React.FC = () => {
                 const monthlyAdjustments=(person.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(key));
                 const monthlyAdditions=monthlyAdjustments.filter((item)=>item.direction==='addition').reduce((sum,item)=>sum+item.amount,0);
                 const monthlyDeductions=monthlyAdjustments.filter((item)=>item.direction==='deduction'&&item.deductFromSalary).reduce((sum,item)=>sum+item.amount,0);
-                const monthlyDiscounts=payments.filter((payment)=>payment.discountCategory==='employee'&&payment.discountEmployeeId===person.id&&payment.discountDeductFromSalary&&toEnglishDigits(payment.dateJalali).startsWith(key)).reduce((sum,payment)=>sum+payment.discount,0);
+                const monthlyDiscounts=payrollEmployeePaymentRows.filter((payment)=>payment.discountCategory==='employee'&&payment.discountDeductFromSalary&&toEnglishDigits(payment.dateJalali).startsWith(key)).reduce((sum,payment)=>sum+payment.discount,0);
                 earnedToDate+=Math.max(0,monthlyBase+monthlyAdditions-monthlyDeductions-monthlyDiscounts);
               }
               const allPaid=(person.payrollPayments||[]).filter((item)=>item.periodKey<=commissionMonth).reduce((sum,item)=>sum+item.amount,0);
@@ -734,7 +876,7 @@ export const AccountingPage: React.FC = () => {
               const remaining=Math.max(0,earnedToDate-allPaid);
               const carryForward=Math.max(0,earnedToDate-net-allPaid+paid);
               const pay=()=>{const amount=parseRialInput(staffPayrollDrafts[person.id]||'');const method=staffPayrollMethods[person.id]||commissionPaymentMethods[0]||'';const purpose=(staffPayrollPurposes[person.id]||'پرداخت حقوق').trim();if(amount<=0||amount>remaining||!method||!purpose){alert('مبلغ باید مثبت و حداکثر برابر مانده حقوق باشد و روش و شرح پرداخت انتخاب شود.');return;}if(!addStaffPayrollPayment(person.id,commissionMonth,amount,method,purpose)){alert('ثبت پرداخت حقوق انجام نشد؛ ترتیب ماه‌ها و مجوز را بررسی کنید.');return;}setStaffPayrollDrafts((p)=>({...p,[person.id]:''}));setStaffPayrollPurposes((p)=>({...p,[person.id]:''}));};
-              return <div key={person.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><b className="text-sm text-[#F4F3F8]">{person.fullName}</b><span className="text-xs text-[#85869A]">حقوق ماه: {formatRial(net)} · پرداخت این ماه: {formatRial(paid)} · مانده انتقالی: {formatRial(carryForward)} · مانده کل: {formatRial(remaining)} ریال</span></div><div className="text-[11px] text-[#85869A]">شیفت: {toPersianDigits(units)} · ساعت کار: {toPersianDigits(hours.toFixed(1))} · اضافه‌کاری: {toPersianDigits(overtime)} · اقلام افزایشی: {formatRial(additions)} · کسورات: {formatRial(deductions)}</div>{canManageStaffPayroll&&<div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2"><input value={staffPayrollDrafts[person.id]||''} onChange={(e)=>setStaffPayrollDrafts((p)=>({...p,[person.id]:formatCurrencyWithCommas(e.target.value)}))} placeholder="مبلغ پرداخت (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><select value={staffPayrollMethods[person.id]||commissionPaymentMethods[0]||''} onChange={(e)=>setStaffPayrollMethods((p)=>({...p,[person.id]:e.target.value}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">{commissionPaymentMethods.map((method)=><option key={method} value={method}>{method}</option>)}</select><input value={staffPayrollPurposes[person.id]||''} onChange={(e)=>setStaffPayrollPurposes((p)=>({...p,[person.id]:e.target.value}))} placeholder="شرح پرداخت" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><button type="button" onClick={pay} disabled={remaining<=0} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button></div>}<div className="text-[11px] text-[#B9B8C8]">{(person.payrollPayments||[]).filter((item)=>item.periodKey===commissionMonth).map((item)=>toPersianDigits(item.paidAtJalali)+' · '+formatRial(item.amount)+' ریال · '+item.method+' · '+(item.note||'')).join(' | ')||'پرداختی برای این ماه ثبت نشده است.'}</div><div className="border-t border-[#3D4050] pt-2 text-[11px] text-[#B9B8C8]">{adjustments.map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.category==='fine'?'جریمه':item.category==='bonus'?'تشویقی':item.category==='personal_service'?'خدمت شخصی':item.category==='family_service'?'خدمت خانواده':'سایر'} · {item.reason} · {formatRial(item.amount)} ریال</p>)}{payments.filter((payment)=>payment.discountCategory==='employee'&&payment.discountEmployeeId===person.id&&toEnglishDigits(payment.dateJalali).startsWith(commissionMonth)).map((payment)=><p key={payment.id}>{toPersianDigits(payment.dateJalali)} · تخفیف {payment.patientName} · {payment.discountReason||'تخفیف کارکنان'} · {formatRial(payment.discount)} ریال</p>)}</div></div>;
+              return <div key={person.id} className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><b className="text-sm text-[#F4F3F8]">{person.fullName}</b><span className="text-xs text-[#85869A]">حقوق ماه: {formatRial(net)} · پرداخت این ماه: {formatRial(paid)} · مانده انتقالی: {formatRial(carryForward)} · مانده کل: {formatRial(remaining)} ریال</span></div><div className="text-[11px] text-[#85869A]">شیفت: {toPersianDigits(units)} · ساعت کار: {toPersianDigits(hours.toFixed(1))} · اضافه‌کاری: {toPersianDigits(overtime)} · اقلام افزایشی: {formatRial(additions)} · کسورات: {formatRial(deductions)}</div>{canManageStaffPayroll&&<div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2"><input value={staffPayrollDrafts[person.id]||''} onChange={(e)=>setStaffPayrollDrafts((p)=>({...p,[person.id]:formatCurrencyWithCommas(e.target.value)}))} placeholder="مبلغ پرداخت (ریال)" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><select value={staffPayrollMethods[person.id]||commissionPaymentMethods[0]||''} onChange={(e)=>setStaffPayrollMethods((p)=>({...p,[person.id]:e.target.value}))} className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]">{commissionPaymentMethods.map((method)=><option key={method} value={method}>{method}</option>)}</select><input value={staffPayrollPurposes[person.id]||''} onChange={(e)=>setStaffPayrollPurposes((p)=>({...p,[person.id]:e.target.value}))} placeholder="شرح پرداخت" className="h-9 rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8]"/><button type="button" onClick={pay} disabled={remaining<=0} className="h-9 rounded-lg bg-[#2EC4A6] px-3 text-xs font-bold text-[#171821] disabled:opacity-40">ثبت پرداخت</button></div>}<div className="text-[11px] text-[#B9B8C8]">{(person.payrollPayments||[]).filter((item)=>item.periodKey===commissionMonth).map((item)=>toPersianDigits(item.paidAtJalali)+' · '+formatRial(item.amount)+' ریال · '+item.method+' · '+(item.note||'')).join(' | ')||'پرداختی برای این ماه ثبت نشده است.'}</div><div className="border-t border-[#3D4050] pt-2 text-[11px] text-[#B9B8C8]">{adjustments.map((item)=><p key={item.id}>{toPersianDigits(item.dateJalali)} · {item.category==='fine'?'جریمه':item.category==='bonus'?'تشویقی':item.category==='personal_service'?'خدمت شخصی':item.category==='family_service'?'خدمت خانواده':'سایر'} · {item.reason} · {formatRial(item.amount)} ریال</p>)}{payrollEmployeePaymentRows.filter((payment)=>payment.discountCategory==='employee'&&toEnglishDigits(payment.dateJalali).startsWith(commissionMonth)).map((payment)=><p key={payment.id}>{toPersianDigits(payment.dateJalali)} · تخفیف {payment.patientName} · {payment.discountReason||'تخفیف کارکنان'} · {formatRial(payment.discount)} ریال</p>)}</div></div>;
             })}
           </section>
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5"><h4 className="mb-3 text-sm font-bold text-[#F4F3F8]">دفتر پرداخت پزشکان</h4><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-right text-xs"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2">پزشک</th><th>ماه فیش</th><th>تاریخ واقعی</th><th>مبلغ</th><th>روش</th><th>شرح</th></tr></thead><tbody>{doctorPayrollPayments.map((p)=><tr key={p.id} className="border-b border-[#30323E]"><td>{p.doctorName}</td><td>{toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali)}</td><td>{formatRial(p.allocations.reduce((s,x)=>s+x.amount,0))}</td><td>{p.method}</td><td>{p.purpose}</td></tr>)}{doctorCommissionPayments.map((p)=><tr key={'legacy-'+p.id} className="border-b border-[#30323E] text-[#85869A]"><td>{p.doctorName}</td><td>{p.periodType==='patient_month'?toPersianDigits(p.periodKey):'فصلی · '+toPersianDigits(p.periodKey)}</td><td>{toPersianDigits(p.paidAtJalali.split(' - ')[0]||p.paidAtJalali)}</td><td>{formatRial(p.amount)}</td><td>{p.method||'—'}</td><td>{p.note||'سوابق پرداخت قدیمی'}</td></tr>)}</tbody></table></div></section>
@@ -883,7 +1025,7 @@ export const AccountingPage: React.FC = () => {
                 {[...claims].sort((a,b)=>toEnglishDigits(b.submissionDateJalali || b.letterOfIntroDateJalali || '').localeCompare(toEnglishDigits(a.submissionDateJalali || a.letterOfIntroDateJalali || ''))).map((claim)=>{
                   const received=insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0);
                   const outstanding=getClaimInsuranceOutstanding(claim,insuranceReceipts);
-                  const treatment=treatments.find((item)=>item.id===claim.treatmentId);
+                  const treatment=claimLinkedTreatmentRows.find((item)=>item.id===claim.treatmentId);
                   const claimStatus=claim.isClosed
                     ? (outstanding>0?'مختومه با مانده وصول‌نشده':'مختومه و تسویه‌شده')
                     : claim.submissionStatus!=='submitted'?'ارسال‌نشده'
