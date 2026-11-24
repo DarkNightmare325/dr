@@ -397,6 +397,8 @@ export const PaymentsPage: React.FC = () => {
   };
 
   const clinicPayments = filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+  // Payments are prepended when recorded, so the first ten are the most recent.
+  const latestClinicPayments = clinicPayments.slice(0, 10);
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
@@ -1062,7 +1064,7 @@ export const PaymentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
-              {clinicPayments.map((p) => (
+              {latestClinicPayments.map((p) => (
                 <tr key={p.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(p.receiptNumber)}</td>
                   <td className="py-3 tabular-nums">{toPersianDigits(p.dateJalali)} - {toPersianDigits(p.time)}</td>

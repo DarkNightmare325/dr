@@ -473,6 +473,8 @@ export const TreatmentsPage: React.FC = () => {
     : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
     .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
   const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
+  // Clinic overview is intentionally limited; a selected patient's full history remains available.
+  const visibleTreatmentHistory = activePatient ? patientTreatments : patientTreatments.slice(0, 10);
 
   return (
     <div className="space-y-4">
@@ -1042,7 +1044,7 @@ export const TreatmentsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#30323E]/50">
-              {patientTreatments.map((t) => (
+              {visibleTreatmentHistory.map((t) => (
                 <tr key={t.id} className="hover:bg-[#2B2D39]/40">
                   <td className="py-3 font-medium tabular-nums">{toPersianDigits(t.dateJalali)} - {toPersianDigits(t.time)}</td>
                   <td className="py-3 font-semibold text-[#F4F3F8]">
