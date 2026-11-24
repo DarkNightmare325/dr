@@ -56,7 +56,7 @@ test('schema v4 refuses to label an unmarked non-empty ledger and preserves ever
   const raw = new Database(f.databasePath);
   try {
     raw.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
-    raw.exec('PRAGMA key = "x\\'' + f.key.toString('hex') + '\\'";');
+    raw.exec('PRAGMA key = "x\'' + f.key.toString('hex') + '\'";');
     const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
     assert.equal(tariff.contractPrice, 900);
     assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }]);
