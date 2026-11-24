@@ -727,6 +727,74 @@ ipcMain.handle('clinic-patient:get-payments', (event, request = {}) => {
   }
 });
 
+
+ipcMain.handle('clinic-activity:query-treatments', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canRead = manager || permissions.has('view_treatments') ||
+      permissions.has('edit_treatments') || permissions.has('delete_treatments');
+    if (!hasKeyPermission(session, 'treatments', 'read') || !canRead) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const canViewAll = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
+    const today = getCurrentJalaliDateTehran();
+    const options = { ...request };
+    if (!canViewAll) {
+      options.dateStart = today;
+      options.dateEnd = today;
+    }
+    const page = store.getTreatmentsByFilter({
+      ...options,
+      excludeHidden: !(manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'))),
+      excludeInsuranceOnly: !(manager || permissions.has('view_insurance_only_treatments')),
+      excludeInsuranceClaim: true,
+    });
+    return {
+      ok: true,
+      value: sanitizeTreatmentList(JSON.stringify(page.rows), session, today),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-activity:query-payments', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canViewAll = manager || permissions.has('view_all_payments') || permissions.has('view_accounting');
+    const canViewPayroll = [
+      'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
+      'edit_payroll', 'approve_payroll', 'settle_doctors',
+    ].some(permission => permissions.has(permission));
+    const canRead = canViewAll || permissions.has('view_payments') ||
+      permissions.has('access_payments_page') || canViewPayroll;
+    if (!hasKeyPermission(session, 'payments', 'read') || !canRead) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const today = getCurrentJalaliDateTehran();
+    const options = { ...request };
+    if (!canViewAll && !canViewPayroll) {
+      options.dateStart = today;
+      options.dateEnd = today;
+    }
+    const page = store.getPaymentsByFilter(options);
+    return {
+      ok: true,
+      value: sanitizePaymentList(JSON.stringify(page.rows), session, today),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
   if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }
