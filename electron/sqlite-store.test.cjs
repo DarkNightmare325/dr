@@ -739,3 +739,23 @@ test('referral insurance cap context only returns claims and treatments for the 
   assert.deepEqual(context.claims.map(row => row.id), ['claim-1']);
   assert.deepEqual(context.treatments.map(row => row.id).sort(), ['billing-1', 'performed-1']);
 });
+
+
+test('doctor commission SQL aggregates Jalali dates stored with Persian digits as well as Latin digits', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [
+      { id: 'jalali-en', fileNumber: 1, dateJalali: '1405/06/02', doctorId: 'doc-1', patientShare: 1000, discount: 0, serviceRole: 'performed' },
+      { id: 'jalali-fa', fileNumber: 1, dateJalali: '۱۴۰۵/۰۶/۰۳', doctorId: 'doc-1', patientShare: 2000, discount: 0, serviceRole: 'performed' },
+    ],
+    payments: [
+      { id: 'disc-en', fileNumber: 1, receiptNumber: 15001, dateJalali: '1405/06/02', discount: 100, discountDoctorId: 'doc-1', discountCategory: 'doctor' },
+      { id: 'disc-fa', fileNumber: 1, receiptNumber: 15002, dateJalali: '۱۴۰۵/۰۶/۰۳', discount: 200, discountDoctorId: 'doc-1', discountCategory: 'doctor' },
+    ],
+  });
+  assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
+    commissionBase: 3000, doctorDiscountTotal: 300,
+  });
+});

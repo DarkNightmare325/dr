@@ -623,12 +623,17 @@ class ClinicSqliteStore {
         typeof month !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(month)) {
       throw new Error('شناسه پزشک یا ماه محاسبه کارانه معتبر نیست.');
     }
+    const starts = jalaliDateVariants(month + '/01');
+    const ends = jalaliDateVariants(month + '/31');
+    const rangeClause = '(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')';
+    const rangeParams = [];
+    starts.forEach((start, index) => rangeParams.push(start, ends[index]));
     const treatment = this.db.prepare(
-      "SELECT COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscount'), 0) = 1 THEN CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER) ELSE MAX(0, CAST(COALESCE(json_extract(payload_json, '$.patientShare'), 0) AS INTEGER) - CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)) END), 0) AS commission_base FROM treatments WHERE json_extract(payload_json, '$.doctorId') = ? AND date_jalali >= ? AND date_jalali <= ? AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' AND COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1"
-    ).get(doctorId, month + '/01', month + '/31');
+      "SELECT COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscount'), 0) = 1 THEN CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER) ELSE MAX(0, CAST(COALESCE(json_extract(payload_json, '$.patientShare'), 0) AS INTEGER) - CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)) END), 0) AS commission_base FROM treatments WHERE json_extract(payload_json, '$.doctorId') = ? AND " + rangeClause + " AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' AND COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1"
+    ).get(doctorId, ...rangeParams);
     const payment = this.db.prepare(
-      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS doctor_discount FROM payments WHERE date_jalali >= ? AND date_jalali <= ? AND json_extract(payload_json, '$.discountDoctorId') = ? AND CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) > 0 AND (json_extract(payload_json, '$.discountCategory') = 'doctor' OR json_extract(payload_json, '$.discountCategory') IS NULL)"
-    ).get(month + '/01', month + '/31', doctorId);
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS doctor_discount FROM payments WHERE " + rangeClause + " AND json_extract(payload_json, '$.discountDoctorId') = ? AND CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) > 0 AND (json_extract(payload_json, '$.discountCategory') = 'doctor' OR json_extract(payload_json, '$.discountCategory') IS NULL)"
+    ).get(...rangeParams, doctorId);
     return { commissionBase: treatment.commission_base, doctorDiscountTotal: payment.doctor_discount };
   }
 
