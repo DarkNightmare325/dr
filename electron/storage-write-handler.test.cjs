@@ -944,7 +944,8 @@ test('new claim paired with an activity patch validates only the linked treatmen
   };
   const store = createFakeStore({
     users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
-    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true,
+      referralLetters: [{ id: 'ref-1', insurerId: 'insurer-1', number: 'REF-1', dateJalali: today }] }],
     insurers: [{ id: 'insurer-1', name: 'بیمه' }],
     treatments: [], payments: [], claims: [], insurance_receipts: [], installment_plans: [], audit: [],
   });
