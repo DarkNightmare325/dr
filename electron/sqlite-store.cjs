@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -285,6 +285,14 @@ function applySchemaV8(db) {
   db.exec("CREATE INDEX IF NOT EXISTS idx_treatments_tariff_lookup ON treatments(json_extract(payload_json, '$.performedTariffId'), json_extract(payload_json, '$.serviceCode'), json_extract(payload_json, '$.tariffVersion'), json_extract(payload_json, '$.insurerId'))");
 }
 
+function applySchemaV9(db) {
+  db.exec([
+    "CREATE INDEX IF NOT EXISTS idx_claims_patient_insurer_referral ON claims(patient_file_number, insurer_id, json_extract(payload_json, '$.referralLetterId'), ordinal)",
+    "CREATE INDEX IF NOT EXISTS idx_claims_patient_insurer_letter_fallback ON claims(patient_file_number, insurer_id, json_extract(payload_json, '$.letterOfIntroNumber'), json_extract(payload_json, '$.letterOfIntroDateJalali'), ordinal)",
+    "CREATE INDEX IF NOT EXISTS idx_payments_receipt_number ON payments(receipt_number)",
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -294,6 +302,7 @@ const MIGRATIONS = Object.freeze([
   { version: 6, up: applySchemaV6 },
   { version: 7, up: applySchemaV7 },
   { version: 8, up: applySchemaV8 },
+  { version: 9, up: applySchemaV9 },
 ]);
 
 function createSchema(db) {
