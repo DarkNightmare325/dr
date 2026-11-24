@@ -746,7 +746,7 @@ ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
     const { store, session } = requireStorage(event);
     const canReadClaimTreatmentDetails = session.role === 'manager' ||
       ['view_insurance', 'submit_insurance_claims', 'approve_insurance',
-        'receive_insurance_payments', 'view_accounting'].some(permission => permissions.has(permission));
+        'receive_insurance_payments'].some(permission => permissions.has(permission));
     if (!canReadClaimTreatmentDetails || !hasKeyPermission(session, 'claims', 'read')) {
       return { ok: true, value: '[]' };
     }
@@ -881,7 +881,7 @@ ipcMain.on('clinic-insurance:get-claim-treatment', (event, claimId) => {
     const { store, session } = requireStorage(event);
     const canReadClaimTreatmentDetails = session.role === 'manager' ||
       ['view_insurance', 'submit_insurance_claims', 'approve_insurance',
-        'receive_insurance_payments', 'view_accounting'].some(permission => session.permissions.includes(permission));
+        'receive_insurance_payments'].some(permission => session.permissions.includes(permission));
     if (!canReadClaimTreatmentDetails || !hasKeyPermission(session, 'claims', 'read')) {
       event.returnValue = { ok: true, value: null };
       return;
@@ -969,7 +969,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
       activeSession,
       (activeSession.role !== 'manager' &&
         activeSession.permissions.includes('create_treatments') &&
-        !['view_insurance', 'submit_insurance_claims', 'approve_insurance'].some(permission => activeSession.permissions.includes(permission)))
+        !['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments'].some(permission => activeSession.permissions.includes(permission)))
         ? JSON.stringify(clinicStore.getClaimExpectedInsuranceAmounts())
         : '[]'
     ) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
