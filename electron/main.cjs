@@ -836,6 +836,58 @@ ipcMain.handle('clinic-activity:query-payments', (event, request = {}) => {
 });
 
 
+
+ipcMain.on('clinic-workday:get-daily-activity-summary', (event, dateJalali) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const allowed = session.role === 'manager' ||
+      (session.permissions.includes('close_workday') && session.permissions.includes('view_accounting'));
+    if (!allowed) throw new Error('مجوز دریافت خلاصه مالی روز کاری وجود ندارد.');
+    event.returnValue = { ok: true, value: store.getDailyActivitySummary(dateJalali) };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-payroll:get-doctor-patient-commission-totals', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (session.role !== 'manager' && !session.permissions.includes('settle_doctors')) {
+      throw new Error('مجوز محاسبه کارانه پزشک وجود ندارد.');
+    }
+    event.returnValue = { ok: true, value: store.getDoctorPatientCommissionTotals(request.doctorId, request.month) };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-tariffs:has-treatment-history', (event, tariff) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (session.role !== 'manager' &&
+        !['edit_tariffs', 'manage_tariffs', 'delete_tariffs'].some(permission => session.permissions.includes(permission))) {
+      throw new Error('مجوز بررسی سوابق نسخه تعرفه وجود ندارد.');
+    }
+    event.returnValue = { ok: true, value: store.hasTreatmentUsingTariff(tariff) };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-insurance:get-claim-treatment', (event, claimId) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'claims', 'read')) {
+      event.returnValue = { ok: true, value: null };
+      return;
+    }
+    const rows = store.getTreatmentsForClaims([claimId]);
+    event.returnValue = { ok: true, value: rows.find(row => row.serviceRole !== 'insurance_claim') || rows[0] || null };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
 ipcMain.on('clinic-activity:get-record', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);

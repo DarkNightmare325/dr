@@ -39,6 +39,26 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت اقساط پرونده ناموفق بود.');
     return result.value;
   },
+  getDailyActivitySummarySync: (dateJalali) => {
+    const result = ipcRenderer.sendSync('clinic-workday:get-daily-activity-summary', dateJalali);
+    if (!result || !result.ok) throw new Error(result?.error || 'دریافت خلاصه روز کاری ناموفق بود.');
+    return result.value;
+  },
+  getDoctorPatientCommissionTotalsSync: (doctorId, month) => {
+    const result = ipcRenderer.sendSync('clinic-payroll:get-doctor-patient-commission-totals', { doctorId, month });
+    if (!result || !result.ok) throw new Error(result?.error || 'محاسبه مبنای کارانه پزشک ناموفق بود.');
+    return result.value;
+  },
+  hasTreatmentUsingTariffSync: (tariff) => {
+    const result = ipcRenderer.sendSync('clinic-tariffs:has-treatment-history', tariff);
+    if (!result || !result.ok) throw new Error(result?.error || 'بررسی سوابق تعرفه ناموفق بود.');
+    return result.value === true;
+  },
+  getClaimTreatmentSync: (claimId) => {
+    const result = ipcRenderer.sendSync('clinic-insurance:get-claim-treatment', claimId);
+    if (!result || !result.ok) throw new Error(result?.error || 'دریافت درمان مرتبط با مطالبه ناموفق بود.');
+    return result.value ?? null;
+  },
   getActivityRecordSync: (key, id) => {
     const result = ipcRenderer.sendSync('clinic-activity:get-record', { key, id });
     if (!result || !result.ok) throw new Error(result?.error || 'خواندن سابقه مالی ناموفق بود.');
