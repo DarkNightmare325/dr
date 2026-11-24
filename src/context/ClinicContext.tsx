@@ -707,14 +707,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setTransientInstallmentPlans(installmentPlansStateRef.current.map(plan => numbers.has(plan.id)
         ? { ...plan, planNumber: numbers.get(plan.id)! }
         : plan));
-      setPayments(previous => previous.map(payment => {
-        const assignedNumber = payment.installmentPaymentKind === 'downpayment' && payment.installmentPlanId
-          ? numbers.get(payment.installmentPlanId)
-          : undefined;
-        return assignedNumber === undefined
-          ? payment
-          : { ...payment, notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber };
-      }));
+      setPayments(previous => {
+        const applyNumber = (payment: PaymentRecord): PaymentRecord => {
+          const assignedNumber = payment.installmentPaymentKind === 'downpayment' && payment.installmentPlanId
+            ? numbers.get(payment.installmentPlanId)
+            : undefined;
+          return assignedNumber === undefined
+            ? payment
+            : { ...payment, notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber };
+        };
+        const updated = previous.map(applyNumber);
+        activityCacheRef.current.payments = activityCacheRef.current.payments.map(applyNumber);
+        return updated;
+      });
     };
     window.addEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
     return () => window.removeEventListener('clinic-installment-plan-numbers', applyAuthoritativePlanNumbers);
@@ -4038,16 +4043,17 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const serialized = await window.clinicStorage.getLatestTreatments();
       return parseStoredValue<TreatmentRecord[]>(serialized, [], 'latest_treatments');
     }
+    const cachedTreatments = activityCacheRef.current.treatments;
     const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
     return (canViewAll
-      ? treatments
-      : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+      ? cachedTreatments
+      : filterClinicActivityForUser(currentUser, cachedTreatments, 'view_all_treatments', getCurrentJalaliDate()))
       .filter(record => (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) &&
         (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
         record.serviceRole !== 'insurance_claim')
       .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record)
       .slice(0, 10);
-  }, [currentUser, treatments]);
+  }, [currentUser]);
 
 
   const getPaymentSummary = useCallback(async (): Promise<{ recordCount: number; netRevenue: number }> => {
@@ -4065,12 +4071,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const serialized = await window.clinicStorage.getLatestPayments();
       return parseStoredValue<PaymentRecord[]>(serialized, [], 'latest_payments');
     }
+    const cachedPayments = activityCacheRef.current.payments;
     const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
     const visible = canViewAll
-      ? payments
-      : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+      ? cachedPayments
+      : filterClinicActivityForUser(currentUser, cachedPayments, 'view_all_payments', getCurrentJalaliDate());
     return projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate()).slice(0, 10);
-  }, [currentUser, payments]);
+  }, [currentUser]);
 
 
   const queryTreatments = useCallback(async (
@@ -4122,10 +4129,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const ids = new Set(claimIds);
     const relevantClaims = claims.filter(claim => ids.has(claim.id));
     const treatmentIds = new Set(relevantClaims.map(claim => claim.treatmentId));
-    const billingRows = treatments.filter(treatment => treatmentIds.has(treatment.id));
+    const cachedTreatments = activityCacheRef.current.treatments;
+    const billingRows = cachedTreatments.filter(treatment => treatmentIds.has(treatment.id));
     const parentIds = new Set(billingRows.map(row => row.parentTreatmentId).filter((id): id is string => Boolean(id)));
-    return treatments.filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
-  }, [claims, treatments]);
+    return cachedTreatments.filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
+  }, [claims]);
 
   const getPatientTreatments = useCallback(async (
     fileNumber: number,
@@ -4138,8 +4146,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cachePatientActivityRows('treatments', fileNumber, records);
       return { records, total: result.total, hasMore: result.hasMore };
     }
+    const cachedTreatments = activityCacheRef.current.treatments;
     const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
-    const visible = (canViewAll ? treatments : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+    const visible = (canViewAll ? cachedTreatments : filterClinicActivityForUser(currentUser, cachedTreatments, 'view_all_treatments', getCurrentJalaliDate()))
       .filter(record => record.fileNumber === fileNumber &&
         (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
         (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
@@ -4150,7 +4159,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const records = visible.slice(offset, offset + limit);
     cachePatientActivityRows('treatments', fileNumber, records);
     return { records, total: visible.length, hasMore: offset + limit < visible.length };
-  }, [currentUser, treatments]);
+  }, [currentUser]);
 
   const getPatientPayments = useCallback(async (
     fileNumber: number,
@@ -4163,8 +4172,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cachePatientActivityRows('payments', fileNumber, records);
       return { records, total: result.total, hasMore: result.hasMore };
     }
+    const cachedPayments = activityCacheRef.current.payments;
     const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
-    const visible = (canViewAll ? payments : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate()))
+    const visible = (canViewAll ? cachedPayments : filterClinicActivityForUser(currentUser, cachedPayments, 'view_all_payments', getCurrentJalaliDate()))
       .filter(payment => payment.fileNumber === fileNumber);
     const projected = projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate());
     const offset = options.offset ?? 0;
@@ -4172,7 +4182,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const records = projected.slice(offset, offset + limit);
     cachePatientActivityRows('payments', fileNumber, records);
     return { records, total: projected.length, hasMore: offset + limit < projected.length };
-  }, [currentUser, payments]);
+  }, [currentUser]);
 
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
