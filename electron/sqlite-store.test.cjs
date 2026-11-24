@@ -30,7 +30,7 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
-test('rolls back schema v4 and preserves legacy payloads when Rial provenance is unknown', (t) => {
+test('schema v4 preserves unmarked legacy payloads byte-for-byte and records Rial-only mode', (t) => {
   const f = fixture();
   f.store.setMany({
     patients: [patient('p-1', 1, '0012345678')],
@@ -48,31 +48,18 @@ test('rolls back schema v4 and preserves legacy payloads when Rial provenance is
   f.store.close();
   t.after(() => fs.rmSync(f.directory, { recursive: true, force: true }));
 
-  assert.throws(
-    () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
-    /واحد پول تعرفه.*از روی شناسه قابل تشخیص نیست/,
+  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [
+    { version: 1 }, { version: 2 }, { version: 3 }, { version: 4 },
+  ]);
+  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 900);
+  assert.deepEqual(
+    migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(),
+    [{ currency_unit: 'IRR', migration_version: 2 }],
   );
-
-  const raw = new Database(f.databasePath);
-  try {
-    raw.exec("PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4;");
-    raw.exec('PRAGMA key = "x\'' + f.key.toString('hex') + '\'";');
-    assert.deepEqual(raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [
-      { version: 1 }, { version: 2 }, { version: 3 },
-    ]);
-    const tariff = JSON.parse(raw.prepare('SELECT payload_json FROM tariffs WHERE record_id = ?').get('unknown-imported-tariff').payload_json);
-    assert.equal(tariff.contractPrice, 900, 'the original legacy amount stays untouched after migration failure');
-    assert.equal(
-      raw.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'financial_currency_metadata'").get(),
-      undefined,
-      'no Rial marker is written for a failed migration',
-    );
-  } finally {
-    raw.close();
-  }
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
+  migrated.close();
 });
-
 test('refuses a database whose persistent Rial currency marker is missing', (t) => {
   const f = fixture();
   f.store.db.prepare('DELETE FROM financial_currency_metadata WHERE id = 1').run();
@@ -196,7 +183,7 @@ test('stores free tariffs without an insurer and preserves insurer foreign keys'
   assert.equal(f.store.integrityCheck(), true);
 });
 
-test('migrates a version-1 tariff table without losing existing insurer tariffs', (t) => {
+test('migrates a version-1 tariff table without changing existing monetary payloads', (t) => {
   const f = fixture();
   f.store.setMany({
     patients: [patient('p-1', 1, '0012345678')],
@@ -257,26 +244,26 @@ test('migrates a version-1 tariff table without losing existing insurer tariffs'
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
   assert.deepEqual(migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
   assert.deepEqual(migrated.db.prepare('SELECT record_id, insurer_id FROM tariffs').all(), [{ record_id: 'tar_ins', insurer_id: 'ins-1' }]);
-  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 9_000);
-  assert.equal(JSON.parse(migrated.getItem('insurers'))[0].capAmount, 1_000);
+  assert.equal(JSON.parse(migrated.getItem('tariffs'))[0].contractPrice, 900);
+  assert.equal(JSON.parse(migrated.getItem('insurers'))[0].capAmount, 100);
   assert.equal(JSON.parse(migrated.getItem('appointments'))[0].amount, 12_500_000);
-  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].grossAmount, 10_000);
-  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].netPayable, 9_000);
-  assert.equal(JSON.parse(migrated.getItem('payments'))[0].netAmount, 9_000);
-  assert.equal(JSON.parse(migrated.getItem('expenses'))[0].amount, 5_000);
+  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].grossAmount, 1_000);
+  assert.equal(JSON.parse(migrated.getItem('treatments'))[0].netPayable, 900);
+  assert.equal(JSON.parse(migrated.getItem('payments'))[0].netAmount, 900);
+  assert.equal(JSON.parse(migrated.getItem('expenses'))[0].amount, 500);
   const migratedPatient = JSON.parse(migrated.getItem('patients'))[0];
-  assert.equal(migratedPatient.balance, 0);
+  assert.equal(migratedPatient.balance, undefined);
   assert.equal(JSON.parse(migrated.getItem('staff'))[0].baseRate, 80_000_000);
   assert.equal(JSON.parse(migrated.getItem('staff'))[0].overtimeRate, 2_500_000);
   assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollAdjustments[0].amount, 3_000_000);
-  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollPayments[0].amount, 40_000_000);
+  assert.equal(JSON.parse(migrated.getItem('staff'))[0].payrollPayments[0].amount, 4_000_000);
   const migratedWorkday = JSON.parse(migrated.getItem('workday'));
-  assert.equal(migratedWorkday.snapshot.appointmentsCount, 1);
-  assert.equal(migratedWorkday.snapshot.treatmentsCount, 1);
-  assert.equal(migratedWorkday.snapshot.grossRevenue, 9_000);
-  assert.equal(migratedWorkday.snapshot.cashCollected, 9_000);
-  assert.equal(migratedWorkday.snapshot.expensesTotal, 5_000);
-  assert.deepEqual(migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(), [{ currency_unit: 'IRR', migration_version: 1 }]);
+  assert.equal(migratedWorkday.snapshot.appointmentsCount, 0);
+  assert.equal(migratedWorkday.snapshot.treatmentsCount, 0);
+  assert.equal(migratedWorkday.snapshot.grossRevenue, 0);
+  assert.equal(migratedWorkday.snapshot.cashCollected, 0);
+  assert.equal(migratedWorkday.snapshot.expensesTotal, 0);
+  assert.deepEqual(migrated.db.prepare('SELECT currency_unit, migration_version FROM financial_currency_metadata').all(), [{ currency_unit: 'IRR', migration_version: 2 }]);
   assert.equal(fs.readdirSync(f.directory).some(name => name.includes('.pre-rial-migration-') && name.endsWith('.bak')), true);
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
