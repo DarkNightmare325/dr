@@ -456,16 +456,28 @@ function createClinicStorageSetManyHandler({
       .filter(plan => !existingPlanIds.has(plan.id))
       .map(plan => ({ id: plan.id, planNumber: plan.planNumber }));
     const planNumberById = new Map(installmentPlanNumbers.map(item => [item.id, item.planNumber]));
-    if (planNumberById.size && Object.prototype.hasOwnProperty.call(values, 'payments')) {
-      const payments = typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
-      values = { ...values, payments: payments.map(payment => {
+    if (planNumberById.size &&
+        (Object.prototype.hasOwnProperty.call(values, 'payments') || activityPatchWrite && values.activity_changes?.payments)) {
+      const payments = activityPatchWrite
+        ? (values.activity_changes?.payments?.upsert || [])
+        : typeof values.payments === 'string' ? JSON.parse(values.payments) : values.payments;
+      const assignedPayments = payments.map(payment => {
         const assignedNumber = payment.installmentPaymentKind === 'downpayment'
           ? planNumberById.get(payment.installmentPlanId) : undefined;
         return assignedNumber === undefined ? payment : {
           ...payment,
           notes: 'پیش‌پرداخت طرح اقساط ' + assignedNumber,
         };
-      }) };
+      });
+      if (activityPatchWrite) {
+        values = { ...values, activity_changes: {
+          ...values.activity_changes,
+          payments: { ...values.activity_changes.payments, upsert: assignedPayments },
+        } };
+        activityRowChanges.payments.after = assignedPayments;
+      } else {
+        values = { ...values, payments: assignedPayments };
+      }
     }
     values = { ...values, installment_plans: merged };
     installmentBalanceDeltas = getInstallmentBalanceDeltas(existingPlans, merged, deletedInstallmentDeltas);
@@ -607,7 +619,7 @@ function createClinicStorageSetManyHandler({
           JSON.stringify(claimLinkedTreatments),
           store.getItem('users'),
           store.getItem('claims'),
-          store.getItem('treatments'));
+          JSON.stringify(claimLinkedTreatments));
       } else if (key === 'doctor_commission_payments') {
         mergedValue = merger(store.getItem(key), incoming, session, store.getItem('users'));
       } else {
@@ -638,8 +650,6 @@ function createClinicStorageSetManyHandler({
       },
     );
   }
-  const previousFinancialState = {};
-  const nextFinancialState = {};
   const previousFinancialState = {};
   const nextFinancialState = {};
   for (const key of ['payments', 'claims', 'insurance_receipts', 'installment_plans',
