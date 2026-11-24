@@ -659,6 +659,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     return null;
   };
+  const getCachedTreatments = () => [...new Map(
+    [...treatments, ...activityCacheRef.current.treatments].map(record => [record.id, record])
+  ).values()];
   const cachePatientActivityRows = (key: 'treatments' | 'payments', fileNumber: number, records: Array<TreatmentRecord | PaymentRecord>) => {
     if (key === 'treatments') {
       const existingForPatient = activityCacheRef.current.treatments.filter(item => item.fileNumber === fileNumber);
@@ -1555,7 +1558,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const validUpdatedCap = !capChanged ||
           (Number.isSafeInteger(proposedLetter.insuranceCapAmount) && (proposedLetter.insuranceCapAmount ?? 0) > 0);
         const alreadyUsedInsuranceShare = capChanged
-          ? getReferralInsuranceUsage(claims, treatments, previousLetter, existingPatient.fileNumber)
+          ? getReferralInsuranceUsage(claims, getCachedTreatments(), previousLetter, existingPatient.fileNumber)
           : 0;
         const capCoversExistingClaims = !capChanged ||
           (alreadyUsedInsuranceShare !== null && (proposedLetter.insuranceCapAmount ?? 0) >= alreadyUsedInsuranceShare);
@@ -1804,7 +1807,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
     const referralInsuranceUsed = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
-      ? getReferralInsuranceUsage(claims, treatments, latestReferralLetter, tData.fileNumber)
+      ? getReferralInsuranceUsage(claims, getCachedTreatments(), latestReferralLetter, tData.fileNumber)
       : null;
     const referralCapAdjustment = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null &&
         referralInsuranceUsed !== null && insuranceSettlement
@@ -1932,6 +1935,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setTreatments((prev) => insuranceBillingTreatment
       ? [newTreatment, insuranceBillingTreatment, ...prev]
       : [newTreatment, ...prev]);
+    queueActivityUpsert('treatments', newTreatment);
+    if (insuranceBillingTreatment) queueActivityUpsert('treatments', insuranceBillingTreatment);
 
     // Main derives the authoritative patient-ledger delta from this treatment.
     // Never do arithmetic with a balance that IPC deliberately redacted.
@@ -1987,7 +1992,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' |
     'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' |
     'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
-    const existing = treatments.find((treatment) => treatment.id === treatmentId);
+    const existing = findActivityRecord<TreatmentRecord>('treatments', treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
     const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
     if (!patient) return false;
@@ -2067,6 +2072,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const balanceDelta = canViewTreatmentFinancials ? next.netPayable - existing.netPayable : 0;
     if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
     setTreatments((previous) => previous.map((treatment) => treatment.id === treatmentId ? next : treatment));
+    queueActivityUpsert('treatments', next);
     if (canViewTreatmentFinancials && balanceDelta !== 0) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
         ? { ...item, balance: item.balance + balanceDelta } : item));
@@ -2096,6 +2102,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const canViewTreatmentFinancials = hasPermission(currentUser, 'view_financial_balance');
     if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
     setTreatments((previous) => previous.filter((treatment) => treatment.id !== treatmentId));
+    queueActivityDelete('treatments', treatmentId);
     if (canViewTreatmentFinancials) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
         ? { ...item, balance: item.balance - existing.netPayable } : item));
@@ -2154,7 +2161,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت پرداخت نامعتبر', reason, undefined, 'failure');
       return null;
     }
-    const maxReceipt = payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
+    const maxReceipt = isPackagedDesktopRuntime() && window.clinicStorage?.getMaximumReceiptNumberSync
+      ? window.clinicStorage.getMaximumReceiptNumberSync()
+      : payments.reduce((max, p) => (p.receiptNumber > max ? p.receiptNumber : max), 5000);
     const newReceipt = Math.max(lastReceiptNumber, maxReceipt) + 1;
     if (!Number.isSafeInteger(newReceipt)) {
       logAuditEvent('پرداخت', 'رد صدور رسید', 'شماره رسید از محدوده مجاز خارج شده است.', undefined, 'failure');
@@ -2192,6 +2201,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
 
     setPayments((prev) => [newPayment, ...prev]);
+    queueActivityUpsert('payments', newPayment);
 
     // Deduct the full receipted amount, including discounts, from the patient balance.
     const deductTotal = pData.isFullDiscountZeroReceipt
@@ -2217,7 +2227,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updatePayment = (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>): boolean => {
     if (!hasPermission(currentUser, 'access_payments_page') ||
         !requirePermission('edit_payments', 'پرداخت', 'ویرایش رسید پرداخت')) return false;
-    const existing = payments.find((payment) => payment.id === paymentId);
+    const existing = findActivityRecord<PaymentRecord>('payments', paymentId);
     if (!existing || existing.installmentPaymentKind || existing.installmentPlanId || existing.installmentId ||
         /پرداخت قسط|پیش‌پرداخت طرح اقساط/.test(existing.notes || '')) {
       logAuditEvent('پرداخت', 'رد ویرایش رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ویرایش نیست.', paymentId, 'failure');
@@ -2247,6 +2257,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     setPayments((previous) => previous.map((payment) => payment.id === paymentId ? updated : payment));
+    queueActivityUpsert('payments', updated);
     const balanceDelta = previousDeduction - nextDeduction;
     if (balanceDelta !== 0) {
       setPatients((previous) => previous.map((item) => item.id === patient.id
@@ -2302,6 +2313,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       const nextPlanStatus = nextInstallments.every((item) => item.paidAmount === item.amount) ? 'completed' : 'active';
       setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+      queueActivityDelete('payments', paymentId);
       setInstallmentPlans((previous) => previous.map((item) => item.id === plan.id
         ? { ...item, installments: nextInstallments, status: nextPlanStatus }
         : item));
@@ -2321,6 +2333,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     setPayments((previous) => previous.filter((payment) => payment.id !== paymentId));
+      queueActivityDelete('payments', paymentId);
     setPatients((previous) => previous.map((item) => item.id === patient.id
       ? { ...item, balance: item.balance + restoredAmount } : item));
     setActivePatient((previous) => previous?.id === patient.id
@@ -2405,7 +2418,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     lastInstallmentPlanNumber = planNo;
     let receipt: PaymentRecord | null = null;
     if (downpaymentPayment) {
-      const receiptNo = Math.max(lastReceiptNumber, payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000)) + 1;
+      const maxReceipt = isPackagedDesktopRuntime() && window.clinicStorage?.getMaximumReceiptNumberSync
+      ? window.clinicStorage.getMaximumReceiptNumberSync()
+      : payments.reduce((max, item) => Math.max(max, item.receiptNumber), 5000);
+    const receiptNo = Math.max(lastReceiptNumber, maxReceipt) + 1;
       if (!Number.isSafeInteger(receiptNo)) return null;
       lastReceiptNumber = receiptNo;
       receipt = {
@@ -2420,6 +2436,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createdBy: currentUser ? currentUser.fullName : 'صندوق‌دار',
       };
       setPayments((previous) => [receipt!, ...previous]);
+      queueActivityUpsert('payments', receipt!);
     }
     const plan: InstallmentPlan = {
       ...planData,
@@ -2448,9 +2465,12 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('حقوق و دستمزد', 'رد تغییر تصمیم تخفیف کارکنان', 'مجوز تصمیم‌گیری درباره کسر تخفیف از حقوق وجود ندارد.', `رسید ${paymentId}`, 'failure');
       return false;
     }
-    const payment = payments.find((item) => item.id === paymentId && item.discountCategory === 'employee');
+    const payment = findActivityRecord<PaymentRecord>('payments', paymentId);
+    if (payment?.discountCategory !== 'employee') return false;
     if (!payment || typeof deductFromSalary !== 'boolean') return false;
-    setPayments((previous) => previous.map((item) => item.id === paymentId ? { ...item, discountDeductFromSalary: deductFromSalary } : item));
+    const updatedPayment = { ...payment, discountDeductFromSalary: deductFromSalary };
+    setPayments((previous) => previous.map((item) => item.id === paymentId ? updatedPayment : item));
+    queueActivityUpsert('payments', updatedPayment);
     logAuditEvent('حقوق و دستمزد', 'تصمیم درباره کسر تخفیف کارمند', deductFromSalary ? 'تخفیف از حقوق کارمند کسر می‌شود.' : 'تخفیف صرفاً اطلاعاتی است و از حقوق کسر نمی‌شود.', `رسید ${payment.receiptNumber}`);
     return true;
   };
@@ -4091,11 +4111,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientTreatments) {
       const result = await window.clinicStorage.getPatientTreatments(fileNumber, options);
-      return {
-        records: parseStoredValue<TreatmentRecord[]>(result.value, [], 'patient_treatments'),
-        total: result.total,
-        hasMore: result.hasMore,
-      };
+      const records = parseStoredValue<TreatmentRecord[]>(result.value, [], 'patient_treatments');
+      cachePatientActivityRows('treatments', fileNumber, records);
+      return { records, total: result.total, hasMore: result.hasMore };
     }
     const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
     const visible = (canViewAll ? treatments : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
@@ -4106,7 +4124,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record);
     const offset = options.offset ?? 0;
     const limit = Math.min(200, Math.max(1, options.limit ?? 100));
-    return { records: visible.slice(offset, offset + limit), total: visible.length, hasMore: offset + limit < visible.length };
+    const records = visible.slice(offset, offset + limit);
+    cachePatientActivityRows('treatments', fileNumber, records);
+    return { records, total: visible.length, hasMore: offset + limit < visible.length };
   }, [currentUser, treatments]);
 
   const getPatientPayments = useCallback(async (
@@ -4116,11 +4136,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return { records: [], total: 0, hasMore: false };
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientPayments) {
       const result = await window.clinicStorage.getPatientPayments(fileNumber, options);
-      return {
-        records: parseStoredValue<PaymentRecord[]>(result.value, [], 'patient_payments'),
-        total: result.total,
-        hasMore: result.hasMore,
-      };
+      const records = parseStoredValue<PaymentRecord[]>(result.value, [], 'patient_payments');
+      cachePatientActivityRows('payments', fileNumber, records);
+      return { records, total: result.total, hasMore: result.hasMore };
     }
     const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
     const visible = (canViewAll ? payments : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate()))
@@ -4128,7 +4146,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const projected = projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate());
     const offset = options.offset ?? 0;
     const limit = Math.min(200, Math.max(1, options.limit ?? 100));
-    return { records: projected.slice(offset, offset + limit), total: projected.length, hasMore: offset + limit < projected.length };
+    const records = projected.slice(offset, offset + limit);
+    cachePatientActivityRows('payments', fileNumber, records);
+    return { records, total: projected.length, hasMore: offset + limit < projected.length };
   }, [currentUser, payments]);
 
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
@@ -4318,10 +4338,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         voidInstallmentPlan,
         insurers: exposeRecordsToClient(canExposeClinicData && canViewInsurerReferences, insurers),
         tariffs: exposeRecordsToClient(canExposeClinicData && (canViewTariffCatalogue || canViewTreatmentTariffs), tariffs),
-        claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims.filter((claim) => {
-          const linkedTreatment = treatments.find((treatment) => treatment.id === claim.treatmentId);
-          return !linkedTreatment?.isHiddenFromReception || canViewHiddenTreatments(currentUser);
-        })),
+        claims: exposeRecordsToClient(canExposeClinicData && canViewInsuranceWorklistData, claims),
         insuranceReceipts: exposeRecordsToClient(canExposeClinicData && canViewInsuranceReceipts(currentUser), insuranceReceipts),
         addInsuranceCompany,
         updateInsuranceCompany,
