@@ -7,6 +7,7 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
+const { mergeTariffs } = require('./storage-authorization.cjs');
 
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saadat-sqlite-'));
@@ -843,4 +844,36 @@ test('isTreatmentLinkedToClaim detects both billing rows and their performed par
   assert.equal(f.store.isTreatmentLinkedToClaim('performed'), true);
   assert.equal(f.store.isTreatmentLinkedToClaim('billing'), true);
   assert.equal(f.store.isTreatmentLinkedToClaim('ordinary'), false);
+});
+
+
+test('referral insurance cap context retrieves more than 500 claims using patient and referral-scoped SQL', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const claimCount = 520;
+  const treatments = [];
+  const claims = [];
+  for (let index = 0; index < claimCount; index += 1) {
+    const performedId = 'ref-perf-' + index;
+    const billingId = 'ref-bill-' + index;
+    treatments.push(
+      { id: performedId, fileNumber: 1, insurerId: 'ins-1', referralLetterId: 'ref-1', serviceRole: 'performed' },
+      { id: billingId, fileNumber: 1, insurerId: 'ins-1', referralLetterId: 'ref-1', parentTreatmentId: performedId, serviceRole: 'insurance_claim' },
+    );
+    claims.push({
+      id: 'ref-claim-' + index, fileNumber: 1, insurerId: 'ins-1',
+      referralLetterId: 'ref-1', treatmentId: billingId,
+    });
+  }
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments,
+    claims,
+  });
+  const context = f.store.getReferralInsuranceCapContext(1, 'ins-1', { id: 'ref-1' });
+  assert.equal(context.claims.length, claimCount);
+  assert.equal(context.treatments.length, claimCount * 2);
+  assert.equal(context.treatments[0].id, 'ref-perf-0');
+  assert.equal(context.treatments[context.treatments.length - 1].id, 'ref-bill-519');
 });
