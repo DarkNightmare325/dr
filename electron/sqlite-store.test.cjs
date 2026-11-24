@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }]);
   reopened.close();
 });
 
@@ -84,7 +84,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -373,4 +373,66 @@ test('treatment and audit collections roll back together when the audit write fa
   }), /simulated audit storage failure/);
   assert.equal(JSON.parse(f.store.getItem('treatments'))[0].grossAmount, 1000);
   assert.deepEqual(JSON.parse(f.store.getItem('audit')), []);
+});
+
+
+test('recent treatment query reads at most ten visible rows from SQLite with filters applied before LIMIT', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const records = Array.from({ length: 40 }, (_, index) => ({
+    id: 't-' + index,
+    fileNumber: 1,
+    dateJalali: '۱۴۰۵/۰۱/۰۲',
+    serviceRole: index % 9 === 0 ? 'insurance_claim' : 'performed',
+    isHiddenFromReception: index % 4 === 0,
+    isInsuranceOnly: index % 7 === 0,
+  }));
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: records,
+  });
+  const allVisible = f.store.getRecentTreatments({
+    limit: 10,
+    dateJalali: '1405/01/02',
+    excludeHidden: true,
+    excludeInsuranceOnly: true,
+  });
+  assert.equal(allVisible.length, 10);
+  assert.ok(allVisible.every(record =>
+    record.dateJalali === '۱۴۰۵/۰۱/۰۲' &&
+    record.isHiddenFromReception !== true &&
+    record.isInsuranceOnly !== true &&
+    record.serviceRole !== 'insurance_claim'
+  ));
+  assert.equal(allVisible[0].id, 't-1');
+  assert.equal(allVisible[9].id, 't-17');
+  assert.throws(() => f.store.getRecentTreatments({ limit: 11 }), /بین ۱ تا ۱۰/);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_treatments_recent_ordinal'));
+  assert.ok(indexes.includes('idx_treatments_date_recent'));
+});
+
+test('recent payment query reads only the ten newest matching receipts from its own table', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const records = Array.from({ length: 25 }, (_, index) => ({
+    id: 'pay-' + index,
+    fileNumber: index % 2 === 0 ? 1 : 2,
+    receiptNumber: 6000 + index,
+    dateJalali: index < 18 ? '۱۴۰۵/۰۲/۰۳' : '۱۴۰۵/۰۲/۰۲',
+    netAmount: 1000 + index,
+  }));
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    payments: records,
+  });
+  const latest = f.store.getRecentPayments({ limit: 10, fileNumber: 1, dateJalali: '1405/02/03' });
+  assert.equal(latest.length, 9);
+  assert.deepEqual(latest.map(record => record.id), ['pay-0', 'pay-2', 'pay-4', 'pay-6', 'pay-8', 'pay-10', 'pay-12', 'pay-14', 'pay-16']);
+  const clinicLatest = f.store.getRecentPayments({ limit: 10 });
+  assert.deepEqual(clinicLatest.map(record => record.id), records.slice(0, 10).map(record => record.id));
+  assert.throws(() => f.store.getRecentPayments({ limit: 0 }), /بین ۱ تا ۱۰/);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_payments_recent_ordinal'));
+  assert.ok(indexes.includes('idx_payments_date_recent'));
 });

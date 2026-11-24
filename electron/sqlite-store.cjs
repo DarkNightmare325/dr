@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -49,6 +49,40 @@ function digits(value) {
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   return s || null;
 }
+function recentLimit(value = 10) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > 10) {
+    throw new Error('تعداد رکوردهای آخر باید عدد صحیحی بین ۱ تا ۱۰ باشد.');
+  }
+  return value;
+}
+
+function jalaliDateVariants(value) {
+  if (value === undefined || value === null || value === '') return [];
+  if (typeof value !== 'string') throw new Error('تاریخ فیلتر رکوردهای آخر معتبر نیست.');
+  const latin = digits(value).replace(/-/g, '/');
+  if (!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(latin)) {
+    throw new Error('تاریخ فیلتر رکوردهای آخر معتبر نیست.');
+  }
+  const parts = latin.split('/');
+  const normalized = [parts[0].padStart(4, '0'), parts[1].padStart(2, '0'), parts[2].padStart(2, '0')].join('/');
+  const persian = normalized.replace(/\d/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+  return [...new Set([normalized, persian, normalized.replace(/\//g, '-'), persian.replace(/\//g, '-')])];
+}
+
+function appendRecentFilters(where, params, options = {}) {
+  if (options.fileNumber !== undefined && options.fileNumber !== null) {
+    const fileNumber = intOrNull(options.fileNumber);
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده فیلتر رکوردهای آخر معتبر نیست.');
+    where.push('patient_file_number = ?');
+    params.push(fileNumber);
+  }
+  const dates = jalaliDateVariants(options.dateJalali);
+  if (dates.length) {
+    where.push('date_jalali IN (' + dates.map(() => '?').join(', ') + ')');
+    params.push(...dates);
+  }
+}
+
 function parseValue(key, value) {
   let data = value;
   if (typeof value === 'string') {
@@ -166,11 +200,24 @@ function applySchemaV4(db) {
     .run('IRR', 2, new Date().toISOString());
 }
 
+function applySchemaV5(db) {
+  // Dedicated indexes keep the recent-activity queries bounded as clinic history grows.
+  db.exec([
+    'CREATE INDEX IF NOT EXISTS idx_treatments_recent_ordinal ON treatments(ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_treatments_date_recent ON treatments(date_jalali, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_treatments_patient_recent ON treatments(patient_file_number, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_payments_recent_ordinal ON payments(ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_payments_date_recent ON payments(date_jalali, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_payments_patient_recent ON payments(patient_file_number, ordinal)',
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
   { version: 3, up: applySchemaV3 },
   { version: 4, up: applySchemaV4 },
+  { version: 5, up: applySchemaV5 },
 ]);
 
 function createSchema(db) {
@@ -288,6 +335,43 @@ class ClinicSqliteStore {
     if (!this.db.prepare('SELECT 1 FROM collection_state WHERE collection = ?').get(key)) return null;
     const rows = this.db.prepare('SELECT payload_json FROM ' + COLLECTIONS[key].table + ' ORDER BY ordinal').all();
     return JSON.stringify(rows.map(row => JSON.parse(row.payload_json)));
+  }
+
+  getRecentTreatments(options = {}) {
+    const limit = recentLimit(options.limit);
+    const where = [];
+    const params = [];
+    appendRecentFilters(where, params, options);
+    if (options.excludeHidden === true) {
+      where.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    }
+    if (options.excludeInsuranceOnly === true) {
+      where.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+      where.push("COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'");
+    }
+    const sql = 'SELECT payload_json FROM treatments' +
+      (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+      ' ORDER BY ordinal ASC LIMIT ?';
+    return this.db.prepare(sql).all(...params, limit).map(row => JSON.parse(row.payload_json));
+  }
+
+  getRecentPayments(options = {}) {
+    const limit = recentLimit(options.limit);
+    const where = [];
+    const params = [];
+    appendRecentFilters(where, params, options);
+    if (typeof options.installmentPlanId === 'string' && options.installmentPlanId) {
+      where.push("json_extract(payload_json, '$.installmentPlanId') = ?");
+      params.push(options.installmentPlanId);
+    }
+    if (typeof options.installmentId === 'string' && options.installmentId) {
+      where.push("json_extract(payload_json, '$.installmentId') = ?");
+      params.push(options.installmentId);
+    }
+    const sql = 'SELECT payload_json FROM payments' +
+      (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+      ' ORDER BY ordinal ASC LIMIT ?';
+    return this.db.prepare(sql).all(...params, limit).map(row => JSON.parse(row.payload_json));
   }
 
   setItem(key, value) { this.setMany({ [key]: value }); }

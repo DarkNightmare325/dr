@@ -44,7 +44,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
@@ -148,12 +148,14 @@ interface ClinicContextType {
 
   // Treatments & Dental Chart (Section 4.5, 4.6, 14.1)
   treatments: TreatmentRecord[];
+  getLatestTreatments: () => Promise<TreatmentRecord[]>;
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
   deleteTreatment: (treatmentId: string) => boolean;
 
   // Payments & Installments (Section 4.7, 14.6, 14.7)
   payments: PaymentRecord[];
+  getLatestPayments: () => Promise<PaymentRecord[]>;
   addPayment: (payment: Omit<PaymentRecord, 'id' | 'receiptNumber' | 'createdBy'>) => PaymentRecord | null;
   updatePayment: (paymentId: string, updates: Pick<PaymentRecord, 'grossAmount' | 'netAmount' | 'cashAmount' | 'cardAmount' | 'paymentMethod' | 'trackingNumber' | 'dateJalali' | 'time' | 'notes'>) => boolean;
   deletePayment: (paymentId: string) => boolean;
@@ -272,6 +274,8 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      getLatestTreatments: () => Promise<string>;
+      getLatestPayments: () => Promise<string>;
       getInstallmentPlansForPatient: (fileNumber: number) => Promise<string>;
       clearInstallmentSelection: () => Promise<void>;
       setItem: (key: string, value: string) => void;
@@ -3869,6 +3873,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const canViewPayrollPaymentDeductions = (['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'settle_doctors'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const clientPaymentRows = projectPaymentRecordsForPermission(currentUser, payments, getCurrentJalaliDate());
+
+  const getLatestTreatments = useCallback(async (): Promise<TreatmentRecord[]> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestTreatments) {
+      const serialized = await window.clinicStorage.getLatestTreatments();
+      return parseStoredValue<TreatmentRecord[]>(serialized, [], 'latest_treatments');
+    }
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    return (canViewAll
+      ? treatments
+      : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record => (!record.isHiddenFromReception || canViewHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim')
+      .map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record)
+      .slice(0, 10);
+  }, [currentUser, treatments]);
+
+  const getLatestPayments = useCallback(async (): Promise<PaymentRecord[]> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestPayments) {
+      const serialized = await window.clinicStorage.getLatestPayments();
+      return parseStoredValue<PaymentRecord[]>(serialized, [], 'latest_payments');
+    }
+    const canViewAll = hasPermission(currentUser, 'view_all_payments') || hasPermission(currentUser, 'view_accounting');
+    const visible = canViewAll
+      ? payments
+      : filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
+    return projectPaymentRecordsForPermission(currentUser, visible, getCurrentJalaliDate()).slice(0, 10);
+  }, [currentUser, payments]);
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
@@ -4015,6 +4047,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             )
           ).map(record => canViewTreatments ? redactTreatmentForPermission(currentUser, record) : record),
         ),
+        getLatestTreatments,
         addTreatment,
         updateTreatment,
         deleteTreatment,
@@ -4030,6 +4063,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             (hasActivePatientRecord && payment.fileNumber === activePatient?.fileNumber)
           ),
         ),
+        getLatestPayments,
         addPayment,
         updatePayment,
         deletePayment,

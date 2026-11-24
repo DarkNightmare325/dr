@@ -27,7 +27,7 @@ import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, 
 import { Patient, TreatmentRecord } from '../types';
 import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
-import { canManageHiddenTreatments, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
+import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
 
 export const TreatmentsPage: React.FC = () => {
@@ -36,6 +36,7 @@ export const TreatmentsPage: React.FC = () => {
     setActivePatient,
     searchPatients,
     treatments,
+    getLatestTreatments,
     claims,
     addTreatment,
     updateTreatment,
@@ -53,6 +54,18 @@ export const TreatmentsPage: React.FC = () => {
   const canViewTreatmentFinancialDetails = canViewFinancialBalance ||
     hasPermission(currentUser, 'create_treatments') || hasPermission(currentUser, 'edit_treatments');
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, getCurrentJalaliDate());
+
+  const [latestClinicTreatments, setLatestClinicTreatments] = useState<TreatmentRecord[]>([]);
+  useEffect(() => {
+    let active = true;
+    getLatestTreatments().then((rows) => {
+      if (active) setLatestClinicTreatments(rows);
+    }).catch((error) => {
+      console.error('Could not load latest clinic treatments:', error);
+      if (active) setLatestClinicTreatments([]);
+    });
+    return () => { active = false; };
+  }, [getLatestTreatments]);
 
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
@@ -470,11 +483,10 @@ export const TreatmentsPage: React.FC = () => {
   // Get teeth with treatments for this patient
   const patientTreatments = (activePatient
     ? treatments.filter((t) => t.fileNumber === activePatient.fileNumber)
-    : filterClinicActivityForUser(currentUser, treatments, 'view_all_treatments', getCurrentJalaliDate()))
+    : latestClinicTreatments)
     .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
-  const teethHistory = patientTreatments.filter((t) => t.serviceRole !== 'insurance_claim').map((t) => t.toothNumber);
-  // Clinic overview is intentionally limited; a selected patient's full history remains available.
-  const visibleTreatmentHistory = activePatient ? patientTreatments : patientTreatments.slice(0, 10);
+  const teethHistory = patientTreatments.map((t) => t.toothNumber);
+  const visibleTreatmentHistory = patientTreatments;
 
   return (
     <div className="space-y-4">

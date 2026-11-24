@@ -622,6 +622,46 @@ ipcMain.handle('clinic-installments:get-for-patient', (event, fileNumber) => {
   return { ok: true, value: sanitizeRestrictedInstallmentPlans(rawPlans, fileNumber, patientName, session.permissions.includes('view_patient_installments') || session.permissions.includes('delete_payments')) };
 });
 
+ipcMain.handle('clinic-activity:get-latest-treatments', (event) => {
+  const { store, session } = requireStorage(event);
+  const today = getCurrentJalaliDateTehran();
+  if (!hasKeyPermission(session, 'treatments', 'read')) return { ok: true, value: '[]' };
+  const permissions = new Set(session.permissions || []);
+  const manager = session.role === 'manager';
+  const canViewStandard = manager || permissions.has('view_treatments');
+  const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
+  const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
+  const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
+  const rows = store.getRecentTreatments({
+    limit: 10,
+    dateJalali: canViewAll ? undefined : today,
+    excludeHidden: !canViewHidden,
+    excludeInsuranceOnly: !canViewInsuranceOnly,
+  });
+  return { ok: true, value: sanitizeTreatmentList(JSON.stringify(rows), session, today) };
+});
+
+ipcMain.handle('clinic-activity:get-latest-payments', (event) => {
+  const { store, session } = requireStorage(event);
+  const today = getCurrentJalaliDateTehran();
+  if (!hasKeyPermission(session, 'payments', 'read')) return { ok: true, value: '[]' };
+  const permissions = new Set(session.permissions || []);
+  const manager = session.role === 'manager';
+  const canViewAll = manager || permissions.has('view_all_payments') || permissions.has('view_accounting');
+  const hasPatientRecordContext = manager ||
+    (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+  const canViewToday = manager ||
+    (permissions.has('view_payments') && (permissions.has('access_payments_page') || hasPatientRecordContext));
+  const canOperateToday = permissions.has('access_payments_page') &&
+    (permissions.has('edit_payments') || permissions.has('delete_payments'));
+  if (!canViewAll && !canViewToday && !canOperateToday) return { ok: true, value: '[]' };
+  const rows = store.getRecentPayments({
+    limit: 10,
+    dateJalali: canViewAll ? undefined : today,
+  });
+  return { ok: true, value: sanitizePaymentList(JSON.stringify(rows), session, today) };
+});
+
 ipcMain.on('clinic-storage:get', (event, key) => {
   if (!isTrustedStorageSender(event) || typeof key !== 'string' || !STORAGE_KEYS.has(key)) { event.returnValue = { ok: false, error: 'درخواست دسترسی به اطلاعات رد شد.' }; return; }
   if (deviceSecurity?.isLocked()) { event.returnValue = { ok: true, value: key === 'users' ? '[]' : null }; return; }

@@ -44,6 +44,16 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok) throw new Error(result?.error || 'خواندن اطلاعات امن ناموفق بود.');
     return result.value ?? null;
   },
+  getLatestTreatments: async () => {
+    const result = await ipcRenderer.invoke('clinic-activity:get-latest-treatments');
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت ده درمان آخر ناموفق بود.');
+    return result.value;
+  },
+  getLatestPayments: async () => {
+    const result = await ipcRenderer.invoke('clinic-activity:get-latest-payments');
+    if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت ده پرداخت آخر ناموفق بود.');
+    return result.value;
+  },
   setItem: (key, value) => {
     const result = ipcRenderer.sendSync('clinic-storage:set', key, value);
     if (!result || !result.ok) throw new Error(result?.error || 'ذخیره امن اطلاعات ناموفق بود.');

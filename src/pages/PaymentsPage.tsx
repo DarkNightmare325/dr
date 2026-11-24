@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   CreditCard,
@@ -21,7 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useClinic } from '../context/ClinicContext';
-import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, filterClinicActivityForUser, hasPermission } from '../utils/authorization';
+import { canManageInstallments as hasInstallmentManagement, canRecordInstallmentPayment as canRecordInstallmentAccess, canViewAllInstallments as canViewAllPlans, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime, getDaysInJalaliMonth, toEnglishDigits } from '../utils/jalali';
 import { InstallmentPlan, Patient, PaymentRecord } from '../types';
 import { calculateInstallmentAmounts } from '../utils/financialValidation';
@@ -33,6 +33,7 @@ export const PaymentsPage: React.FC = () => {
     patients,
     searchPatients,
     payments,
+    getLatestPayments,
     addPayment,
     updatePayment,
     deletePayment,
@@ -45,6 +46,18 @@ export const PaymentsPage: React.FC = () => {
     currentUser,
     staffList,
   } = useClinic();
+
+  const [latestClinicPayments, setLatestClinicPayments] = useState<PaymentRecord[]>([]);
+  useEffect(() => {
+    let active = true;
+    getLatestPayments().then((rows) => {
+      if (active) setLatestClinicPayments(rows);
+    }).catch((error) => {
+      console.error('Could not load latest clinic payments:', error);
+      if (active) setLatestClinicPayments([]);
+    });
+    return () => { active = false; };
+  }, [getLatestPayments]);
 
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
@@ -395,10 +408,6 @@ export const PaymentsPage: React.FC = () => {
     }
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
-
-  const clinicPayments = filterClinicActivityForUser(currentUser, payments, 'view_all_payments', getCurrentJalaliDate());
-  // Payments are prepended when recorded, so the first ten are the most recent.
-  const latestClinicPayments = clinicPayments.slice(0, 10);
 
   const patientPlans = activePatient
     ? installmentPlans.filter((p) => p.fileNumber === activePatient.fileNumber)
