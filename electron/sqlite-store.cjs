@@ -116,6 +116,45 @@ function parseValue(key, value) {
   throw new Error('کلید ذخیره‌سازی ناشناخته یا مقدار نامعتبر است.');
 }
 
+
+function parseActivityChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات محدود درمان و پرداخت معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('ساختار تغییرات محدود درمان و پرداخت معتبر نیست.');
+  }
+  const result = {};
+  for (const [key, patch] of Object.entries(data)) {
+    if (!['treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' || Array.isArray(patch) ||
+        !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
+        patch.upsert.length > 500 || patch.deleteIds.length > 500) {
+      throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
+    }
+    const upsertIds = new Set();
+    for (const record of patch.upsert) {
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 ||
+          upsertIds.has(record.id)) {
+        throw new Error('شناسه رکورد ارسالی درمان یا پرداخت معتبر یا یکتا نیست.');
+      }
+      upsertIds.add(record.id);
+    }
+    const deleteIds = new Set();
+    for (const id of patch.deleteIds) {
+      if (typeof id !== 'string' || !id.trim() || id.length > 128 ||
+          deleteIds.has(id) || upsertIds.has(id)) {
+        throw new Error('شناسه حذف درمان یا پرداخت معتبر نیست یا هم‌زمان ویرایش شده است.');
+      }
+      deleteIds.add(id);
+    }
+    result[key] = { upsert: patch.upsert, deleteIds: [...deleteIds] };
+  }
+  if (!Object.keys(result).length) throw new Error('هیچ تغییر معتبری برای ثبت ارسال نشده است.');
+  return result;
+}
+
 function assertPayloadSize(values) {
   let totalBytes = 0;
   for (const value of Object.values(values)) {
@@ -617,11 +656,72 @@ class ClinicSqliteStore {
     };
   }
 
+
+  getClinicRecord(key, id) {
+    if (!['treatments', 'payments', 'installment_plans', 'claims'].includes(key) ||
+        typeof id !== 'string' || !id.trim() || id.length > 128) {
+      throw new Error('شناسه رکورد برای دریافت اطلاعات معتبر نیست.');
+    }
+    const table = COLLECTIONS[key].table;
+    const row = this.db.prepare('SELECT payload_json FROM ' + table + ' WHERE record_id = ?').get(id);
+    return row ? JSON.parse(row.payload_json) : null;
+  }
+
+  getReferralInsuranceCapContext(fileNumber, insurerId, referralLetter) {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 ||
+        typeof insurerId !== 'string' || !insurerId.trim() ||
+        !referralLetter || typeof referralLetter !== 'object' ||
+        typeof referralLetter.id !== 'string' || !referralLetter.id.trim()) {
+      throw new Error('شناسه پرونده، بیمه‌گر یا معرفی‌نامه برای بررسی سقف معتبر نیست.');
+    }
+    const claims = this.db.prepare(
+      "SELECT payload_json FROM claims WHERE patient_file_number = ? AND insurer_id = ? AND (json_extract(payload_json, '$.referralLetterId') = ? OR (COALESCE(json_extract(payload_json, '$.referralLetterId'), '') = '' AND json_extract(payload_json, '$.letterOfIntroNumber') = ? AND json_extract(payload_json, '$.letterOfIntroDateJalali') = ?)) ORDER BY ordinal ASC"
+    ).all(fileNumber, insurerId, referralLetter.id, referralLetter.number ?? null, referralLetter.dateJalali ?? null)
+      .map(row => JSON.parse(row.payload_json));
+    if (!claims.length) return { claims: [], treatments: [] };
+    const claimIds = claims.map(claim => claim.id);
+    const treatments = this.getTreatmentsForClaims(claimIds);
+    return { claims, treatments };
+  }
+
+  writeActivityChanges(changes) {
+    const prepared = [];
+    for (const [key, patch] of Object.entries(changes)) {
+      const table = COLLECTIONS[key].table;
+      const columns = this.db.pragma('table_info(' + table + ')').map(column => column.name);
+      const mutableColumns = columns.filter(column => column !== 'record_id');
+      if (!columns.includes('record_id') || !mutableColumns.length) {
+        throw new Error('ساختار جدول برای تغییر رکوردی معتبر نیست.');
+      }
+      const upsertSql = INSERT_SQL[key] + ' ON CONFLICT(record_id) DO UPDATE SET ' +
+        mutableColumns.map(column => column + ' = excluded.' + column).join(', ');
+      prepared.push({
+        key,
+        table,
+        patch,
+        existingOrdinal: this.db.prepare('SELECT ordinal FROM ' + table + ' WHERE record_id = ?'),
+        nextOrdinal: this.db.prepare('SELECT COALESCE(MIN(ordinal), 0) - 1 AS value FROM ' + table),
+        upsert: this.db.prepare(upsertSql),
+        remove: this.db.prepare('DELETE FROM ' + table + ' WHERE record_id = ?'),
+      });
+    }
+    for (const entry of prepared) {
+      let nextOrdinal = entry.nextOrdinal.get().value;
+      for (const record of entry.patch.upsert) {
+        const previous = entry.existingOrdinal.get(record.id);
+        const ordinal = previous ? previous.ordinal : nextOrdinal--;
+        entry.upsert.run(record.id, ordinal, ...COLLECTIONS[entry.key].columns(record), JSON.stringify(record));
+      }
+      for (const id of entry.patch.deleteIds) entry.remove.run(id);
+      this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(entry.key);
+    }
+  }
+
   getActivityRecord(key, id) {
     if (!['treatments', 'payments'].includes(key) || typeof id !== 'string' || !id.trim() || id.length > 128) {
       throw new Error('شناسه سابقه مالی معتبر نیست.');
     }
-    const table = key === 'treatments' ? 'treatments' : 'payments';
+    const table = COLLECTIONS[key].table;
     const row = this.db.prepare('SELECT payload_json FROM ' + table + ' WHERE record_id = ?').get(id);
     return row ? JSON.parse(row.payload_json) : null;
   }
@@ -635,11 +735,15 @@ class ClinicSqliteStore {
   setMany(values) {
     if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('درخواست ذخیره گروهی معتبر نیست.');
     assertPayloadSize(values);
-    const parsed = Object.entries(values).map(([key, value]) => [key, parseValue(key, value)]);
+    const parsed = Object.entries(values).map(([key, value]) => [key, key === 'activity_changes' ? parseActivityChanges(value) : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
       for (const [key, data] of parsed) {
+        if (key === 'activity_changes') {
+          this.writeActivityChanges(data);
+          continue;
+        }
         if (COLLECTIONS[key]) {
           this.writeCollection(key, data, { deferDeletes: true });
           pendingDeletes.set(key, data);

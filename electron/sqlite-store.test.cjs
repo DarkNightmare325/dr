@@ -662,3 +662,80 @@ test('tariff history lookup checks matching historical treatment records', (t) =
     id: 'tariff-2', serviceCode: 'S200', version: '1405-V1', tariffType: 'free',
   }), false);
 });
+
+
+test('activity_changes applies indexed row upserts/deletes without rebuilding the complete treatment and payment collections', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const originalTreatments = Array.from({ length: 75 }, (_, index) => ({
+    id: 't-' + index, fileNumber: 1, dateJalali: '1405/06/01', serviceRole: 'performed',
+    serviceName: 'درمان ' + index, netPayable: index + 100,
+  }));
+  const originalPayments = Array.from({ length: 43 }, (_, index) => ({
+    id: 'pay-' + index, fileNumber: 1, receiptNumber: 12000 + index, dateJalali: '1405/06/01',
+    grossAmount: 1000, discount: 0, netAmount: 1000, cashAmount: 1000, cardAmount: 0,
+  }));
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: originalTreatments,
+    payments: originalPayments,
+  });
+  f.store.setMany({
+    activity_changes: {
+      treatments: {
+        upsert: [
+          { ...originalTreatments[24], serviceName: 'ویرایش شده' },
+          { id: 't-new', fileNumber: 1, dateJalali: '1405/06/02', serviceRole: 'performed', serviceName: 'جدید', netPayable: 900 },
+        ],
+        deleteIds: ['t-50'],
+      },
+      payments: {
+        upsert: [{ ...originalPayments[12], netAmount: 800, grossAmount: 800, cashAmount: 800 }],
+        deleteIds: ['pay-30'],
+      },
+    },
+  });
+
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM treatments').get().count, 75);
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM payments').get().count, 42);
+  assert.equal(f.store.getActivityRecord('treatments', 't-24').serviceName, 'ویرایش شده');
+  assert.equal(f.store.getActivityRecord('treatments', 't-new').serviceName, 'جدید');
+  assert.equal(f.store.getActivityRecord('treatments', 't-50'), null);
+  assert.equal(f.store.getActivityRecord('payments', 'pay-12').netAmount, 800);
+  assert.equal(f.store.getActivityRecord('payments', 'pay-30'), null);
+  assert.equal(f.store.getRecentTreatments({ limit: 10 })[0].id, 't-new');
+});
+
+test('activity_changes validates keys, ids, limits, and write integrity', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({ patients: [patient('p-1', 1, '0012345678')], treatments: [], payments: [] });
+  assert.throws(() => f.store.setMany({ activity_changes: { appointments: { upsert: [], deleteIds: [] } } }), /معتبر نیست/);
+  assert.throws(() => f.store.setMany({ activity_changes: { treatments: { upsert: [{ id: 'x' }, { id: 'x' }], deleteIds: [] } } }), /یکتا نیست/);
+  assert.throws(() => f.store.setMany({ activity_changes: { payments: { upsert: [{ id: 'x' }], deleteIds: ['x'] } } }), /هم‌زمان/);
+  assert.throws(() => f.store.setMany({ activity_changes: { treatments: { upsert: Array.from({ length: 501 }, (_, index) => ({ id: 't-' + index })), deleteIds: [] } } }), /معتبر نیست/);
+  assert.throws(() => f.store.setMany({ activity_changes: { payments: { upsert: [{ id: 'bad-parent', fileNumber: 404, receiptNumber: 90001 }], deleteIds: [] } }), /FOREIGN KEY/);
+  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM payments').get().count, 0);
+});
+
+test('referral insurance cap context only returns claims and treatments for the selected patient referral', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments: [
+      { id: 'billing-1', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1' },
+      { id: 'performed-1', fileNumber: 1, serviceRole: 'performed' },
+      { id: 'billing-2', fileNumber: 2, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-2' },
+      { id: 'performed-2', fileNumber: 2, serviceRole: 'performed' },
+    ],
+    claims: [
+      { id: 'claim-1', fileNumber: 1, treatmentId: 'billing-1', insurerId: 'ins-1', referralLetterId: 'ref-1' },
+      { id: 'claim-2', fileNumber: 2, treatmentId: 'billing-2', insurerId: 'ins-1', referralLetterId: 'ref-1' },
+    ],
+  });
+  const context = f.store.getReferralInsuranceCapContext(1, 'ins-1', { id: 'ref-1' });
+  assert.deepEqual(context.claims.map(row => row.id), ['claim-1']);
+  assert.deepEqual(context.treatments.map(row => row.id).sort(), ['billing-1', 'performed-1']);
+});
