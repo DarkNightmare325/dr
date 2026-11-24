@@ -33,6 +33,14 @@ function createFakeStore(initial = {}, options = {}) {
       const parentIds = new Set(billing.map(treatment => treatment.parentTreatmentId).filter(Boolean));
       return this.read('treatments').filter(treatment => treatmentIds.has(treatment.id) || parentIds.has(treatment.id));
     },
+    isTreatmentLinkedToClaim(id) {
+      const claims = this.read('claims');
+      const treatments = this.read('treatments');
+      return claims.some(claim => {
+        const billing = treatments.find(row => row.id === claim.treatmentId);
+        return claim.treatmentId === id || billing?.parentTreatmentId === id;
+      });
+    },
     getReferralInsuranceCapContext() { return { claims: [], treatments: [] }; },
     setMany(nextValues) {
       const snapshot = new Map(values);
@@ -818,4 +826,41 @@ test('activity row patch rejects an out-of-scope treatment edit without altering
     },
   }), /ویرایش این سابقه درمان خارج از محدوده مشاهده مجاز است/);
   assert.equal(store.read('treatments')[0].serviceName, 'قدیمی');
+});
+
+
+test('activity patch cannot delete a performed treatment that remains linked to an insurance claim', () => {
+  const treatment = {
+    id: 'performed-linked', fileNumber: 12, dateJalali: getCurrentJalaliDateTehran(),
+    time: '10:00', serviceCode: 'S-1', serviceName: 'درمان بیمه‌ای',
+    toothNumber: '11', doctorId: 'doctor-1', doctorName: 'دکتر',
+    grossAmount: 1000, discount: 0, netPayable: 200, patientShare: 200,
+    insuranceShare: 800, insurerId: 'insurer-1', insuranceName: 'بیمه',
+    referralLetterId: 'ref-1', serviceRole: 'performed',
+    createdBy: 'مدیر', createdAtJalali: getCurrentJalaliDateTehran() + ' - 10:00',
+  };
+  const billing = {
+    ...treatment, id: 'billing-linked', serviceRole: 'insurance_claim',
+    parentTreatmentId: treatment.id, grossAmount: 0, netPayable: 0, patientShare: 0, insuranceShare: 0,
+  };
+  const claim = {
+    id: 'claim-linked', fileNumber: 12, treatmentId: billing.id,
+    insurerId: 'insurer-1', referralLetterId: 'ref-1', claimedAmount: 800,
+    expectedInsuranceAmount: 800, acceptedAmount: 0, rejectedAmount: 0,
+    submissionStatus: 'unsubmitted', status: 'submitted',
+  };
+  const store = createFakeStore({
+    users: [{ id: 'u-manager', fullName: 'مدیر', role: 'manager', isActive: true }],
+    patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 0, isActive: true }],
+    treatments: [treatment, billing],
+    payments: [], claims: [claim], insurers: [{ id: 'insurer-1', name: 'بیمه' }],
+    insurance_receipts: [], installment_plans: [], audit: [],
+  });
+  const handler = createHandler({
+    store, session: { userId: 'u-manager', role: 'manager', permissions: [] },
+  });
+  assert.throws(() => handler({ sender: { id: 103 } }, {
+    activity_changes: { treatments: { upsert: [], deleteIds: [treatment.id] } },
+  }), /به سند مطالبه بیمه متصل است/);
+  assert.equal(store.read('treatments').some(row => row.id === treatment.id), true);
 });

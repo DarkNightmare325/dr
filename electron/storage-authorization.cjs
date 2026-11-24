@@ -3732,7 +3732,7 @@ function treatmentUsesTariff(treatment, tariff, insurers) {
     (!treatment.insurerId && typeof insurerName === 'string' && treatment.insuranceName === insurerName);
 }
 
-function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw) {
+function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatmentsRaw, hasTreatmentUsingTariff) {
   const manager = session.role === 'manager';
   const permissions = new Set(session.permissions || []);
   const servicePermissionByTariffOperation = {
@@ -3747,7 +3747,7 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
   const existing = parseRecordArray(existingRaw, 'نسخه‌های تعرفه ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'نسخه‌های تعرفه ارسالی');
   const insurers = parseRecordArray(insurersRaw, 'شرکت‌های بیمه مرتبط با تعرفه');
-  const treatments = parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با تعرفه');
+  const treatments = typeof hasTreatmentUsingTariff === 'function' ? [] : parseRecordArray(treatmentsRaw, 'درمان‌های مرتبط با تعرفه');
   const before = recordMap(existing, 'نسخه تعرفه');
   const after = recordMap(incoming, 'نسخه تعرفه');
   const allowedFields = new Set([
@@ -3789,7 +3789,9 @@ function mergeTariffs(existingRaw, incomingRaw, session, insurersRaw, treatments
         'contractPrice', 'insuranceShare', 'patientShare', 'version', 'validFromJalali',
       ];
       const changesHistoricalData = historicalFields.some(field => changed.has(field));
-      if (changesHistoricalData && treatments.some(treatment => treatmentUsesTariff(treatment, previous, insurers))) {
+      if (changesHistoricalData && (typeof hasTreatmentUsingTariff === 'function'
+        ? hasTreatmentUsingTariff(previous, insurers)
+        : treatments.some(treatment => treatmentUsesTariff(treatment, previous, insurers)))) {
         throw new Error('این نسخه در درمان ثبت‌شده استفاده شده است؛ برای حفظ سوابق، نسخه جدید بسازید.');
       }
     }

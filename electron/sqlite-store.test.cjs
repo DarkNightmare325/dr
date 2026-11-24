@@ -644,6 +644,29 @@ test('daily activity and doctor commission summaries aggregate in SQLite', (t) =
   });
 });
 
+
+test('tariff merge accepts an indexed SQLite history callback instead of an entire treatment ledger', (t) => {
+  const insurers = [{ id: 'ins-1', name: 'بیمه آزمایشی' }];
+  const existing = [{
+    id: 'tariff-1', tariffType: 'insurance', insuranceId: 'ins-1',
+    serviceCode: 'S100', serviceName: 'خدمت', freePrice: 0, contractPrice: 1000,
+    insuranceShare: 800, patientShare: 200, version: '1405-V1', validFromJalali: '1405/01/01', isActive: true,
+  }];
+  const updated = [{ ...existing[0], contractPrice: 1100, insuranceShare: 880, patientShare: 220 }];
+  assert.throws(() => mergeTariffs(
+    existing, updated,
+    { role: 'manager', permissions: [] },
+    insurers, '[]',
+    () => true,
+  ), /نسخه جدید بسازید/);
+  assert.doesNotThrow(() => mergeTariffs(
+    existing, updated,
+    { role: 'manager', permissions: [] },
+    insurers, '[]',
+    () => false,
+  ));
+});
+
 test('tariff history lookup checks matching historical treatment records', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
@@ -758,4 +781,66 @@ test('doctor commission SQL aggregates Jalali dates stored with Persian digits a
   assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
     commissionBase: 3000, doctorDiscountTotal: 300,
   });
+});
+
+
+test('claim treatment lookup handles more than 500 claims without dropping linked history', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const count = 525;
+  const treatments = [];
+  const claims = [];
+  for (let index = 0; index < count; index += 1) {
+    const performedId = 'perf-' + index;
+    const billingId = 'bill-' + index;
+    treatments.push(
+      { id: performedId, fileNumber: 1, serviceRole: 'performed', dateJalali: '1405/06/01' },
+      { id: billingId, fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: performedId, dateJalali: '1405/06/01' },
+    );
+    claims.push({ id: 'claim-' + index, fileNumber: 1, treatmentId: billingId, insurerId: 'ins-1' });
+  }
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments,
+    claims,
+  });
+  const selected = f.store.getTreatmentsForClaims(claims.map(row => row.id));
+  assert.equal(selected.length, count * 2);
+  assert.deepEqual(selected.map(row => row.id), treatments.map(row => row.id));
+  assert.equal(f.store.isTreatmentLinkedToClaim('perf-524'), true);
+  assert.equal(f.store.isTreatmentLinkedToClaim('bill-524'), true);
+  assert.equal(f.store.isTreatmentLinkedToClaim('perf-0-unrelated'), false);
+});
+
+test('daily and payment aggregate queries reject values beyond JavaScript safe integer range', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    payments: [
+      { id: 'huge-1', fileNumber: 1, receiptNumber: 16001, dateJalali: '1405/07/01', netAmount: Number.MAX_SAFE_INTEGER, cashAmount: Number.MAX_SAFE_INTEGER, cardAmount: 0 },
+      { id: 'huge-2', fileNumber: 1, receiptNumber: 16002, dateJalali: '1405/07/01', netAmount: Number.MAX_SAFE_INTEGER, cashAmount: Number.MAX_SAFE_INTEGER, cardAmount: 0 },
+    ],
+  });
+  assert.throws(() => f.store.getPaymentSummary(), /محدوده عددی امن/);
+  assert.throws(() => f.store.getDailyActivitySummary('1405/07/01'), /محدوده عددی امن/);
+});
+
+test('isTreatmentLinkedToClaim detects both billing rows and their performed parent', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه' }],
+    treatments: [
+      { id: 'performed', fileNumber: 1, serviceRole: 'performed' },
+      { id: 'billing', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed' },
+      { id: 'ordinary', fileNumber: 1, serviceRole: 'performed' },
+    ],
+    claims: [{ id: 'claim-1', fileNumber: 1, treatmentId: 'billing', insurerId: 'ins-1' }],
+  });
+  assert.equal(f.store.isTreatmentLinkedToClaim('performed'), true);
+  assert.equal(f.store.isTreatmentLinkedToClaim('billing'), true);
+  assert.equal(f.store.isTreatmentLinkedToClaim('ordinary'), false);
 });

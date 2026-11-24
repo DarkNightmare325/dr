@@ -578,24 +578,54 @@ class ClinicSqliteStore {
   }
 
   getTreatmentsForClaims(claimIds) {
-    let where = '';
-    let params = [];
     if (claimIds !== undefined) {
-      if (!Array.isArray(claimIds) || claimIds.length < 1 || claimIds.length > 500 ||
+      if (!Array.isArray(claimIds) || claimIds.length < 1 || claimIds.length > 20000 ||
           !claimIds.every(id => typeof id === 'string' && id.trim() && id.length <= 128)) {
         throw new Error('فهرست شناسه اسناد بیمه برای دریافت درمان‌های مرتبط معتبر نیست.');
       }
-      where = ' WHERE c.record_id IN (' + claimIds.map(() => '?').join(', ') + ')';
-      params = claimIds;
+      const uniqueClaimIds = [...new Set(claimIds)];
+      const treatmentIds = new Set();
+      for (let offset = 0; offset < uniqueClaimIds.length; offset += 400) {
+        const batch = uniqueClaimIds.slice(offset, offset + 400);
+        const where = ' WHERE c.record_id IN (' + batch.map(() => '?').join(', ') + ')';
+        const sql = [
+          'SELECT DISTINCT related.record_id FROM (',
+          'SELECT t.record_id FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id' + where,
+          'UNION',
+          "SELECT parent.record_id FROM treatments AS billing INNER JOIN claims AS c ON c.treatment_id = billing.record_id INNER JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId')" + where,
+          ') AS related',
+        ].join(' ');
+        for (const row of this.db.prepare(sql).all(...batch, ...batch)) treatmentIds.add(row.record_id);
+      }
+      const ids = [...treatmentIds];
+      const rows = [];
+      for (let offset = 0; offset < ids.length; offset += 400) {
+        const batch = ids.slice(offset, offset + 400);
+        rows.push(...this.db.prepare(
+          'SELECT record_id, ordinal, payload_json FROM treatments WHERE record_id IN (' +
+          batch.map(() => '?').join(', ') + ')'
+        ).all(...batch));
+      }
+      return rows.sort((a, b) => a.ordinal - b.ordinal).map(row => JSON.parse(row.payload_json));
     }
     const sql = [
       'SELECT DISTINCT related.payload_json, related.ordinal FROM (',
-      'SELECT t.payload_json, t.ordinal FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id' + where,
+      'SELECT t.payload_json, t.ordinal FROM treatments AS t INNER JOIN claims AS c ON c.treatment_id = t.record_id',
       'UNION',
-      "SELECT parent.payload_json, parent.ordinal FROM treatments AS billing INNER JOIN claims AS c ON c.treatment_id = billing.record_id INNER JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId')" + where,
+      "SELECT parent.payload_json, parent.ordinal FROM treatments AS billing INNER JOIN claims AS c ON c.treatment_id = billing.record_id INNER JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId')",
       ') AS related ORDER BY related.ordinal ASC',
     ].join(' ');
-    return this.db.prepare(sql).all(...params, ...params).map(row => JSON.parse(row.payload_json));
+    return this.db.prepare(sql).all().map(row => JSON.parse(row.payload_json));
+  }
+
+  isTreatmentLinkedToClaim(treatmentId) {
+    if (typeof treatmentId !== 'string' || !treatmentId.trim() || treatmentId.length > 128) {
+      throw new Error('شناسه درمان برای بررسی پیوند مطالبه معتبر نیست.');
+    }
+    const row = this.db.prepare(
+      "SELECT 1 AS found FROM claims AS c INNER JOIN treatments AS billing ON billing.record_id = c.treatment_id WHERE c.treatment_id = ? OR json_extract(billing.payload_json, '$.parentTreatmentId') = ? LIMIT 1"
+    ).get(treatmentId, treatmentId);
+    return Boolean(row);
   }
 
 
@@ -609,13 +639,18 @@ class ClinicSqliteStore {
     const treatment = this.db.prepare(
       "SELECT COUNT(*) AS record_count FROM treatments WHERE " + where + " AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'"
     ).get(...dates);
-    return {
+    const result = {
       paymentCount: payment.record_count,
       cashCollected: payment.cash_collected,
       posCollected: payment.pos_collected,
       paymentRevenue: payment.payment_revenue,
       treatmentsCount: treatment.record_count,
     };
+    if (!Object.values(result).every(Number.isSafeInteger) ||
+        Object.values(result).some(value => value < 0)) {
+      throw new Error('مجموع‌های روز کاری از محدوده عددی امن خارج شده‌اند؛ بستن روز متوقف شد.');
+    }
+    return result;
   }
 
   getDoctorPatientCommissionTotals(doctorId, month) {
@@ -634,7 +669,12 @@ class ClinicSqliteStore {
     const payment = this.db.prepare(
       "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS doctor_discount FROM payments WHERE " + rangeClause + " AND json_extract(payload_json, '$.discountDoctorId') = ? AND CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) > 0 AND (json_extract(payload_json, '$.discountCategory') = 'doctor' OR json_extract(payload_json, '$.discountCategory') IS NULL)"
     ).get(...rangeParams, doctorId);
-    return { commissionBase: treatment.commission_base, doctorDiscountTotal: payment.doctor_discount };
+    const result = { commissionBase: treatment.commission_base, doctorDiscountTotal: payment.doctor_discount };
+    if (!Number.isSafeInteger(result.commissionBase) || result.commissionBase < 0 ||
+        !Number.isSafeInteger(result.doctorDiscountTotal) || result.doctorDiscountTotal < 0) {
+      throw new Error('مجموع مبنای کارانه پزشک یا تخفیف‌های او از محدوده عددی امن خارج شده است.');
+    }
+    return result;
   }
 
   hasTreatmentUsingTariff(tariff) {
@@ -655,10 +695,11 @@ class ClinicSqliteStore {
     const row = this.db.prepare(
       "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(json_extract(payload_json, '$.netAmount') AS INTEGER)), 0) AS net_revenue FROM payments"
     ).get();
-    return {
-      recordCount: Number.isSafeInteger(row.record_count) ? row.record_count : 0,
-      netRevenue: Number.isSafeInteger(row.net_revenue) ? row.net_revenue : 0,
-    };
+    if (!Number.isSafeInteger(row.record_count) || row.record_count < 0 ||
+        !Number.isSafeInteger(row.net_revenue) || row.net_revenue < 0) {
+      throw new Error('خلاصه دریافتی‌های مطب از محدوده عددی امن خارج شده است.');
+    }
+    return { recordCount: row.record_count, netRevenue: row.net_revenue };
   }
 
 

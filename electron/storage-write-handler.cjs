@@ -130,6 +130,9 @@ function normalizeActivityChanges({
       const previous = store.getActivityRecord(key, id);
       if (!previous) throw new Error('سابقه موردنظر برای حذف در دیتابیس پیدا نشد.');
       if (key === 'treatments') {
+        if (store.isTreatmentLinkedToClaim(id)) {
+          throw new Error('درمانی که به سند مطالبه بیمه متصل است قابل حذف نیست.');
+        }
         mergeTreatments(JSON.stringify([previous]), '[]', session, usersRaw, today);
       } else {
         let oldPlansRaw;
@@ -607,9 +610,18 @@ function createClinicStorageSetManyHandler({
       } else if (key === 'insurers') {
         mergedValue = merger(store.getItem(key), incoming, session);
       } else if (key === 'tariffs') {
-        mergedValue = merger(store.getItem(key), incoming, session,
-          values.insurers ?? store.getItem('insurers'),
-          values.treatments ?? store.getItem('treatments'));
+        const insurersForTariffValidation = values.insurers ?? store.getItem('insurers');
+        mergedValue = merger(
+          store.getItem(key),
+          incoming,
+          session,
+          insurersForTariffValidation,
+          '[]',
+          (tariff, insurers) => store.hasTreatmentUsingTariff({
+            ...tariff,
+            insuranceName: insurers.find(insurer => insurer.id === tariff.insuranceId)?.name,
+          }),
+        );
       } else if (key === 'expenses') {
         mergedValue = merger(store.getItem(key), incoming, session,
           store.getItem('users'),
