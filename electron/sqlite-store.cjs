@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -242,6 +242,10 @@ function applySchemaV7(db) {
   db.exec("CREATE INDEX IF NOT EXISTS idx_payments_installment_receipts ON payments(json_extract(payload_json, '$.installmentPaymentKind'), json_extract(payload_json, '$.installmentPlanId'), json_extract(payload_json, '$.installmentId'), ordinal)");
 }
 
+function applySchemaV8(db) {
+  db.exec("CREATE INDEX IF NOT EXISTS idx_treatments_tariff_lookup ON treatments(json_extract(payload_json, '$.performedTariffId'), json_extract(payload_json, '$.serviceCode'), json_extract(payload_json, '$.tariffVersion'), json_extract(payload_json, '$.insurerId'))");
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -250,6 +254,7 @@ const MIGRATIONS = Object.freeze([
   { version: 5, up: applySchemaV5 },
   { version: 6, up: applySchemaV6 },
   { version: 7, up: applySchemaV7 },
+  { version: 8, up: applySchemaV8 },
 ]);
 
 function createSchema(db) {
@@ -552,6 +557,54 @@ class ClinicSqliteStore {
       ') AS related ORDER BY related.ordinal ASC',
     ].join(' ');
     return this.db.prepare(sql).all(...params, ...params).map(row => JSON.parse(row.payload_json));
+  }
+
+
+  getDailyActivitySummary(dateJalali) {
+    const dates = jalaliDateVariants(dateJalali);
+    if (!dates.length) throw new Error('تاریخ خلاصه روز کاری معتبر نیست.');
+    const where = 'date_jalali IN (' + dates.map(() => '?').join(', ') + ')';
+    const payment = this.db.prepare(
+      "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.cashAmount'), 0) AS INTEGER)), 0) AS cash_collected, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.cardAmount'), 0) AS INTEGER)), 0) AS pos_collected, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER)), 0) AS payment_revenue FROM payments WHERE " + where
+    ).get(...dates);
+    const treatment = this.db.prepare(
+      "SELECT COUNT(*) AS record_count FROM treatments WHERE " + where + " AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'"
+    ).get(...dates);
+    return {
+      paymentCount: payment.record_count,
+      cashCollected: payment.cash_collected,
+      posCollected: payment.pos_collected,
+      paymentRevenue: payment.payment_revenue,
+      treatmentsCount: treatment.record_count,
+    };
+  }
+
+  getDoctorPatientCommissionTotals(doctorId, month) {
+    if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128 ||
+        typeof month !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(month)) {
+      throw new Error('شناسه پزشک یا ماه محاسبه کارانه معتبر نیست.');
+    }
+    const treatment = this.db.prepare(
+      "SELECT COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscount'), 0) = 1 THEN CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER) ELSE MAX(0, CAST(COALESCE(json_extract(payload_json, '$.patientShare'), 0) AS INTEGER) - CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)) END), 0) AS commission_base FROM treatments WHERE json_extract(payload_json, '$.doctorId') = ? AND date_jalali >= ? AND date_jalali <= ? AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' AND COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1"
+    ).get(doctorId, month + '/01', month + '/31');
+    const payment = this.db.prepare(
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS doctor_discount FROM payments WHERE date_jalali >= ? AND date_jalali <= ? AND json_extract(payload_json, '$.discountDoctorId') = ? AND CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) > 0 AND (json_extract(payload_json, '$.discountCategory') = 'doctor' OR json_extract(payload_json, '$.discountCategory') IS NULL)"
+    ).get(month + '/01', month + '/31', doctorId);
+    return { commissionBase: treatment.commission_base, doctorDiscountTotal: payment.doctor_discount };
+  }
+
+  hasTreatmentUsingTariff(tariff) {
+    if (!tariff || typeof tariff.id !== 'string' || !tariff.id.trim() ||
+        typeof tariff.serviceCode !== 'string' || typeof tariff.version !== 'string') {
+      throw new Error('شناسه تعرفه برای بررسی سوابق درمان معتبر نیست.');
+    }
+    const targetType = tariff.tariffType ?? (tariff.insuranceId ? 'insurance' : 'free');
+    const insurerId = tariff.insuranceId || null;
+    const insurerName = typeof tariff.insuranceName === 'string' ? tariff.insuranceName : null;
+    const row = this.db.prepare(
+      "SELECT 1 AS found FROM treatments WHERE COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' AND (json_extract(payload_json, '$.performedTariffId') = ? OR (COALESCE(json_extract(payload_json, '$.performedTariffId'), '') = '' AND json_extract(payload_json, '$.serviceCode') = ? AND json_extract(payload_json, '$.tariffVersion') = ? AND ((? = 'free' AND COALESCE(json_extract(payload_json, '$.insurerId'), '') = '') OR (? = 'insurance' AND (json_extract(payload_json, '$.insurerId') = ? OR (COALESCE(json_extract(payload_json, '$.insurerId'), '') = '' AND json_extract(payload_json, '$.insuranceName') = ?))))) LIMIT 1"
+    ).get(tariff.id, tariff.serviceCode, tariff.version, targetType, targetType, insurerId, insurerName);
+    return Boolean(row);
   }
 
   getPaymentSummary() {

@@ -23,10 +23,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }]);
   reopened.close();
 });
 
@@ -84,7 +84,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -617,4 +617,48 @@ test('activity record and receipt maximum are fetched by indexed identifier and 
   assert.equal(f.store.getMaximumReceiptNumber(), 10003);
   assert.deepEqual(f.store.getPaymentSummary(), { recordCount: 2, netRevenue: 3500 });
   assert.throws(() => f.store.getActivityRecord('patients', 'p-1'), /شناسه سابقه مالی/);
+});
+
+
+test('daily activity and doctor commission summaries aggregate in SQLite', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [
+      { id: 't-1', fileNumber: 1, dateJalali: '1405/06/01', doctorId: 'doc-1', patientShare: 10000, discount: 1000, grossAmount: 12000, serviceRole: 'performed' },
+      { id: 't-2', fileNumber: 1, dateJalali: '1405/06/02', doctorId: 'doc-1', patientShare: 8000, discount: 0, grossAmount: 8000, serviceRole: 'performed', isFullDiscount: true },
+      { id: 't-3', fileNumber: 1, dateJalali: '1405/06/03', doctorId: 'doc-1', patientShare: 10000, discount: 0, grossAmount: 10000, serviceRole: 'insurance_claim' },
+      { id: 't-4', fileNumber: 1, dateJalali: '1405/06/04', doctorId: 'doc-1', patientShare: 9000, discount: 0, grossAmount: 9000, serviceRole: 'performed', isInsuranceOnly: true },
+    ],
+    payments: [
+      { id: 'pay-1', fileNumber: 1, receiptNumber: 11001, dateJalali: '1405/06/01', cashAmount: 4000, cardAmount: 5000, netAmount: 9000, discount: 1000, discountCategory: 'doctor', discountDoctorId: 'doc-1' },
+      { id: 'pay-2', fileNumber: 1, receiptNumber: 11002, dateJalali: '1405/06/02', cashAmount: 2000, cardAmount: 1000, netAmount: 3000, discount: 500, discountCategory: 'employee', discountDoctorId: 'doc-1' },
+    ],
+  });
+  assert.deepEqual(f.store.getDailyActivitySummary('1405/06/01'), {
+    paymentCount: 1, cashCollected: 4000, posCollected: 5000, paymentRevenue: 9000, treatmentsCount: 1,
+  });
+  assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
+    commissionBase: 19000, doctorDiscountTotal: 1000,
+  });
+});
+
+test('tariff history lookup checks matching historical treatment records', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    treatments: [
+      { id: 'legacy-match', fileNumber: 1, dateJalali: '1405/06/01', serviceRole: 'performed', serviceCode: 'S100', tariffVersion: '1405-V1', insurerId: 'ins-1' },
+      { id: 'claim-only', fileNumber: 1, dateJalali: '1405/06/01', serviceRole: 'insurance_claim', serviceCode: 'S100', tariffVersion: '1405-V1', insurerId: 'ins-1' },
+    ],
+  });
+  assert.equal(f.store.hasTreatmentUsingTariff({
+    id: 'tariff-1', serviceCode: 'S100', version: '1405-V1', tariffType: 'insurance', insuranceId: 'ins-1',
+    insuranceName: 'بیمه آزمایشی',
+  }), true);
+  assert.equal(f.store.hasTreatmentUsingTariff({
+    id: 'tariff-2', serviceCode: 'S200', version: '1405-V1', tariffType: 'free',
+  }), false);
 });
