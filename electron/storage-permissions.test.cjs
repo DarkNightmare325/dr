@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { getFormChangeEvents, getFormChangeOperations, hasKeyPermission, canReadTreatmentTariffCatalog } = require('./storage-permissions.cjs');
+const { getFormChangeEvents, getFormChangeOperations, hasKeyPermission, canReadTreatmentTariffCatalog, hasScopedStaffSelectionPermission } = require('./storage-permissions.cjs');
 const permissionRegistry = require('../shared/permission-registry.json');
 
 test('form change event classifier is exported for the atomic storage authorization handler', () => {
@@ -559,6 +559,7 @@ test('receptionist template exposes only its intended scoped storage workflows',
   assert.equal(hasKeyPermission(receptionist, 'payments', 'write'), true);
   assert.equal(hasKeyPermission(receptionist, 'installment_plans', 'read'), false);
   assert.equal(hasKeyPermission(receptionist, 'staff', 'read'), false);
+  assert.equal(hasScopedStaffSelectionPermission(receptionist), true);
   assert.equal(hasKeyPermission(receptionist, 'inventory', 'read'), false);
   assert.equal(canReadTreatmentTariffCatalog(receptionist), false);
 });

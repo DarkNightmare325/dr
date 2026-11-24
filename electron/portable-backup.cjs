@@ -77,6 +77,11 @@ function decryptBackup(raw, password) {
     sourceData = parsed.data;
   }
   // Only explicitly Rial-marked backups are accepted; no historical amount is scaled or inferred.
+  if (sourceData.currencyUnit !== 'IRR' && Array.isArray(sourceData.tariffs) && sourceData.tariffs.length > 0) {
+    const error = new Error('واحد پول تعرفه‌های فایل پشتیبان صریحاً ریال (IRR) نیست؛ فایل بدون تغییر حفظ شد و بازیابی متوقف شد.');
+    error.code = 'ERR_RIAL_CURRENCY_MIGRATION';
+    throw error;
+  }
   return validateData(normalizeLegacyRialData(sourceData));
 }
 function createEncryptedBackup(raw, password, trustedUsers) {

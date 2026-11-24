@@ -683,7 +683,9 @@ test('payment action-only patient projection preserves unrelated rows while reco
         balance: 700, installmentBalance: 100, isActive: false, lastVisitJalali: '' },
     ],
     payments: [existingPayment],
-    treatments: [], claims: [], installment_plans: [], users, audit: [],
+    treatments: [], claims: [], installment_plans: [],
+    users: [...users, { id: 'u-edit', fullName: 'Authenticated Accountant', role: 'accountant', isActive: true }],
+    audit: [],
   });
   const handler = createHandler({
     store,

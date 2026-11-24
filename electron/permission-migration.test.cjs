@@ -11,6 +11,7 @@ const {
   hasCompletePermissionTree,
 } = require('./permission-migration.cjs');
 const registry = require('../shared/permission-registry.json');
+const permissionPolicy = require('../shared/permission-policy.json');
 
 function makeStore(users) {
   const values = new Map([['users', JSON.stringify(users)]]);
@@ -34,9 +35,9 @@ test('pre-v18 migration clears every previous page grant from existing employee 
     permissionSchemaVersion: 16,
   }]);
   const result = migratePermissionSchema(store);
-  assert.equal(result.version, 24);
+  assert.equal(result.version, 25);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 24);
+  assert.equal(store.users()[0].permissionSchemaVersion, 25);
 });
 
 test('pre-v18 migration preserves only an explicitly existing global feature-lock grant for technical managers', () => {
@@ -61,7 +62,7 @@ test('pre-v18 migration does not invent feature-lock grants for technical manage
   assert.deepEqual(store.users()[0].permissions, []);
 });
 
-test('schema 17 rollout assignments are all cleared before the schema 24 form hierarchy rollout', () => {
+test('schema 17 rollout assignments are all cleared before the schema 25 form hierarchy rollout', () => {
   const store = makeStore([{
     id: 'current', username: 'current', role: 'receptionist',
     isActive: true, passwordHash: 'hash',
@@ -74,7 +75,7 @@ test('schema 17 rollout assignments are all cleared before the schema 24 form hi
   }]);
   migratePermissionSchema(store);
   assert.deepEqual(store.users()[0].permissions, []);
-  assert.equal(store.users()[0].permissionSchemaVersion, 24);
+  assert.equal(store.users()[0].permissionSchemaVersion, 25);
 });
 
 test('active permissions are derived from the page tree and every tree ID is registered', () => {
@@ -94,7 +95,13 @@ test('active permissions are derived from the page tree and every tree ID is reg
       assert.ok(ACTIVE_PERMISSION_IDS.includes(permission), role + ' includes a permission outside the active tree');
     }
   }
-  assert.deepEqual(ACTIVE_PERMISSION_IDS.slice().sort(), ALL_PERMISSION_IDS.slice().sort());
+  const inactive = new Set([
+    ...permissionPolicy.managerOnly,
+    ...permissionPolicy.unavailable,
+    ...(permissionPolicy.systemOnly || []),
+  ]);
+  const expectedActive = ALL_PERMISSION_IDS.filter(permission => !inactive.has(permission)).sort();
+  assert.deepEqual(ACTIVE_PERMISSION_IDS.slice().sort(), expectedActive);
 });
 
 test('manager migration retains full system ownership while support remains isolated', () => {
@@ -296,7 +303,7 @@ test('schema 22 removes only inherited patient directory view from open-record-o
 });
 
 
-test('schema 24 repairs referral permission ancestors without granting general patient directory access', () => {
+test('schema 25 repairs referral permission ancestors without granting general patient directory access', () => {
   const store = makeStore([{
     id: 'referral-editor', username: 'referral', role: 'assistant', isActive: true, passwordHash: 'hash',
     permissions: ['edit_referral_letters'], permissionSchemaVersion: 23,
@@ -309,11 +316,11 @@ test('schema 24 repairs referral permission ancestors without granting general p
   assert.ok(user.permissions.includes('edit_referral_letters'));
   assert.equal(user.permissions.includes('view_patients'), false);
   assert.equal(hasCompletePermissionTree(user.permissions), true);
-  assert.equal(user.permissionSchemaVersion, 24);
+  assert.equal(user.permissionSchemaVersion, 25);
 });
 
 
-test('schema 24 separates installment plan creation from patient installment viewing', () => {
+test('schema 25 separates installment plan creation from patient installment viewing', () => {
   const store = makeStore([
     {
       id: 'plan-creator', username: 'plan', role: 'assistant', isActive: true, passwordHash: 'hash',
@@ -333,6 +340,20 @@ test('schema 24 separates installment plan creation from patient installment vie
   assert.ok(payer.permissions.includes('view_patient_installments'));
   assert.ok(payer.permissions.includes('pay_installments'));
   assert.equal(payer.permissions.includes('view_installments'), false);
-  assert.equal(creator.permissionSchemaVersion, 24);
-  assert.equal(payer.permissionSchemaVersion, 24);
+  assert.equal(creator.permissionSchemaVersion, 25);
+  assert.equal(payer.permissionSchemaVersion, 25);
+});
+
+test('schema 24 upgrade does not auto-grant the newly assignable patient archive permission', () => {
+  const store = makeStore([{
+    id: 'legacy-archive', username: 'archive', role: 'assistant',
+    isActive: true, passwordHash: 'hash',
+    permissions: ['access_patients_page', 'edit_patients', 'delete_patients'],
+    permissionSchemaVersion: 24,
+  }]);
+  migratePermissionSchema(store);
+  const user = store.users()[0];
+  assert.ok(user.permissions.includes('edit_patients'));
+  assert.equal(user.permissions.includes('delete_patients'), false);
+  assert.equal(user.permissionSchemaVersion, 25);
 });

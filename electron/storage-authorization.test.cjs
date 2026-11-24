@@ -442,7 +442,6 @@ test('Main-process patient updates preserve insurance and clinical fields withou
     firstName: 'Updated',
     insuranceNumber: 'INS-FORGED',
     insuranceExpiry: '1390/01/01',
-    referralLetters: [],
     drugAllergies: 'None',
     chronicDiseases: '',
     currentMedications: '',

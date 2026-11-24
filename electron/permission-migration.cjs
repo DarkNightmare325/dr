@@ -93,6 +93,10 @@ function normalizePermissions(user) {
 
   let source = Array.isArray(user.permissions) ? [...user.permissions] : [];
   const schemaVersion = user.permissionSchemaVersion ?? 0;
+  if (schemaVersion < 25) {
+    // delete_patients was not assignable in earlier schemas; never resurrect a stale grant.
+    source = source.filter(permission => permission !== 'delete_patients');
+  }
   // Every pre-v18 employee account starts with zero page grants.
   // The only retained non-page capability is an explicitly granted feature lock
   // on a technical manager account.

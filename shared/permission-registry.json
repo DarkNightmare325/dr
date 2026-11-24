@@ -1,5 +1,5 @@
 {
-  "version": 24,
+  "version": 25,
   "roles": {
     "manager": {
       "label": "مدیر",
@@ -994,6 +994,11 @@
           "children": []
         },
         {
+          "id": "delete",
+          "label": "حذف یا بایگانی پرونده بیمار",
+          "permission": "delete_patients"
+        },
+        {
           "id": "open-record",
           "label": "بازکردن و مشاهده پرونده انتخاب‌شده",
           "permission": "open_patient_record",
@@ -1830,5 +1835,5 @@
       ]
     }
   },
-  "permissionSchemaVersion": 24
+  "permissionSchemaVersion": 25
 }
