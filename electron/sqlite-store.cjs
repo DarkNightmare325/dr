@@ -620,7 +620,7 @@ class ClinicSqliteStore {
 
   getDoctorPatientCommissionTotals(doctorId, month) {
     if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128 ||
-        typeof month !== 'string' || !/^\\d{4}\\/(0[1-9]|1[0-2])$/.test(month)) {
+        typeof month !== 'string' || !/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)) {
       throw new Error('شناسه پزشک یا ماه محاسبه کارانه معتبر نیست.');
     }
     const starts = jalaliDateVariants(month + '/01');
