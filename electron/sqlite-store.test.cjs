@@ -125,6 +125,9 @@ test('audit_changes append records and paginate through SQLite ordinal cursors',
   assert.equal(second.hasMore, false);
   assert.deepEqual(JSON.parse(f.store.getItem('audit')).map(row => row.id), ['new-1', 'new-2', 'old-1', 'old-2']);
   assert.deepEqual(f.store.getRecentAuditLogs(1).map(row => row.id), ['new-1']);
+  f.store.setItem('audit', [{ id: 'snapshot-log', module: 'test', action: 'جایگزینی کامل', outcome: 'success' }]);
+  assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'audit'").get().record_count, 1);
+  assert.equal(f.store.queryAuditLogs({ limit: 10 }).total, 1);
   assert.ok(f.store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ordinal'").get());
   assert.throws(() => f.store.setMany({ audit_changes: { upsert: [{ id: 'dup' }, { id: 'dup' }] } }), /یکتا نیست/);
   assert.throws(() => f.store.setMany({ audit_changes: { upsert: Array.from({ length: 5001 }, (_, i) => ({ id: 'log-' + i })) } }), /معتبر نیست/);

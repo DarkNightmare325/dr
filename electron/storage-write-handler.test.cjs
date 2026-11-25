@@ -55,6 +55,16 @@ function createFakeStore(initial = {}, options = {}) {
       const snapshot = new Map(values);
       try {
         for (const [key, value] of Object.entries(nextValues)) {
+          if (key === 'audit_changes') {
+            const patch = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = this.read('audit');
+            const existingIds = new Set(existing.map(entry => entry.id));
+            values.set('audit', JSON.stringify([
+              ...patch.upsert.filter(entry => !existingIds.has(entry.id)),
+              ...existing,
+            ]));
+            continue;
+          }
           if (key !== 'activity_changes') {
             values.set(key, typeof value === 'string' ? value : JSON.stringify(value));
             continue;
@@ -68,7 +78,7 @@ function createFakeStore(initial = {}, options = {}) {
             values.set(collection, JSON.stringify([...byId.values()]));
           }
         }
-        if (options.failOnAudit && Object.prototype.hasOwnProperty.call(nextValues, 'audit')) {
+        if (options.failOnAudit && (Object.prototype.hasOwnProperty.call(nextValues, 'audit') || Object.prototype.hasOwnProperty.call(nextValues, 'audit_changes'))) {
           throw new Error('injected audit write failure');
         }
         writeCount += 1;
@@ -116,6 +126,36 @@ function createHandler({ store, session, afterSuccessfulWrite = () => {} }) {
     afterSuccessfulWrite,
   });
 }
+
+test('audit-only append writes do not load full audit history or unrelated clinic ledgers', () => {
+  const store = createFakeStore({
+    users: [{ id: 'audit-user', fullName: 'Authenticated Audit User', isActive: true }],
+    audit: [{ id: 'old-log', module: 'patients', action: 'رویداد قبلی', outcome: 'success' }],
+    claims: Array.from({ length: 100 }, (_, index) => ({ id: 'claim-' + index })),
+    payments: Array.from({ length: 100 }, (_, index) => ({ id: 'payment-' + index })),
+    treatments: Array.from({ length: 100 }, (_, index) => ({ id: 'treatment-' + index })),
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'audit-user', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 700 } }, {
+    audit_changes: { upsert: [{
+      id: 'new-log',
+      module: 'patients',
+      action: 'بازکردن پرونده',
+      outcome: 'success',
+      actorId: 'renderer-spoof',
+    }] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('audit'), 0);
+  assert.equal(store.getItemReadCount('claims'), 0);
+  assert.equal(store.getItemReadCount('payments'), 0);
+  assert.equal(store.getItemReadCount('treatments'), 0);
+  assert.deepEqual(store.read('audit').map(entry => entry.id), ['new-log', 'old-log']);
+  assert.equal(store.read('audit')[0].actorId, 'audit-user');
+});
 
 const users = [{
   id: 'u-insurance',

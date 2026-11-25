@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, appendSafeAuditUpdates, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
   const today = '1405/08/29';
   const snapshot = createWorkDaySnapshotFromRecords({
@@ -2454,7 +2454,7 @@ test('single-key treatment writes prepare financial audit records using the auth
     users, [],
     now,
   );
-  const events = JSON.parse(prepared.audit);
+  const events = prepared.audit_changes.upsert;
   assert.equal(JSON.parse(prepared.treatments)[0].grossAmount, 1200);
   assert.equal(events.length, 1);
   assert.equal(events[0].actorId, 'u-main');
@@ -2476,6 +2476,42 @@ test('single-key treatment writes prepare financial audit records using the auth
     { role: 'doctor', userId: 'renderer-spoof', permissions: ['view_treatments', 'edit_treatment_financials'] },
     users, [], now,
   ), /حساب ثبت‌کننده/);
+});
+
+test('append-only audit validation replaces renderer-supplied identity and rejects reserved financial fields', () => {
+  const events = appendSafeAuditUpdates([{
+    id: 'audit-append-test',
+    module: 'patients',
+    action: 'بازکردن پرونده',
+    outcome: 'success',
+    actorId: 'spoofed-actor',
+    actorName: 'Spoofed Name',
+    timestampJalali: '1300/01/01',
+  }], { userId: 'u-main', role: 'manager', permissions: [] }, [
+    { id: 'u-main', fullName: 'Authenticated Main', isActive: true },
+  ], new Date('2026-11-20T10:00:00.000Z'));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actorId, 'u-main');
+  assert.equal(events[0].actorName, 'Authenticated Main');
+  assert.equal(events[0].occurredAtUtc, '2026-11-20T10:00:00.000Z');
+  assert.notEqual(events[0].timestampJalali, '1300/01/01');
+  assert.throws(() => appendSafeAuditUpdates([{
+    id: 'audit-forged-financial',
+    module: 'patients',
+    action: 'ثبت درمان با اطلاعات مالی',
+    outcome: 'success',
+  }], { userId: 'u-main' }, [
+    { id: 'u-main', fullName: 'Authenticated Main', isActive: true },
+  ]), /رزروشده/);
+  assert.throws(() => appendSafeAuditUpdates([{
+    id: 'audit-reserved-fields',
+    module: 'patients',
+    action: 'بازکردن پرونده',
+    outcome: 'success',
+    changedFields: ['grossAmount'],
+  }], { userId: 'u-main' }, [
+    { id: 'u-main', fullName: 'Authenticated Main', isActive: true },
+  ]), /رزروشده/);
 });
 
 test('single-key installment writes are rejected for every role to preserve atomic patient, receipt and audit updates', () => {
