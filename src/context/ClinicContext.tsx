@@ -3625,7 +3625,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: createRecordId('exp'),
       createdBy: currentUser ? currentUser.fullName : 'حسابدار',
     };
-    setExpenses((prev) => [newExp, ...prev]);
+    setExpenses((prev) => isPackagedDesktopRuntime() ? [newExp, ...prev].slice(0, 200) : [newExp, ...prev]);
     logAuditEvent('حسابداری', 'ثبت هزینه جدید', 'هزینه جدید ثبت شد؛ شرح و مبلغ در گزارش ممیزی ذخیره نمی‌شود', `شناسه هزینه ${newExp.id}`);
     return newExp;
   };
@@ -3810,7 +3810,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       description: `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod}${safeNote ? ' - ' + safeNote : ''}`,
       createdBy: payment.paidBy,
     };
-    setExpenses((previous) => [expense, ...previous]);
+    setExpenses((previous) => isPackagedDesktopRuntime() ? [expense, ...previous].slice(0, 200) : [expense, ...previous]);
     logAuditEvent('حقوق و دستمزد', 'ثبت واریز حقوق پرسنل', `واریز حقوق ${staff.fullName} برای دوره ${normalizedPeriod} ثبت شد.`, payment.id);
     return true;
   };
@@ -3977,7 +3977,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       method: safeMethod,
       description: 'پرداخت به ' + doctor.fullName + ' بابت فیش ' + normalizedPeriod + ' · ' + safePurpose,
       createdBy: payment.paidBy,
-    }, ...previous]);
+    }, ...previous].slice(0, isPackagedDesktopRuntime() ? 200 : Number.MAX_SAFE_INTEGER));
     logAuditEvent('حقوق و دستمزد', 'ثبت پرداخت کارانه پزشک', 'پرداخت ' + allocationTotal + ' ریال برای ' + doctor.fullName + ' در فیش ' + normalizedPeriod + ' ثبت شد.', payment.id);
     return true;
   };
@@ -4075,7 +4075,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createdBy: paidBy,
     };
     setDoctorCommissionPayments((previous) => [payment, ...previous]);
-    setExpenses((previous) => [expense, ...previous]);
+    setExpenses((previous) => isPackagedDesktopRuntime() ? [expense, ...previous].slice(0, 200) : [expense, ...previous]);
     logAuditEvent('کارانه پزشکان', 'ثبت پرداخت کارانه', `پرداخت ${amount} برای ${normalizedKey} / ${periodType} از روش ${safeMethod}`, doctor.fullName);
     return true;
   };
