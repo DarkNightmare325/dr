@@ -59,8 +59,8 @@ function normalizePatientSearchText(value) {
     .trim()
     .replace(/[يى]/g, 'ی')
     .replace(/ك/g, 'ک')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/\s+/g, ' ')
     .toLocaleLowerCase('fa-IR');
 }
 function recentLimit(value = 10) {
@@ -1354,7 +1354,7 @@ class ClinicSqliteStore {
     const queryDigits = digits(rawQuery) || '';
     const normalized = normalizePatientSearchText(rawQuery);
     if (rawQuery) {
-      if (/^\\d+$/.test(queryDigits)) {
+      if (/^\d+$/.test(queryDigits)) {
         const fileNumber = Number(queryDigits);
         if (Number.isSafeInteger(fileNumber) && fileNumber > 0) {
           const exact = this.db.prepare(
@@ -1363,7 +1363,7 @@ class ClinicSqliteStore {
           ).get(fileNumber, ...params);
           if (exact) return { rows: [JSON.parse(exact.payload_json)], total: 1, hasMore: false };
         }
-        const upper = queryDigits + '\\uffff';
+        const upper = queryDigits + '\uffff';
         search.push('(national_id >= ? AND national_id < ?)');
         params.push(queryDigits, upper);
         for (const column of ['mobile_search', 'phone_search']) {
@@ -1372,7 +1372,7 @@ class ClinicSqliteStore {
         }
       } else {
         if (!normalized) return { rows: [], total: 0, hasMore: false };
-        const upper = normalized + '\\uffff';
+        const upper = normalized + '\uffff';
         for (const column of ['first_name_search', 'last_name_search', 'full_name_search']) {
           search.push('(' + column + ' >= ? AND ' + column + ' < ?)');
           params.push(normalized, upper);
