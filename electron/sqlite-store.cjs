@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -293,6 +293,15 @@ function applySchemaV9(db) {
   ].join(';'));
 }
 
+function applySchemaV10(db) {
+  // Dashboard aggregates must read only indexed date ranges and one balance aggregate.
+  db.exec([
+    "CREATE INDEX IF NOT EXISTS idx_insurance_receipts_date ON insurance_receipts(json_extract(payload_json, '$.dateJalali'))",
+    "CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date_jalali)",
+    "CREATE INDEX IF NOT EXISTS idx_patients_active_balance ON patients(json_extract(payload_json, '$.isActive'), CAST(json_extract(payload_json, '$.balance') AS INTEGER))",
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -303,6 +312,7 @@ const MIGRATIONS = Object.freeze([
   { version: 7, up: applySchemaV7 },
   { version: 8, up: applySchemaV8 },
   { version: 9, up: applySchemaV9 },
+  { version: 10, up: applySchemaV10 },
 ]);
 
 function createSchema(db) {
@@ -670,6 +680,107 @@ class ClinicSqliteStore {
     if (!Object.values(result).every(Number.isSafeInteger) ||
         Object.values(result).some(value => value < 0)) {
       throw new Error('مجموع‌های روز کاری از محدوده عددی امن خارج شده‌اند؛ بستن روز متوقف شد.');
+    }
+    return result;
+  }
+
+  getDashboardFinancialSummary(todayJalali, monthStart, monthEnd, options = {}) {
+    const normalizeDate = (value, label) => {
+      if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
+      const normalized = digits(value).replace(/-/g, '/');
+      if (!/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      return normalized;
+    };
+    const today = normalizeDate(todayJalali, 'تاریخ روز داشبورد');
+    const start = normalizeDate(monthStart, 'شروع ماه داشبورد');
+    const end = normalizeDate(monthEnd, 'پایان ماه داشبورد');
+    if (start.slice(0, 8) !== end.slice(0, 8) || !start.endsWith('/01') || !end.endsWith('/31')) {
+      throw new Error('بازه ماه داشبورد معتبر نیست.');
+    }
+
+    const buildRange = (expression, rangeStart, rangeEnd) => {
+      const starts = jalaliDateVariants(rangeStart);
+      const ends = jalaliDateVariants(rangeEnd);
+      return {
+        sql: '(' + starts.map(() => '(' + expression + ' >= ? AND ' + expression + ' <= ?)').join(' OR ') + ')',
+        params: starts.flatMap((value, index) => [value, ends[index]]),
+      };
+    };
+    const sumExact = (table, dateExpression, amountExpression, dateValue) => {
+      const dates = jalaliDateVariants(dateValue);
+      const row = this.db.prepare(
+        'SELECT COALESCE(SUM(CAST(COALESCE(' + amountExpression + ', 0) AS INTEGER)), 0) AS total FROM ' +
+          table + ' WHERE ' + dateExpression + ' IN (' + dates.map(() => '?').join(', ') + ')'
+      ).get(...dates);
+      return row.total;
+    };
+    const sumByPeriod = (table, dateExpression, amountExpression) => {
+      const ranges = [[1, 7], [8, 14], [15, 21], [22, 31]].map(([first, last]) => buildRange(
+        dateExpression,
+        start.slice(0, 8) + String(first).padStart(2, '0'),
+        start.slice(0, 8) + String(last).padStart(2, '0'),
+      ));
+      const monthRange = buildRange(dateExpression, start, end);
+      const selections = ranges.map((range, index) =>
+        'COALESCE(SUM(CASE WHEN ' + range.sql + ' THEN CAST(COALESCE(' +
+        amountExpression + ', 0) AS INTEGER) ELSE 0 END), 0) AS period_' + index
+      );
+      const row = this.db.prepare(
+        'SELECT ' + selections.join(', ') + ' FROM ' + table + ' WHERE ' + monthRange.sql
+      ).get(...ranges.flatMap(range => range.params), ...monthRange.params);
+      return ranges.map((range, index) => row['period_' + index]);
+    };
+
+    const includeFinancials = options.includeFinancials !== false;
+    const includeDebt = options.includeDebt !== false;
+    const result = {
+      todayIncome: 0,
+      todayDebt: 0,
+      monthIncomeTotal: 0,
+      monthExpenseTotal: 0,
+      monthNetTotal: 0,
+      monthPeriodFinancials: [
+        { startDay: 1, endDay: 7, income: 0, expense: 0 },
+        { startDay: 8, endDay: 14, income: 0, expense: 0 },
+        { startDay: 15, endDay: 21, income: 0, expense: 0 },
+        { startDay: 22, endDay: 31, income: 0, expense: 0 },
+      ],
+    };
+
+    if (includeFinancials) {
+      const todayPayments = sumExact('payments', 'date_jalali', "json_extract(payload_json, '$.netAmount')", today);
+      const todayReceipts = sumExact('insurance_receipts', "json_extract(payload_json, '$.dateJalali')", "json_extract(payload_json, '$.amount')", today);
+      result.todayIncome = todayPayments + todayReceipts;
+
+      const paymentPeriods = sumByPeriod('payments', 'date_jalali', "json_extract(payload_json, '$.netAmount')");
+      const receiptPeriods = sumByPeriod('insurance_receipts', "json_extract(payload_json, '$.dateJalali')", "json_extract(payload_json, '$.amount')");
+      const expensePeriods = sumByPeriod('expenses', 'date_jalali', "json_extract(payload_json, '$.amount')");
+      result.monthPeriodFinancials = result.monthPeriodFinancials.map((period, index) => ({
+        ...period,
+        income: paymentPeriods[index] + receiptPeriods[index],
+        expense: expensePeriods[index],
+      }));
+      result.monthIncomeTotal = result.monthPeriodFinancials.reduce((sum, period) => sum + period.income, 0);
+      result.monthExpenseTotal = result.monthPeriodFinancials.reduce((sum, period) => sum + period.expense, 0);
+      result.monthNetTotal = result.monthIncomeTotal - result.monthExpenseTotal;
+    }
+
+    if (includeDebt) {
+      const row = this.db.prepare(
+        "SELECT COALESCE(SUM(CAST(json_extract(payload_json, '$.balance') AS INTEGER)), 0) AS total " +
+        "FROM patients WHERE json_extract(payload_json, '$.isActive') = 1 " +
+        "AND CAST(json_extract(payload_json, '$.balance') AS INTEGER) > 0"
+      ).get();
+      result.todayDebt = row.total;
+    }
+
+    const nonNegativeTotals = [
+      result.todayIncome, result.todayDebt, result.monthIncomeTotal, result.monthExpenseTotal,
+      ...result.monthPeriodFinancials.flatMap(period => [period.income, period.expense]),
+    ];
+    if (!nonNegativeTotals.every(Number.isSafeInteger) || nonNegativeTotals.some(value => value < 0) ||
+        !Number.isSafeInteger(result.monthNetTotal)) {
+      throw new Error('مجموع‌های داشبورد از محدوده عددی امن خارج شده‌اند.');
     }
     return result;
   }
