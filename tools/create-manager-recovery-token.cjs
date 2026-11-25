@@ -13,7 +13,12 @@ function main() {
   const parsed = JSON.parse(fs.readFileSync(requestPath, 'utf8'));
   const request = parsed.supportRequest || parsed;
   validateSupportRecoveryRequest(request, Date.now());
-  const privateKey = crypto.createPrivateKey(fs.readFileSync(privateKeyPath));
+  const passphrase = process.env.DR_RECOVERY_SIGNING_PASSPHRASE;
+  if (!passphrase) return fail('Set DR_RECOVERY_SIGNING_PASSPHRASE in the support machine environment before signing.');
+  const privateKey = crypto.createPrivateKey({
+    key: fs.readFileSync(privateKeyPath),
+    passphrase,
+  });
   if (privateKey.asymmetricKeyType !== 'ed25519') return fail('The recovery authorization key must be Ed25519.');
   const issuedAt = Date.now();
   const expiresAt = Math.min(issuedAt + 30 * 60 * 1000, request.expiresAt);
