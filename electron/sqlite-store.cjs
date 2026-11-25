@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -323,6 +323,10 @@ function applySchemaV13(db) {
   );
 }
 
+function applySchemaV14(db) {
+  db.exec('CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(date_jalali)');
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -337,6 +341,7 @@ const MIGRATIONS = Object.freeze([
   { version: 11, up: applySchemaV11 },
   { version: 12, up: applySchemaV12 },
   { version: 13, up: applySchemaV13 },
+  { version: 14, up: applySchemaV14 },
 ]);
 
 function createSchema(db) {
@@ -992,6 +997,133 @@ class ClinicSqliteStore {
       addRows(claimRows, ['insuranceWriteOff']);
     }
     return [...buckets.values()].sort((left, right) => left.month.localeCompare(right.month));
+  }
+
+  getReportRangeSummary(rangeStart, rangeEnd, options = {}) {
+    const normalizeDate = (value, label) => {
+      if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
+      const normalized = digits(value).replace(/-/g, '/');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      return normalized;
+    };
+    const requestedStart = normalizeDate(rangeStart, 'شروع بازه گزارش');
+    const requestedEnd = normalizeDate(rangeEnd, 'پایان بازه گزارش');
+    if (requestedStart > requestedEnd) throw new Error('شروع بازه گزارش نمی‌تواند بعد از پایان آن باشد.');
+
+    const buildRange = (expression, startValue, endValue, label) => {
+      const start = normalizeDate(startValue, 'شروع ' + label);
+      const end = normalizeDate(endValue, 'پایان ' + label);
+      if (start > end) throw new Error('بازه ' + label + ' معتبر نیست.');
+      const starts = jalaliDateVariants(start);
+      const ends = jalaliDateVariants(end);
+      if (!starts.length || starts.length !== ends.length) throw new Error('بازه ' + label + ' معتبر نیست.');
+      return {
+        sql: '(' + starts.map(() => '(' + expression + ' >= ? AND ' + expression + ' <= ?)').join(' OR ') + ')',
+        params: starts.flatMap((value, index) => [value, ends[index]]),
+      };
+    };
+    const resolveRange = (prefix, label) => buildRange(
+      'date_jalali',
+      options[prefix + 'Start'] || requestedStart,
+      options[prefix + 'End'] || requestedEnd,
+      label,
+    );
+    const safeResult = (result, label) => {
+      for (const [key, value] of Object.entries(result)) {
+        if (!Number.isSafeInteger(value) || value < 0) {
+          throw new Error(label + ' از محدوده عددی امن خارج شده است (' + key + ').');
+        }
+      }
+      return result;
+    };
+
+    const zero = {
+      appointmentCount: 0,
+      treatmentCount: 0,
+      paymentCount: 0,
+      insuranceReceiptCount: 0,
+      treatmentGross: 0,
+      treatmentPatientShare: 0,
+      treatmentInsuranceShare: 0,
+      treatmentDiscount: 0,
+      paymentDiscount: 0,
+      paymentCash: 0,
+      paymentCard: 0,
+      insuranceReceived: 0,
+      expensesTotal: 0,
+    };
+    const result = { ...zero };
+
+    if (options.includeAppointments !== false) {
+      const range = resolveRange('appointment', 'نوبت‌ها');
+      const row = this.db.prepare('SELECT COUNT(*) AS record_count FROM appointments WHERE ' + range.sql).get(...range.params);
+      result.appointmentCount = row.record_count;
+    }
+    if (options.includeTreatments !== false) {
+      const range = resolveRange('treatment', 'درمان‌ها');
+      const filters = [
+        "COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+      ];
+      if (options.excludeHiddenTreatments === true) {
+        filters.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+      }
+      if (options.excludeInsuranceOnlyTreatments === true) {
+        filters.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+      }
+      const row = this.db.prepare(
+        [
+          'SELECT COUNT(*) AS record_count,',
+          "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER)), 0) AS gross_total,",
+          "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.netPayable'), 0) AS INTEGER)), 0) AS patient_share_total,",
+          "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER)), 0) AS insurance_share_total,",
+          "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total",
+          'FROM treatments WHERE ' + range.sql + ' AND ' + filters.join(' AND '),
+        ].join(' ')
+      ).get(...range.params);
+      Object.assign(result, {
+        treatmentCount: row.record_count,
+        treatmentGross: row.gross_total,
+        treatmentPatientShare: row.patient_share_total,
+        treatmentInsuranceShare: row.insurance_share_total,
+        treatmentDiscount: row.discount_total,
+      });
+    }
+    if (options.includePayments !== false) {
+      const range = resolveRange('payment', 'پرداخت‌ها');
+      const row = this.db.prepare(
+        [
+          'SELECT COUNT(*) AS record_count,',
+          "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
+          "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) <> 1 AND CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER) > 0 THEN CAST(COALESCE(json_extract(payload_json, '$.cashAmount'), 0) AS INTEGER) ELSE 0 END), 0) AS cash_total,",
+          "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) <> 1 AND CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER) > 0 THEN CAST(COALESCE(json_extract(payload_json, '$.cardAmount'), 0) AS INTEGER) ELSE 0 END), 0) AS card_total",
+          'FROM payments WHERE ' + range.sql,
+        ].join(' ')
+      ).get(...range.params);
+      Object.assign(result, {
+        paymentCount: row.record_count,
+        paymentDiscount: row.discount_total,
+        paymentCash: row.cash_total,
+        paymentCard: row.card_total,
+      });
+    }
+    if (options.includeInsuranceReceipts !== false) {
+      const range = buildRange("json_extract(payload_json, '$.dateJalali')",
+        options.receiptStart || requestedStart, options.receiptEnd || requestedEnd, 'رسیدهای بیمه');
+      const row = this.db.prepare(
+        "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS amount_total FROM insurance_receipts WHERE " + range.sql
+      ).get(...range.params);
+      result.insuranceReceiptCount = row.record_count;
+      result.insuranceReceived = row.amount_total;
+    }
+    if (options.includeExpenses !== false) {
+      const range = resolveRange('expense', 'هزینه‌ها');
+      const row = this.db.prepare(
+        "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS amount_total FROM expenses WHERE " + range.sql
+      ).get(...range.params);
+      result.expensesTotal = row.amount_total;
+    }
+
+    return safeResult(result, 'خلاصه گزارش بازه‌ای');
   }
 
   getEmployeeDiscountTotals(monthStart, monthEnd) {
