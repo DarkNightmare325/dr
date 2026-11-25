@@ -304,13 +304,15 @@ function createClinicStorageSetManyHandler({
   }
   const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
   let activityRowChanges = {
+    appointments: { before: [], after: [] },
     treatments: { before: [], after: [] },
     payments: { before: [], after: [] },
   };
   if (activityPatchWrite) {
-    if (Object.prototype.hasOwnProperty.call(values, 'treatments') ||
+    if (Object.prototype.hasOwnProperty.call(values, 'appointments') ||
+        Object.prototype.hasOwnProperty.call(values, 'treatments') ||
         Object.prototype.hasOwnProperty.call(values, 'payments')) {
-      throw new Error('ارسال فهرست کامل همراه با تغییرات رکوردی درمان یا پرداخت مجاز نیست.');
+      throw new Error('ارسال فهرست کامل همراه با تغییرات رکوردی نوبت، درمان یا پرداخت مجاز نیست.');
     }
     const normalized = normalizeActivityChanges({
       store,
