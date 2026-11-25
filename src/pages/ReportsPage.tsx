@@ -80,6 +80,18 @@ export const ReportsPage: React.FC = () => {
   });
   const [doctorReportPage, setDoctorReportPage] = useState(1);
   const doctorReportPageSize = 100;
+  const [dailyTreatmentPage, setDailyTreatmentPage] = useState(1);
+  const [dailyPaymentPage, setDailyPaymentPage] = useState(1);
+  const dailyActivityPageSize = 100;
+  const [dailyTreatmentTotal, setDailyTreatmentTotal] = useState(0);
+  const [dailyPaymentTotal, setDailyPaymentTotal] = useState(0);
+  const [dailyTreatmentHasMore, setDailyTreatmentHasMore] = useState(false);
+  const [dailyPaymentHasMore, setDailyPaymentHasMore] = useState(false);
+  const [dailySummary, setDailySummary] = useState({
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+    paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+  });
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState(false);
 
@@ -88,22 +100,12 @@ export const ReportsPage: React.FC = () => {
   }, [selectedDoctorId, selectedMonth]);
 
   useEffect(() => {
+    setDailyTreatmentPage(1);
+    setDailyPaymentPage(1);
+  }, [reportDate]);
+
+  useEffect(() => {
     let active = true;
-    const collectAllPages = async <T,>(
-      fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
-    ): Promise<T[]> => {
-      const rows: T[] = [];
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore && active) {
-        const page = await fetchPage(offset);
-        rows.push(...page.records);
-        offset += page.records.length;
-        hasMore = page.hasMore;
-        if (page.records.length === 0) break;
-      }
-      return rows;
-    };
     setActivityLoading(true);
     setActivityError(false);
     (async () => {
@@ -114,28 +116,47 @@ export const ReportsPage: React.FC = () => {
       const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
       const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
       const shouldLoadRange = selectedReportType === 'range' && validRange;
-      const [treatmentRows, paymentRows, rangeSummaryValue, doctorSummaryValue] = await Promise.all([
+      const [treatmentPageResult, paymentPageResult, rangeSummaryValue, doctorSummaryValue, dailySummaryValue] = await Promise.all([
         shouldLoadDaily
-          ? collectAllPages(offset => queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
+          ? queryTreatments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyTreatmentPage - 1) * dailyActivityPageSize,
+            })
           : shouldLoadDoctor
             ? queryTreatments({
                 dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId,
                 limit: doctorReportPageSize, offset: (doctorReportPage - 1) * doctorReportPageSize,
-              }).then(page => page.records)
-            : Promise.resolve([]),
+              })
+            : Promise.resolve({ records: [] as import('../types').TreatmentRecord[], total: 0, hasMore: false }),
         shouldLoadDaily
-          ? collectAllPages(offset => queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
-          : Promise.resolve([]),
+          ? queryPayments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyPaymentPage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').PaymentRecord[], total: 0, hasMore: false }),
         shouldLoadRange
           ? getReportRangeSummary({ rangeStart, rangeEnd })
           : Promise.resolve(null),
         shouldLoadDoctor
           ? getDoctorReportSummary({ doctorId: selectedDoctorId, dateStart: monthlyStart, dateEnd: monthlyEnd })
           : Promise.resolve(null),
+        shouldLoadDaily
+          ? getReportRangeSummary({ rangeStart: reportDate, rangeEnd: reportDate })
+          : Promise.resolve(null),
       ]);
       if (!active) return;
-      setReportTreatments([...new Map(treatmentRows.map(row => [row.id, row])).values()]);
-      setReportPayments([...new Map(paymentRows.map(row => [row.id, row])).values()]);
+      setReportTreatments([...new Map(treatmentPageResult.records.map(row => [row.id, row])).values()]);
+      setReportPayments([...new Map(paymentPageResult.records.map(row => [row.id, row])).values()]);
+      setDailyTreatmentTotal(shouldLoadDaily ? treatmentPageResult.total : 0);
+      setDailyPaymentTotal(shouldLoadDaily ? paymentPageResult.total : 0);
+      setDailyTreatmentHasMore(shouldLoadDaily && treatmentPageResult.hasMore);
+      setDailyPaymentHasMore(shouldLoadDaily && paymentPageResult.hasMore);
+      if (dailySummaryValue) setDailySummary(dailySummaryValue);
+      else setDailySummary({
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+        treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+        paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+      });
       if (rangeSummaryValue) setRangeSummary(rangeSummaryValue);
       else setRangeSummary({
         appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
@@ -153,6 +174,15 @@ export const ReportsPage: React.FC = () => {
         setActivityError(true);
         setReportTreatments([]);
         setReportPayments([]);
+        setDailyTreatmentTotal(0);
+        setDailyPaymentTotal(0);
+        setDailyTreatmentHasMore(false);
+        setDailyPaymentHasMore(false);
+        setDailySummary({
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+          treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+          paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+        });
         setDoctorReportSummary({
           recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
           patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
@@ -167,8 +197,11 @@ export const ReportsPage: React.FC = () => {
       if (active) setActivityLoading(false);
     });
     return () => { active = false; };
-  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, doctorReportPage,
-    queryTreatments, queryPayments, getDoctorReportSummary, getReportRangeSummary]);
+  }, [
+    selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId,
+    doctorReportPage, dailyTreatmentPage, dailyPaymentPage,
+    queryTreatments, queryPayments, getDoctorReportSummary, getReportRangeSummary,
+  ]);
 ;
 
   // Reports are a composition of separately authorized data sources. The
