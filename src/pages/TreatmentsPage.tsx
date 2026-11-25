@@ -961,8 +961,8 @@ export const TreatmentsPage: React.FC = () => {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={isSavingTreatment || activePatientTreatmentLoading}
-            aria-busy={isSavingTreatment || activePatientTreatmentLoading}
+            disabled={isSavingTreatment || activePatientTreatmentLoading || patientTreatmentOverviewLoading}
+            aria-busy={isSavingTreatment || activePatientTreatmentLoading || patientTreatmentOverviewLoading}
             className="h-11 px-6 rounded-xl bg-[#59A7F5] hover:bg-[#4B96E2] active:bg-[#367DC3] text-white text-xs font-bold flex items-center gap-2 shadow-md shadow-[#59A7F5]/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Check size={16} />
@@ -1220,7 +1220,7 @@ export const TreatmentsPage: React.FC = () => {
               ))}
               {visibleTreatmentHistory.length === 0 && (
                 <tr>
-                  <td colSpan={6 + (canViewFinancialBalance ? 4 : 0) + ((canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) ? 1 : 0)}
+                  <td colSpan={7 + (canViewFinancialBalance ? 4 : 0) + ((canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) ? 1 : 0)}
                     className="py-6 text-center text-[#85869A]">
                     {activePatientTreatmentLoading ? 'در حال دریافت سوابق درمان...' : 'درمانی برای این پرونده ثبت نشده است.'}
                   </td>
