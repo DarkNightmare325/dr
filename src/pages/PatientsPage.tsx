@@ -39,7 +39,6 @@ export const PatientsPage: React.FC = () => {
     setActivePatient,
     queryPatients,
     getPatientOrganizationOptions,
-    patients,
     addPatient,
     updatePatient,
     updateTreatment,
@@ -652,7 +651,7 @@ export const PatientsPage: React.FC = () => {
       existingPatientId: activePatient?.id,
       existingNationalId: activePatient?.nationalId,
       canViewNationalId: canViewFullNationalId,
-      patients,
+      patients: [],
     });
     if (nationalIdError) errors.nationalId = nationalIdError;
 
