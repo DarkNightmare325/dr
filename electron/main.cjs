@@ -716,17 +716,17 @@ ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) =>
     const canReadReferralClaims = hasKeyPermission(session, 'claims', 'read');
     let referralLetter = null;
     let insurerId = null;
-    if (request.referralLetter) {
-      if (!canReadReferralClaims || typeof request.referralLetter.id !== 'string') {
-        return { ok: true, value: { toothNumbers: [], referralInsuranceUsage: null } };
-      }
+    let referralUsageUnavailable = Boolean(request.referralLetter) && !canReadReferralClaims;
+    if (request.referralLetter && canReadReferralClaims && typeof request.referralLetter.id === 'string') {
       // Never trust a renderer-supplied insurer or referral number for insurance-cap calculations.
       const patient = store.getPatientByFileNumber(request.fileNumber);
       referralLetter = Array.isArray(patient?.referralLetters)
         ? patient.referralLetters.find(letter => letter.id === request.referralLetter.id) || null
         : null;
-      if (!referralLetter) throw new Error('معرفی‌نامه انتخاب‌شده در پرونده ذخیره‌شده پیدا نشد.');
-      insurerId = referralLetter.insurerId;
+      if (referralLetter) insurerId = referralLetter.insurerId;
+      else referralUsageUnavailable = true;
+    } else if (request.referralLetter) {
+      referralUsageUnavailable = true;
     }
 
     const value = store.getPatientTreatmentOverview(
@@ -738,6 +738,7 @@ ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) =>
         excludeInsuranceOnly: !canViewInsuranceOnly,
       },
     );
+    if (referralUsageUnavailable) value.referralInsuranceUsage = null;
     return { ok: true, value };
   } catch (error) {
     return { ok: false, error: error.message };
