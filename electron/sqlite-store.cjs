@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -436,6 +436,13 @@ function applySchemaV18(db) {
   }
 }
 
+function applySchemaV19(db) {
+  const organization = "TRIM(COALESCE(json_extract(payload_json, '$.organizationName'), ''))";
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_patients_organization_name ON patients(" + organization + ") WHERE " + organization + " <> ''"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -455,6 +462,7 @@ const MIGRATIONS = Object.freeze([
   { version: 16, up: applySchemaV16 },
   { version: 17, up: applySchemaV17 },
   { version: 18, up: applySchemaV18 },
+  { version: 19, up: applySchemaV19 },
 ]);
 
 function createSchema(db) {
@@ -1804,6 +1812,21 @@ class ClinicSqliteStore {
           typeof letter.insurerId !== 'string' || !letter.insurerId.trim()) return;
       insert.run(letter.id, patient.id, letter.insurerId, ordinal, JSON.stringify(letter));
     });
+  }
+
+  getPatientOrganizationOptions(limit = 200) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error('تعداد گزینه‌های سازمان معتبر نیست.');
+    }
+    const organization = "TRIM(COALESCE(json_extract(payload_json, '$.organizationName'), ''))";
+    const rows = this.db.prepare(
+      'SELECT DISTINCT ' + organization + ' AS value FROM patients ' +
+      'WHERE ' + organization + " <> '' ORDER BY value COLLATE NOCASE ASC LIMIT ?"
+    ).all(limit + 1).map(row => row.value).filter(value => typeof value === 'string' && value.length > 0);
+    return {
+      values: rows.slice(0, limit),
+      hasMore: rows.length > limit,
+    };
   }
 
   getPatientReferralsByInsurer(insurerId, options = {}) {
