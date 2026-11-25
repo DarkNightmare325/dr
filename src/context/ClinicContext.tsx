@@ -913,22 +913,41 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (success) return;
         const current = pendingActivityChangesRef.current;
         for (const key of ['treatments', 'payments'] as const) {
-          const upserts = new Map<string, TreatmentRecord | PaymentRecord>();
-          const deletes = new Set<string>(outgoing[key].deleteIds);
-          for (const record of outgoing[key].upsert) upserts.set(record.id, record);
-          for (const id of outgoing[key].deleteIds) upserts.delete(id);
-          for (const record of current[key].upsert) {
-            deletes.delete(record.id);
-            upserts.set(record.id, record);
+          if (key === 'treatments') {
+            const upserts = new Map<string, TreatmentRecord>();
+            const deletes = new Set<string>(outgoing.treatments.deleteIds);
+            for (const record of outgoing.treatments.upsert) upserts.set(record.id, record);
+            for (const id of outgoing.treatments.deleteIds) upserts.delete(id);
+            for (const record of current.treatments.upsert) {
+              deletes.delete(record.id);
+              upserts.set(record.id, record);
+            }
+            for (const id of current.treatments.deleteIds) {
+              upserts.delete(id);
+              deletes.add(id);
+            }
+            pendingActivityChangesRef.current.treatments = {
+              upsert: [...upserts.values()],
+              deleteIds: [...deletes],
+            };
+          } else {
+            const upserts = new Map<string, PaymentRecord>();
+            const deletes = new Set<string>(outgoing.payments.deleteIds);
+            for (const record of outgoing.payments.upsert) upserts.set(record.id, record);
+            for (const id of outgoing.payments.deleteIds) upserts.delete(id);
+            for (const record of current.payments.upsert) {
+              deletes.delete(record.id);
+              upserts.set(record.id, record);
+            }
+            for (const id of current.payments.deleteIds) {
+              upserts.delete(id);
+              deletes.add(id);
+            }
+            pendingActivityChangesRef.current.payments = {
+              upsert: [...upserts.values()],
+              deleteIds: [...deletes],
+            };
           }
-          for (const id of current[key].deleteIds) {
-            upserts.delete(id);
-            deletes.add(id);
-          }
-          pendingActivityChangesRef.current[key] = {
-            upsert: [...upserts.values()] as typeof pendingActivityChangesRef.current[typeof key]['upsert'],
-            deleteIds: [...deletes],
-          };
         }
       });
       return;
