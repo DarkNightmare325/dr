@@ -33,20 +33,10 @@ import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
 import { createRecordId } from '../utils/ids';
 
-const normalizePatientSearchText = (value: string) =>
-  toEnglishDigits(value)
-    .replace(/[يى]/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLocaleLowerCase('fa-IR');
-
 export const PatientsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
     queryPatients,
     patients,
     addPatient,
