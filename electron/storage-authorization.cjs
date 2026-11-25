@@ -2367,9 +2367,11 @@ function mergeAppointments(existingRaw, incomingRaw, session) {
   }
   return JSON.stringify([...after.values(), ...omittedTombstones]);
 }
-function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran()) {
+function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = getCurrentJalaliDateTehran(), relatedTreatmentsRaw = '[]') {
   const existing = parseRecordArray(existingRaw, 'درمان‌های ذخیره‌شده');
   const incoming = parseRecordArray(incomingRaw, 'درمان‌های ارسالی');
+  const relatedTreatments = parseRecordArray(relatedTreatmentsRaw, 'درمان‌های مرتبط');
+  const relatedById = recordMap(relatedTreatments, 'درمان مرتبط');
   const before = recordMap(existing, 'درمان');
   const after = recordMap(incoming, 'درمان');
   const manager = session.role === 'manager';
@@ -2520,7 +2522,7 @@ function mergeTreatments(existingRaw, incomingRaw, session, usersRaw, today = ge
   const normalizedById = new Map(normalized.map(treatment => [treatment.id, treatment]));
   for (const treatment of normalized) {
     if (treatment.serviceRole !== 'insurance_claim') continue;
-    const parent = normalizedById.get(treatment.parentTreatmentId) || before.get(treatment.parentTreatmentId);
+    const parent = normalizedById.get(treatment.parentTreatmentId) || before.get(treatment.parentTreatmentId) || relatedById.get(treatment.parentTreatmentId);
     if (!parent || parent.serviceRole !== 'performed' ||
         parent.fileNumber !== treatment.fileNumber ||
         parent.patientName !== treatment.patientName ||
