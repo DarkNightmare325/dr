@@ -292,7 +292,7 @@ export const StaffPage: React.FC = () => {
         ? Math.round((payrollSlipWorkedHours + payrollSlipOvertimeHours) * payrollSlipStaff.baseRate)
         : payrollSlipUnits * payrollSlipStaff.baseRate;
   const payrollSlipAdjustments = payrollSlipStaff?.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
-  const payrollSlipSalaryDiscounts = payrollSlipStaff ? employeeDiscountTotals[payrollSlipStaff.id] || 0 : 0;
+  const payrollSlipSalaryDiscounts = payrollSlipStaff && !employeeDiscountTotalsLoading ? employeeDiscountTotals[payrollSlipStaff.id] || 0 : 0;
   const payrollSlipAdditions = payrollSlipAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipDeductions = payrollSlipAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
   const payrollSlipNet = Math.max(0, payrollSlipBasePay + payrollSlipAdditions - payrollSlipDeductions - payrollSlipSalaryDiscounts);
@@ -301,6 +301,10 @@ export const StaffPage: React.FC = () => {
   const payrollSlipRemaining = Math.max(0, payrollSlipNet - payrollSlipPaid);
   const handlePayStaffSalary = () => {
     if (!payrollSlipStaff) return;
+    if (employeeDiscountTotalsLoading) {
+      alert('خلاصه کسورات حقوق هنوز در حال دریافت است؛ پس از تکمیل محاسبه، پرداخت را ثبت کنید.');
+      return;
+    }
     const amount = parseRialInput(payrollPaymentAmount);
     if (amount <= 0 || amount > payrollSlipRemaining) { alert('مبلغ واریز باید مثبت و حداکثر برابر مانده حقوق این ماه باشد.'); return; }
     if (!payrollPaymentMethod) { alert('روش پرداخت حقوق را انتخاب کنید.'); return; }
@@ -1033,7 +1037,7 @@ export const StaffPage: React.FC = () => {
                   const monthAdjustments = ast.payrollAdjustments?.filter((item) => toEnglishDigits(item.dateJalali).startsWith(payrollMonth)) || [];
                   const adjustmentAdditions = monthAdjustments.filter((item) => item.direction === 'addition').reduce((sum, item) => sum + item.amount, 0);
                   const adjustmentDeductions = monthAdjustments.filter((item) => item.direction === 'deduction' && item.deductFromSalary === true).reduce((sum, item) => sum + item.amount, 0);
-                  const employeeDiscountDeductions = employeeDiscountTotals[ast.id] || 0;
+                  const employeeDiscountDeductions = employeeDiscountTotalsLoading ? 0 : employeeDiscountTotals[ast.id] || 0;
                   const finalPay = Math.max(0, totalPay + adjustmentAdditions - adjustmentDeductions - employeeDiscountDeductions);
                   const payLabel = ast.payModel === 'fixed' ? 'حقوق ثابت ماهانه' : ast.payModel === 'fixed_overtime' ? `ثابت + ${formatCurrencyWithCommas(ast.overtimeRate || 0)} ریال/ساعت اضافه‌کاری` : ast.payModel === 'hourly' ? 'حقوق ساعتی' : 'حقوق شیفتی';
 
@@ -1050,8 +1054,9 @@ export const StaffPage: React.FC = () => {
                       <td className="py-3 tabular-nums font-semibold text-[#59A7F5]">{ast.payModel === 'fixed' || ast.payModel === 'fixed_overtime' ? '—' : `${toPersianDigits(dualShifts)} شیفت (۲ پزشک)`}</td>
                       <td className="py-3 font-bold text-[#F4F3F8] tabular-nums">{ast.payModel === 'hourly' || ast.payModel === 'fixed_overtime' ? `${toPersianDigits(workedHours.toFixed(1))} ساعت` : ast.payModel === 'fixed' ? 'ماهانه' : `${toPersianDigits(totalUnits)} واحد`}</td>
                       <td className="py-3 tabular-nums text-[#B9B8C8]">{payLabel} · {formatCurrencyWithCommas(rate)}</td>
-                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">{formatCurrencyWithCommas(Math.round(finalPay))} ریال
-                        {(adjustmentAdditions + adjustmentDeductions + employeeDiscountDeductions) > 0 && <div className="mt-1 text-[10px] text-[#85869A]">افزایش: {formatCurrencyWithCommas(adjustmentAdditions)} · کسری: {formatCurrencyWithCommas(adjustmentDeductions + employeeDiscountDeductions)}</div>}
+                      <td className="py-3 font-bold text-[#2EC4A6] tabular-nums text-sm">
+                        {employeeDiscountTotalsLoading ? 'در حال محاسبه کسورات...' : formatCurrencyWithCommas(Math.round(finalPay)) + ' ریال'}
+                        {!employeeDiscountTotalsLoading && (adjustmentAdditions + adjustmentDeductions + employeeDiscountDeductions) > 0 && <div className="mt-1 text-[10px] text-[#85869A]">افزایش: {formatCurrencyWithCommas(adjustmentAdditions)} · کسری: {formatCurrencyWithCommas(adjustmentDeductions + employeeDiscountDeductions)}</div>}
                       </td>
                     </tr>
                   );
@@ -1090,7 +1095,7 @@ export const StaffPage: React.FC = () => {
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">حقوق بر اساس کارکرد</span><b className="block mt-1 text-[#F4F3F8]">{formatRial(payrollSlipBasePay)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">اقلام افزایشی</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipAdditions)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">کسورات قابل اعمال</span><b className="block mt-1 text-[#EF5B6B]">{formatRial(payrollSlipDeductions + payrollSlipSalaryDiscounts)} ریال</b></div>
-              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص حقوق ماه</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipNet)} ریال</b></div>
+              <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">خالص حقوق ماه</span><b className="block mt-1 text-[#2EC4A6]">{employeeDiscountTotalsLoading ? 'در حال محاسبه...' : formatRial(payrollSlipNet) + ' ریال'}</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">واریزشده</span><b className="block mt-1 text-[#2EC4A6]">{formatRial(payrollSlipPaid)} ریال</b></div>
               <div className="rounded-lg bg-[#171821] p-3"><span className="text-[#85869A]">مانده حقوق</span><b className="block mt-1 text-[#F5B544]">{formatRial(payrollSlipRemaining)} ریال</b></div>
             </div>
