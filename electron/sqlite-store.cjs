@@ -80,7 +80,7 @@ function activityPage(options = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
     throw new Error('تعداد رکوردهای هر صفحه باید عدد صحیحی بین ۱ تا ۲۰۰ باشد.');
   }
-  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10_000_000) {
     throw new Error('موقعیت صفحه‌بندی رکوردها معتبر نیست.');
   }
   return { limit, offset };
