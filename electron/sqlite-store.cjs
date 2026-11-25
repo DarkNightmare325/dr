@@ -1417,7 +1417,7 @@ class ClinicSqliteStore {
         !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
       throw new Error('صفحه‌بندی گزارش بدهکاران معتبر نیست.');
     }
-    const balanceExpression = "CAST(COALESCE(json_extract(payload_json, '$.balance'), 0) AS INTEGER)";
+    const balanceExpression = "CAST(json_extract(payload_json, '$.balance') AS INTEGER)";
     const where = balanceExpression + ' > 0';
     const summary = this.db.prepare(
       'SELECT COUNT(*) AS total, COALESCE(SUM(' + balanceExpression + '), 0) AS balance_total FROM patients WHERE ' + where
