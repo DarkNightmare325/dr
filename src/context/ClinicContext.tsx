@@ -375,6 +375,7 @@ declare global {
         value: string; total: number; hasMore: boolean;
       }>;
       queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getExistingExpenseIds: (ids: string[]) => Promise<string[]>;
       queryExpenses: (request?: { dateStart?: string; dateEnd?: string; category?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getExpenseAccountingSummary: () => Promise<{ recordCount: number; totalAmount: number }>;
       queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -954,6 +955,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const stored = loadFromStorage<ExpenseRecord[]>('expenses', []);
     return isPackagedDesktopRuntime() ? stored.slice(0, 200) : stored;
   });
+  const expensesRef = useRef(expenses);
+  expensesRef.current = expenses;
+  const commissionExpenseMigrationSignatureRef = useRef('');
 
   // Staff & Shifts
   const [staffList, setStaffList] = useState<Staff[]>(() => loadFromStorage<Staff[]>('staff', []));
@@ -1311,27 +1315,49 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     configurableOptions, featureFlags, auditLogs, workDay,
   ]);
 
-  // Migrate commission settlements created by older builds into the expense ledger exactly once.
+  // Migrate legacy commission settlements without hydrating the complete expense ledger.
   useEffect(() => {
-    const knownExpenseIds = new Set(expenses.map((expense) => expense.id));
-    const migratedExpenses = doctorCommissionPayments
-      .filter((payment) => !knownExpenseIds.has(`exp_commission_${payment.id}`))
-      .map((payment): ExpenseRecord => ({
-        id: `exp_commission_${payment.id}`,
-        dateJalali: payment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDate(),
-        category: 'تسویه کارانه پزشکان',
-        amount: payment.amount,
-        method: payment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
-        description: `پرداخت کارانه ${payment.doctorName} برای دوره ${payment.periodKey} (مهاجرت سوابق)`,
-        createdBy: payment.paidBy || 'سیستم',
-      }));
-    if (migratedExpenses.length) {
-      setExpenses((previous) => {
-        const currentIds = new Set(previous.map((expense) => expense.id));
-        return [...migratedExpenses.filter((expense) => !currentIds.has(expense.id)), ...previous];
-      });
-    }
-  }, [doctorCommissionPayments, expenses]);
+    const migrationIds = doctorCommissionPayments.map(payment => `exp_commission_${payment.id}`);
+    const signature = migrationIds.join('|');
+    if (!signature || signature === commissionExpenseMigrationSignatureRef.current) return;
+    let active = true;
+    const migrate = async () => {
+      let knownExpenseIds = new Set(expensesRef.current.map(expense => expense.id));
+      if (isPackagedDesktopRuntime()) {
+        const storage = window.clinicStorage;
+        if (!storage?.getExistingExpenseIds) throw new Error('بررسی شناسه هزینه‌های مهاجرتی در SQLite در دسترس نیست.');
+        knownExpenseIds = new Set<string>();
+        for (let offset = 0; offset < migrationIds.length; offset += 500) {
+          const existingIds = await storage.getExistingExpenseIds(migrationIds.slice(offset, offset + 500));
+          existingIds.forEach(id => knownExpenseIds.add(id));
+          if (!active) return;
+        }
+      }
+      const migratedExpenses = doctorCommissionPayments
+        .filter(payment => !knownExpenseIds.has(`exp_commission_${payment.id}`))
+        .map((payment): ExpenseRecord => ({
+          id: `exp_commission_${payment.id}`,
+          dateJalali: payment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDate(),
+          category: 'تسویه کارانه پزشکان',
+          amount: payment.amount,
+          method: payment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
+          description: `پرداخت کارانه ${payment.doctorName} برای دوره ${payment.periodKey} (مهاجرت سوابق)`,
+          createdBy: payment.paidBy || 'سیستم',
+        }));
+      if (!active) return;
+      commissionExpenseMigrationSignatureRef.current = signature;
+      if (migratedExpenses.length) {
+        setExpenses(previous => {
+          const currentIds = new Set(previous.map(expense => expense.id));
+          return [...migratedExpenses.filter(expense => !currentIds.has(expense.id)), ...previous];
+        });
+      }
+    };
+    migrate().catch(error => {
+      console.error('Could not verify legacy commission expenses in SQLite:', error);
+    });
+    return () => { active = false; };
+  }, [doctorCommissionPayments]);
 
   // Helper for audit logging
   const logAuditEvent = (
