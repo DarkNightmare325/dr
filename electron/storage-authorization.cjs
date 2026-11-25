@@ -739,7 +739,7 @@ function mergeReferralMaterialUpdates(previousRaw, incomingRaw) {
   return changed ? merged : null;
 }
 
-function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw) {
+function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstallmentBalanceDeltas = new Map(), authorizedPatientBalanceDeltas = new Map(), staffRaw, insurersRaw, options = {}) {
   const canViewReferralLetters = session.role === 'manager' || session.permissions.includes('view_referral_letters');
   const canManageReferralLetters = session.role === 'manager' ||
     ['create_referral_letters', 'edit_referral_letters', 'delete_referral_letters'].some(permission => session.permissions.includes(permission));
@@ -783,7 +783,12 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
     if (issuedNumbers.some(number => !Number.isSafeInteger(number) || number <= 0)) {
       throw new Error('شماره یکی از پرونده‌های موجود معتبر نیست؛ ایجاد پرونده جدید متوقف شد.');
     }
-    let expectedFileNumber = issuedNumbers.length ? Math.max(...issuedNumbers) + 1 : 1;
+    let expectedFileNumber = options.partialCollection === true
+      ? options.nextFileNumber
+      : issuedNumbers.length ? Math.max(...issuedNumbers) + 1 : 1;
+    if (!Number.isSafeInteger(expectedFileNumber) || expectedFileNumber <= 0) {
+      throw new Error('شماره بعدی پرونده بیمار معتبر نیست.');
+    }
     const usedNationalIds = new Set(existing
       .map(patient => normalizeNationalId(patient.nationalId))
       .filter(value => /^\d{10}$/.test(value)));
@@ -799,7 +804,10 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
 
       const nationalId = normalizeNationalId(candidate.nationalId);
       if (!isValidNationalId(nationalId)) throw new Error('کد ملی پرونده جدید معتبر نیست.');
-      if (usedNationalIds.has(nationalId)) throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+      if (usedNationalIds.has(nationalId) ||
+          (typeof options.isNationalIdTaken === 'function' && options.isNationalIdTaken(nationalId, candidate.id))) {
+        throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
+      }
       usedNationalIds.add(nationalId);
 
       if (!candidate.firstName?.trim() || !candidate.lastName?.trim() ||
@@ -861,7 +869,8 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       if ((session.role === 'manager' || session.permissions.includes('view_national_id')) && nextNationalId !== previousNationalId) {
         if (!isValidNationalId(nextNationalId)) throw new Error('کد ملی جدید پرونده معتبر نیست.');
         if (existing.some(record => record.id !== previous.id &&
-            normalizeNationalId(record.nationalId) === nextNationalId)) {
+            normalizeNationalId(record.nationalId) === nextNationalId) ||
+            (typeof options.isNationalIdTaken === 'function' && options.isNationalIdTaken(nextNationalId, previous.id))) {
           throw new Error('این کد ملی قبلاً برای پرونده دیگری ثبت شده است.');
         }
       }
@@ -1120,16 +1129,18 @@ function mergePatientUpdates(existingRaw, incomingRaw, session, authorizedInstal
       }
     }
   }
-  const hasCompletePatientCollection = session.role === 'manager' ||
-    session.permissions.includes('view_patients') || session.permissions.includes('create_patients');
-  const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
-  for (const patient of existing) {
-    if (incomingIds.has(patient.id)) continue;
-    if (hasCompletePatientCollection || hasDeleteGrant) {
-      throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
+  if (options.partialCollection !== true) {
+    const hasCompletePatientCollection = session.role === 'manager' ||
+      session.permissions.includes('view_patients') || session.permissions.includes('create_patients');
+    const hasDeleteGrant = session.role !== 'manager' && session.permissions.includes('delete_patients');
+    for (const patient of existing) {
+      if (incomingIds.has(patient.id)) continue;
+      if (hasCompletePatientCollection || hasDeleteGrant) {
+        throw new Error('حذف کامل پرونده بیمار از پایگاه داده مطلقاً مجاز نیست.');
+      }
+      // Scoped users submit partial projections; omitted rows are preserved.
+      normalized.push(patient);
     }
-    // Scoped users submit partial projections; omitted rows are preserved.
-    normalized.push(patient);
   }
   return JSON.stringify(normalized);
 }
