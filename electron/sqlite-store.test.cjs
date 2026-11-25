@@ -949,6 +949,9 @@ test('patient directory search and pagination use normalized indexed columns', (
   assert.deepEqual(f.store.getPatientsByFilter({ query: '0912', limit: 10 }).rows.map(row => row.id), ['p-1', 'p-2', 'p-3']);
   assert.deepEqual(f.store.getPatientsByFilter({ query: '۰۲۱۱۲', limit: 10 }).rows.map(row => row.id), ['p-1']);
   assert.deepEqual(f.store.getPatientsByFilter({ query: '0023456789', limit: 10 }).rows.map(row => row.id), ['p-2']);
+  assert.deepEqual(f.store.getPatientsByFilter({
+    query: '0023456789', limit: 10, allowNationalIdSearch: false,
+  }).rows.map(row => row.id), []);
   assert.deepEqual(f.store.getPatientsByFilter({ query: '2', limit: 10 }).rows.map(row => row.id), ['p-2']);
   assert.deepEqual(f.store.getPatientsByFilter({ limit: 2, offset: 1 }).rows.map(row => row.id), ['p-2', 'p-3']);
 
