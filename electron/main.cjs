@@ -673,7 +673,7 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
     const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
     const canViewPatientList = manager ||
       (permissions.has('view_patients') && permissions.has('view_patient_list'));
-    const canSelectPatientForAppointment = !canViewPatientContext &&
+    const canSelectPatientForAppointment =
       permissions.has('access_appointments_page') &&
       ['create_appointments', 'edit_appointments'].some(permission => permissions.has(permission));
     const canSearchPatientRecords = manager || canViewPatientList ||
@@ -706,6 +706,7 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
       limit: request.limit,
       offset: request.offset,
       includeInactive: !(canSelectPatientForTreatment || canSelectPatientForDeletion),
+      allowNationalIdSearch: manager || permissions.has('view_national_id'),
       ...(canSelectPatientForPaymentAction ? { hasPaymentDate: today } : {}),
       ...(canSelectPatientForTreatment && !canCreateTreatment ? { hasTreatmentDate: today } : {}),
     });
