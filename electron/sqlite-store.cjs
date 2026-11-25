@@ -1234,7 +1234,10 @@ class ClinicSqliteStore {
 
     if (options.includeAppointments !== false) {
       const range = resolveRange('appointment', 'نوبت‌ها');
-      const row = this.db.prepare('SELECT COUNT(*) AS record_count FROM appointments WHERE ' + range.sql).get(...range.params);
+      const row = this.db.prepare(
+        "SELECT COUNT(*) AS record_count FROM appointments WHERE " + range.sql +
+        " AND COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1"
+      ).get(...range.params);
       result.appointmentCount = row.record_count;
     }
     if (options.includeTreatments !== false) {
