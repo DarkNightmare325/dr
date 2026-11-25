@@ -134,6 +134,29 @@ function parseValue(key, value) {
 }
 
 
+function parsePatientChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات محدود پرونده‌های بیمار معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length > 200 ||
+      Object.keys(data).some(key => key !== 'upsert')) {
+    throw new Error('ساختار تغییرات محدود پرونده‌های بیمار معتبر نیست.');
+  }
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 ||
+        ids.has(record.id) || !Number.isSafeInteger(record.fileNumber) || record.fileNumber <= 0) {
+      throw new Error('شناسه یا شماره پرونده در تغییرات محدود بیماران معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
+  if (!data.upsert.length) throw new Error('تغییر معتبری برای ذخیره پرونده بیمار ارسال نشده است.');
+  return { upsert: data.upsert };
+}
+
 function parseActivityChanges(value) {
   let data = value;
   if (typeof value === 'string') {
@@ -1457,6 +1480,25 @@ class ClinicSqliteStore {
     return { rows, total, hasMore: offset + rows.length < total };
   }
 
+  getPatientsByIds(ids) {
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 200 ||
+        ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 128) ||
+        new Set(ids).size !== ids.length) {
+      throw new Error('فهرست شناسه‌های پرونده برای دریافت محدود معتبر نیست.');
+    }
+    return this.db.prepare(
+      'SELECT payload_json FROM patients WHERE record_id IN (' + ids.map(() => '?').join(', ') + ') ORDER BY ordinal ASC'
+    ).all(...ids).map(row => JSON.parse(row.payload_json));
+  }
+
+  getMaximumPatientFileNumber() {
+    const value = this.db.prepare('SELECT COALESCE(MAX(file_number), 0) AS value FROM patients').get().value;
+    if (!Number.isSafeInteger(value) || value < 0 || value >= Number.MAX_SAFE_INTEGER) {
+      throw new Error('ظرفیت شماره‌گذاری پرونده‌ها تمام شده است.');
+    }
+    return value;
+  }
+
   getPatientById(id) {
     if (typeof id !== 'string' || !id.trim() || id.length > 128) {
       throw new Error('شناسه بیمار برای دریافت پرونده معتبر نیست.');
@@ -1465,13 +1507,13 @@ class ClinicSqliteStore {
     return row ? JSON.parse(row.payload_json) : null;
   }
 
-  getPatientCreationMetadata(nationalId) {
+  getPatientCreationMetadata(nationalId, excludeRecordId = null) {
     const normalizedNationalId = digits(nationalId);
     if (!normalizedNationalId || !/^\\d{10}$/.test(normalizedNationalId)) {
       throw new Error('کد ملی برای ثبت پرونده معتبر نیست.');
     }
-    const duplicate = this.db.prepare('SELECT 1 AS found FROM patients WHERE national_id = ? LIMIT 1')
-      .get(normalizedNationalId);
+    const duplicate = this.db.prepare('SELECT 1 AS found FROM patients WHERE national_id = ? AND (? IS NULL OR record_id <> ?) LIMIT 1')
+      .get(normalizedNationalId, excludeRecordId, excludeRecordId);
     const maximum = this.db.prepare('SELECT COALESCE(MAX(file_number), 0) AS value FROM patients').get().value;
     if (!Number.isSafeInteger(maximum) || maximum < 0 || maximum >= Number.MAX_SAFE_INTEGER) {
       throw new Error('ظرفیت شماره‌گذاری پرونده‌ها تمام شده است.');
@@ -1648,13 +1690,24 @@ class ClinicSqliteStore {
   setMany(values) {
     if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('درخواست ذخیره گروهی معتبر نیست.');
     assertPayloadSize(values);
-    const parsed = Object.entries(values).map(([key, value]) => [key, key === 'activity_changes' ? parseActivityChanges(value) : parseValue(key, value)]);
+    if (Object.prototype.hasOwnProperty.call(values, 'patients') &&
+        Object.prototype.hasOwnProperty.call(values, 'patient_changes')) {
+      throw new Error('ذخیره هم‌زمان جایگزینی کامل و تغییر محدود پرونده‌های بیمار مجاز نیست.');
+    }
+    const parsed = Object.entries(values).map(([key, value]) => [key,
+      key === 'activity_changes' ? parseActivityChanges(value)
+        : key === 'patient_changes' ? parsePatientChanges(value)
+          : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
       for (const [key, data] of parsed) {
         if (key === 'activity_changes') {
           this.writeActivityChanges(data);
+          continue;
+        }
+        if (key === 'patient_changes') {
+          this.writePatientChanges(data);
           continue;
         }
         if (COLLECTIONS[key]) {
@@ -1670,6 +1723,30 @@ class ClinicSqliteStore {
     });
     transaction();
     this.assertForeignKeys();
+  }
+
+  writePatientChanges(changes) {
+    if (!changes || !Array.isArray(changes.upsert) || !changes.upsert.length || changes.upsert.length > 200) {
+      throw new Error('فهرست تغییرات محدود پرونده‌های بیمار معتبر نیست.');
+    }
+    const columns = this.db.pragma('table_info(patients)').map(column => column.name);
+    const mutableColumns = columns.filter(column => column !== 'record_id');
+    const upsertSql = INSERT_SQL.patients + ' ON CONFLICT(record_id) DO UPDATE SET ' +
+      mutableColumns.map(column => column + ' = excluded.' + column).join(', ');
+    const upsert = this.db.prepare(upsertSql);
+    let nextOrdinal = this.db.prepare('SELECT COALESCE(MAX(ordinal), -1) + 1 AS value FROM patients').get().value;
+    const existingOrdinal = this.db.prepare('SELECT ordinal FROM patients WHERE record_id = ?');
+    for (const record of changes.upsert) {
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          typeof record.id !== 'string' || !record.id.trim() ||
+          !Number.isSafeInteger(record.fileNumber) || record.fileNumber <= 0) {
+        throw new Error('رکورد پرونده بیمار برای ذخیره محدود معتبر نیست.');
+      }
+      const previous = existingOrdinal.get(record.id);
+      const ordinal = previous ? previous.ordinal : nextOrdinal++;
+      upsert.run(record.id, ordinal, ...COLLECTIONS.patients.columns(record), JSON.stringify(record));
+    }
+    this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('patients')").run();
   }
 
   writeCollection(key, data, options = {}) {
@@ -1778,4 +1855,4 @@ class ClinicSqliteStore {
   }
 }
 
-module.exports = { ClinicSqliteStore, STORAGE_KEYS, COLLECTIONS, SCHEMA_VERSION, parseValue };
+module.exports = { ClinicSqliteStore, STORAGE_KEYS, COLLECTIONS, SCHEMA_VERSION, parseValue, parsePatientChanges };
