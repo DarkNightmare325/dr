@@ -914,6 +914,23 @@ ipcMain.handle('clinic-activity:query-payments', (event, request = {}) => {
 
 
 
+ipcMain.handle('clinic-payroll:get-employee-discount-totals', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canViewPayroll = session.role === 'manager' ||
+      ['view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
+        'edit_payroll', 'approve_payroll', 'settle_doctors'].some(permission => permissions.has(permission));
+    if (!canViewPayroll || !hasKeyPermission(session, 'payments', 'read')) {
+      return { ok: true, value: [] };
+    }
+    return { ok: true, value: store.getEmployeeDiscountTotals(request.monthStart, request.monthEnd) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.on('clinic-workday:get-daily-activity-summary', (event, dateJalali) => {
   try {
     const { store, session } = requireStorage(event);
