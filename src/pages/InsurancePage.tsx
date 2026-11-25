@@ -37,6 +37,7 @@ export const InsurancePage: React.FC = () => {
     clinicIdentity,
     claims,
     insuranceReceipts,
+    getInsuranceClaimAccountingSummary,
     setActivePatient,
     setActiveModule,
     setActiveReferralLetterId,
@@ -70,6 +71,39 @@ export const InsurancePage: React.FC = () => {
     canManageTariffs || canViewInsuranceServices ||
     canCreateTariffs || canEditTariffs || canDeleteTariffs || canApproveTariffs;
   const canViewInsuranceDetails = canViewInsurerDirectory || canViewTariffDirectory;
+  const [insuranceReceiptTotalsByClaim, setInsuranceReceiptTotalsByClaim] = useState<Record<string, number>>({});
+  const [insuranceReceiptSummaryLoading, setInsuranceReceiptSummaryLoading] = useState(false);
+  const [insuranceReceiptSummaryError, setInsuranceReceiptSummaryError] = useState('');
+  useEffect(() => {
+    if (!canApproveInsuranceClaims && !canReceiveInsurancePayments && !hasPermission(currentUser, 'view_accounting')) {
+      setInsuranceReceiptTotalsByClaim({});
+      setInsuranceReceiptSummaryLoading(false);
+      setInsuranceReceiptSummaryError('');
+      return;
+    }
+    let active = true;
+    setInsuranceReceiptSummaryLoading(true);
+    setInsuranceReceiptSummaryError('');
+    getInsuranceClaimAccountingSummary().then(summary => {
+      if (!active) return;
+      setInsuranceReceiptTotalsByClaim(Object.fromEntries(
+        summary.receiptTotalsByClaim.map(row => [row.claimId, row.received])
+      ));
+    }).catch(error => {
+      console.error('Could not load SQL insurance receipt totals:', error);
+      if (active) {
+        setInsuranceReceiptTotalsByClaim({});
+        setInsuranceReceiptSummaryError(error instanceof Error ? error.message : 'دریافت مجموع وصول بیمه ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setInsuranceReceiptSummaryLoading(false);
+    });
+    return () => { active = false; };
+  }, [canApproveInsuranceClaims, canReceiveInsurancePayments, currentUser, getInsuranceClaimAccountingSummary]);
+
+  const getClaimReceivedTotal = (claimId: string) => insuranceReceiptTotalsByClaim[claimId] || 0;
+
+
   const canPrintInsuranceServices = hasPermission(currentUser, 'print_documents') && hasPermission(currentUser, 'print_insurance_services') && canViewInsuranceDetails;
   const initialInsuranceTab = canSubmitInsuranceClaims
     ? 'patient_claims'
@@ -624,7 +658,7 @@ export const InsurancePage: React.FC = () => {
           }`}
         >
           <AlertTriangle size={14} />
-          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0))).length)})</span>
+          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>getClaimReceivedTotal(claim.id))).length)})</span>
         </button>
         )}
       </div>
@@ -1073,7 +1107,7 @@ export const InsurancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > insuranceReceipts.filter((r) => r.claimId === c.id).reduce((sum, r) => sum + r.amount, 0))).map((c) => (
+                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
@@ -1344,7 +1378,7 @@ export const InsurancePage: React.FC = () => {
               <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#F4F3F8]">ثبت وصول واقعی از بیمه</span>
-                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {formatRial(insuranceReceipts.filter((item) => item.claimId === activeClaimId).reduce((sum, item) => sum + item.amount, 0))} ریال</span>
+                  <span className="text-[11px] text-[#B9B8C8]">وصول قبلی: {insuranceReceiptSummaryLoading ? 'در حال محاسبه...' : insuranceReceiptSummaryError ? 'خطا در دریافت' : formatRial(getClaimReceivedTotal(activeClaimId || '')) + ' ریال'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[11px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
