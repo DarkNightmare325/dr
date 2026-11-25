@@ -879,7 +879,7 @@ class ClinicSqliteStore {
     return row ? JSON.parse(row.payload_json) : null;
   }
 
-  getPatientTreatmentOverview(fileNumber, insurerId = null, referralLetter = null) {
+  getPatientTreatmentOverview(fileNumber, insurerId = null, referralLetter = null, options = {}) {
     const normalizedFileNumber = intOrNull(fileNumber);
     if (!Number.isSafeInteger(normalizedFileNumber) || normalizedFileNumber <= 0) {
       throw new Error('شماره پرونده برای خلاصه سوابق درمان معتبر نیست.');
@@ -888,13 +888,21 @@ class ClinicSqliteStore {
       throw new Error('شناسه بیمه‌گر برای محاسبه سقف معرفی‌نامه معتبر نیست.');
     }
 
+    const toothFilters = [
+      'patient_file_number = ?',
+      "COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+      "json_type(payload_json, '$.toothNumber') IN ('integer', 'real', 'text')",
+      "CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) > 0",
+    ];
+    if (options.excludeHidden === true) {
+      toothFilters.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    }
+    if (options.excludeInsuranceOnly === true) {
+      toothFilters.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    }
     const toothRows = this.db.prepare(
       "SELECT DISTINCT CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) AS tooth_number " +
-      "FROM treatments WHERE patient_file_number = ? " +
-      "AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' " +
-      "AND json_type(payload_json, '$.toothNumber') IN ('integer', 'real', 'text') " +
-      "AND CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) > 0 " +
-      "ORDER BY tooth_number"
+      "FROM treatments WHERE " + toothFilters.join(' AND ') + " ORDER BY tooth_number"
     ).all(normalizedFileNumber);
     const toothNumbers = toothRows.map(row => row.tooth_number)
       .filter(value => Number.isSafeInteger(value) && value > 0);
