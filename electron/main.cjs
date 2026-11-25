@@ -800,6 +800,31 @@ ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
   }
 });
 
+ipcMain.on('clinic-patient:get-by-id', (event, id) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'patients', 'read')) throw new Error('مجوز دریافت اطلاعات پرونده بیمار وجود ندارد.');
+    const patient = store.getPatientById(id);
+    event.returnValue = patient
+      ? sanitizePatientList(JSON.stringify([patient]), session, null, getCurrentJalaliDateTehran())
+      : null;
+  } catch (error) {
+    event.returnValue = { error: error.message };
+  }
+});
+
+ipcMain.on('clinic-patient:get-creation-metadata', (event, nationalId) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (session.role !== 'manager' && !session.permissions.includes('create_patients')) {
+      throw new Error('مجوز بررسی کد ملی و شماره پرونده جدید وجود ندارد.');
+    }
+    event.returnValue = store.getPatientCreationMetadata(nationalId);
+  } catch (error) {
+    event.returnValue = { error: error.message };
+  }
+});
+
 ipcMain.on('clinic-patient:get-by-file-number', (event, fileNumber) => {
   try {
     const { store, session } = requireStorage(event);
