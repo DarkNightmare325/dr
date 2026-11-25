@@ -891,6 +891,53 @@ class ClinicSqliteStore {
   }
 
 
+  getDoctorReportSummary(doctorId, dateStart, dateEnd, options = {}) {
+    if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128) {
+      throw new Error('شناسه پزشک برای خلاصه گزارش معتبر نیست.');
+    }
+    const normalizeDate = (value, label) => {
+      if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
+      const normalized = digits(value).replace(/-/g, '/');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      return normalized;
+    };
+    const start = normalizeDate(dateStart, 'شروع بازه گزارش پزشک');
+    const end = normalizeDate(dateEnd, 'پایان بازه گزارش پزشک');
+    if (start > end) throw new Error('بازه گزارش پزشک معتبر نیست.');
+    const starts = jalaliDateVariants(start);
+    const ends = jalaliDateVariants(end);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه گزارش پزشک معتبر نیست.');
+    const filters = [
+      "json_extract(payload_json, '$.doctorId') = ?",
+      "COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+      '(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')',
+    ];
+    if (options.excludeHidden === true) filters.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    if (options.excludeInsuranceOnly === true) filters.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    const row = this.db.prepare(
+      [
+        'SELECT COUNT(*) AS record_count,',
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER)), 0) AS gross_total,",
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER)), 0) AS insurance_share_total,",
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.netPayable'), 0) AS INTEGER)), 0) AS patient_share_total",
+        'FROM treatments WHERE ' + filters.join(' AND '),
+      ].join(' ')
+    ).get(doctorId, ...starts.flatMap((value, index) => [value, ends[index]]));
+
+    const result = {
+      recordCount: row.record_count,
+      grossTotal: row.gross_total,
+      discountTotal: row.discount_total,
+      insuranceShareTotal: row.insurance_share_total,
+      patientShareTotal: row.patient_share_total,
+    };
+    if (!Object.values(result).every(value => Number.isSafeInteger(value) && value >= 0)) {
+      throw new Error('خلاصه عملکرد پزشک از محدوده عددی امن خارج شده است.');
+    }
+    return result;
+  }
+
   getDoctorPayrollMonthlyTotals(doctorId, dateStart, dateEnd, options = {}) {
     if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128) {
       throw new Error('شناسه پزشک برای خلاصه ماهانه کارانه معتبر نیست.');
