@@ -1267,6 +1267,67 @@ ipcMain.handle('clinic-reports:query-expenses', (event, request = {}) => {
   }
 });
 
+ipcMain.handle('clinic-insurance:query-receipts', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadReceipts = manager || permissions.has('view_accounting') ||
+      permissions.has('view_insurance') || permissions.has('receive_insurance_payments') ||
+      permissions.has('approve_insurance');
+    if (!canReadReceipts || !hasKeyPermission(session, 'insurance_receipts', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getInsuranceReceiptsByFilter(request);
+    return {
+      ok: true,
+      value: sanitizeInsuranceReceiptList(JSON.stringify(page.rows), session),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-insurance:get-claim-accounting-summary', (event) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadInsuranceAccounting = manager || permissions.has('view_accounting') ||
+      permissions.has('view_insurance') || permissions.has('receive_insurance_payments') ||
+      permissions.has('approve_insurance');
+    if (!canReadInsuranceAccounting || !hasKeyPermission(session, 'insurance_receipts', 'read')) {
+      return { ok: true, value: {
+        totalReceived: 0, totalOutstanding: 0, activeOutstanding: 0, closedOutstanding: 0,
+        receiptTotalsByClaim: [],
+      } };
+    }
+    return { ok: true, value: store.getInsuranceClaimAccountingSummary() };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.on('clinic-insurance:get-claim-receipt-total', (event, claimId) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const manager = session.role === 'manager';
+    const canReadInsuranceAccounting = manager ||
+      ['view_accounting', 'view_insurance', 'receive_insurance_payments', 'approve_insurance']
+        .some(permission => (session.permissions || []).includes(permission));
+    if (!canReadInsuranceAccounting || !hasKeyPermission(session, 'insurance_receipts', 'read')) {
+      event.returnValue = { ok: true, value: 0 };
+      return;
+    }
+    event.returnValue = { ok: true, value: store.getInsuranceReceiptTotalByClaim(claimId) };
+  } catch (error) {
+    event.returnValue = { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:query-insurance-receipts', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
@@ -1547,7 +1608,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     })), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(JSON.stringify(clinicStore.getRecentPayments({
       limit: 10,
       dateJalali: (activeSession.role === 'manager' || activeSession.permissions.includes('view_all_payments') || activeSession.permissions.includes('view_accounting')) ? undefined : getCurrentJalaliDateTehran(),
-    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(clinicStore.getItem(key), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(
+    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(JSON.stringify(clinicStore.getInsuranceReceiptsByFilter({ limit: 200, sort: 'desc' }).rows), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(
       clinicStore.getItem(key),
       activeSession,
       (activeSession.role !== 'manager' &&
