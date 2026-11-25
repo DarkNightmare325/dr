@@ -795,6 +795,35 @@ ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
   }
 });
 
+ipcMain.on('clinic-patient:get-by-file-number', (event, fileNumber) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canSelectPatientForAppointment = permissions.has('access_appointments_page') &&
+      ['create_appointments', 'edit_appointments'].some(permission => permissions.has(permission));
+    if (!hasKeyPermission(session, 'patients', 'read') && !canSelectPatientForAppointment) {
+      throw new Error('مجوز دریافت پرونده بیمار وجود ندارد.');
+    }
+    const patient = store.getPatientByFileNumber(fileNumber);
+    if (!patient) {
+      event.returnValue = null;
+      return;
+    }
+    if (canSelectPatientForAppointment && !hasKeyPermission(session, 'patients', 'read')) {
+      event.returnValue = JSON.stringify([{
+        id: patient.id, fileNumber: patient.fileNumber,
+        firstName: patient.firstName, lastName: patient.lastName,
+        mobile: patient.mobile || '', phone: patient.phone || '',
+        isActive: patient.isActive !== false,
+      }]);
+      return;
+    }
+    event.returnValue = sanitizePatientList(JSON.stringify([patient]), session, null, getCurrentJalaliDateTehran());
+  } catch (error) {
+    event.returnValue = { error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
