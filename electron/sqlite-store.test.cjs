@@ -128,6 +128,8 @@ test('audit_changes append records and paginate through SQLite ordinal cursors',
   f.store.setItem('audit', [{ id: 'snapshot-log', module: 'test', action: 'جایگزینی کامل', outcome: 'success' }]);
   assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'audit'").get().record_count, 1);
   assert.equal(f.store.queryAuditLogs({ limit: 10 }).total, 1);
+  f.store.db.prepare("DELETE FROM collection_counters WHERE collection = 'audit'").run();
+  assert.throws(() => f.store.queryAuditLogs({ limit: 10 }), /شمارنده تاریخچه ممیزی معتبر نیست/);
   assert.ok(f.store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ordinal'").get());
   assert.throws(() => f.store.setMany({ audit_changes: { upsert: [{ id: 'dup' }, { id: 'dup' }] } }), /یکتا نیست/);
   assert.throws(() => f.store.setMany({ audit_changes: { upsert: Array.from({ length: 5001 }, (_, i) => ({ id: 'log-' + i })) } }), /معتبر نیست/);

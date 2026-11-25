@@ -682,8 +682,11 @@ class ClinicSqliteStore {
       : this.db.prepare('SELECT ordinal, payload_json FROM audit WHERE ordinal > ? ORDER BY ordinal ASC LIMIT ?').all(cursor, limit + 1);
     const hasMore = rows.length > limit;
     const pageRows = rows.slice(0, limit);
-    const total = this.db.prepare("SELECT record_count AS value FROM collection_counters WHERE collection = 'audit'").get()?.value ?? 0;
-    if (!Number.isSafeInteger(total) || total < 0) throw new Error('تعداد رویدادهای ممیزی از محدوده عددی امن خارج است.');
+    const counter = this.db.prepare("SELECT record_count AS value FROM collection_counters WHERE collection = 'audit'").get();
+    if (!counter || !Number.isSafeInteger(counter.value) || counter.value < 0) {
+      throw new Error('شمارنده تاریخچه ممیزی معتبر نیست؛ برای جلوگیری از نمایش ناقص سابقه، صفحه‌بندی متوقف شد.');
+    }
+    const total = counter.value;
     return { rows: pageRows.map(row => JSON.parse(row.payload_json)), total,
       nextCursor: pageRows.length ? pageRows[pageRows.length - 1].ordinal : null, hasMore };
   }
