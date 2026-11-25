@@ -674,6 +674,29 @@ test('recent payment query reads only the ten newest matching receipts from its 
 });
 
 
+test('appointment cache and doctor-day conflict lookup read only one indexed schedule', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    staff: [{ id: 'doc-a', fullName: 'Doctor A', role: 'doctor', status: 'active' }],
+    appointments: Array.from({ length: 260 }, (_, index) => ({
+      id: 'appt-' + index,
+      fileNumber: 1,
+      doctorId: index % 2 === 0 ? 'doc-a' : 'doc-b',
+      dateJalali: index % 3 === 0 ? '1405/08/01' : '1405/08/02',
+      time: String(Math.floor(index / 2)).padStart(2, '0') + ':00',
+      status: 'registered',
+    })),
+  });
+  assert.equal(f.store.getRecentAppointments(120).length, 120);
+  const day = f.store.getAppointmentsForDoctorDate('1405/08/01', 'doc-a');
+  assert.ok(day.length > 0);
+  assert.ok(day.every(row => row.doctorId === 'doc-a' && row.dateJalali === '1405/08/01'));
+  assert.throws(() => f.store.getAppointmentsForDoctorDate('1405/08/01', ''), /شناسه پزشک/);
+});
+
+
 test('appointment date counts and SQL pages respect month, doctor, patient and cancellation filters', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
