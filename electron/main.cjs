@@ -919,7 +919,8 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
     const { store, session } = requireStorage(event);
     const permissions = new Set(session.permissions || []);
     const canViewPayroll = session.role === 'manager' ||
-      ['view_payroll', 'settle_doctors'].some(permission => permissions.has(permission));
+      ['view_payroll', 'settle_doctors', 'manage_payroll_adjustments',
+        'create_payroll_payments', 'edit_payroll', 'approve_payroll'].some(permission => permissions.has(permission));
     if (!canViewPayroll || !hasKeyPermission(session, 'payments', 'read')) {
       return { ok: true, value: [] };
     }
@@ -928,7 +929,8 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
       request.dateStart,
       request.dateEnd,
       {
-        excludeHidden: session.role !== 'manager' && !permissions.has('view_hidden_treatments'),
+        excludeHidden: session.role !== 'manager' &&
+          !(permissions.has('view_treatments') && permissions.has('view_hidden_treatments')),
         excludeInsuranceOnly: session.role !== 'manager' && !permissions.has('view_insurance_only_treatments'),
         includeInsuranceReceipts: session.role === 'manager' || permissions.has('settle_doctors') || hasKeyPermission(session, 'insurance_receipts', 'read'),
         includeClaims: session.role === 'manager' || permissions.has('settle_doctors') || hasKeyPermission(session, 'claims', 'read'),
