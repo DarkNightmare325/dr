@@ -118,7 +118,7 @@ export const AccountingPage: React.FC = () => {
       if (active) setInsuranceAccountingSummaryLoading(false);
     });
     return () => { active = false; };
-  }, [canViewAccountingSummary, canViewInsuranceClaims, getInsuranceClaimAccountingSummary]);
+  }, [canViewAccountingSummary, canViewInsuranceClaims, insuranceReceipts, getInsuranceClaimAccountingSummary]);
 
   useEffect(() => {
     if (activeTab !== 'claims' || !canViewInsuranceClaims) {
@@ -802,7 +802,7 @@ export const AccountingPage: React.FC = () => {
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مجموع دریافتی کل مطب</span>
               <div className="text-xl font-bold text-[#2EC4A6] mt-1 tabular-nums">
-                {formatRial(totalRevenue)} ریال
+                {insuranceAccountingSummaryLoading ? 'در حال محاسبه...' : insuranceAccountingSummaryError ? 'خطا در دریافت وصول بیمه' : formatRial(totalRevenue) + ' ریال'}
               </div>
             </div>
 
@@ -816,7 +816,7 @@ export const AccountingPage: React.FC = () => {
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">سود خالص عملیاتی</span>
               <div className="text-xl font-bold text-[#59A7F5] mt-1 tabular-nums">
-                {formatRial(netProfit)} ریال
+                {insuranceAccountingSummaryLoading ? 'در حال محاسبه...' : insuranceAccountingSummaryError ? 'محاسبه ناموفق' : formatRial(netProfit) + ' ریال'}
               </div>
             </div>
 
@@ -1325,9 +1325,9 @@ export const AccountingPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h3 className="text-sm font-bold text-[#F4F3F8]">دفتر جامع مطالبات بیمه</h3><p className="mt-1 text-xs text-[#85869A]">تمام پرونده‌های باز و بسته‌شده، حتی پرونده‌های دارای کسری، در این بخش نگهداری می‌شوند.</p></div>
               <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 font-bold text-[#59A7F5]">مطالبات فعال: {formatRial(activeInsuranceReceivable)} ریال</span>
-                <span className="rounded-xl bg-[#F5B544]/10 px-3 py-2 font-bold text-[#F5B544]">مختومه با مانده: {formatRial(closedInsuranceReceivable)} ریال</span>
-                <span className="rounded-xl bg-[#85869A]/10 px-3 py-2 font-bold text-[#B9B8C8]">کل مانده بیمه: {formatRial(totalInsuranceReceivable)} ریال</span>
+                <span className="rounded-xl bg-[#59A7F5]/10 px-3 py-2 font-bold text-[#59A7F5]">مطالبات فعال: {insuranceAccountingSummaryLoading ? '...' : insuranceAccountingSummaryError ? 'خطا' : formatRial(activeInsuranceReceivable) + ' ریال'}</span>
+                <span className="rounded-xl bg-[#F5B544]/10 px-3 py-2 font-bold text-[#F5B544]">مختومه با مانده: {insuranceAccountingSummaryLoading ? '...' : insuranceAccountingSummaryError ? 'خطا' : formatRial(closedInsuranceReceivable) + ' ریال'}</span>
+                <span className="rounded-xl bg-[#85869A]/10 px-3 py-2 font-bold text-[#B9B8C8]">کل مانده بیمه: {insuranceAccountingSummaryLoading ? '...' : insuranceAccountingSummaryError ? 'خطا' : formatRial(totalInsuranceReceivable) + ' ریال'}</span>
               </div>
             </div>
             <div className="overflow-x-auto text-xs"><table className="w-full min-w-[1250px] text-right">
