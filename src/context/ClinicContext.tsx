@@ -334,6 +334,8 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      getAppointmentByIdSync: (id: string) => Appointment | null;
+      getAppointmentsForDoctorDateSync: (request: { dateJalali: string; doctorId: string }) => Appointment[];
       queryAppointments: (request: {
         dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number;
       }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -761,7 +763,33 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [cachePatientRecord]);
 
   // Appointments
-  const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const [appointments, setAppointmentState] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const setAppointments = useCallback<React.Dispatch<React.SetStateAction<Appointment[]>>>((update) => {
+    setAppointmentState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
+  const pendingAppointmentChangesRef = useRef<Appointment[]>([]);
+  const getAppointmentById = useCallback((id: string): Appointment | null => {
+    if (typeof id !== 'string' || !id.trim() || id.length > 128) return null;
+    const cached = appointments.find(appointment => appointment.id === id);
+    if (cached) return cached;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentByIdSync) {
+      return window.clinicStorage.getAppointmentByIdSync(id);
+    }
+    return null;
+  }, [appointments]);
+  const getAppointmentsForDoctorDate = useCallback((dateJalali: string, doctorId: string): Appointment[] => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentsForDoctorDateSync) {
+      return window.clinicStorage.getAppointmentsForDoctorDateSync({ dateJalali, doctorId });
+    }
+    return appointments.filter(appointment =>
+      appointment.isDeleted !== true &&
+      appointment.doctorId === doctorId &&
+      normalizeJalaliDateKey(appointment.dateJalali) === normalizeJalaliDateKey(dateJalali)
+    );
+  }, [appointments]);
 
   // Treatments & Dental
   const [treatments, setTreatments] = useState<TreatmentRecord[]>(() => loadFromStorage<TreatmentRecord[]>('treatments', []));
@@ -1014,6 +1042,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Hydration is read-only. Persist only deliberate state changes after the first complete render.
     if (!previous || !canExposeClinicData) return;
     const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    if (Object.prototype.hasOwnProperty.call(changed, 'appointments')) {
+      const previousAppointments = Array.isArray(previous.appointments) ? previous.appointments as Appointment[] : [];
+      const previousById = new Map(previousAppointments.map(appointment => [appointment.id, appointment]));
+      const pendingById = new Map(pendingAppointmentChangesRef.current.map(appointment => [appointment.id, appointment]));
+      for (const appointment of appointments) {
+        const before = previousById.get(appointment.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(appointment)) {
+          pendingById.set(appointment.id, appointment);
+        }
+      }
+      pendingAppointmentChangesRef.current = [...pendingById.values()];
+      delete changed.appointments;
+    }
     const patientRowsById = new Map<string, Patient>();
     for (const patient of pendingPatientChangesRef.current) patientRowsById.set(patient.id, patient);
     if (Object.prototype.hasOwnProperty.call(changed, 'patients')) {
@@ -1048,9 +1089,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       transientInstallmentPlansRef.current = null;
     }
     const pending = pendingActivityChangesRef.current;
-    const hasActivityChanges = (['treatments', 'payments'] as const).some(key =>
-      pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
-    );
+    const hasActivityChanges = pendingAppointmentChangesRef.current.length > 0 ||
+      (['treatments', 'payments'] as const).some(key =>
+        pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
+      );
     if (Object.keys(changed).length === 0 && !hasActivityChanges) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
@@ -1097,12 +1139,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setPatients(previous => [...previous]);
     };
     if (hasActivityChanges) {
-      const outgoing = JSON.parse(JSON.stringify(pending)) as typeof pending;
+      const outgoing = JSON.parse(JSON.stringify({
+        ...pending,
+        appointments: { upsert: pendingAppointmentChangesRef.current, deleteIds: [] as string[] },
+      })) as typeof pending & { appointments: { upsert: Appointment[]; deleteIds: string[] } };
       orderedChanges.activity_changes = outgoing;
       pendingActivityChangesRef.current = emptyActivityChanges();
+      pendingAppointmentChangesRef.current = [];
       saveManyToStorage(orderedChanges, success => {
         if (success) return;
         requeuePatientChanges();
+        if (outgoing.appointments.upsert.length) {
+          const mergedAppointments = new Map<string, Appointment>();
+          for (const appointment of outgoing.appointments.upsert) mergedAppointments.set(appointment.id, appointment);
+          for (const appointment of pendingAppointmentChangesRef.current) mergedAppointments.set(appointment.id, appointment);
+          pendingAppointmentChangesRef.current = [...mergedAppointments.values()];
+          setAppointments(previous => [...previous]);
+        }
         const current = pendingActivityChangesRef.current;
         for (const key of ['treatments', 'payments'] as const) {
           if (key === 'treatments') {
@@ -2005,7 +2058,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctorName: doctor.fullName,
       ...(patient ? { patientName: `${patient.firstName} ${patient.lastName}`, patientPhone: [patient.phone, patient.mobile].filter(Boolean).join(' -  ') } : {}),
     };
-    const conflict = findAppointmentConflict(appointments, normalizedAppointment);
+    const conflict = findAppointmentConflict(
+      getAppointmentsForDoctorDate(normalizedAppointment.dateJalali, normalizedAppointment.doctorId),
+      normalizedAppointment,
+    );
     if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     if (isDuplicateSubmission(JSON.stringify(['appointment', candidate.fileNumber ?? null, candidate.patientName, candidate.doctorId, candidate.dateJalali, candidate.time, candidate.reason]))) {
       logAuditEvent('نوبت‌دهی', 'رد ثبت تکراری نوبت', 'درخواست یکسان در فاصله کوتاه دوباره ارسال شد.', undefined, 'failure');
@@ -2026,7 +2082,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const updateAppointment = (id: string, updates: Partial<Appointment>) => {
     if (!requirePermission('edit_appointments', 'نوبت‌دهی', 'ویرایش نوبت')) return { success: false, conflictMessage: 'مجوز ویرایش نوبت برای این حساب فعال نیست.' };
-    const existingAppointment = appointments.find((appointment) => appointment.id === id);
+    const existingAppointment = getAppointmentById(id);
     if (!existingAppointment) return { success: false, conflictMessage: 'نوبت مورد نظر پیدا نشد.' };
     if (existingAppointment.status === 'cancelled') return { success: false, conflictMessage: 'نوبت لغوشده قابل ویرایش نیست.' };
     if (existingAppointment.status === 'done') return { success: false, conflictMessage: 'نوبت تکمیل‌شده قابل ویرایش نیست؛ سابقه درمان باید بدون تغییر باقی بماند.' };
@@ -2072,17 +2128,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const scheduleChanged = 'doctorId' in safeUpdates || 'dateJalali' in safeUpdates || 'time' in safeUpdates || 'durationMinutes' in safeUpdates;
     if (scheduleChanged) {
-      const conflict = findAppointmentConflict(appointments, normalizedAppointment, id);
+      const conflict = findAppointmentConflict(
+        getAppointmentsForDoctorDate(normalizedAppointment.dateJalali, normalizedAppointment.doctorId),
+        normalizedAppointment,
+        id,
+      );
       if (conflict) return { success: false, conflictMessage: `این زمان با نوبت ${conflict.time} بیمار ${conflict.patientName} تداخل دارد.` };
     }
-    setAppointments((prev) => prev.map((appointment) => appointment.id === id ? normalizedAppointment : appointment));
+    setAppointments((prev) => prev.some(appointment => appointment.id === id)
+      ? prev.map(appointment => appointment.id === id ? normalizedAppointment : appointment)
+      : [normalizedAppointment, ...prev]);
     logAuditEvent('نوبت‌دهی', 'ویرایش نوبت', 'تغییر مشخصات نوبت', `شناسه ${id}`);
     return { success: true };
   };
 
   const cancelAppointment = (id: string, reason: string): boolean => {
     if (!requirePermission('cancel_appointments', 'نوبت‌دهی', 'لغو نوبت')) return false;
-    const cancellation = prepareAppointmentCancellation(appointments, id, reason);
+    const currentAppointment = getAppointmentById(id);
+    const cancellation = prepareAppointmentCancellation(currentAppointment ? [currentAppointment] : [], id, reason);
     if (!cancellation.success) {
       const message = cancellation.code === 'invalid-reason'
         ? 'ثبت دلیل لغو نوبت الزامی است.'
@@ -2094,19 +2157,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('نوبت‌دهی', 'رد لغو نوبت روز بسته', 'روز کاری بسته است؛ لغو نوبت امروز مجاز نیست.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((prev) => prev.map((item) => item.id === id ? cancellation.appointment : item));
+    setAppointments((prev) => prev.some(item => item.id === id)
+      ? prev.map(item => item.id === id ? cancellation.appointment : item)
+      : [cancellation.appointment, ...prev]);
     logAuditEvent('نوبت‌دهی', 'لغو نوبت', 'نوبت لغو شد.', `شناسه ${id}`, 'success', cancellation.reason);
     return true;
   };
 
   const deleteAppointment = (id: string): boolean => {
     if (!requirePermission('delete_appointments', 'نوبت‌دهی', 'حذف نوبت از فهرست')) return false;
-    const appointment = appointments.find((item) => item.id === id);
+    const appointment = getAppointmentById(id);
     if (!appointment) {
       logAuditEvent('نوبت‌دهی', 'رد حذف نوبت', 'نوبت موردنظر پیدا نشد.', `شناسه ${id}`, 'failure');
       return false;
     }
-    setAppointments((previous) => previous.map((item) => item.id === id ? { ...item, isDeleted: true } : item));
+    const deletedAppointment = { ...appointment, isDeleted: true };
+    setAppointments((previous) => previous.some(item => item.id === id)
+      ? previous.map(item => item.id === id ? deletedAppointment : item)
+      : [deletedAppointment, ...previous]);
     logAuditEvent('نوبت‌دهی', 'حذف نوبت از فهرست', `نوبت ${appointment.patientName} در تاریخ ${appointment.dateJalali} از فهرست حذف شد؛ سابقه در پایگاه داده حفظ شد.`, `شناسه ${id}`);
     return true;
   };
