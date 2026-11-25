@@ -48,7 +48,6 @@ export const AccountingPage: React.FC = () => {
     queryExpenses,
     getExpenseAccountingSummary,
     getPatientByFileNumber,
-    expenses,
     addExpense,
     staffList,
     claims,
