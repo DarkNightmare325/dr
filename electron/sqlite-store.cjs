@@ -561,6 +561,59 @@ class ClinicSqliteStore {
 
 
 
+  getAppointmentsByFilter(options = {}) {
+    const { limit, offset } = activityPage(options);
+    if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
+      throw new Error('تاریخ شروع و پایان فهرست نوبت‌ها باید مشخص باشند.');
+    }
+    const starts = jalaliDateVariants(options.dateStart);
+    const ends = jalaliDateVariants(options.dateEnd);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ نوبت‌ها معتبر نیست.');
+    const where = [
+      '(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')',
+      "COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1",
+    ];
+    const params = starts.flatMap((value, index) => [value, ends[index]]);
+    const clause = ' WHERE ' + where.join(' AND ');
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM appointments' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM appointments' + clause + ' ORDER BY date_jalali ASC, ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getExpensesByFilter(options = {}) {
+    const { limit, offset } = activityPage(options);
+    if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
+      throw new Error('تاریخ شروع و پایان فهرست هزینه‌ها باید مشخص باشند.');
+    }
+    const starts = jalaliDateVariants(options.dateStart);
+    const ends = jalaliDateVariants(options.dateEnd);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ هزینه‌ها معتبر نیست.');
+    const clause = ' WHERE (' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')';
+    const params = starts.flatMap((value, index) => [value, ends[index]]);
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM expenses' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM expenses' + clause + ' ORDER BY date_jalali ASC, ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getInsuranceReceiptsByFilter(options = {}) {
+    const { limit, offset } = activityPage(options);
+    if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
+      throw new Error('تاریخ شروع و پایان فهرست وصولی بیمه باید مشخص باشند.');
+    }
+    const starts = jalaliDateVariants(options.dateStart);
+    const ends = jalaliDateVariants(options.dateEnd);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ وصولی بیمه معتبر نیست.');
+    const dateExpression = "json_extract(payload_json, '$.dateJalali')";
+    const clause = ' WHERE (' + starts.map(() => '(' + dateExpression + ' >= ? AND ' + dateExpression + ' <= ?)').join(' OR ') + ')';
+    const params = starts.flatMap((value, index) => [value, ends[index]]);
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM insurance_receipts' + clause).get(...params).total;
+    const rows = this.db.prepare('SELECT payload_json FROM insurance_receipts' + clause + ' ORDER BY ' + dateExpression + ' ASC, ordinal ASC LIMIT ? OFFSET ?')
+      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
   getTreatmentsByFilter(options = {}) {
     const { limit, offset } = activityPage(options);
     const where = [], params = [];
