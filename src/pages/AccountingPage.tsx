@@ -24,7 +24,7 @@ import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { formatRial, toPersianDigits, toEnglishDigits, getCurrentJalaliDate, parseRialInput, formatCurrencyWithCommas } from '../utils/jalali';
 import { normalizeJalaliDateKey } from '../utils/financialValidation';
-import { DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
+import { DEFAULT_DOCTOR_COMMISSION_RATE, isJalaliMonth, isJalaliQuarter } from '../utils/financialCalculations';
 import { canViewAllInstallments, canViewInsuranceWorklist, hasPermission } from '../utils/authorization';
 
 export const AccountingPage: React.FC = () => {
@@ -43,6 +43,8 @@ export const AccountingPage: React.FC = () => {
     getDashboardFinancialSummary,
     queryPatients,
     queryReportDebtors,
+    queryInsuranceReceipts,
+    getInsuranceClaimAccountingSummary,
     getPatientByFileNumber,
     expenses,
     addExpense,
@@ -89,6 +91,70 @@ export const AccountingPage: React.FC = () => {
   const [selectedPayrollStaffId, setSelectedPayrollStaffId] = useState<string | null>(null);
   const [payrollSubTab, setPayrollSubTab] = useState<'calculation' | 'slips'>('calculation');
 
+  useEffect(() => {
+    if (!canViewAccountingSummary && !canViewInsuranceClaims) {
+      setInsuranceAccountingSummary({
+        totalReceived: 0, totalOutstanding: 0, activeOutstanding: 0, closedOutstanding: 0, receiptTotalsByClaim: [],
+      });
+      setInsuranceAccountingSummaryLoading(false);
+      setInsuranceAccountingSummaryError('');
+      return;
+    }
+    let active = true;
+    setInsuranceAccountingSummaryLoading(true);
+    setInsuranceAccountingSummaryError('');
+    getInsuranceClaimAccountingSummary().then(summary => {
+      if (!active) return;
+      setInsuranceAccountingSummary(summary);
+    }).catch(error => {
+      console.error('Could not load SQL insurance accounting summary:', error);
+      if (active) {
+        setInsuranceAccountingSummaryError(error instanceof Error ? error.message : 'دریافت خلاصه حسابداری بیمه ناموفق بود.');
+        setInsuranceAccountingSummary({
+          totalReceived: 0, totalOutstanding: 0, activeOutstanding: 0, closedOutstanding: 0, receiptTotalsByClaim: [],
+        });
+      }
+    }).finally(() => {
+      if (active) setInsuranceAccountingSummaryLoading(false);
+    });
+    return () => { active = false; };
+  }, [canViewAccountingSummary, canViewInsuranceClaims, getInsuranceClaimAccountingSummary]);
+
+  useEffect(() => {
+    if (activeTab !== 'claims' || !canViewInsuranceClaims) {
+      setAccountingReceiptRows([]);
+      setAccountingReceiptTotal(0);
+      setAccountingReceiptHasMore(false);
+      setAccountingReceiptLoading(false);
+      setAccountingReceiptError('');
+      return;
+    }
+    let active = true;
+    setAccountingReceiptLoading(true);
+    setAccountingReceiptError('');
+    queryInsuranceReceipts({
+      limit: accountingReceiptPageSize,
+      offset: (accountingReceiptPage - 1) * accountingReceiptPageSize,
+      sort: 'desc',
+    }).then(page => {
+      if (!active) return;
+      setAccountingReceiptRows(page.records);
+      setAccountingReceiptTotal(page.total);
+      setAccountingReceiptHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load accounting insurance receipt page:', error);
+      if (active) {
+        setAccountingReceiptRows([]);
+        setAccountingReceiptTotal(0);
+        setAccountingReceiptHasMore(false);
+        setAccountingReceiptError(error instanceof Error ? error.message : 'دریافت صفحه وصول بیمه ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setAccountingReceiptLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, canViewInsuranceClaims, accountingReceiptPage, queryInsuranceReceipts]);
+
   const [latestAccountPayments, setLatestAccountPayments] = useState<import('../types').PaymentRecord[]>([]);
   const [paymentSummary, setPaymentSummary] = useState({ recordCount: 0, netRevenue: 0 });
   const [patientLedgerTreatments, setPatientLedgerTreatments] = useState<import('../types').TreatmentRecord[]>([]);
@@ -108,6 +174,19 @@ export const AccountingPage: React.FC = () => {
   const [debtorLoading, setDebtorLoading] = useState(false);
   const [debtorError, setDebtorError] = useState('');
   const [totalPatientDebt, setTotalPatientDebt] = useState<number | null>(null);
+  const [insuranceAccountingSummary, setInsuranceAccountingSummary] = useState({
+    totalReceived: 0, totalOutstanding: 0, activeOutstanding: 0, closedOutstanding: 0,
+    receiptTotalsByClaim: [] as Array<{ claimId: string; received: number }>,
+  });
+  const [insuranceAccountingSummaryLoading, setInsuranceAccountingSummaryLoading] = useState(false);
+  const [insuranceAccountingSummaryError, setInsuranceAccountingSummaryError] = useState('');
+  const [accountingReceiptRows, setAccountingReceiptRows] = useState<import('../types').InsuranceReceiptRecord[]>([]);
+  const [accountingReceiptPage, setAccountingReceiptPage] = useState(1);
+  const [accountingReceiptTotal, setAccountingReceiptTotal] = useState(0);
+  const [accountingReceiptHasMore, setAccountingReceiptHasMore] = useState(false);
+  const [accountingReceiptLoading, setAccountingReceiptLoading] = useState(false);
+  const [accountingReceiptError, setAccountingReceiptError] = useState('');
+  const accountingReceiptPageSize = 100;
   const debtorPageSize = 100;
   const [payrollDoctorTreatmentRows, setPayrollDoctorTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
   const [payrollDoctorTreatmentPage, setPayrollDoctorTreatmentPage] = useState(1);
@@ -349,9 +428,22 @@ export const AccountingPage: React.FC = () => {
   const canManagePayrollAdjustments = hasPermission(currentUser, 'manage_payroll_adjustments');
 
   // KPI Calculations
-  const totalRevenue = paymentSummary.netRevenue + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const totalRevenue = paymentSummary.netRevenue + insuranceAccountingSummary.totalReceived;
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
+  const receiptTotalsByClaim = new Map(
+    insuranceAccountingSummary.receiptTotalsByClaim.map(row => [row.claimId, row.received])
+  );
+  const getClaimOutstandingFromSummary = (claim: import('../types').InsuranceClaim) => {
+    if (claim.submissionStatus !== 'submitted' ||
+        !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
+        !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0) return 0;
+    const rejectedReceivable = claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount'
+      ? 0 : claim.rejectedAmount;
+    const due = claim.acceptedAmount + rejectedReceivable;
+    if (!Number.isSafeInteger(due) || due < 0) return 0;
+    return Math.max(0, due - (receiptTotalsByClaim.get(claim.id) || 0));
+  };
   useEffect(() => {
     if (!canViewFinancialBalance) {
       setTotalPatientDebt(null);
@@ -407,9 +499,9 @@ export const AccountingPage: React.FC = () => {
     });
     return () => { active = false; };
   }, [activeTab, canViewFinancialBalance, debtorPage, queryReportDebtors]);
-  const totalInsuranceReceivable = claims.reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
-  const activeInsuranceReceivable = claims.filter((claim) => !claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
-  const closedInsuranceReceivable = claims.filter((claim) => claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
+  const totalInsuranceReceivable = insuranceAccountingSummary.totalOutstanding;
+  const activeInsuranceReceivable = insuranceAccountingSummary.activeOutstanding;
+  const closedInsuranceReceivable = insuranceAccountingSummary.closedOutstanding;
 
   // Doctors
   const doctors = staffList.filter((s) => s.role === 'doctor');
@@ -486,9 +578,11 @@ export const AccountingPage: React.FC = () => {
   const handleExportAccounting = async () => {
     setIsExportingAccounting(true);
     let exportPayments: import('../types').PaymentRecord[] = [];
+    let exportInsuranceReceipts: import('../types').InsuranceReceiptRecord[] = [];
     let exportPatientBalances: import('../types').Patient[] = [];
     try {
       exportPayments = await collectPages(offset => queryPayments({ limit: 200, offset }));
+      exportInsuranceReceipts = await collectPages(offset => queryInsuranceReceipts({ limit: 200, offset, sort: 'asc' }));
       if (canViewFinancialBalance) {
         exportPatientBalances = await collectPages(offset => queryPatients({ includeInactive: false, limit: 100, offset }));
         exportPatientBalances = exportPatientBalances.filter(patient => patient.balance !== 0);
@@ -504,7 +598,7 @@ export const AccountingPage: React.FC = () => {
       ['نوع سند', 'شماره/شناسه', 'تاریخ', 'شماره پرونده', 'نام بیمار/طرف حساب', 'شرح', 'مبلغ (ریال)', 'روش پرداخت', 'ثبت‌کننده'],
       ...exportPayments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
       ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
-      ...insuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
+      ...exportInsuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
       ...exportPatientBalances.map(patient => [
         'مانده بیمار', patient.fileNumber, '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
         patient.balance > 0 ? 'بدهکار' : 'بستانکار', patient.balance, '', '',
@@ -1240,8 +1334,8 @@ export const AccountingPage: React.FC = () => {
               <thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-3">تاریخ درمان</th><th>تاریخ ارسال</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ کل</th><th>مبلغ قابل پرداخت</th><th>مبلغ تأییدشده</th><th>کسری</th><th>مبلغ وصول‌شده</th><th>مانده بیمه</th><th>وضعیت پرونده</th></tr></thead>
               <tbody className="divide-y divide-[#30323E]/60">
                 {[...claims].sort((a,b)=>toEnglishDigits(b.submissionDateJalali || b.letterOfIntroDateJalali || '').localeCompare(toEnglishDigits(a.submissionDateJalali || a.letterOfIntroDateJalali || ''))).map((claim)=>{
-                  const received=insuranceReceipts.filter((receipt)=>receipt.claimId===claim.id).reduce((sum,receipt)=>sum+receipt.amount,0);
-                  const outstanding=getClaimInsuranceOutstanding(claim,insuranceReceipts);
+                  const received=receiptTotalsByClaim.get(claim.id)||0;
+                  const outstanding=getClaimOutstandingFromSummary(claim);
                   const treatment=claimLinkedTreatmentRows.find((item)=>item.id===claim.treatmentId);
                   const claimStatus=claim.isClosed
                     ? (outstanding>0?'مختومه با مانده وصول‌نشده':'مختومه و تسویه‌شده')
@@ -1261,9 +1355,22 @@ export const AccountingPage: React.FC = () => {
           <section className="rounded-2xl border border-[#3D4050] bg-[#242631] p-5 space-y-3">
             <h4 className="text-sm font-bold text-[#F4F3F8]">ریز وصول‌های بیمه</h4>
             <div className="overflow-x-auto text-xs"><table className="w-full min-w-[850px] text-right"><thead><tr className="border-b border-[#30323E] text-[#85869A]"><th className="py-2.5">تاریخ وصول</th><th>شناسه مطالبه</th><th>بیمه</th><th>بیمار / پرونده</th><th>خدمت</th><th>مبلغ وصول</th><th>روش</th><th>شماره پیگیری</th><th>ثبت‌کننده</th></tr></thead><tbody className="divide-y divide-[#30323E]/50">
-              {insuranceReceipts.map((receipt)=>{const claim=claims.find((item)=>item.id===receipt.claimId);return <tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td className="font-mono text-[#59A7F5]">{receipt.claimId}</td><td>{receipt.insurerName}</td><td>{receipt.patientName} ({toPersianDigits(receipt.fileNumber)})</td><td>{claim?.serviceName || '—'}</td><td className="font-bold text-[#2EC4A6]">{formatRial(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>;})}
-              {insuranceReceipts.length===0&&<tr><td colSpan={9} className="py-6 text-center text-[#85869A]">هنوز وصولی بیمه ثبت نشده است.</td></tr>}
+              {accountingReceiptRows.map((receipt)=>{const claim=claims.find((item)=>item.id===receipt.claimId);return <tr key={receipt.id}><td className="py-2.5">{toPersianDigits(receipt.dateJalali)}</td><td className="font-mono text-[#59A7F5]">{receipt.claimId}</td><td>{receipt.insurerName}</td><td>{receipt.patientName} ({toPersianDigits(receipt.fileNumber)})</td><td>{claim?.serviceName || '—'}</td><td className="font-bold text-[#2EC4A6]">{formatRial(receipt.amount)} ریال</td><td>{receipt.method}</td><td>{receipt.trackingNumber||'—'}</td><td>{receipt.createdBy}</td></tr>;})}
+              {accountingReceiptRows.length===0&&<tr><td colSpan={9} className="py-6 text-center text-[#85869A]">{accountingReceiptLoading ? 'در حال دریافت وصولی‌ها...' : accountingReceiptError || 'هنوز وصولی بیمه ثبت نشده است.'}</td></tr>}
             </tbody></table></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs text-[#85869A]">
+              <span>{toPersianDigits(accountingReceiptRows.length)} مورد از {toPersianDigits(accountingReceiptTotal)} وصول بیمه · صفحه {toPersianDigits(accountingReceiptPage)}</span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={accountingReceiptPage <= 1 || accountingReceiptLoading}
+                  onClick={() => setAccountingReceiptPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!accountingReceiptHasMore || accountingReceiptLoading}
+                  onClick={() => setAccountingReceiptPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                  {accountingReceiptLoading ? 'در حال دریافت...' : 'بعدی'}
+                </button>
+              </div>
+            </div>
           </section>
         </div>
       )}
