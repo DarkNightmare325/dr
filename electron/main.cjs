@@ -279,6 +279,9 @@ async function restoreInterruptedStorageRecovery() {
     DATABASE_FILE() + '-wal',
     DATABASE_FILE() + '-shm',
     DATABASE_KEY_FILE(),
+    CLINIC_RECOVERY_ENVELOPE_FILE(),
+    CLINIC_RECOVERY_PENDING_CODE_FILE(),
+    CLINIC_RECOVERY_ENROLLED_FILE(),
   ]);
   for (const entry of [...marker.files].reverse()) {
     if (!entry || !allowed.has(entry.original) ||
@@ -339,6 +342,26 @@ async function loadDatabaseEncryptionKey() {
   return key;
 }
 
+async function archiveClinicRecoveryFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const archivePath = filePath + '.invalid-' + Date.now() + '-' + crypto.randomUUID() + '.bak';
+  await fs.promises.rename(filePath, archivePath);
+}
+
+async function issueNewClinicRecoveryEnrollment(databaseKey) {
+  const generated = createRecoveryEnvelope(databaseKey);
+  const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
+  const envelopePath = CLINIC_RECOVERY_ENVELOPE_FILE();
+  const enrolledPath = CLINIC_RECOVERY_ENROLLED_FILE();
+  const encryptedPendingCode = await encryptWithSafeStorage(generated.code);
+  if (fs.existsSync(pendingPath)) await archiveClinicRecoveryFile(pendingPath);
+  if (fs.existsSync(envelopePath)) await archiveClinicRecoveryFile(envelopePath);
+  if (fs.existsSync(enrolledPath)) await archiveClinicRecoveryFile(enrolledPath);
+  await writeKeyFile(pendingPath, encryptedPendingCode);
+  writeRecoveryEnvelope(envelopePath, generated.envelope);
+  clinicRecoveryEnrollmentRequired = true;
+}
+
 async function initializeClinicRecoverySystem(databaseKey) {
   if (!Buffer.isBuffer(databaseKey) || databaseKey.length !== 32) {
     throw new Error('کلید دیتابیس برای آماده‌سازی بازیابی معتبر نیست.');
@@ -350,44 +373,39 @@ async function initializeClinicRecoverySystem(databaseKey) {
   const hasPending = fs.existsSync(pendingPath);
   const hasEnrolledMarker = fs.existsSync(enrolledPath);
 
-  if (hasEnrolledMarker) {
-    if (!hasEnvelope) throw new Error('نشانگر تکمیل بازیابی موجود است اما فایل کلید بازیابی پیدا نشد؛ هیچ کلید جدیدی ساخته نشد.');
-    let marker;
-    try { marker = JSON.parse(fs.readFileSync(enrolledPath, 'utf8')); }
-    catch { throw new Error('نشانگر تکمیل بازیابی معتبر نیست؛ برای حفظ امنیت، راه‌اندازی متوقف شد.'); }
-    const envelope = readRecoveryEnvelope(envelopePath);
-    if (!marker || marker.version !== 1 || marker.clinicId !== envelope.clinicId ||
-        marker.revision !== envelope.revision || typeof marker.confirmedAt !== 'string') {
-      throw new Error('نشانگر تکمیل بازیابی با فایل کلید بازیابی مطابقت ندارد؛ فایل‌ها حفظ شدند.');
+  if (hasEnrolledMarker && hasEnvelope) {
+    try {
+      const marker = JSON.parse(fs.readFileSync(enrolledPath, 'utf8'));
+      const envelope = readRecoveryEnvelope(envelopePath);
+      if (marker && marker.version === 1 && marker.clinicId === envelope.clinicId &&
+          marker.revision === envelope.revision && typeof marker.confirmedAt === 'string') {
+        if (hasPending) await archiveClinicRecoveryFile(pendingPath);
+        clinicRecoveryEnrollmentRequired = false;
+        return;
+      }
+    } catch {
+      // The DPAPI-protected database key is already open. Reissue only the recovery credential;
+      // never replace, clear, or re-encrypt the clinic database.
     }
-    if (hasPending) await fs.promises.unlink(pendingPath);
-    clinicRecoveryEnrollmentRequired = false;
-    return;
   }
 
-  if (hasEnvelope) {
-    if (!hasPending) {
-      throw new Error('فایل کلید بازیابی وجود دارد اما تأیید مالکیت ثبت نشده و کد موقت در دسترس نیست؛ با پشتیبانی تماس بگیرید.');
+  if (!hasEnrolledMarker && hasEnvelope && hasPending) {
+    try {
+      const pendingCode = await decryptWithSafeStorage(fs.readFileSync(pendingPath));
+      const envelope = readRecoveryEnvelope(envelopePath);
+      const recoveredKey = unwrapDatabaseKey(pendingCode, envelope);
+      if (databaseKeysMatch(recoveredKey, databaseKey)) {
+        clinicRecoveryEnrollmentRequired = true;
+        return;
+      }
+    } catch {
+      // A broken pending recovery code is recoverable while the current DPAPI key still opens the DB.
     }
-    let pendingCode;
-    try { pendingCode = await decryptWithSafeStorage(fs.readFileSync(pendingPath)); }
-    catch { throw new Error('کد بازیابی موقت قابل رمزگشایی نیست؛ فایل‌ها حفظ شدند و دیتابیس تغییر نکرد.'); }
-    const envelope = readRecoveryEnvelope(envelopePath);
-    const recoveredKey = unwrapDatabaseKey(pendingCode, envelope);
-    if (!databaseKeysMatch(recoveredKey, databaseKey)) {
-      throw new Error('فایل بازیابی با کلید دیتابیس فعلی مطابقت ندارد؛ راه‌اندازی متوقف شد.');
-    }
-    clinicRecoveryEnrollmentRequired = true;
-    return;
   }
 
-  // Legacy installations are enrolled only after the existing DPAPI key has opened the current database.
-  const generated = createRecoveryEnvelope(databaseKey);
-  const encryptedPendingCode = await encryptWithSafeStorage(generated.code);
-  if (hasPending) await fs.promises.unlink(pendingPath);
-  await writeKeyFile(pendingPath, encryptedPendingCode);
-  writeRecoveryEnvelope(envelopePath, generated.envelope);
-  clinicRecoveryEnrollmentRequired = true;
+  // Missing, malformed, or inconsistent recovery metadata is repaired with the already-open DB key.
+  // The old recovery files are preserved as .bak files and the manager must save/confirm a new code.
+  await issueNewClinicRecoveryEnrollment(databaseKey);
 }
 
 function createClinicRecoveryAuditEvent(action, details, actorId = 'system-recovery', actorName = 'بازیابی امن مطب') {
@@ -1949,11 +1967,15 @@ async function recoverClinicStorageFromSnapshot(values) {
     DATABASE_FILE() + '-wal',
     DATABASE_FILE() + '-shm',
     DATABASE_KEY_FILE(),
+    CLINIC_RECOVERY_ENVELOPE_FILE(),
+    CLINIC_RECOVERY_PENDING_CODE_FILE(),
+    CLINIC_RECOVERY_ENROLLED_FILE(),
   ];
   const files = paths.map(original => ({
     original,
     backup: fs.existsSync(original) ? original + suffix : null,
   }));
+  const previousRecoveryEnrollmentRequired = clinicRecoveryEnrollmentRequired;
   writeRecoveryMarker({ version: 1, complete: false, files });
   let replacementStore = null;
   try {
@@ -1971,6 +1993,14 @@ async function recoverClinicStorageFromSnapshot(values) {
     });
     replacementStore.setMany(values);
 
+    // A full database restore generated a new SQLCipher key. The old recovery code
+    // must be revoked and replaced before the restored database becomes available.
+    const nextRecovery = createRecoveryEnvelope(key);
+    const encryptedPendingCode = await encryptWithSafeStorage(nextRecovery.code);
+    await writeKeyFile(CLINIC_RECOVERY_PENDING_CODE_FILE(), encryptedPendingCode);
+    writeRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE(), nextRecovery.envelope);
+    clinicRecoveryEnrollmentRequired = true;
+
     // Mark the replacement durable before removing the crash-recovery marker.
     writeRecoveryMarker({ version: 1, complete: true, files });
     clinicStore = replacementStore;
@@ -1984,6 +2014,7 @@ async function recoverClinicStorageFromSnapshot(values) {
       console.error('Could not roll back interrupted database recovery:', restoreError);
     }
     clinicStore = null;
+    clinicRecoveryEnrollmentRequired = previousRecoveryEnrollmentRequired;
     throw error;
   }
 }

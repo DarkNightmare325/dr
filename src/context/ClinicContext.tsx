@@ -101,6 +101,10 @@ interface ClinicContextType {
   securityStatus: DeviceSecurityStatus | null;
   authBootstrapStatus: AuthBootstrapStatus;
   authBootstrapMessage: string | null;
+  recoveryEnrollmentRequired: boolean | null;
+  getPendingRecoveryCode: () => Promise<string>;
+  confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
+  recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -622,6 +626,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     () => isPackagedDesktopRuntime() ? 'checking' : 'first-run'
   );
   const [authBootstrapMessage, setAuthBootstrapMessage] = useState<string | null>(null);
+  const [recoveryEnrollmentRequired, setRecoveryEnrollmentRequired] = useState<boolean | null>(
+    () => isPackagedDesktopRuntime() ? null : false
+  );
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [storageRecoveryMessage, setStorageRecoveryMessage] = useState<string | null>(null);
   const [storageOperationError, setStorageOperationError] = useState<StorageOperationIssue | null>(null);
@@ -679,6 +686,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     auth.status().then((status) => {
       if (!active) return;
       if (status.securityStatus) setSecurityStatus(status.securityStatus);
+      const recoveryRequired = (status as any).recoveryEnrollmentRequired;
+      setRecoveryEnrollmentRequired(typeof recoveryRequired === 'boolean' ? recoveryRequired : true);
       if (status.securityStatus?.locked || status.hasUsers) {
         setAuthBootstrapMessage(null);
         setAuthBootstrapStatus('login');
@@ -1515,6 +1524,51 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const user = users.find((candidate) => candidate.username.toLowerCase() === normalizedUsername && candidate.isActive);
     if (user && await verifyPassword(password, user.passwordHash)) { setCurrentUser(user); return true; }
     return false;
+  };
+
+  const getPendingRecoveryCode = async (): Promise<string> => {
+    if (!isPackagedDesktopRuntime()) throw new Error('کد بازیابی فقط در نسخه دسکتاپ امن قابل دریافت است.');
+    const result = await (window as any).clinicAuth.getPendingRecoveryCode();
+    if (!result?.ok || typeof result.code !== 'string') throw new Error('دریافت کد بازیابی مطب ناموفق بود.');
+    return result.code;
+  };
+
+  const confirmRecoveryCode = async (code: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند کد بازیابی را تأیید کند.' };
+    if (typeof code !== 'string' || !code.trim()) return { success: false, message: 'کد بازیابی را وارد کنید.' };
+    try {
+      await (window as any).clinicAuth.confirmRecoveryCode({ code });
+      setRecoveryEnrollmentRequired(false);
+      return { success: true, message: 'کد بازیابی تأیید شد؛ راه‌اندازی امن کامل است.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'تأیید کد بازیابی ناموفق بود.' };
+    }
+  };
+
+  const recoverManagerPassword = async (input: {
+    username: string; recoveryCode: string; newPassword: string; confirmPassword: string;
+  }): Promise<{ success: boolean; message: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'بازیابی رمز فقط در نسخه دسکتاپ امن پشتیبانی می‌شود.' };
+    if (recoveryEnrollmentRequired !== false) return {
+      success: false,
+      message: 'کد بازیابی این مطب هنوز ثبت و تأیید نشده است. برای جلوگیری از خطر اطلاعات، بازنشانی رمز در این وضعیت مجاز نیست.',
+    };
+    if (typeof input.username !== 'string' || !input.username.trim() ||
+        typeof input.recoveryCode !== 'string' || !input.recoveryCode.trim() ||
+        typeof input.newPassword !== 'string' || input.newPassword.length < 5 || input.newPassword.length > 128 ||
+        input.newPassword !== input.confirmPassword) {
+      return { success: false, message: 'نام کاربری، کد بازیابی یا رمز جدید معتبر نیست.' };
+    }
+    try {
+      await (window as any).clinicAuth.recoverManagerPassword({
+        username: input.username,
+        recoveryCode: input.recoveryCode,
+        newPassword: input.newPassword,
+      });
+      return { success: true, message: 'رمز مدیر با موفقیت تغییر کرد. اطلاعات مطب حفظ شده و نسخه پشتیبان هم ایجاد شد؛ اکنون با رمز جدید وارد شوید.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'بازیابی رمز مدیر ناموفق بود؛ اطلاعات مطب تغییر نکرد.' };
+    }
   };
 
   const changeOwnPassword = async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ success: boolean; message: string }> => {
@@ -5480,6 +5534,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         securityStatus,
         authBootstrapStatus,
         authBootstrapMessage,
+        recoveryEnrollmentRequired,
+        getPendingRecoveryCode,
+        confirmRecoveryCode,
+        recoverManagerPassword,
         storageWarning,
         storageRecoveryMessage,
         storageOperationError,

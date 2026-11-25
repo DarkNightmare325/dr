@@ -13,6 +13,7 @@ import { LoginScreen } from './components/auth/LoginScreen';
 import { FirstRunSetup } from './components/auth/FirstRunSetup';
 import { LicenseActivation } from './components/auth/LicenseActivation';
 import { StorageRecovery } from './components/auth/StorageRecovery';
+import { ClinicRecoveryEnrollment } from './components/auth/ClinicRecoveryEnrollment';
 import { PasswordChangeScreen } from './components/auth/PasswordChangeScreen';
 import { WorkDayModal } from './components/workday/WorkDayModal';
 import { canAccessClinicModule } from './utils/authorization';
@@ -46,7 +47,7 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('saadat-theme-change', applyTheme);
   }, []);
 
-  const { currentUser, hasExistingUsers, authBootstrapStatus, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
+  const { currentUser, hasExistingUsers, authBootstrapStatus, recoveryEnrollmentRequired, logout, activeModule, setActiveModule, setActivePatient, storageWarning, storageOperationError, dismissStorageWarning, isFeatureLocked, clinicIdentity } = useClinic();
   const storageSectionLabels: Record<string, string> = {
     users: 'حساب‌های کاربری',
     identity: 'اطلاعات مطب',
@@ -192,6 +193,26 @@ const AppContent: React.FC = () => {
       <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
         <div className="flex-1 overflow-auto"><FirstRunSetup /></div>
+      </div>
+    );
+  }
+
+  if (recoveryEnrollmentRequired === null) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#171821] text-[#B9B8C8]">در حال بررسی وضعیت بازیابی امن مطب…</div>;
+  }
+  if (recoveryEnrollmentRequired) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          {currentUser.role === 'manager'
+            ? <ClinicRecoveryEnrollment />
+            : <div className="min-h-full flex items-center justify-center p-6"><div className="max-w-lg space-y-4 rounded-2xl border border-amber-400/30 bg-[#202431] p-7 text-center">
+                <h2 className="text-lg font-bold text-white">تکمیل بازیابی فقط با مدیر اصلی</h2>
+                <p className="text-sm leading-7 text-[#D0CFDA]">برای فعال‌سازی حفاظت بازیابی، مدیر اصلی مطب باید یک‌بار وارد حساب خود شود و کد اختصاصی را در محل امن نگهداری کند.</p>
+                <button type="button" onClick={logout} className="rounded-xl bg-[#8B5CF6] px-6 py-3 font-bold text-white">خروج و ورود با حساب مدیر</button>
+              </div></div>}
+        </div>
       </div>
     );
   }
