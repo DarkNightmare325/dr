@@ -55,6 +55,16 @@ function createFakeStore(initial = {}, options = {}) {
       const snapshot = new Map(values);
       try {
         for (const [key, value] of Object.entries(nextValues)) {
+          if (key === 'inventory_tx_changes') {
+            const patch = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = this.read('inventory_tx');
+            const existingIds = new Set(existing.map(entry => entry.id));
+            values.set('inventory_tx', JSON.stringify([
+              ...patch.upsert.filter(entry => !existingIds.has(entry.id)),
+              ...existing,
+            ]));
+            continue;
+          }
           if (key === 'audit_changes') {
             const patch = typeof value === 'string' ? JSON.parse(value) : value;
             const existing = this.read('audit');
@@ -155,6 +165,39 @@ test('audit-only append writes do not load full audit history or unrelated clini
   assert.equal(store.getItemReadCount('treatments'), 0);
   assert.deepEqual(store.read('audit').map(entry => entry.id), ['new-log', 'old-log']);
   assert.equal(store.read('audit')[0].actorId, 'audit-user');
+});
+
+test('inventory movement patch validates stock delta without reading the full transaction collection', () => {
+  const today = getCurrentJalaliDateTehran();
+  const item = {
+    id: 'inv-scalable', name: 'ماسک', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 10, alertThreshold: 3, unit: 'عدد', status: 'normal',
+    lastRestockedJalali: today, isActive: true,
+  };
+  const store = createFakeStore({
+    users: [{ id: 'inv-manager', fullName: 'مدیر انبار', isActive: true }],
+    inventory: [item],
+    inventory_tx: Array.from({ length: 500 }, (_, index) => ({
+      id: 'old-tx-' + index, itemId: item.id, itemName: item.name, type: 'in',
+      quantity: 1, dateJalali: today, description: 'قدیمی', createdBy: 'مدیر انبار',
+    })),
+  });
+  const handler = createHandler({
+    store,
+    session: { userId: 'inv-manager', role: 'manager', permissions: [] },
+  });
+  const result = handler({ sender: { id: 701 } }, {
+    inventory: [{ ...item, quantity: 12 }],
+    inventory_tx_changes: { upsert: [{
+      id: 'new-tx', itemId: item.id, itemName: item.name, type: 'in',
+      quantity: 2, dateJalali: today, description: 'رسید جدید', createdBy: 'مدیر انبار',
+    }] },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(store.getItemReadCount('inventory_tx'), 0);
+  assert.equal(store.read('inventory')[0].quantity, 12);
+  assert.equal(store.read('inventory_tx').length, 501);
+  assert.equal(store.read('inventory_tx')[0].id, 'new-tx');
 });
 
 const users = [{

@@ -1667,8 +1667,25 @@ ipcMain.on('clinic-storage:get', (event, key) => {
         !['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments'].some(permission => activeSession.permissions.includes(permission)))
         ? JSON.stringify(clinicStore.getClaimExpectedInsuranceAmounts())
         : '[]'
-    ) : key === 'audit' ? JSON.stringify(clinicStore.getRecentAuditLogs(200)) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    ) : key === 'inventory_tx' ? JSON.stringify(clinicStore.getRecentInventoryTransactions(200)) : key === 'audit' ? JSON.stringify(clinicStore.getRecentAuditLogs(200)) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
+});
+
+ipcMain.handle('clinic-inventory:query-transactions', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canReadInventoryHistory = session.role === 'manager' ||
+      ['view_inventory_transactions', 'manage_inventory', 'adjust_inventory', 'view_accounting'].some(permission => permissions.has(permission));
+    if (!canReadInventoryHistory || !hasKeyPermission(session, 'inventory_tx', 'read')) {
+      return { ok: true, value: '[]', total: 0, nextCursor: null, hasMore: false };
+    }
+    const page = store.queryInventoryTransactions(request);
+    return { ok: true, value: JSON.stringify(page.rows), total: page.total,
+      nextCursor: page.nextCursor, hasMore: page.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.handle('clinic-audit:query', (event, request = {}) => {

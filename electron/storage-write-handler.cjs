@@ -34,6 +34,25 @@ const {
 } = require('./storage-authorization.cjs');
 
 
+function parseInventoryTransactionPatch(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات افزایشی گردش انبار معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 200 ||
+      Object.keys(data).some(key => key !== 'upsert')) throw new Error('ساختار تغییرات افزایشی گردش انبار معتبر نیست.');
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 || ids.has(record.id)) {
+      throw new Error('شناسه گردش انبار در تغییرات افزایشی معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
+  return { upsert: data.upsert };
+}
+
 function parseActivityPatch(value) {
   const data = typeof value === 'string' ? JSON.parse(value) : value;
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -310,6 +329,13 @@ function createClinicStorageSetManyHandler({
     if (Object.prototype.hasOwnProperty.call(values, 'audit')) throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات افزایشی ممیزی مجاز نیست.');
     values = { ...values, audit_changes: parseAuditPatch(values.audit_changes) };
   }
+  const inventoryTransactionPatchWrite = Object.prototype.hasOwnProperty.call(values, 'inventory_tx_changes');
+  if (inventoryTransactionPatchWrite) {
+    if (Object.prototype.hasOwnProperty.call(values, 'inventory_tx')) {
+      throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات افزایشی گردش انبار مجاز نیست.');
+    }
+    values = { ...values, inventory_tx_changes: parseInventoryTransactionPatch(values.inventory_tx_changes) };
+  }
 
   const patientPatchWrite = Object.prototype.hasOwnProperty.call(values, 'patient_changes');
   if (patientPatchWrite) {
@@ -407,7 +433,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes' || key === 'expense_changes' || key === 'audit_changes') continue;
+    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes' || key === 'expense_changes' || key === 'audit_changes' || key === 'inventory_tx_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -674,19 +700,31 @@ function createClinicStorageSetManyHandler({
   }
 
   if (Object.prototype.hasOwnProperty.call(values, 'inventory') ||
-      Object.prototype.hasOwnProperty.call(values, 'inventory_tx')) {
+      Object.prototype.hasOwnProperty.call(values, 'inventory_tx') ||
+      inventoryTransactionPatchWrite) {
+    const fullTransactionWrite = Object.prototype.hasOwnProperty.call(values, 'inventory_tx');
+    const transactionRows = inventoryTransactionPatchWrite
+      ? values.inventory_tx_changes.upsert
+      : fullTransactionWrite ? parseIncomingRows(values.inventory_tx, 'گردش‌های انبار') : [];
+    if (inventoryTransactionPatchWrite &&
+        transactionRows.some(record => store.getClinicRecord('inventory_tx', record.id))) {
+      throw new Error('شناسه گردش انبار قبلاً ثبت شده است؛ سوابق قبلی قابل بازنویسی نیستند.');
+    }
     const inventoryResult = mergeInventoryUpdates(
       store.getItem('inventory'),
       values.inventory ?? store.getItem('inventory'),
-      store.getItem('inventory_tx'),
-      values.inventory_tx ?? store.getItem('inventory_tx'),
+      fullTransactionWrite ? store.getItem('inventory_tx') : '[]',
+      JSON.stringify(transactionRows),
       session,
       store.getItem('users'),
+      { partialTransactions: inventoryTransactionPatchWrite },
     );
     values = {
       ...values,
       inventory: inventoryResult.inventory,
-      inventory_tx: inventoryResult.inventoryTransactions,
+      ...(inventoryTransactionPatchWrite
+        ? { inventory_tx_changes: { upsert: JSON.parse(inventoryResult.inventoryTransactions) } }
+        : fullTransactionWrite ? { inventory_tx: inventoryResult.inventoryTransactions } : {}),
     };
   }
 

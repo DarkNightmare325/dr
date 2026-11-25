@@ -19,7 +19,7 @@ const KEY_PERMISSIONS = Object.freeze({
   doctor_commission_payments: { read: ['settle_doctors', 'view_payroll'], write: ['settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll'] },
   doctor_payroll_payments: { read: ['view_payroll', 'settle_doctors', 'create_payroll_payments', 'edit_payroll', 'approve_payroll', 'manage_payroll_adjustments'], write: ['create_payroll_payments', 'settle_doctors'] },
   inventory: { read: ['view_inventory', 'manage_inventory', 'export_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'], write: ['manage_inventory', 'create_inventory_items', 'edit_inventory_items', 'delete_inventory_items', 'adjust_inventory'] },
-  inventory_tx: { read: ['view_inventory_transactions', 'manage_inventory', 'adjust_inventory'], write: ['manage_inventory', 'adjust_inventory'] },
+  inventory_tx: { read: ['view_inventory_transactions', 'manage_inventory', 'adjust_inventory', 'view_accounting'], write: ['manage_inventory', 'adjust_inventory'] },
   features: { read: ['manage_features'], write: ['manage_features'], allowAuthenticatedRead: true },
   audit: { read: ['view_audit', 'export_audit'], write: ['record_audit_events'], allowAuthenticatedWrite: true },
   options: { read: [], write: ['manage_settings'], allowAuthenticatedRead: true },
