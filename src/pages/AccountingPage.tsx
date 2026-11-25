@@ -526,8 +526,6 @@ export const AccountingPage: React.FC = () => {
     setIsExportingAccounting(false);
   };
 
-  // Debtor patients are exposed only to users with explicit balance visibility.
-  const debtorPatients = canViewFinancialBalance ? patients.filter((p) => p.balance > 0) : [];
   const todayInstallmentDate = normalizeJalaliDateKey(getCurrentJalaliDate());
   const activeInstallmentPlans = installmentPlans.filter((plan) => plan.status === 'active');
   const getPlanOutstanding = (plan: typeof installmentPlans[number]) => plan.installments.reduce(
