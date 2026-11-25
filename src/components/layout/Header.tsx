@@ -61,7 +61,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
   // Keep newly-created/edited local rows visible while the DB query is refreshing.
   const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
   const localTodayAppointments = appointments.filter(item =>
-    toEnglishDigits(item.dateJalali) === todayKey && item.status !== 'cancelled' && item.status !== 'done'
+    toEnglishDigits(item.dateJalali) === todayKey
   );
   const todaysAppointments = [...new Map(
     [...todayAppointmentRows, ...localTodayAppointments].map(item => [item.id, item])
