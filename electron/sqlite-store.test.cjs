@@ -742,7 +742,7 @@ test('activity_changes validates keys, ids, limits, and write integrity', (t) =>
   assert.throws(() => f.store.setMany({ activity_changes: { treatments: { upsert: [{ id: 'x' }, { id: 'x' }], deleteIds: [] } } }), /یکتا نیست/);
   assert.throws(() => f.store.setMany({ activity_changes: { payments: { upsert: [{ id: 'x' }], deleteIds: ['x'] } } }), /هم‌زمان/);
   assert.throws(() => f.store.setMany({ activity_changes: { treatments: { upsert: Array.from({ length: 501 }, (_, index) => ({ id: 't-' + index })), deleteIds: [] } } }), /معتبر نیست/);
-  assert.throws(() => f.store.setMany({ activity_changes: { payments: { upsert: [{ id: 'bad-parent', fileNumber: 404, receiptNumber: 90001 }], deleteIds: [] } }), /FOREIGN KEY/);
+  assert.throws(() => f.store.setMany({ activity_changes: { payments: { upsert: [{ id: 'bad-parent', fileNumber: 404, receiptNumber: 90001 }], deleteIds: [] } } }), /FOREIGN KEY/);
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS count FROM payments').get().count, 0);
 });
 
