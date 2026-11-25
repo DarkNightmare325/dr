@@ -878,6 +878,122 @@ class ClinicSqliteStore {
   }
 
 
+  getDoctorPayrollMonthlyTotals(doctorId, dateStart, dateEnd, options = {}) {
+    if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128) {
+      throw new Error('شناسه پزشک برای خلاصه ماهانه کارانه معتبر نیست.');
+    }
+    const normalizeDate = (value, label) => {
+      if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
+      const normalized = digits(value).replace(/-/g, '/');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      return normalized;
+    };
+    const start = normalizeDate(dateStart, 'شروع بازه کارانه');
+    const end = normalizeDate(dateEnd, 'پایان بازه کارانه');
+    if (start > end) throw new Error('بازه ماهانه کارانه معتبر نیست.');
+    const makeRange = expression => {
+      const starts = jalaliDateVariants(start);
+      const ends = jalaliDateVariants(end);
+      return {
+        sql: '(' + starts.map(() => '(' + expression + ' >= ? AND ' + expression + ' <= ?)').join(' OR ') + ')',
+        params: starts.flatMap((value, index) => [value, ends[index]]),
+      };
+    };
+    const buckets = new Map();
+    const bucketFor = rawMonth => {
+      const month = typeof rawMonth === 'string' ? digits(rawMonth).replace(/-/g, '/').slice(0, 7) : '';
+      if (!/^\d{4}\/(0[1-9]|1[0-2])$/.test(month)) return null;
+      if (!buckets.has(month)) buckets.set(month, {
+        month, freeBase: 0, freeDiscount: 0, franchiseBase: 0, franchiseDiscount: 0,
+        insuranceServiceBase: 0, insuranceServiceDiscount: 0, insuranceReceiptBase: 0, insuranceWriteOff: 0,
+      });
+      return buckets.get(month);
+    };
+    const addRows = (rows, fields) => {
+      for (const row of rows) {
+        const bucket = bucketFor(row.month_raw);
+        if (!bucket) continue;
+        for (const field of fields) {
+          const amount = row[field];
+          if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('مجموع ماهانه کارانه از محدوده عددی امن خارج شده است.');
+          bucket[field] += amount;
+          if (!Number.isSafeInteger(bucket[field])) throw new Error('مجموع ماهانه کارانه از محدوده عددی امن خارج شده است.');
+        }
+      }
+    };
+
+    const treatmentFilters = [
+      "json_extract(payload_json, '$.doctorId') = ?",
+      'date_jalali IS NOT NULL',
+      "COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+    ];
+    if (options.excludeHidden === true) treatmentFilters.push("COALESCE(json_extract(payload_json, '$.isHiddenFromReception'), 0) <> 1");
+    if (options.excludeInsuranceOnly === true) treatmentFilters.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
+    const treatmentRange = makeRange('date_jalali');
+    const treatmentRows = this.db.prepare(
+      [
+        "SELECT substr(date_jalali, 1, 7) AS month_raw,",
+        "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.insurerId'), '') = ''",
+        "AND CAST(COALESCE(json_extract(payload_json, '$.franchiseAmount'), 0) AS INTEGER) = 0",
+        "AND CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) = 0",
+        "THEN COALESCE(NULLIF(CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER), 0),",
+        "CAST(COALESCE(json_extract(payload_json, '$.patientShare'), 0) AS INTEGER), 0) ELSE 0 END), 0) AS freeBase,",
+        "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.insurerId'), '') = ''",
+        "AND CAST(COALESCE(json_extract(payload_json, '$.franchiseAmount'), 0) AS INTEGER) = 0",
+        "AND CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) = 0",
+        "THEN CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) ELSE 0 END), 0) AS freeDiscount,",
+        "COALESCE(SUM(CASE WHEN CAST(COALESCE(json_extract(payload_json, '$.franchiseAmount'), 0) AS INTEGER) > 0",
+        "THEN CAST(COALESCE(json_extract(payload_json, '$.franchiseAmount'), 0) AS INTEGER) ELSE 0 END), 0) AS franchiseBase,",
+        "COALESCE(SUM(CASE WHEN CAST(COALESCE(json_extract(payload_json, '$.franchiseAmount'), 0) AS INTEGER) > 0",
+        "THEN CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) ELSE 0 END), 0) AS franchiseDiscount,",
+        "COALESCE(SUM(CASE WHEN CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) > 0",
+        "THEN CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) ELSE 0 END), 0) AS insuranceServiceBase,",
+        "COALESCE(SUM(CASE WHEN CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) > 0",
+        "THEN CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) ELSE 0 END), 0) AS insuranceServiceDiscount",
+        "FROM treatments WHERE " + treatmentFilters.join(' AND ') + treatmentRange.sql,
+        "GROUP BY substr(date_jalali, 1, 7)",
+      ].join(' ')
+    ).all(doctorId, ...treatmentRange.params);
+    addRows(treatmentRows, [
+      'freeBase', 'freeDiscount', 'franchiseBase', 'franchiseDiscount',
+      'insuranceServiceBase', 'insuranceServiceDiscount',
+    ]);
+
+    if (options.includeInsuranceReceipts !== false) {
+      const receiptDate = "json_extract(payload_json, '$.dateJalali')";
+      const receiptRange = makeRange(receiptDate);
+      const receiptRows = this.db.prepare(
+        "SELECT substr(" + receiptDate + ", 1, 7) AS month_raw, " +
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS insuranceReceiptBase " +
+        "FROM insurance_receipts WHERE json_extract(payload_json, '$.doctorId') = ? AND " + receiptDate + " IS NOT NULL AND " + receiptRange.sql +
+        " GROUP BY substr(" + receiptDate + ", 1, 7)"
+      ).all(doctorId, ...receiptRange.params);
+      addRows(receiptRows, ['insuranceReceiptBase']);
+    }
+
+    if (options.includeClaims !== false) {
+      const decisionDate = "COALESCE(NULLIF(json_extract(c.payload_json, '$.decisionDateJalali'), ''), t.date_jalali)";
+      const claimsRange = makeRange(decisionDate);
+      const claimFilters = [
+        "json_extract(t.payload_json, '$.doctorId') = ?",
+        "COALESCE(json_extract(t.payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+        "json_extract(c.payload_json, '$.managerDecision') = 'discount'",
+        "CAST(COALESCE(json_extract(c.payload_json, '$.rejectedAmount'), 0) AS INTEGER) > 0",
+      ];
+      if (options.excludeHidden === true) claimFilters.push("COALESCE(json_extract(t.payload_json, '$.isHiddenFromReception'), 0) <> 1");
+      if (options.excludeInsuranceOnly === true) claimFilters.push("COALESCE(json_extract(t.payload_json, '$.isInsuranceOnly'), 0) <> 1");
+      const claimRows = this.db.prepare(
+        "SELECT substr(" + decisionDate + ", 1, 7) AS month_raw, " +
+        "COALESCE(SUM(CAST(COALESCE(json_extract(c.payload_json, '$.rejectedAmount'), 0) AS INTEGER)), 0) AS insuranceWriteOff " +
+        "FROM claims AS c INNER JOIN treatments AS t ON t.record_id = c.treatment_id " +
+        "WHERE " + claimFilters.join(' AND ') + " AND " + claimsRange.sql +
+        " GROUP BY substr(" + decisionDate + ", 1, 7)"
+      ).all(doctorId, ...claimsRange.params);
+      addRows(claimRows, ['insuranceWriteOff']);
+    }
+    return [...buckets.values()].sort((left, right) => left.month.localeCompare(right.month));
+  }
+
   getEmployeeDiscountTotals(monthStart, monthEnd) {
     const normalizeDate = (value, label) => {
       if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
@@ -887,9 +1003,7 @@ class ClinicSqliteStore {
     };
     const start = normalizeDate(monthStart, 'شروع ماه کسورات کارکنان');
     const end = normalizeDate(monthEnd, 'پایان ماه کسورات کارکنان');
-    if (start.slice(0, 8) !== end.slice(0, 8) || !start.endsWith('/01') || !end.endsWith('/31')) {
-      throw new Error('بازه ماه کسورات کارکنان معتبر نیست.');
-    }
+    if (start > end) throw new Error('بازه کسورات کارکنان معتبر نیست.');
     const starts = jalaliDateVariants(start);
     const ends = jalaliDateVariants(end);
     if (!starts.length || starts.length !== ends.length) throw new Error('بازه ماه کسورات کارکنان معتبر نیست.');
@@ -897,6 +1011,7 @@ class ClinicSqliteStore {
     const rows = this.db.prepare(
       [
         "SELECT json_extract(payload_json, '$.discountEmployeeId') AS employee_id,",
+        "substr(date_jalali, 1, 7) AS month_raw,",
         "COUNT(*) AS record_count,",
         "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
         "COALESCE(SUM(CASE WHEN json_extract(payload_json, '$.discountDeductFromSalary') = 1",
@@ -905,13 +1020,15 @@ class ClinicSqliteStore {
         "WHERE json_extract(payload_json, '$.discountCategory') = 'employee'",
         "AND COALESCE(json_extract(payload_json, '$.discountEmployeeId'), '') <> ''",
         "AND (" + ranges + ")",
-        "GROUP BY json_extract(payload_json, '$.discountEmployeeId')",
-        "ORDER BY employee_id ASC",
+        "GROUP BY json_extract(payload_json, '$.discountEmployeeId'), substr(date_jalali, 1, 7)",
+        "ORDER BY employee_id ASC, month_raw ASC",
       ].join(' ')
     ).all(...starts.flatMap((date, index) => [date, ends[index]]));
 
     return rows.map(row => {
+      const month = typeof row.month_raw === 'string' ? digits(row.month_raw).replace(/-/g, '/').slice(0, 7) : '';
       if (typeof row.employee_id !== 'string' || !row.employee_id.trim() ||
+          !/^\d{4}\/(0[1-9]|1[0-2])$/.test(month) ||
           !Number.isSafeInteger(row.record_count) || row.record_count < 0 ||
           !Number.isSafeInteger(row.discount_total) || row.discount_total < 0 ||
           !Number.isSafeInteger(row.salary_deduction_total) || row.salary_deduction_total < 0) {
@@ -919,6 +1036,7 @@ class ClinicSqliteStore {
       }
       return {
         employeeId: row.employee_id,
+        month,
         recordCount: row.record_count,
         discountTotal: row.discount_total,
         salaryDeductionTotal: row.salary_deduction_total,
