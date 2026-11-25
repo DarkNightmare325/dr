@@ -148,6 +148,14 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه مالی داشبورد ناموفق بود.');
     return result.value;
   },
+  queryPatientReferralsByInsurer: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-insurance:query-patient-referrals', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت فهرست معرفی‌نامه‌های بیمه ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
   getClaimTreatments: async (claimIds) => {
     const result = await ipcRenderer.invoke('clinic-insurance:get-claim-treatments', claimIds);
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت درمان‌های اسناد بیمه ناموفق بود.');
