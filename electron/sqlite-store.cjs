@@ -1509,7 +1509,7 @@ class ClinicSqliteStore {
 
   getPatientCreationMetadata(nationalId, excludeRecordId = null) {
     const normalizedNationalId = digits(nationalId);
-    if (!normalizedNationalId || !/^\\d{10}$/.test(normalizedNationalId)) {
+    if (!normalizedNationalId || !/^\d{10}$/.test(normalizedNationalId)) {
       throw new Error('کد ملی برای ثبت پرونده معتبر نیست.');
     }
     const duplicate = this.db.prepare('SELECT 1 AS found FROM patients WHERE national_id = ? AND (? IS NULL OR record_id <> ?) LIMIT 1')
