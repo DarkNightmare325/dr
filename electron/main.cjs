@@ -1174,9 +1174,11 @@ ipcMain.handle('clinic-reports:query-debtors', (event, request = {}) => {
     const { store, session } = requireStorage(event);
     const permissions = new Set(session.permissions || []);
     const manager = session.role === 'manager';
-    const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
+    const canOpenPatientRecord = manager ||
+      (permissions.has('access_patients_page') &&
+        (permissions.has('open_patient_record') || permissions.has('edit_patients')));
     if ((!manager && !permissions.has('view_financial_balance')) ||
-        !canViewPatientContext || !hasKeyPermission(session, 'patients', 'read')) {
+        !canOpenPatientRecord || !hasKeyPermission(session, 'patients', 'read')) {
       return { ok: true, value: '[]', total: 0, balanceTotal: 0, hasMore: false };
     }
     const page = store.getDebtorPatients({
