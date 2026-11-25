@@ -86,6 +86,11 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه پرداخت‌ها ناموفق بود.');
     return result.value;
   },
+  getEmployeeDiscountTotals: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-payroll:get-employee-discount-totals', request);
+    if (!result || !result.ok || !Array.isArray(result.value)) throw new Error(result?.error || 'دریافت خلاصه کسورات حقوق کارکنان ناموفق بود.');
+    return result.value;
+  },
   getDashboardFinancialSummary: async (request) => {
     const result = await ipcRenderer.invoke('clinic-dashboard:get-financial-summary', request);
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه مالی داشبورد ناموفق بود.');
