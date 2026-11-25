@@ -1217,6 +1217,8 @@ class ClinicSqliteStore {
       appointmentCount: 0,
       treatmentCount: 0,
       paymentCount: 0,
+      realPaymentCount: 0,
+      discountPaymentCount: 0,
       insuranceReceiptCount: 0,
       treatmentGross: 0,
       treatmentPatientShare: 0,
@@ -1269,6 +1271,8 @@ class ClinicSqliteStore {
       const row = this.db.prepare(
         [
           'SELECT COUNT(*) AS record_count,',
+          "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) <> 1 AND CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER) > 0 THEN 1 ELSE 0 END), 0) AS real_payment_count,",
+          "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) = 1 OR CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) > 0 THEN 1 ELSE 0 END), 0) AS discount_payment_count,",
           "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
           "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) <> 1 AND CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER) > 0 THEN CAST(COALESCE(json_extract(payload_json, '$.cashAmount'), 0) AS INTEGER) ELSE 0 END), 0) AS cash_total,",
           "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isFullDiscountZeroReceipt'), 0) <> 1 AND CAST(COALESCE(json_extract(payload_json, '$.netAmount'), 0) AS INTEGER) > 0 THEN CAST(COALESCE(json_extract(payload_json, '$.cardAmount'), 0) AS INTEGER) ELSE 0 END), 0) AS card_total",
@@ -1277,6 +1281,8 @@ class ClinicSqliteStore {
       ).get(...range.params);
       Object.assign(result, {
         paymentCount: row.record_count,
+        realPaymentCount: row.real_payment_count,
+        discountPaymentCount: row.discount_payment_count,
         paymentDiscount: row.discount_total,
         paymentCash: row.cash_total,
         paymentCard: row.card_total,
