@@ -31,7 +31,7 @@ export const PaymentsPage: React.FC = () => {
     activePatient,
     setActivePatient,
     patients,
-    searchPatients,
+    queryPatients,
     getLatestPayments,
     queryPayments,
     addPayment,
@@ -73,6 +73,11 @@ export const PaymentsPage: React.FC = () => {
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupError, setLookupError] = useState('');
   const [lookupResults, setLookupResults] = useState<Patient[]>([]);
+  const [lookupTotal, setLookupTotal] = useState(0);
+  const [lookupPage, setLookupPage] = useState(1);
+  const [lookupHasMore, setLookupHasMore] = useState(false);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const lookupPageSize = 25;
 
   // Payment Form State (starts blank)
   const [cashAmount, setCashAmount] = useState('');
@@ -224,25 +229,43 @@ export const PaymentsPage: React.FC = () => {
     setLookupError('');
   };
 
-  const handleLookup = () => {
+  const handleLookup = async (pageNumber = 1) => {
+    const query = lookupQuery.trim();
     setLookupError('');
-    if (!lookupQuery.trim()) {
+    if (!query) {
       handleClearPatient();
       setLookupResults([]);
+      setLookupTotal(0);
+      setLookupHasMore(false);
       setLookupError('لطفاً شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const result = searchPatients(lookupQuery);
-    const activeMatches = result.patients.filter((patient) => patient.isActive);
-    if (activeMatches.length === 1) {
-      selectLookupPatient(activeMatches[0]);
-    } else if (activeMatches.length > 1) {
-      setActivePatient(null);
-      setLookupResults(activeMatches);
-      setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
-    } else {
+    setLookupLoading(true);
+    try {
+      const result = await queryPatients({
+        query, includeInactive: false, limit: lookupPageSize,
+        offset: (pageNumber - 1) * lookupPageSize,
+      });
+      const activeMatches = result.records.filter(patient => patient.isActive);
+      setLookupTotal(result.total);
+      setLookupHasMore(result.hasMore);
+      setLookupPage(pageNumber);
+      if (result.total === 1 && activeMatches.length === 1) {
+        selectLookupPatient(activeMatches[0]);
+      } else if (activeMatches.length > 0) {
+        setActivePatient(null);
+        setLookupResults(activeMatches);
+        setLookupError('چند پرونده پیدا شد؛ بیمار موردنظر را انتخاب کنید.');
+      } else {
+        handleClearPatient();
+        setLookupResults([]);
+        setLookupError('پرونده فعال بیمار پیدا نشد.');
+      }
+    } catch (error) {
       handleClearPatient();
-      setLookupError(result.error || 'پرونده فعال بیمار پیدا نشد.');
+      setLookupError(error instanceof Error ? error.message : 'جستجوی پرونده ناموفق بود.');
+    } finally {
+      setLookupLoading(false);
     }
   };
 
@@ -639,6 +662,17 @@ export const PaymentsPage: React.FC = () => {
                 <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
               </button>
             ))}
+            <div className="flex items-center justify-between gap-2 border-t border-[#30323E] pt-2 text-[10px] text-[#85869A]">
+              <span>{toPersianDigits(lookupResults.length)} مورد از {toPersianDigits(lookupTotal)} · صفحه {toPersianDigits(lookupPage)} {lookupLoading ? '· در حال دریافت...' : ''}</span>
+              <div className="flex items-center gap-1.5">
+                <button type="button" disabled={lookupPage <= 1 || lookupLoading}
+                  onClick={() => handleLookup(lookupPage - 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!lookupHasMore || lookupLoading}
+                  onClick={() => handleLookup(lookupPage + 1)}
+                  className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
         )}
       </div>
