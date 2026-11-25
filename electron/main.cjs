@@ -1254,8 +1254,10 @@ ipcMain.handle('clinic-accounting:query-expenses', (event, request = {}) => {
     const { store, session } = requireStorage(event);
     const permissions = new Set(session.permissions || []);
     const manager = session.role === 'manager';
-    const canReadExpenses = manager || permissions.has('view_accounting') ||
-      permissions.has('view_expenses') || permissions.has('manage_expenses');
+    const canReadExpenses = manager || [
+      'view_accounting', 'view_expenses', 'manage_expenses',
+      'edit_expenses', 'delete_expenses', 'approve_expenses',
+    ].some(permission => permissions.has(permission));
     if (!canReadExpenses || !hasKeyPermission(session, 'expenses', 'read')) {
       return { ok: true, value: '[]', total: 0, hasMore: false };
     }
@@ -1271,8 +1273,10 @@ ipcMain.handle('clinic-accounting:get-expense-summary', (event) => {
     const { store, session } = requireStorage(event);
     const permissions = new Set(session.permissions || []);
     const manager = session.role === 'manager';
-    const canReadExpenses = manager || permissions.has('view_accounting') ||
-      permissions.has('view_expenses') || permissions.has('manage_expenses');
+    const canReadExpenses = manager || [
+      'view_accounting', 'view_expenses', 'manage_expenses',
+      'edit_expenses', 'delete_expenses', 'approve_expenses',
+    ].some(permission => permissions.has(permission));
     if (!canReadExpenses || !hasKeyPermission(session, 'expenses', 'read')) {
       return { ok: true, value: { recordCount: 0, totalAmount: 0 } };
     }
