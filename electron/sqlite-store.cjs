@@ -801,6 +801,19 @@ class ClinicSqliteStore {
     return { rows, total, hasMore: offset + rows.length < total };
   }
 
+  getExistingExpenseIds(ids) {
+    if (!Array.isArray(ids) || ids.length > 500 ||
+        ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 128)) {
+      throw new Error('فهرست شناسه‌های هزینه برای بررسی مهاجرت معتبر نیست.');
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return [];
+    const placeholders = uniqueIds.map(() => '?').join(', ');
+    return this.db.prepare(
+      'SELECT record_id FROM expenses WHERE record_id IN (' + placeholders + ') ORDER BY record_id ASC'
+    ).all(...uniqueIds).map(row => row.record_id);
+  }
+
   getRecentExpenses(limit = 200) {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
       throw new Error('تعداد هزینه‌های cache شده معتبر نیست.');
