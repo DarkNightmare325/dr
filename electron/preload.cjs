@@ -154,6 +154,21 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت فهرست پرداخت‌ها ناموفق بود.');
     return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
   },
+  getPatientByIdSync: (id) => {
+    const result = ipcRenderer.sendSync('clinic-patient:get-by-id', id);
+    if (result && typeof result === 'object' && 'error' in result) throw new Error(result.error || 'دریافت پرونده بیمار ناموفق بود.');
+    if (typeof result !== 'string') return null;
+    const rows = JSON.parse(result);
+    return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  },
+  getPatientCreationMetadataSync: (nationalId) => {
+    const result = ipcRenderer.sendSync('clinic-patient:get-creation-metadata', nationalId);
+    if (!result || typeof result !== 'object' || !Number.isSafeInteger(result.nextFileNumber) ||
+        result.nextFileNumber <= 0 || typeof result.duplicateNationalId !== 'boolean') {
+      throw new Error(result?.error || 'بررسی کد ملی و شماره پرونده ناموفق بود.');
+    }
+    return result;
+  },
   getPatientByFileNumberSync: (fileNumber) => {
     const result = ipcRenderer.sendSync('clinic-patient:get-by-file-number', fileNumber);
     if (result && typeof result === 'object' && 'error' in result) {
