@@ -1249,6 +1249,19 @@ ipcMain.handle('clinic-reports:query-appointments', (event, request = {}) => {
   }
 });
 
+ipcMain.handle('clinic-accounting:get-existing-expense-ids', (event, ids = []) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'expenses', 'write')) {
+      return { ok: true, value: [] };
+    }
+    return { ok: true, value: store.getExistingExpenseIds(ids) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-accounting:query-expenses', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
