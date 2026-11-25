@@ -955,7 +955,7 @@ class ClinicSqliteStore {
         "THEN CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) ELSE 0 END), 0) AS insuranceServiceBase,",
         "COALESCE(SUM(CASE WHEN CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER) > 0",
         "THEN CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) ELSE 0 END), 0) AS insuranceServiceDiscount",
-        "FROM treatments WHERE " + treatmentFilters.join(' AND ') + treatmentRange.sql,
+        "FROM treatments WHERE " + treatmentFilters.join(' AND ') + " AND " + treatmentRange.sql,
         "GROUP BY substr(date_jalali, 1, 7)",
       ].join(' ')
     ).all(doctorId, ...treatmentRange.params);
