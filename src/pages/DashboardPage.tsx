@@ -60,6 +60,7 @@ export const DashboardPage: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState(todayParts[2]);
   const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
   const [todayAppointments, setTodayAppointments] = useState<import('../types').Appointment[]>([]);
+  const [todayAppointmentsTotal, setTodayAppointmentsTotal] = useState(0);
   const [selectedDayAppointments, setSelectedDayAppointments] = useState<import('../types').Appointment[]>([]);
   const [appointmentRefresh, setAppointmentRefresh] = useState(0);
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
@@ -133,10 +134,17 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     queryAppointments({ dateStart: todayKey, dateEnd: todayKey, limit: 100, offset: 0 })
-      .then(page => { if (active) setTodayAppointments(page.records); })
+      .then(page => {
+        if (!active) return;
+        setTodayAppointments(page.records);
+        setTodayAppointmentsTotal(page.total);
+      })
       .catch(error => {
         console.error('Could not load dashboard today appointments:', error);
-        if (active) setTodayAppointments([]);
+        if (active) {
+          setTodayAppointments([]);
+          setTodayAppointmentsTotal(0);
+        }
       });
     return () => { active = false; };
   }, [todayKey, appointmentRefresh, queryAppointments]);
@@ -208,7 +216,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">نوبت‌های امروز</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(todayAppointments.length)} نوبت
+              {toPersianDigits(todayAppointmentsTotal)} نوبت
             </div>
           </div>
         </div>
