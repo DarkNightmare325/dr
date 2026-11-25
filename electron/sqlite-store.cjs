@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -443,6 +443,12 @@ function applySchemaV19(db) {
   );
 }
 
+function applySchemaV20(db) {
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_appointments_doctor_date_time ON appointments(doctor_id, date_jalali, time, ordinal)'
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -463,6 +469,7 @@ const MIGRATIONS = Object.freeze([
   { version: 17, up: applySchemaV17 },
   { version: 18, up: applySchemaV18 },
   { version: 19, up: applySchemaV19 },
+  { version: 20, up: applySchemaV20 },
 ]);
 
 function createSchema(db) {
@@ -636,11 +643,54 @@ class ClinicSqliteStore {
       "COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1",
     ];
     const params = starts.flatMap((value, index) => [value, ends[index]]);
+    if (options.fileNumber !== undefined && options.fileNumber !== null) {
+      const fileNumber = intOrNull(options.fileNumber);
+      if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) throw new Error('شماره پرونده برای فیلتر نوبت معتبر نیست.');
+      where.push('patient_file_number = ?');
+      params.push(fileNumber);
+    }
+    if (options.doctorId !== undefined && options.doctorId !== null && options.doctorId !== '') {
+      if (typeof options.doctorId !== 'string' || options.doctorId.length > 128) throw new Error('شناسه پزشک برای فیلتر نوبت معتبر نیست.');
+      where.push('doctor_id = ?');
+      params.push(options.doctorId);
+    }
     const clause = ' WHERE ' + where.join(' AND ');
     const total = this.db.prepare('SELECT COUNT(*) AS total FROM appointments' + clause).get(...params).total;
     const rows = this.db.prepare('SELECT payload_json FROM appointments' + clause + ' ORDER BY date_jalali ASC, ordinal ASC LIMIT ? OFFSET ?')
       .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
     return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getAppointmentCountsByDate(dateStart, dateEnd) {
+    if (typeof dateStart !== 'string' || typeof dateEnd !== 'string') {
+      throw new Error('تاریخ شروع و پایان شمارش نوبت‌ها باید مشخص باشند.');
+    }
+    const starts = jalaliDateVariants(dateStart);
+    const ends = jalaliDateVariants(dateEnd);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه شمارش نوبت‌ها معتبر نیست.');
+    const where = [
+      '(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')',
+      "COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1",
+      "COALESCE(json_extract(payload_json, '$.status'), '') <> 'cancelled'",
+    ];
+    const rows = this.db.prepare(
+      'SELECT date_jalali, COUNT(*) AS record_count FROM appointments WHERE ' +
+      where.join(' AND ') + ' GROUP BY date_jalali'
+    ).all(...starts.flatMap((value, index) => [value, ends[index]]));
+    const grouped = new Map();
+    for (const row of rows) {
+      const key = typeof row.date_jalali === 'string' ? digits(row.date_jalali).replace(/-/g, '/') : '';
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(key) ||
+          !Number.isSafeInteger(row.record_count) || row.record_count < 0) {
+        throw new Error('شمارش نوبت‌های تقویم معتبر نیست.');
+      }
+      const next = (grouped.get(key) || 0) + row.record_count;
+      if (!Number.isSafeInteger(next)) throw new Error('شمارش نوبت‌های تقویم از محدوده امن خارج شده است.');
+      grouped.set(key, next);
+    }
+    return [...grouped.entries()]
+      .sort((left, right) => left[0].localeCompare(right[0]))
+      .map(([dateJalali, count]) => ({ dateJalali, count }));
   }
 
   getExpensesByFilter(options = {}) {
