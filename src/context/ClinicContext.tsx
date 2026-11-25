@@ -138,6 +138,7 @@ interface ClinicContextType {
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ records: Patient[]; total: number; hasMore: boolean }>;
   getPatientByFileNumber: (fileNumber: number) => Patient | null;
+  getPatientById: (id: string) => Patient | null;
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
 
@@ -323,6 +324,8 @@ declare global {
       getItem: (key: string) => string | null;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
+      getPatientByIdSync: (id: string) => Patient | null;
+      getPatientCreationMetadataSync: (nationalId: string) => { duplicateNationalId: boolean; nextFileNumber: number };
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
@@ -693,6 +696,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return window.clinicStorage.getPatientByFileNumberSync(fileNumber);
     }
     return patients.find(patient => patient.fileNumber === fileNumber) || null;
+  }, [patients]);
+
+  const getPatientById = useCallback((id: string): Patient | null => {
+    if (typeof id !== 'string' || !id.trim()) return null;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByIdSync) {
+      return window.clinicStorage.getPatientByIdSync(id);
+    }
+    return patients.find(patient => patient.id === id) || null;
   }, [patients]);
 
   // Appointments
@@ -1530,9 +1541,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرونده بیماران', 'رد ثبت کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
       return null;
     }
-    const duplicateNationalId = patients.some((patient) =>
-      toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
-    );
+    let duplicateNationalId = false;
+    let newFileNo: number;
+    try {
+      if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientCreationMetadataSync) {
+        const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId);
+        duplicateNationalId = metadata.duplicateNationalId;
+        newFileNo = metadata.nextFileNumber;
+      } else {
+        duplicateNationalId = patients.some((patient) =>
+          toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+        );
+        newFileNo = getNextPatientFileNumber(patients.map(patient => patient.fileNumber));
+      }
+    } catch (error) {
+      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', error instanceof Error ? error.message : 'بررسی کد ملی یا شماره پرونده ناموفق بود.', undefined, 'failure');
+      return null;
+    }
     const primaryDoctor = staffList.find((member) =>
       member.id === patientData.primaryDoctorId && member.role === 'doctor' && member.status === 'active'
     );
@@ -1545,15 +1570,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (duplicateNationalId) {
       logAuditEvent('پرونده بیماران', 'رد ثبت پرونده تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
-      return null;
-    }
-
-    // Start new clinics at file number 1; existing installations keep their highest issued number.
-    let newFileNo: number;
-    try {
-      newFileNo = getNextPatientFileNumber(patients.map((patient) => patient.fileNumber));
-    } catch {
-      logAuditEvent('پرونده بیماران', 'رد صدور شماره پرونده', 'شماره پرونده‌های موجود معتبر نیستند یا ظرفیت شماره‌گذاری تمام شده است.', undefined, 'failure');
       return null;
     }
 
@@ -1595,7 +1611,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const dentalChartOnly = updateKeys.length === 1 && Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
     const hasDentalChartUpdate = Object.prototype.hasOwnProperty.call(updates, 'dentalChart');
     const hasReferralLetterUpdate = Object.prototype.hasOwnProperty.call(updates, 'referralLetters');
-    const existingPatient = patients.find((patient) => patient.id === patientId);
+    const existingPatient = getPatientById(patientId);
     if ((hasReferralLetterUpdate && !referralLettersOnly) || (hasDentalChartUpdate && !dentalChartOnly)) return false;
     if (softDeleteOnly) {
       if (!requirePermission('delete_patients', 'پرونده بیماران', 'بایگانی پرونده')) return false;
@@ -1766,10 +1782,22 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی نامعتبر', 'کد ملی باید ۱۰ رقم معتبر باشد؛ مقدار واردشده ثبت نشد.', undefined, 'failure');
         return false;
       }
-      const duplicateNationalId = patients.some((patient) =>
-        patient.id !== patientId &&
-        toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
-      );
+      let duplicateNationalId = false;
+      try {
+        if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientCreationMetadataSync) {
+          const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId);
+          duplicateNationalId = metadata.duplicateNationalId &&
+            normalizedNationalId !== toEnglishDigits(String(existingPatient.nationalId || '')).trim();
+        } else {
+          duplicateNationalId = patients.some((patient) =>
+            patient.id !== patientId &&
+            toEnglishDigits(String(patient.nationalId || '')).trim() === normalizedNationalId
+          );
+        }
+      } catch (error) {
+        logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی', error instanceof Error ? error.message : 'بررسی تکراری بودن کد ملی ناموفق بود.', undefined, 'failure');
+        return false;
+      }
 
       if (duplicateNationalId) {
         logAuditEvent('پرونده بیماران', 'رد ویرایش کد ملی تکراری', 'کد ملی تکراری است؛ مقدار آن در گزارش ثبت نشد');
@@ -4803,6 +4831,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatients,
         queryPatients,
         getPatientByFileNumber,
+        getPatientById,
         addPatient,
         updatePatient,
         appointments: exposeRecordsToClient(
