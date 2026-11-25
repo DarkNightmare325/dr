@@ -154,6 +154,15 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت فهرست پرداخت‌ها ناموفق بود.');
     return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
   },
+  getPatientByFileNumberSync: (fileNumber) => {
+    const result = ipcRenderer.sendSync('clinic-patient:get-by-file-number', fileNumber);
+    if (result && typeof result === 'object' && 'error' in result) {
+      throw new Error(result.error || 'دریافت پرونده بیمار ناموفق بود.');
+    }
+    if (typeof result !== 'string') return null;
+    const rows = JSON.parse(result);
+    return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  },
   queryPatients: async (options = {}) => {
     const result = await ipcRenderer.invoke('clinic-patients:query', options);
     if (!result || !result.ok || typeof result.value !== 'string' ||
