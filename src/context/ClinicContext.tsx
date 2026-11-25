@@ -1118,9 +1118,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (receiptRowsById.size > 0) {
       if (receiptRowsById.size > 200) {
-        throw new Error('تعداد رسیدهای جدید بیمه در یک تراکنش از سقف مجاز بیشتر است.');
+        // Backup imports and large restores retain the complete collection path.
+        changed.insurance_receipts = insuranceReceipts;
+      } else {
+        changed.insurance_receipt_changes = { upsert: [...receiptRowsById.values()] };
       }
-      changed.insurance_receipt_changes = { upsert: [...receiptRowsById.values()] };
       pendingInsuranceReceiptChangesRef.current = [];
     }
     const transientPlans = transientInstallmentPlansRef.current;
