@@ -728,6 +728,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
     if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
+    const cached = patientCacheRef.current.find(patient => patient.fileNumber === fileNumber);
+    if (cached) return cached;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
       const patient = window.clinicStorage.getPatientByFileNumberSync(fileNumber);
       if (patient) cachePatientRecord(patient);
@@ -738,6 +740,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const getPatientById = useCallback((id: string): Patient | null => {
     if (typeof id !== 'string' || !id.trim()) return null;
+    const cached = patientCacheRef.current.find(patient => patient.id === id);
+    if (cached) return cached;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByIdSync) {
       const patient = window.clinicStorage.getPatientByIdSync(id);
       if (patient) cachePatientRecord(patient);
@@ -3291,8 +3295,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updates: { preOpPhotoReceived?: boolean; postOpPhotoReceived?: boolean; cbctPhotoReceived?: boolean },
   ): boolean => {
     if (!requireInsuranceActionPermission('submit_insurance_claims', 'بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه')) return false;
-    const patient = patients.find((item) => item.id === patientId && item.isActive);
-    const letter = patient?.referralLetters?.find((item) => item.id === referralLetterId);
+    const patient = getPatientById(patientId);
+    const letter = patient?.isActive ? patient.referralLetters?.find((item) => item.id === referralLetterId) : undefined;
     const allowedFields = ['preOpPhotoReceived', 'postOpPhotoReceived', 'cbctPhotoReceived'] as const;
     const entries = Object.entries(updates);
     if (!patient || !letter || entries.length === 0 ||
@@ -3305,7 +3309,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...record,
       referralLetters: (record.referralLetters ?? []).map((item) => item.id === referralLetterId ? { ...item, ...safeUpdates } : item),
     });
-    setPatients((previous) => previous.map((item) => item.id === patientId ? updateLetters(item) : item));
+    const updatedPatient = updateLetters(patient);
+    cachePatientRecord(updatedPatient);
     setActivePatient((previous) => previous?.id === patientId ? updateLetters(previous) : previous);
     logAuditEvent('بیمه و تعرفه', 'به‌روزرسانی مدارک معرفی‌نامه', 'وضعیت عکس قبل، عکس بعد یا CBCT مستقیماً روی معرفی‌نامه ذخیره شد.', 'معرفی‌نامه ' + letter.number);
     return true;
@@ -4877,8 +4882,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const clientWorkDay = canExposeClinicData
     ? { ...workDay, snapshot: hasPermission(currentUser, 'view_accounting') ? workDay.snapshot : undefined }
     : { dateJalali: '', isOpen: false, openedAtJalali: '' };
-  const patientSelectionState = useRef({ canExposeClinicData, currentUser, patients });
-  patientSelectionState.current = { canExposeClinicData, currentUser, patients };
+  const patientSelectionState = useRef({ canExposeClinicData, currentUser });
+  patientSelectionState.current = { canExposeClinicData, currentUser };
   const installmentSelectionFileNumber = useRef<number | null>(null);
   const selectActivePatient = useCallback((candidate: Patient | null) => {
     const state = patientSelectionState.current;
@@ -4903,8 +4908,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       return;
     }
-    const storedPatient = state.patients.find((patient) => patient.id === candidate.id && patient.isActive);
-    setActivePatient(storedPatient || null);
+    const storedPatient = getPatientById(candidate.id);
+    setActivePatient(storedPatient && storedPatient.isActive ? storedPatient : null);
     setActiveReferralLetterId(null);
     const user = state.currentUser;
     const needsPatientScopedPlans = Boolean(user && !canViewAllInstallments(user) &&
@@ -4929,7 +4934,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else {
       setTransientInstallmentPlans(installmentPlansStateRef.current.filter((plan) => plan.fileNumber === fileNumber));
     }
-  }, []);
+  }, [getPatientById]);
 
   return (
     <ClinicContext.Provider
