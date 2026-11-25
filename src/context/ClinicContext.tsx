@@ -402,7 +402,7 @@ declare global {
       getClaimTreatments: (claimIds: string[]) => Promise<string>;
       getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
       getMaximumReceiptNumberSync: () => number;
-      getDailyActivitySummarySync: (dateJalali: string) => { paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number };
+      getDailyActivitySummarySync: (dateJalali: string) => { appointmentsCount: number; paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number };
       getDoctorPatientCommissionTotalsSync: (doctorId: string, month: string) => { commissionBase: number; doctorDiscountTotal: number };
       hasTreatmentUsingTariffSync: (tariff: unknown) => boolean;
       getClaimTreatmentSync: (claimId: string) => TreatmentRecord | null;
@@ -4217,7 +4217,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     const snapshot = {
-      appointmentsCount: appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
+      appointmentsCount: dailySqlSummary?.appointmentsCount ?? appointments.filter((appointment) => toEnglishDigits(appointment.dateJalali) === todayKey).length,
       treatmentsCount: dailySqlSummary?.treatmentsCount ?? treatments.filter((treatment) => treatment.serviceRole !== 'insurance_claim' && toEnglishDigits(treatment.dateJalali) === todayKey).length,
       grossRevenue: grossRevenue!,
       insuranceCollected: insuranceCollected!,
