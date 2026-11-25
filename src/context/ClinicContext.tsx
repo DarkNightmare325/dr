@@ -976,7 +976,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       delete changed.patients;
     }
     if (patientRowsById.size > 0) {
-      changed.patient_changes = { upsert: [...patientRowsById.values()] };
+      if (patientRowsById.size <= 200) {
+        changed.patient_changes = { upsert: [...patientRowsById.values()] };
+        delete changed.patients;
+      } else {
+        // Large backup restores/imports keep the established full-collection path.
+        changed.patients = patients;
+      }
       pendingPatientChangesRef.current = [];
     }
     const transientPlans = transientInstallmentPlansRef.current;
@@ -1000,8 +1006,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       payments: [],
       installment_plans: [],
       tariffs: ['insurers'],
-      claims: ['patients', 'insurers'],
-      insurance_receipts: ['patients', 'insurers', 'claims'],
+      claims: ['insurers'],
+      insurance_receipts: ['insurers', 'claims'],
       shifts: ['staff'],
       doctor_commission_payments: ['staff'],
       doctor_payroll_payments: ['staff'],
