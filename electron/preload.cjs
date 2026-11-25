@@ -125,6 +125,15 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه گزارش بازه‌ای ناموفق بود.');
     return result.value;
   },
+  queryReportDebtors: async (request = {}) => {
+    const result = await ipcRenderer.invoke('clinic-reports:query-debtors', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0 ||
+        !Number.isSafeInteger(result.balanceTotal) || result.balanceTotal < 0) {
+      throw new Error(result?.error || 'دریافت صفحه گزارش بدهکاران ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, balanceTotal: result.balanceTotal, hasMore: result.hasMore === true };
+  },
   getDoctorReportSummary: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:get-doctor-summary', request);
     if (!result || !result.ok || !result.value ||
