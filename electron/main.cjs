@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session, dialog } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
+const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall, SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission, canReadTreatmentTariffCatalog, hasScopedStaffSelectionPermission } = require('./storage-permissions.cjs');
@@ -47,6 +47,9 @@ const {
   createRecoveryEnvelope, unwrapDatabaseKey, databaseKeysMatch,
   rotateRecoveryEnvelope, readRecoveryEnvelope, writeRecoveryEnvelope,
 } = require('./clinic-recovery.cjs');
+const {
+  createSupportRecoveryRequest, validateSupportRecoveryRequest, verifySupportRecoveryToken,
+} = require('./clinic-recovery-support.cjs');
 const { normalizeLegacyStorageSnapshot } = require('./rial-currency-migration.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
@@ -60,8 +63,11 @@ const CLINIC_RECOVERY_ENVELOPE_FILE = () => path.join(app.getPath('userData'), '
 const CLINIC_RECOVERY_PENDING_CODE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-code-pending.enc');
 const CLINIC_RECOVERY_ENROLLED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-enrolled.json');
 const CLINIC_RECOVERY_EXPORT_RECEIPT_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-export-receipt.enc');
+const CLINIC_RECOVERY_SUPPORT_REQUEST_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-support-request.enc');
+const CLINIC_RECOVERY_SUPPORT_CONSUMED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-support-consumed.enc');
 let automaticBackupTimer = null;
 let deviceSecurityTimer = null;
+let supportRecoveryInProgress = false;
 
 function runDailyAutomaticBackup() {
   if (storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
@@ -284,6 +290,7 @@ async function restoreInterruptedStorageRecovery() {
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
     CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
+    CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
   ]);
   for (const entry of [...marker.files].reverse()) {
     if (!entry || !allowed.has(entry.original) ||
@@ -440,6 +447,26 @@ async function getVerifiedPendingRecoveryCode() {
   return { code, envelope };
 }
 
+async function readConsumedSupportRecoveryChallenges() {
+  const file = CLINIC_RECOVERY_SUPPORT_CONSUMED_FILE();
+  if (!fs.existsSync(file)) return [];
+  let parsed;
+  try { parsed = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(file))); }
+  catch { throw new Error('تاریخچه مجوزهای پشتیبانی قابل تأیید نیست؛ برای جلوگیری از استفاده مجدد، بازیابی متوقف شد.'); }
+  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.challengeIds) ||
+      parsed.challengeIds.length > 5000 ||
+      parsed.challengeIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) {
+    throw new Error('ساختار تاریخچه مجوزهای پشتیبانی معتبر نیست؛ بازیابی متوقف شد.');
+  }
+  return parsed.challengeIds;
+}
+async function consumeSupportRecoveryChallenge(challengeId) {
+  const consumed = await readConsumedSupportRecoveryChallenges();
+  if (consumed.includes(challengeId)) throw new Error('این مجوز یک‌بارمصرف قبلاً استفاده شده است.');
+  consumed.push(challengeId);
+  await writeKeyFile(CLINIC_RECOVERY_SUPPORT_CONSUMED_FILE(),
+    await encryptWithSafeStorage(JSON.stringify({ version: 1, challengeIds: consumed.slice(-5000) })));
+}
 async function verifyClinicRecoveryExportReceipt(expectedEnvelope) {
   const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
   if (!fs.existsSync(receiptPath)) return false;
@@ -773,6 +800,115 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
   clinicRecoveryEnrollmentRequired = false;
   return { ok: true };
+});
+ipcMain.handle('clinic-auth:export-manager-recovery-support-request', async (event) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
+      !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
+    throw new Error('ساخت درخواست پشتیبانی فقط زمانی ممکن است که ویندوز بتواند دیتابیس فعلی را باز کند.');
+  }
+  const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+  if (!clinicStore.integrityCheck()) throw new Error('سلامت دیتابیس تأیید نشد؛ درخواست پشتیبانی ساخته نشد.');
+  const request = createSupportRecoveryRequest({
+    clinicId: envelope.clinicId,
+    envelopeRevision: envelope.revision,
+    deviceFingerprint: getApplicationDeviceFingerprint(),
+  });
+  const targetWindow = getSenderWindow(event);
+  if (!targetWindow) throw new Error('پنجره اصلی برنامه در دسترس نیست.');
+  const saveResult = await dialog.showSaveDialog(targetWindow, {
+    title: 'ذخیره درخواست بازیابی رمز مدیر برای پشتیبانی',
+    defaultPath: path.join(app.getPath('documents'), 'Clinic-Manager-Recovery-Request-' + request.challengeId.slice(0, 8) + '.json'),
+    buttonLabel: 'ذخیره درخواست',
+    filters: [{ name: 'Clinic Recovery Support Request', extensions: ['json'] }],
+  });
+  if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
+  const temporaryPath = saveResult.filePath + '.tmp-' + process.pid + '-' + crypto.randomUUID();
+  try {
+    await fs.promises.writeFile(temporaryPath, JSON.stringify({ supportRequest: request }, null, 2), { flag: 'wx', mode: 0o600 });
+    const saved = JSON.parse(fs.readFileSync(temporaryPath, 'utf8'));
+    validateSupportRecoveryRequest(saved.supportRequest);
+    await fs.promises.rename(temporaryPath, saveResult.filePath);
+    await writeKeyFile(CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
+      await encryptWithSafeStorage(JSON.stringify(request)));
+    return { ok: true, path: saveResult.filePath, expiresAt: request.expiresAt };
+  } catch (error) {
+    try { await fs.promises.unlink(temporaryPath); } catch {}
+    throw error;
+  }
+});
+ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event, input) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
+      !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
+    throw new Error('بازیابی پشتیبانی فقط زمانی ممکن است که کلید ویندوز و دیتابیس فعلی قابل دسترسی باشند.');
+  }
+  if (supportRecoveryInProgress) throw new Error('عملیات بازیابی دیگری در حال اجراست.');
+  supportRecoveryInProgress = true;
+  try {
+    const senderId = event.sender.id;
+    const now = Date.now();
+    const attempt = managerRecoveryAttempts.get(senderId) || { failures: 0, blockedUntil: 0 };
+    if (attempt.blockedUntil > now) throw new Error('تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.');
+    const challengePath = CLINIC_RECOVERY_SUPPORT_REQUEST_FILE();
+    if (!fs.existsSync(challengePath)) throw new Error('درخواست پشتیبانی فعالی وجود ندارد؛ درخواست جدید صادر کنید.');
+    let request, token;
+    try {
+      request = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(challengePath)));
+      validateSupportRecoveryRequest(request, now);
+      if ((await readConsumedSupportRecoveryChallenges()).includes(request.challengeId)) {
+        throw new Error('این درخواست بازیابی قبلاً استفاده شده است؛ درخواست تازه بسازید.');
+      }
+      const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+      if (request.clinicId !== currentEnvelope.clinicId ||
+          request.envelopeRevision !== currentEnvelope.revision ||
+          request.deviceFingerprint !== getApplicationDeviceFingerprint()) {
+        throw new Error('درخواست بازیابی دیگر با مطب یا دستگاه فعلی مطابقت ندارد.');
+      }
+      const targetWindow = getSenderWindow(event);
+      if (!targetWindow) throw new Error('پنجره اصلی برنامه در دسترس نیست.');
+      const openResult = await dialog.showOpenDialog(targetWindow, {
+        title: 'انتخاب مجوز یک‌بارمصرف صادرشده توسط پشتیبانی',
+        properties: ['openFile'],
+        filters: [{ name: 'Clinic Recovery Authorization', extensions: ['json'] }],
+      });
+      if (openResult.canceled || !openResult.filePaths?.[0]) return { ok: false, canceled: true };
+      const tokenPath = openResult.filePaths[0], tokenStat = fs.statSync(tokenPath);
+      if (!tokenStat.isFile() || tokenStat.size <= 0 || tokenStat.size > 16 * 1024) {
+        throw new Error('حجم فایل مجوز پشتیبانی معتبر نیست.');
+      }
+      token = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
+      verifySupportRecoveryToken({ token, request, publicKey: SUPPORT_PUBLIC_KEY, now });
+    } catch (error) {
+      attempt.failures += 1;
+      if (attempt.failures >= 5) {
+        attempt.failures = 0;
+        attempt.blockedUntil = now + 60_000;
+      }
+      managerRecoveryAttempts.set(senderId, attempt);
+      throw error;
+    }
+    if (!clinicStore.integrityCheck()) throw new Error('بررسی یکپارچگی دیتابیس موفق نبود؛ بازنشانی رمز متوقف شد.');
+    const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+    if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
+    const backup = createDeviceLockBackup({
+      userDataDirectory: app.getPath('userData'),
+      backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
+      reason: 'manager-password-support-recovery',
+    });
+    if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 2) {
+      throw new Error('تهیه و اعتبارسنجی نسخه پشتیبان پیش از بازنشانی رمز ناموفق بود؛ هیچ تغییری اعمال نشد.');
+    }
+    await consumeSupportRecoveryChallenge(request.challengeId);
+    await fs.promises.unlink(challengePath);
+    const auditEvent = createClinicRecoveryAuditEvent(
+      'بازنشانی رمز مدیر با مجوز یک‌بارمصرف پشتیبانی',
+      'رمز مدیر پس از تأیید مجوز امضاشده و محدود به این مطب و دستگاه تغییر کرد. شناسه درخواست: ' + request.challengeId,
+    );
+    await clinicAuth.recoverManagerPassword(input?.username, input?.newPassword, auditEvent);
+    managerRecoveryAttempts.delete(senderId);
+    return { ok: true, backupCreated: true };
+  } finally {
+    supportRecoveryInProgress = false;
+  }
 });
 ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   if (!isTrustedStorageSender(event) || !clinicAuth || !clinicStore || storageStartupError) {
@@ -2039,6 +2175,7 @@ async function recoverClinicStorageFromSnapshot(values) {
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
     CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
+    CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
   ];
   const files = paths.map(original => ({
     original,
