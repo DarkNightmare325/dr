@@ -89,6 +89,14 @@ export const AccountingPage: React.FC = () => {
   const [paymentSummary, setPaymentSummary] = useState({ recordCount: 0, netRevenue: 0 });
   const [patientLedgerTreatments, setPatientLedgerTreatments] = useState<import('../types').TreatmentRecord[]>([]);
   const [patientLedgerPayments, setPatientLedgerPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [patientLedgerTreatmentPage, setPatientLedgerTreatmentPage] = useState(1);
+  const [patientLedgerPaymentPage, setPatientLedgerPaymentPage] = useState(1);
+  const [patientLedgerTreatmentTotal, setPatientLedgerTreatmentTotal] = useState(0);
+  const [patientLedgerPaymentTotal, setPatientLedgerPaymentTotal] = useState(0);
+  const [patientLedgerTreatmentHasMore, setPatientLedgerTreatmentHasMore] = useState(false);
+  const [patientLedgerPaymentHasMore, setPatientLedgerPaymentHasMore] = useState(false);
+  const [patientLedgerLoading, setPatientLedgerLoading] = useState(false);
+  const patientLedgerPageSize = 100;
   const [payrollDoctorTreatmentRows, setPayrollDoctorTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
   const [payrollDoctorPaymentRows, setPayrollDoctorPaymentRows] = useState<import('../types').PaymentRecord[]>([]);
   const [payrollEmployeePaymentRows, setPayrollEmployeePaymentRows] = useState<import('../types').PaymentRecord[]>([]);
@@ -121,26 +129,59 @@ export const AccountingPage: React.FC = () => {
   }, [getLatestPayments, getPaymentSummary]);
 
   useEffect(() => {
+    setPatientLedgerTreatmentPage(1);
+    setPatientLedgerPaymentPage(1);
+  }, [activePatient?.fileNumber]);
+
+  useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
     if (!fileNumber || activeTab !== 'patient_account') {
       setPatientLedgerTreatments([]);
       setPatientLedgerPayments([]);
+      setPatientLedgerTreatmentTotal(0);
+      setPatientLedgerPaymentTotal(0);
+      setPatientLedgerTreatmentHasMore(false);
+      setPatientLedgerPaymentHasMore(false);
+      setPatientLedgerLoading(false);
       return;
     }
     let active = true;
+    setPatientLedgerLoading(true);
     Promise.all([
-      collectPages(offset => getPatientTreatments(fileNumber, { limit: 200, offset })),
-      collectPages(offset => getPatientPayments(fileNumber, { limit: 200, offset })),
-    ]).then(([treatmentsForPatient, paymentsForPatient]) => {
+      getPatientTreatments(fileNumber, {
+        limit: patientLedgerPageSize,
+        offset: (patientLedgerTreatmentPage - 1) * patientLedgerPageSize,
+      }),
+      getPatientPayments(fileNumber, {
+        limit: patientLedgerPageSize,
+        offset: (patientLedgerPaymentPage - 1) * patientLedgerPageSize,
+      }),
+    ]).then(([treatmentPage, paymentPage]) => {
       if (!active) return;
-      setPatientLedgerTreatments(treatmentsForPatient);
-      setPatientLedgerPayments(paymentsForPatient);
+      setPatientLedgerTreatments(treatmentPage.records);
+      setPatientLedgerPayments(paymentPage.records);
+      setPatientLedgerTreatmentTotal(treatmentPage.total);
+      setPatientLedgerPaymentTotal(paymentPage.total);
+      setPatientLedgerTreatmentHasMore(treatmentPage.hasMore);
+      setPatientLedgerPaymentHasMore(paymentPage.hasMore);
     }).catch(error => {
-      console.error('Could not load patient accounting ledger:', error);
-      if (active) { setPatientLedgerTreatments([]); setPatientLedgerPayments([]); }
+      console.error('Could not load patient accounting ledger page:', error);
+      if (active) {
+        setPatientLedgerTreatments([]);
+        setPatientLedgerPayments([]);
+        setPatientLedgerTreatmentTotal(0);
+        setPatientLedgerPaymentTotal(0);
+        setPatientLedgerTreatmentHasMore(false);
+        setPatientLedgerPaymentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientLedgerLoading(false);
     });
     return () => { active = false; };
-  }, [activePatient?.fileNumber, activeTab, getPatientTreatments, getPatientPayments]);
+  }, [
+    activePatient?.fileNumber, activeTab, patientLedgerTreatmentPage, patientLedgerPaymentPage,
+    getPatientTreatments, getPatientPayments,
+  ]);
 
   useEffect(() => {
     const selectedStaff = staffList.find(person => person.id === selectedPayrollStaffId);
@@ -618,7 +659,7 @@ export const AccountingPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto text-xs">
+          <div className="overflow-x-auto text-xs" aria-busy={patientLedgerLoading}>
             <table className="w-full text-right">
               <thead>
                 <tr className="text-[#85869A] border-b border-[#30323E] pb-2">
@@ -653,6 +694,28 @@ export const AccountingPage: React.FC = () => {
                   ))}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <div className="text-[#85869A] space-y-1">
+              <p>درمان: {toPersianDigits(patientLedgerTreatments.length)} از {toPersianDigits(patientLedgerTreatmentTotal)} · صفحه {toPersianDigits(patientLedgerTreatmentPage)}</p>
+              <p>پرداخت: {toPersianDigits(patientLedgerPayments.length)} از {toPersianDigits(patientLedgerPaymentTotal)} · صفحه {toPersianDigits(patientLedgerPaymentPage)}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={patientLedgerTreatmentPage <= 1 || patientLedgerLoading}
+                onClick={() => setPatientLedgerTreatmentPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">درمان قبلی</button>
+              <button type="button" disabled={!patientLedgerTreatmentHasMore || patientLedgerLoading}
+                onClick={() => setPatientLedgerTreatmentPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">درمان بعدی</button>
+              <button type="button" disabled={patientLedgerPaymentPage <= 1 || patientLedgerLoading}
+                onClick={() => setPatientLedgerPaymentPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">پرداخت قبلی</button>
+              <button type="button" disabled={!patientLedgerPaymentHasMore || patientLedgerLoading}
+                onClick={() => setPatientLedgerPaymentPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                {patientLedgerLoading ? 'در حال دریافت...' : 'پرداخت بعدی'}
+              </button>
+            </div>
           </div>
         </div>
       )}
