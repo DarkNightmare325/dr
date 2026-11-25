@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   CreditCard,
@@ -117,40 +117,53 @@ export const PaymentsPage: React.FC = () => {
   const canCreatePayments = hasPermission(currentUser, 'create_payments');
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
   const [installmentReceiptRows, setInstallmentReceiptRows] = useState<PaymentRecord[]>([]);
-  const [installmentReceiptsLoading, setInstallmentReceiptsLoading] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    if (!canDeletePayments) {
-      setInstallmentReceiptRows([]);
-      setInstallmentReceiptsLoading(false);
-      return;
+  const [installmentReceiptLookup, setInstallmentReceiptLookup] = useState<Record<string, {
+    loaded: boolean; loading: boolean; hasMore: boolean; total: number; error: boolean;
+  }>>({});
+  const installmentReceiptRequestsRef = useRef(new Set<string>());
+  const loadInstallmentReceipts = async (planId: string, installmentId: string) => {
+    if (!canDeletePayments) return;
+    const key = planId + ':' + installmentId;
+    if (installmentReceiptRequestsRef.current.has(key)) return;
+    const existingCount = installmentReceiptRows.filter(item =>
+      item.installmentPaymentKind === 'installment' &&
+      item.installmentPlanId === planId && item.installmentId === installmentId
+    ).length;
+    const lookup = installmentReceiptLookup[key];
+    if (lookup?.loaded && !lookup.hasMore) return;
+    installmentReceiptRequestsRef.current.add(key);
+    setInstallmentReceiptLookup(previous => ({
+      ...previous,
+      [key]: { loaded: previous[key]?.loaded || false, loading: true, hasMore: previous[key]?.hasMore || false,
+        total: previous[key]?.total || 0, error: false },
+    }));
+    try {
+      const page = await queryPayments({
+        installmentPaymentKind: 'installment',
+        installmentPlanId: planId,
+        installmentId,
+        limit: 50,
+        offset: existingCount,
+      });
+      setInstallmentReceiptRows(previous => [
+        ...previous,
+        ...page.records.filter(record => !previous.some(item => item.id === record.id)),
+      ]);
+      setInstallmentReceiptLookup(previous => ({
+        ...previous,
+        [key]: { loaded: true, loading: false, hasMore: page.hasMore, total: page.total, error: false },
+      }));
+    } catch (error) {
+      console.error('Could not load receipts for selected installment:', error);
+      setInstallmentReceiptLookup(previous => ({
+        ...previous,
+        [key]: { loaded: previous[key]?.loaded || false, loading: false, hasMore: previous[key]?.hasMore || false,
+          total: previous[key]?.total || 0, error: true },
+      }));
+    } finally {
+      installmentReceiptRequestsRef.current.delete(key);
     }
-    setInstallmentReceiptsLoading(true);
-    (async () => {
-      const rows: PaymentRecord[] = [];
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore && active) {
-        const page = await queryPayments({
-          installmentPaymentKind: 'installment',
-          limit: 200,
-          offset,
-        });
-        rows.push(...page.records);
-        offset += page.records.length;
-        hasMore = page.hasMore;
-        if (page.records.length === 0) break;
-      }
-      if (active) setInstallmentReceiptRows(rows);
-    })().catch(error => {
-      console.error('Could not load installment receipts:', error);
-      if (active) setInstallmentReceiptRows([]);
-    }).finally(() => {
-      if (active) setInstallmentReceiptsLoading(false);
-    });
-    return () => { active = false; };
-  }, [canDeletePayments, queryPayments]);
+  };
 
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
@@ -1028,14 +1041,24 @@ export const PaymentsPage: React.FC = () => {
                             <td className="px-3 py-2">
                               {inst.status === 'paid' ? (
                                 (() => {
+                                  const receiptKey = plan.id + ':' + inst.id;
+                                  const receiptState = installmentReceiptLookup[receiptKey];
                                   const linkedReceipts = canDeletePayments ? installmentReceiptRows.filter((item) =>
                                     item.installmentPaymentKind === 'installment' && item.installmentPlanId === plan.id && item.installmentId === inst.id
                                   ) : [];
-                                  return linkedReceipts.length > 0 ? (
+                                  if (!canDeletePayments) return <span className="text-[10px] text-[#85869A]">—</span>;
+                                  if (receiptState?.loading) return <span className="text-[10px] text-[#85869A]">در حال دریافت رسیدها...</span>;
+                                  if (linkedReceipts.length > 0) return (
                                     <div className="flex min-w-[180px] flex-col items-start gap-1">
                                       {linkedReceipts.map((receipt) => <button key={receipt.id} type="button" onClick={() => handleVoidPayment(receipt)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/20 bg-rose-500/10 px-2.5 py-1.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/20" title={`حذف رسید شماره ${toPersianDigits(receipt.receiptNumber)}`}><Trash2 size={12} /> حذف رسید {toPersianDigits(receipt.receiptNumber)}</button>)}
+                                      {receiptState?.hasMore && <button type="button" onClick={() => loadInstallmentReceipts(plan.id, inst.id)} className="text-[10px] text-[#59A7F5] hover:underline">رسیدهای بیشتر ({toPersianDigits(receiptState.total)})</button>}
                                     </div>
-                                  ) : <span className="text-[10px] text-[#85869A]">{canDeletePayments ? 'رسید قابل‌حذف در محدوده دسترسی نیست' : '—'}</span>;
+                                  );
+                                  if (receiptState?.loaded && !receiptState.hasMore) return <span className="text-[10px] text-[#85869A]">رسیدی برای این قسط پیدا نشد</span>;
+                                  return <button type="button" onClick={() => loadInstallmentReceipts(plan.id, inst.id)}
+                                    className="rounded-lg bg-[#343644] px-2.5 py-1.5 text-[10px] font-semibold text-[#B9B8C8] hover:bg-[#414653]">
+                                    {receiptState?.error ? 'تلاش دوباره برای دریافت رسید' : 'دریافت رسیدهای این قسط'}
+                                  </button>;
                                 })()
                               ) : canRecordRestrictedInstallments ? (
                                 <div className="flex min-w-[360px] items-center gap-2">
