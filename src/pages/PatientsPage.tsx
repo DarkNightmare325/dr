@@ -83,51 +83,85 @@ export const PatientsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
   const [patientTreatmentRows, setPatientTreatmentRows] = useState<TreatmentRecord[]>([]);
   const [patientPaymentRows, setPatientPaymentRows] = useState<PaymentRecord[]>([]);
-  const [patientActivityLoading, setPatientActivityLoading] = useState(false);
+  const [patientTreatmentPage, setPatientTreatmentPage] = useState(1);
+  const [patientPaymentPage, setPatientPaymentPage] = useState(1);
+  const [patientTreatmentTotal, setPatientTreatmentTotal] = useState(0);
+  const [patientPaymentTotal, setPatientPaymentTotal] = useState(0);
+  const [patientTreatmentHasMore, setPatientTreatmentHasMore] = useState(false);
+  const [patientPaymentHasMore, setPatientPaymentHasMore] = useState(false);
+  const [patientTreatmentLoading, setPatientTreatmentLoading] = useState(false);
+  const [patientPaymentLoading, setPatientPaymentLoading] = useState(false);
+  const patientActivityPageSize = 100;
+  const patientActivityLoading = patientTreatmentLoading || patientPaymentLoading;
+
+  useEffect(() => {
+    setPatientTreatmentPage(1);
+    setPatientPaymentPage(1);
+  }, [activePatient?.fileNumber]);
 
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
-    if (!fileNumber) {
+    if (!fileNumber || activeTab !== 'treatments') {
       setPatientTreatmentRows([]);
-      setPatientPaymentRows([]);
-      setPatientActivityLoading(false);
+      setPatientTreatmentTotal(0);
+      setPatientTreatmentHasMore(false);
+      setPatientTreatmentLoading(false);
       return;
     }
     let active = true;
-    setPatientActivityLoading(true);
-    setPatientTreatmentRows([]);
-    setPatientPaymentRows([]);
-    const loadAllPages = async <T,>(loadPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>) => {
-      const rows: T[] = [];
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore && active) {
-        const page = await loadPage(offset);
-        rows.push(...page.records);
-        offset += page.records.length;
-        hasMore = page.hasMore;
-        if (page.records.length === 0) break;
-      }
-      return rows;
-    };
-    Promise.all([
-      loadAllPages(offset => getPatientTreatments(fileNumber, { limit: 200, offset })),
-      loadAllPages(offset => getPatientPayments(fileNumber, { limit: 200, offset })),
-    ]).then(([treatmentRows, paymentRows]) => {
+    setPatientTreatmentLoading(true);
+    getPatientTreatments(fileNumber, {
+      limit: patientActivityPageSize,
+      offset: (patientTreatmentPage - 1) * patientActivityPageSize,
+    }).then(page => {
       if (!active) return;
-      setPatientTreatmentRows(treatmentRows);
-      setPatientPaymentRows(paymentRows);
+      setPatientTreatmentRows(page.records);
+      setPatientTreatmentTotal(page.total);
+      setPatientTreatmentHasMore(page.hasMore);
     }).catch(error => {
-      console.error('Could not load patient treatment/payment history:', error);
+      console.error('Could not load patient treatment page:', error);
       if (active) {
         setPatientTreatmentRows([]);
-        setPatientPaymentRows([]);
+        setPatientTreatmentTotal(0);
+        setPatientTreatmentHasMore(false);
       }
     }).finally(() => {
-      if (active) setPatientActivityLoading(false);
+      if (active) setPatientTreatmentLoading(false);
     });
     return () => { active = false; };
-  }, [activePatient?.fileNumber, getPatientTreatments, getPatientPayments]);
+  }, [activePatient?.fileNumber, activeTab, patientTreatmentPage, getPatientTreatments]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'payments') {
+      setPatientPaymentRows([]);
+      setPatientPaymentTotal(0);
+      setPatientPaymentHasMore(false);
+      setPatientPaymentLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientPaymentLoading(true);
+    getPatientPayments(fileNumber, {
+      limit: patientActivityPageSize,
+      offset: (patientPaymentPage - 1) * patientActivityPageSize,
+    }).then(page => {
+      if (!active) return;
+      setPatientPaymentRows(page.records);
+      setPatientPaymentTotal(page.total);
+      setPatientPaymentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient payment page:', error);
+      if (active) {
+        setPatientPaymentRows([]);
+        setPatientPaymentTotal(0);
+        setPatientPaymentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientPaymentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, patientPaymentPage, getPatientPayments]);
 
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
@@ -1322,7 +1356,7 @@ export const PatientsPage: React.FC = () => {
             <div className="space-y-3">
               <div className="no-print flex justify-end">
                 {canPrintPatientTreatments && <button type="button" onClick={() => printElement('.patient-treatment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644] flex items-center gap-1.5">
-                  <Printer size={13} /> چاپ سوابق درمان
+                  <Printer size={13} /> چاپ همین صفحه از سوابق درمان
                 </button>}
               </div>
               <div className="print-surface patient-treatment-history-print-surface overflow-x-auto" aria-busy={patientActivityLoading}>
@@ -1395,13 +1429,28 @@ export const PatientsPage: React.FC = () => {
                 </tbody>
               </table>
               </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(patientTreatmentRows.length)} مورد از {toPersianDigits(patientTreatmentTotal)} درمان · صفحه {toPersianDigits(patientTreatmentPage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={patientTreatmentPage <= 1 || patientTreatmentLoading}
+                    onClick={() => setPatientTreatmentPage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">صفحه قبل</button>
+                  <button type="button" disabled={!patientTreatmentHasMore || patientTreatmentLoading}
+                    onClick={() => setPatientTreatmentPage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                    {patientTreatmentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
           {/* TAB 4: PAYMENTS */}
           {activeTab === 'payments' && canAccessPaymentRecords && (
             <div className="space-y-3">
-              {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ سوابق پرداخت</button></div>}
+              {canPrintPatientPayments && <div className="no-print flex justify-end"><button type="button" onClick={() => printElement('.patient-payment-history-print-surface')} className="rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ همین صفحه از سوابق پرداخت</button></div>}
               <div className="print-surface patient-payment-history-print-surface overflow-x-auto" aria-busy={patientActivityLoading}>
               <table className="w-full text-right text-xs">
                 <thead>
@@ -1443,6 +1492,21 @@ export const PatientsPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(patientPaymentRows.length)} مورد از {toPersianDigits(patientPaymentTotal)} پرداخت · صفحه {toPersianDigits(patientPaymentPage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={patientPaymentPage <= 1 || patientPaymentLoading}
+                    onClick={() => setPatientPaymentPage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">صفحه قبل</button>
+                  <button type="button" disabled={!patientPaymentHasMore || patientPaymentLoading}
+                    onClick={() => setPatientPaymentPage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                    {patientPaymentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+                  </button>
+                </div>
               </div>
             </div>
           )}
