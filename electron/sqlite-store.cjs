@@ -2379,6 +2379,10 @@ class ClinicSqliteStore {
       this.db.prepare('DELETE FROM clinic_settings').run();
       this.db.prepare('DELETE FROM collection_state').run();
       for (const [key, data] of parsed) this.writeCollection(key, data);
+      // A full restore replaces the append-only audit table as a whole. Keep the
+      // persisted counter in the same transaction so paged history totals cannot
+      // refer to the pre-restore database.
+      this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM audit) WHERE collection = 'audit'").run();
     });
     transaction();
     this.assertForeignKeys();

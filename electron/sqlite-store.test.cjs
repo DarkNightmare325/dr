@@ -115,6 +115,7 @@ test('audit_changes append records and paginate through SQLite ordinal cursors',
     { id: 'new-1', actorId: 'u1', module: 'payments', action: 'جدید ۱', timestampJalali: '1405/08/01', outcome: 'success' },
     { id: 'new-2', actorId: 'u1', module: 'payments', action: 'جدید ۲', timestampJalali: '1405/08/02', outcome: 'success' },
   ] } });
+  assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'audit'").get().record_count, 4);
   const first = f.store.queryAuditLogs({ limit: 2 });
   assert.deepEqual(first.rows.map(row => row.id), ['new-1', 'new-2']);
   assert.equal(first.total, 4);
@@ -341,20 +342,34 @@ test('imports legacy JSON-string collection values without changing their record
 test('valid full restore replaces all collections and survives reopening the encrypted database', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  f.store.setMany({ patients: [patient('before', 1, '0012345678')], payments: [] });
+  f.store.setMany({
+    patients: [patient('before', 1, '0012345678')],
+    payments: [],
+    audit: [
+      { id: 'old-audit-1', module: 'patients', action: 'قدیمی ۱', outcome: 'success' },
+      { id: 'old-audit-2', module: 'patients', action: 'قدیمی ۲', outcome: 'success' },
+    ],
+  });
+  assert.equal(f.store.queryAuditLogs({ limit: 10 }).total, 2);
   const snapshot = Object.fromEntries([...STORAGE_KEYS].map((key) => [
     key,
     key === 'identity' || key === 'workday' ? {} : [],
   ]));
   snapshot.patients = [patient('restored', 8, '0087654321')];
   snapshot.payments = [];
+  snapshot.audit = [
+    { id: 'restored-audit', module: 'restore', action: 'رویداد بازیابی', outcome: 'success' },
+  ];
   f.store.replaceAll(snapshot);
   assert.deepEqual(JSON.parse(f.store.getItem('patients')), [patient('restored', 8, '0087654321')]);
+  assert.equal(f.store.queryAuditLogs({ limit: 10 }).total, 1);
+  assert.deepEqual(f.store.queryAuditLogs({ limit: 10 }).rows.map(row => row.id), ['restored-audit']);
   assert.equal(f.store.integrityCheck(), true);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
   try {
     assert.deepEqual(JSON.parse(reopened.getItem('patients')), [patient('restored', 8, '0087654321')]);
+    assert.equal(reopened.queryAuditLogs({ limit: 10 }).total, 1);
     assert.equal(reopened.integrityCheck(), true);
   } finally { reopened.close(); }
 });
