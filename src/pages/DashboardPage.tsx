@@ -32,11 +32,13 @@ import {
   JALALI_WEEKDAY_NAMES,
   JALALI_MONTH_NAMES,
   getCurrentJalaliDate,
+  getDaysInJalaliMonth,
 } from '../utils/jalali';
 
 export const DashboardPage: React.FC = () => {
   const {
-    appointments,
+    queryAppointments,
+    getAppointmentCountsByDate,
     getDashboardFinancialSummary,
     inventory,
     auditLogs,
@@ -56,6 +58,10 @@ export const DashboardPage: React.FC = () => {
   const [currentYear, setCurrentYear] = useState(todayParts[0]);
   const [currentMonth, setCurrentMonth] = useState(todayParts[1]);
   const [selectedDay, setSelectedDay] = useState(todayParts[2]);
+  const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
+  const [todayAppointments, setTodayAppointments] = useState<import('../types').Appointment[]>([]);
+  const [selectedDayAppointments, setSelectedDayAppointments] = useState<import('../types').Appointment[]>([]);
+  const [appointmentRefresh, setAppointmentRefresh] = useState(0);
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
   const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
   const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
@@ -102,24 +108,60 @@ export const DashboardPage: React.FC = () => {
   }, [todayKey, monthPrefix, getDashboardFinancialSummary]);
 
 
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
-    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    counts[key] = (counts[key] || 0) + 1;
-    return counts;
-  }, {});
+  const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
+
+  useEffect(() => {
+    let active = true;
+    const dateStart = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/01';
+    const dateEnd = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' +
+      String(getDaysInJalaliMonth(currentYear, currentMonth)).padStart(2, '0');
+    getAppointmentCountsByDate({ dateStart, dateEnd }).then(rows => {
+      if (!active) return;
+      const counts: Record<string, number> = {};
+      rows.forEach(row => {
+        const key = row.dateJalali.replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
+        counts[key] = (counts[key] || 0) + row.count;
+      });
+      setAppointmentsByDate(counts);
+    }).catch(error => {
+      console.error('Could not load dashboard appointment calendar counts:', error);
+      if (active) setAppointmentsByDate({});
+    });
+    return () => { active = false; };
+  }, [currentYear, currentMonth, getAppointmentCountsByDate]);
+
+  useEffect(() => {
+    let active = true;
+    queryAppointments({ dateStart: todayKey, dateEnd: todayKey, limit: 100, offset: 0 })
+      .then(page => { if (active) setTodayAppointments(page.records); })
+      .catch(error => {
+        console.error('Could not load dashboard today appointments:', error);
+        if (active) setTodayAppointments([]);
+      });
+    return () => { active = false; };
+  }, [todayKey, appointmentRefresh, queryAppointments]);
+
+  useEffect(() => {
+    let active = true;
+    queryAppointments({ dateStart: selectedDateKey, dateEnd: selectedDateKey, limit: 100, offset: 0 })
+      .then(page => { if (active) setSelectedDayAppointments(page.records); })
+      .catch(error => {
+        console.error('Could not load selected dashboard day appointments:', error);
+        if (active) setSelectedDayAppointments([]);
+      });
+    return () => { active = false; };
+  }, [selectedDateKey, appointmentRefresh, queryAppointments]);
+
   // Jalali Calendar Days matrix
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
 
   // Live Tehran-local metrics replace the demo values previously shown here.
-  const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
-  const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const todayIncome = dashboardSummary.todayIncome;
   const todayDebt = dashboardSummary.todayDebt;
   const activeInventory = inventory.filter((item) => item.isActive !== false);
   const lowStockItems = activeInventory.filter((item) => item.status === 'low' || item.status === 'depleted');
   const activeInventoryItems = activeInventory.filter((item) => item.status !== 'depleted').length;
-  const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
-  const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
+
   const monthIncomeTotal = dashboardSummary.monthIncomeTotal;
   const monthExpenseTotal = dashboardSummary.monthExpenseTotal;
   const monthNetTotal = dashboardSummary.monthNetTotal;
@@ -328,6 +370,7 @@ export const DashboardPage: React.FC = () => {
                               onClick={() => {
                                 if (confirm(`آیا از لغو نوبت ${apt.patientName} مطمئن هستید؟`)) {
                                   cancelAppointment(apt.id, 'لغو توسط منشی در داشبورد');
+                                  setAppointmentRefresh(value => value + 1);
                                 }
                               }}
                               className="text-[#B9B8C8] hover:text-[#EF5B6B] transition-colors"
