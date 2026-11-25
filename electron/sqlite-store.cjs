@@ -167,9 +167,10 @@ function parseActivityChanges(value) {
   }
   const result = {};
   for (const [key, patch] of Object.entries(data)) {
-    if (!['treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' || Array.isArray(patch) ||
+    if (!['appointments', 'treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' || Array.isArray(patch) ||
         !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
-        patch.upsert.length > 500 || patch.deleteIds.length > 500) {
+        patch.upsert.length > 500 || patch.deleteIds.length > 500 ||
+        (key === 'appointments' && patch.deleteIds.length > 0)) {
       throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
     }
     const upsertIds = new Set();
@@ -629,6 +630,30 @@ class ClinicSqliteStore {
   }
 
 
+
+  getRecentAppointments(limit = 200) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error('تعداد نوبت‌های cache شده معتبر نیست.');
+    }
+    return this.db.prepare(
+      "SELECT payload_json FROM appointments WHERE COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1 " +
+      'ORDER BY date_jalali DESC, time DESC, ordinal DESC LIMIT ?'
+    ).all(limit).map(row => JSON.parse(row.payload_json));
+  }
+
+  getAppointmentsForDoctorDate(dateJalali, doctorId) {
+    if (typeof doctorId !== 'string' || !doctorId.trim() || doctorId.length > 128) {
+      throw new Error('شناسه پزشک برای بررسی تداخل نوبت معتبر نیست.');
+    }
+    const variants = jalaliDateVariants(dateJalali);
+    if (!variants.length) throw new Error('تاریخ بررسی تداخل نوبت معتبر نیست.');
+    return this.db.prepare(
+      "SELECT payload_json FROM appointments WHERE doctor_id = ? AND date_jalali IN (" +
+      variants.map(() => '?').join(', ') + ") " +
+      "AND COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1 " +
+      "ORDER BY time ASC, ordinal ASC"
+    ).all(doctorId, ...variants).map(row => JSON.parse(row.payload_json));
+  }
 
   getAppointmentsByFilter(options = {}) {
     const { limit, offset } = activityPage(options);
@@ -1798,7 +1823,7 @@ class ClinicSqliteStore {
   }
 
   getActivityRecord(key, id) {
-    if (!['treatments', 'payments'].includes(key) || typeof id !== 'string' || !id.trim() || id.length > 128) {
+    if (!['appointments', 'treatments', 'payments'].includes(key) || typeof id !== 'string' || !id.trim() || id.length > 128) {
       throw new Error('شناسه سابقه مالی معتبر نیست.');
     }
     const table = COLLECTIONS[key].table;
