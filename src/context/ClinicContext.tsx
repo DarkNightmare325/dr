@@ -144,6 +144,10 @@ interface ClinicContextType {
 
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
+  queryAppointments: (request: {
+    dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number;
+  }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
+  getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
   updateAppointment: (id: string, updates: Partial<Appointment>) => { success: boolean; conflictMessage?: string };
   cancelAppointment: (id: string, reason: string) => boolean;
@@ -330,6 +334,10 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      queryAppointments: (request: {
+        dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number;
+      }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientOrganizationOptions: (request?: { limit?: number }) => Promise<{ value: string; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
@@ -1577,6 +1585,51 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
 
+
+  const queryAppointments = useCallback(async (
+    request: { dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number },
+  ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryAppointments) {
+      const page = await window.clinicStorage.queryAppointments(request);
+      const records = parseStoredValue<Appointment[]>(page.value, [], 'appointment_page');
+      return { records, total: page.total, hasMore: page.hasMore };
+    }
+    const start = normalizeJalaliDateKey(request.dateStart);
+    const end = normalizeJalaliDateKey(request.dateEnd);
+    let selected = appointments.filter(item =>
+      item.isDeleted !== true &&
+      normalizeJalaliDateKey(item.dateJalali) >= start &&
+      normalizeJalaliDateKey(item.dateJalali) <= end &&
+      (request.fileNumber === undefined || item.fileNumber === request.fileNumber) &&
+      (!request.doctorId || item.doctorId === request.doctorId)
+    );
+    selected = selected.sort((left, right) =>
+      normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali)) ||
+      toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+    );
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = selected.slice(offset, offset + limit);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [appointments]);
+
+  const getAppointmentCountsByDate = useCallback(async (
+    request: { dateStart: string; dateEnd: string },
+  ): Promise<Array<{ dateJalali: string; count: number }>> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getAppointmentCountsByDate) {
+      return window.clinicStorage.getAppointmentCountsByDate(request);
+    }
+    const grouped = new Map<string, number>();
+    for (const appointment of appointments) {
+      if (appointment.isDeleted || appointment.status === 'cancelled') continue;
+      const dateJalali = normalizeJalaliDateKey(appointment.dateJalali);
+      if (dateJalali < normalizeJalaliDateKey(request.dateStart) ||
+          dateJalali > normalizeJalaliDateKey(request.dateEnd)) continue;
+      grouped.set(dateJalali, (grouped.get(dateJalali) || 0) + 1);
+    }
+    return [...grouped.entries()].sort((left, right) => left[0].localeCompare(right[0]))
+      .map(([dateJalali, count]) => ({ dateJalali, count }));
+  }, [appointments]);
 
   const queryPatients = useCallback(async (
     options: { query?: string; limit?: number; offset?: number; includeInactive?: boolean } = {},
@@ -5004,6 +5057,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             )
           )),
         ),
+        queryAppointments,
+        getAppointmentCountsByDate,
         addAppointment,
         updateAppointment,
         cancelAppointment,
