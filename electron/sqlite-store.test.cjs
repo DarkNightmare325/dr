@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -671,6 +671,47 @@ test('recent payment query reads only the ten newest matching receipts from its 
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_recent_ordinal'));
   assert.ok(indexes.includes('idx_payments_date_recent'));
+});
+
+
+test('patient referral index returns only active insurer letters in bounded SQL pages and tracks row updates', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [
+      { ...patient('p-1', 1, '0012345678'), referralLetters: [
+        { id: 'ref-1', insurerId: 'ins-a', number: 'A-1', dateJalali: '1405/01/01' },
+        { id: 'ref-2', insurerId: 'ins-a', number: 'A-2', dateJalali: '1405/02/01' },
+        { id: 'ref-3', insurerId: 'ins-b', number: 'B-1', dateJalali: '1405/03/01' },
+      ] },
+      { ...patient('p-2', 2, '0023456789'), referralLetters: [
+        { id: 'ref-4', insurerId: 'ins-a', number: 'A-3', dateJalali: '1405/04/01' },
+      ] },
+      { ...patient('p-3', 3, '0034567890'), isActive: false, referralLetters: [
+        { id: 'ref-5', insurerId: 'ins-a', number: 'A-4', dateJalali: '1405/05/01' },
+      ] },
+    ],
+  });
+
+  const first = f.store.getPatientReferralsByInsurer('ins-a', { limit: 2, offset: 0 });
+  assert.deepEqual(first.rows.map(row => [row.patient.id, row.letter.id]), [['p-1', 'ref-1'], ['p-1', 'ref-2']]);
+  assert.equal(first.total, 3);
+  assert.equal(first.hasMore, true);
+  const second = f.store.getPatientReferralsByInsurer('ins-a', { limit: 2, offset: 2 });
+  assert.deepEqual(second.rows.map(row => [row.patient.id, row.letter.id]), [['p-2', 'ref-4']]);
+  assert.equal(second.hasMore, false);
+
+  const patient = f.store.getPatientById('p-1');
+  f.store.setMany({ patient_changes: { upsert: [{
+    ...patient,
+    referralLetters: [{ id: 'ref-new', insurerId: 'ins-a', number: 'A-5', dateJalali: '1405/06/01' }],
+  }] } });
+  assert.deepEqual(f.store.getPatientReferralsByInsurer('ins-a').rows.map(row => row.letter.id), ['ref-new', 'ref-4']);
+  assert.deepEqual(f.store.getPatientReferralsByInsurer('ins-b').rows, []);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_patient_referrals_insurer_patient'));
+  assert.ok(indexes.includes('idx_patient_referrals_patient'));
+  assert.throws(() => f.store.getPatientReferralsByInsurer('', { limit: 1 }), /شناسه بیمه/);
 });
 
 
