@@ -176,9 +176,9 @@ export const InventoryPage: React.FC = () => {
 
   const downloadCurrentCsv = async () => {
     try {
-      let rows: unknown[][];
+      let rows: (string | number | null | undefined)[][];
       if (activeTab === 'transactions') {
-        const transactionCsvRows: unknown[][] = [
+        const transactionCsvRows: (string | number | null | undefined)[][] = [
           ['تاریخ', 'نام کالا', 'نوع گردش', 'تعداد', 'شرح', 'ثبت‌کننده'],
         ];
         let cursor: number | null = null;
