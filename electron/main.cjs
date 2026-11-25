@@ -673,16 +673,21 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
     const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
     const canViewPatientList = manager ||
       (permissions.has('view_patients') && permissions.has('view_patient_list'));
+    const canSelectPatientForAppointment = !canViewPatientContext &&
+      permissions.has('access_appointments_page') &&
+      ['create_appointments', 'edit_appointments'].some(permission => permissions.has(permission));
     const canSearchPatientRecords = manager || canViewPatientList ||
       (permissions.has('access_patients_page') && (
         (permissions.has('view_patients') && permissions.has('view_patient_search')) ||
         permissions.has('open_patient_record') || permissions.has('edit_patients') || permissions.has('delete_patients')
       )) ||
       (permissions.has('access_treatments_page') &&
-        ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)));
+        ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission))) ||
+      canSelectPatientForAppointment;
+    const canReadPatientCollection = hasKeyPermission(session, 'patients', 'read') || canSelectPatientForAppointment;
 
-    if (query ? (!canSearchPatientRecords || !hasKeyPermission(session, 'patients', 'read'))
-      : (!canViewPatientList || !hasKeyPermission(session, 'patients', 'read'))) {
+    if (query ? (!canSearchPatientRecords || !canReadPatientCollection)
+      : (!canViewPatientList || !canReadPatientCollection)) {
       return { ok: true, value: '[]', total: 0, hasMore: false };
     }
 
@@ -734,6 +739,16 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
       value = JSON.stringify(page.rows.map(patient => ({
         id: patient.id, fileNumber: patient.fileNumber,
         firstName: patient.firstName, lastName: patient.lastName, isActive: true,
+      })));
+    } else if (canSelectPatientForAppointment) {
+      value = JSON.stringify(page.rows.map(patient => ({
+        id: patient.id,
+        fileNumber: patient.fileNumber,
+        firstName: patient.firstName,
+        lastName: patient.lastName,
+        phone: patient.phone || '',
+        mobile: patient.mobile || '',
+        isActive: patient.isActive !== false,
       })));
     } else {
       value = sanitizePatientList(JSON.stringify(page.rows), session, null, today);
