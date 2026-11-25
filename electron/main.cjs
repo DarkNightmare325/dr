@@ -1160,7 +1160,8 @@ ipcMain.handle('clinic-reports:get-range-summary', (event, request = {}) => {
       'edit_payroll', 'approve_payroll', 'settle_doctors',
     ].some(permission => permissions.has(permission));
     const canReadInsuranceReceipts = manager || permissions.has('view_accounting') ||
-      permissions.has('view_insurance') || permissions.has('receive_insurance_payments');
+      permissions.has('view_insurance') || permissions.has('receive_insurance_payments') ||
+      permissions.has('approve_insurance');
     const canReadExpenses = manager || permissions.has('view_accounting') ||
       permissions.has('view_expenses') || permissions.has('manage_expenses');
     const canReadAppointments = manager || permissions.has('view_appointments');
