@@ -92,34 +92,28 @@ export const ReportsPage: React.FC = () => {
       const monthlyEnd = selectedMonth + '/31';
       const validRange = isValidJalaliDate(rangeStart) && isValidJalaliDate(rangeEnd) &&
         normalizeJalaliDateKey(rangeStart) <= normalizeJalaliDateKey(rangeEnd);
-      const [
-        rangeTreatmentRows, rangePaymentRows, dailyTreatmentRows,
-        dailyPaymentRows, doctorTreatmentRows, doctorPaymentRows,
-      ] = await Promise.all([
-        validRange
-          ? collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
-          : Promise.resolve([]),
-        validRange
-          ? collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
-          : Promise.resolve([]),
-        isValidJalaliDate(reportDate)
+      const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
+      const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
+      const shouldLoadRange = selectedReportType === 'range' && validRange;
+      const [treatmentRows, paymentRows] = await Promise.all([
+        shouldLoadDaily
           ? collectAllPages(offset => queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
-          : Promise.resolve([]),
-        isValidJalaliDate(reportDate)
+          : shouldLoadDoctor
+            ? collectAllPages(offset => queryTreatments({ dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId, limit: 200, offset }))
+            : shouldLoadRange
+              ? collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+              : Promise.resolve([]),
+        shouldLoadDaily
           ? collectAllPages(offset => queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
-          : Promise.resolve([]),
-        selectedDoctorId
-          ? collectAllPages(offset => queryTreatments({ dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId, limit: 200, offset }))
-          : Promise.resolve([]),
-        selectedDoctorId
-          ? collectAllPages(offset => queryPayments({ dateStart: monthlyStart, dateEnd: monthlyEnd, discountDoctorId: selectedDoctorId, limit: 200, offset }))
-          : Promise.resolve([]),
+          : shouldLoadDoctor
+            ? collectAllPages(offset => queryPayments({ dateStart: monthlyStart, dateEnd: monthlyEnd, discountDoctorId: selectedDoctorId, limit: 200, offset }))
+            : shouldLoadRange
+              ? collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+              : Promise.resolve([]),
       ]);
       if (!active) return;
-      const uniqueById = <T extends { id: string }>(rows: T[]) =>
-        [...new Map(rows.map(row => [row.id, row])).values()];
-      setReportTreatments(uniqueById([...rangeTreatmentRows, ...dailyTreatmentRows, ...doctorTreatmentRows]));
-      setReportPayments(uniqueById([...rangePaymentRows, ...dailyPaymentRows, ...doctorPaymentRows]));
+      setReportTreatments([...new Map(treatmentRows.map(row => [row.id, row])).values()]);
+      setReportPayments([...new Map(paymentRows.map(row => [row.id, row])).values()]);
     })().catch(error => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
@@ -130,7 +124,7 @@ export const ReportsPage: React.FC = () => {
       if (active) setActivityLoading(false);
     });
     return () => { active = false; };
-  }, [rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments]);
+  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments]);
 ;
 
   // Reports are a composition of separately authorized data sources. The
