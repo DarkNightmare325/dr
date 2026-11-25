@@ -166,6 +166,21 @@ interface ClinicContextType {
   getLatestPayments: () => Promise<PaymentRecord[]>;
   getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
   getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
+  getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }>;
   getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
     todayIncome: number;
     todayDebt: number;
@@ -303,7 +318,22 @@ declare global {
         month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
         insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
       }>>;
-      getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
+      getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }>;
+  getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
     todayIncome: number;
     todayDebt: number;
     monthIncomeTotal: number;
@@ -4223,6 +4253,71 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return result;
   }, [currentUser, treatments, insuranceReceipts, claims]);
 
+  const getReportRangeSummary = useCallback(async (
+    request: { rangeStart: string; rangeEnd: string },
+  ): Promise<{
+    appointmentCount: number;
+    treatmentCount: number;
+    paymentCount: number;
+    insuranceReceiptCount: number;
+    treatmentGross: number;
+    treatmentPatientShare: number;
+    treatmentInsuranceShare: number;
+    treatmentDiscount: number;
+    paymentDiscount: number;
+    paymentCash: number;
+    paymentCard: number;
+    insuranceReceived: number;
+    expensesTotal: number;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getReportRangeSummary) {
+      return window.clinicStorage.getReportRangeSummary(request);
+    }
+    const normalize = (value: string) => normalizeJalaliDateKey(value);
+    const within = (value: string) => {
+      const date = normalize(value);
+      return date >= normalize(request.rangeStart) && date <= normalize(request.rangeEnd);
+    };
+    const visibleTreatments = treatments.filter(record =>
+      within(record.dateJalali) &&
+      record.serviceRole !== 'insurance_claim' &&
+      (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+      (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments'))
+    );
+    const visiblePayments = payments.filter(record => within(record.dateJalali));
+    const visibleReceipts = canViewInsuranceReceipts(currentUser)
+      ? insuranceReceipts.filter(record => within(record.dateJalali))
+      : [];
+    const visibleExpenses = hasPermission(currentUser, 'view_accounting') ||
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses')
+      ? expenses.filter(record => within(record.dateJalali))
+      : [];
+    const safeSum = (values: number[]) => {
+      let total = 0;
+      for (const value of values) {
+        if (!Number.isSafeInteger(value) || value < 0) return 0;
+        total += value;
+        if (!Number.isSafeInteger(total)) return 0;
+      }
+      return total;
+    };
+    return {
+      appointmentCount: appointments.filter(record => within(record.dateJalali)).length,
+      treatmentCount: visibleTreatments.length,
+      paymentCount: visiblePayments.length,
+      insuranceReceiptCount: visibleReceipts.length,
+      treatmentGross: safeSum(visibleTreatments.map(record => record.grossAmount)),
+      treatmentPatientShare: safeSum(visibleTreatments.map(record => record.netPayable)),
+      treatmentInsuranceShare: safeSum(visibleTreatments.map(record => record.insuranceShare)),
+      treatmentDiscount: safeSum(visibleTreatments.map(record => record.discount)),
+      paymentDiscount: safeSum(visiblePayments.map(record => record.discount)),
+      paymentCash: safeSum(visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).map(record => record.cashAmount || 0)),
+      paymentCard: safeSum(visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).map(record => record.cardAmount || 0)),
+      insuranceReceived: safeSum(visibleReceipts.map(record => record.amount)),
+      expensesTotal: safeSum(visibleExpenses.map(record => record.amount)),
+    };
+  }, [appointments, treatments, payments, insuranceReceipts, expenses, currentUser]);
+
   const getDashboardFinancialSummary = useCallback(async (
     request: { todayJalali: string; monthStart: string; monthEnd: string },
   ): Promise<{
@@ -4589,6 +4684,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getPaymentSummary,
         getEmployeeDiscountTotals,
         getDoctorPayrollMonthlyTotals,
+        getReportRangeSummary,
         getDashboardFinancialSummary,
         queryPayments,
         getPatientPayments,
