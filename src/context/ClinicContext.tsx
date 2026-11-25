@@ -4862,7 +4862,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     }
     const canReadExpenses = hasPermission(currentUser, 'view_accounting') ||
-      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses');
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses') ||
+      hasPermission(currentUser, 'edit_expenses') || hasPermission(currentUser, 'delete_expenses') ||
+      hasPermission(currentUser, 'approve_expenses');
     if (!canReadExpenses) return { records: [], total: 0, hasMore: false };
     let selected = expenses;
     if (request.dateStart !== undefined || request.dateEnd !== undefined) {
@@ -4887,7 +4889,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return window.clinicStorage.getExpenseAccountingSummary();
     }
     const canReadExpenses = hasPermission(currentUser, 'view_accounting') ||
-      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses');
+      hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses') ||
+      hasPermission(currentUser, 'edit_expenses') || hasPermission(currentUser, 'delete_expenses') ||
+      hasPermission(currentUser, 'approve_expenses');
     if (!canReadExpenses) return { recordCount: 0, totalAmount: 0 };
     let totalAmount = 0;
     for (const expense of expenses) {
