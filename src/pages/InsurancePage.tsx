@@ -524,6 +524,12 @@ export const InsurancePage: React.FC = () => {
 
   const handleApplyClaimDecision = () => {
     if (!activeClaimId) return;
+    if (insuranceReceiptSummaryLoading || insuranceReceiptSummaryError) {
+      alert(insuranceReceiptSummaryError
+        ? 'دریافت مجموع وصول‌های قبلی بیمه ناموفق بود؛ برای جلوگیری از ثبت مالی اشتباه، ابتدا خطا را برطرف کنید.'
+        : 'مجموع وصول‌های قبلی بیمه هنوز در حال دریافت است.');
+      return;
+    }
     const claim = claims.find((item) => item.id === activeClaimId);
     if (!claim) return;
     const acceptedInput = claimAcceptedAmount.trim() ? parseRialInput(claimAcceptedAmount) : 0;
@@ -658,7 +664,7 @@ export const InsurancePage: React.FC = () => {
           }`}
         >
           <AlertTriangle size={14} />
-          <span>کسورات و رسیدگی به ادعاها ({toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>getClaimReceivedTotal(claim.id))).length)})</span>
+          <span>کسورات و رسیدگی به ادعاها ({insuranceReceiptSummaryLoading ? '...' : insuranceReceiptSummaryError ? 'خطا' : toPersianDigits(claims.filter((claim)=>!claim.isClosed&&claim.submissionStatus==='submitted'&&(claim.acceptedAmount+claim.rejectedAmount===0||claim.acceptedAmount+(claim.managerDecision==='remain_receivable'?claim.rejectedAmount:0)>getClaimReceivedTotal(claim.id))).length)})</span>
         </button>
         )}
       </div>
@@ -1107,7 +1113,7 @@ export const InsurancePage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).map((c) => (
+                {!insuranceReceiptSummaryLoading && !insuranceReceiptSummaryError && claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' && (c.acceptedAmount + c.rejectedAmount === 0 || c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).map((c) => (
                   <tr key={c.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 font-semibold text-[#59A7F5] tabular-nums">{toPersianDigits(c.fileNumber)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{c.patientName}</td>
@@ -1132,7 +1138,14 @@ export const InsurancePage: React.FC = () => {
                     </td>
                   </tr>
                 ))}
-              </tbody>
+              {insuranceReceiptSummaryLoading && <tr><td colSpan={10} className="py-6 text-center text-[#85869A]">در حال دریافت مجموع کامل وصول‌های بیمه از دیتابیس...</td></tr>}
+                {insuranceReceiptSummaryError && <tr><td colSpan={10} role="alert" className="py-6 text-center text-[#EF5B6B]">{insuranceReceiptSummaryError}</td></tr>}
+                {!insuranceReceiptSummaryLoading && !insuranceReceiptSummaryError &&
+                  claims.filter((c) => !c.isClosed && c.submissionStatus === 'submitted' &&
+                    (c.acceptedAmount + c.rejectedAmount === 0 ||
+                      c.acceptedAmount + (c.managerDecision === 'remain_receivable' ? c.rejectedAmount : 0) > getClaimReceivedTotal(c.id))).length === 0 &&
+                  <tr><td colSpan={10} className="py-6 text-center text-[#85869A]">مطالبه‌ای در انتظار رسیدگی یا وصول باقی نمانده است.</td></tr>}
+                </tbody>
             </table>
           </div>
         </div>
@@ -1382,13 +1395,13 @@ export const InsurancePage: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[11px] text-[#B9B8C8]">مبلغی که اکنون وصول شد (ریال)
-                    <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
+                    <input type="text" inputMode="numeric" value={claimReceiptAmount} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptAmount(formatCurrencyWithCommas(e.target.value))} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="در صورت عدم وصول خالی بماند" />
                   </label>
                   <label className="text-[11px] text-[#B9B8C8]">تاریخ وصول (شمسی)
-                    <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
+                    <input type="text" value={claimReceiptDate} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptDate(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed" />
                   </label>
                   <label className="text-[11px] text-[#B9B8C8]">روش وصول
-                    <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
+                    <select value={claimReceiptMethod} disabled={!canReceiveInsurancePayments || insuranceReceiptSummaryLoading || Boolean(insuranceReceiptSummaryError)} onChange={(e) => setClaimReceiptMethod(e.target.value)} className="mt-1 h-9 w-full rounded-lg border border-[#3D4050] bg-[#343644] px-2 text-xs text-[#F4F3F8] disabled:opacity-50 disabled:cursor-not-allowed">
                       <option value="انتقال بانکی">انتقال بانکی</option><option value="چک">چک</option><option value="نقدی">نقدی</option><option value="سایر">سایر</option>
                     </select>
                   </label>
