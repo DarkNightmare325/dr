@@ -28,7 +28,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatRial, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, sumAppliedDiscounts } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
