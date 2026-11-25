@@ -152,6 +152,10 @@ interface ClinicContextType {
   queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
 
   getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: TreatmentRecord[]; total: number; hasMore: boolean }>;
+  getPatientTreatmentOverview: (fileNumber: number, insurerId?: string | null, referralLetter?: PatientReferralLetter | null) => Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }>;
 
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
@@ -304,6 +308,10 @@ declare global {
       queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientTreatmentOverview: (request: { fileNumber: number; insurerId?: string | null; referralLetter?: PatientReferralLetter | null }) => Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }>;
       getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getClaimTreatments: (claimIds: string[]) => Promise<string>;
       getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
@@ -4252,6 +4260,36 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { records, total: visible.length, hasMore: offset + limit < visible.length };
   }, [currentUser]);
 
+  const getPatientTreatmentOverview = useCallback(async (
+    fileNumber: number,
+    insurerId: string | null = null,
+    referralLetter: PatientReferralLetter | null = null,
+  ): Promise<{
+    toothNumbers: number[];
+    referralInsuranceUsage: number | null;
+  }> => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) {
+      return { toothNumbers: [], referralInsuranceUsage: null };
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientTreatmentOverview) {
+      return window.clinicStorage.getPatientTreatmentOverview({ fileNumber, insurerId, referralLetter });
+    }
+    const scopedRows = treatments.filter(record => record.fileNumber === fileNumber);
+    const canViewAll = hasPermission(currentUser, 'view_treatments') && hasPermission(currentUser, 'view_all_treatments');
+    const visibleRows = (canViewAll ? scopedRows : filterClinicActivityForUser(currentUser, scopedRows, 'view_all_treatments', getCurrentJalaliDate()))
+      .filter(record =>
+        (!record.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+        (!record.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments')) &&
+        record.serviceRole !== 'insurance_claim'
+      );
+    const toothNumbers = [...new Set(visibleRows.map(record => Number(record.toothNumber))
+      .filter(value => Number.isSafeInteger(value) && value > 0))].sort((left, right) => left - right);
+    const referralInsuranceUsage = referralLetter && insurerId
+      ? getReferralInsuranceUsage(claims, scopedRows, referralLetter, fileNumber)
+      : 0;
+    return { toothNumbers, referralInsuranceUsage };
+  }, [currentUser, treatments, claims]);
+
   const getPatientPayments = useCallback(async (
     fileNumber: number,
     options: { limit?: number; offset?: number } = {},
@@ -4424,6 +4462,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getLatestTreatments,
         queryTreatments,
         getPatientTreatments,
+        getPatientTreatmentOverview,
         addTreatment,
         updateTreatment,
         deleteTreatment,
