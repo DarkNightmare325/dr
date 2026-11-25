@@ -792,7 +792,7 @@ class ClinicSqliteStore {
       params.push(options.category);
     }
     const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
-    const direction = options.sort === 'asc' ? 'ASC' : 'DESC';
+    const direction = options.sort === 'desc' ? 'DESC' : 'ASC';
     const total = this.db.prepare('SELECT COUNT(*) AS total FROM expenses' + clause).get(...params).total;
     const rows = this.db.prepare(
       'SELECT payload_json FROM expenses' + clause +
