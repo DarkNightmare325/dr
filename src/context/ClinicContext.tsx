@@ -166,6 +166,13 @@ interface ClinicContextType {
   getLatestPayments: () => Promise<PaymentRecord[]>;
   getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
   getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
+  getDoctorReportSummary: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<{
+    recordCount: number;
+    grossTotal: number;
+    discountTotal: number;
+    insuranceShareTotal: number;
+    patientShareTotal: number;
+  }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
     treatmentCount: number;
@@ -318,7 +325,14 @@ declare global {
         month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
         insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
       }>>;
-      getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
+      getDoctorReportSummary: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<{
+    recordCount: number;
+    grossTotal: number;
+    discountTotal: number;
+    insuranceShareTotal: number;
+    patientShareTotal: number;
+  }>;
+  getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
     treatmentCount: number;
     paymentCount: number;
@@ -4182,6 +4196,46 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   }, [payments]);
 
+  const getDoctorReportSummary = useCallback(async (
+    request: { doctorId: string; dateStart: string; dateEnd: string },
+  ): Promise<{
+    recordCount: number;
+    grossTotal: number;
+    discountTotal: number;
+    insuranceShareTotal: number;
+    patientShareTotal: number;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getDoctorReportSummary) {
+      return window.clinicStorage.getDoctorReportSummary(request);
+    }
+    const start = normalizeJalaliDateKey(request.dateStart);
+    const end = normalizeJalaliDateKey(request.dateEnd);
+    const visible = treatments.filter(treatment =>
+      treatment.doctorId === request.doctorId &&
+      treatment.serviceRole !== 'insurance_claim' &&
+      normalizeJalaliDateKey(treatment.dateJalali) >= start &&
+      normalizeJalaliDateKey(treatment.dateJalali) <= end &&
+      (!treatment.isHiddenFromReception || canManageHiddenTreatments(currentUser)) &&
+      (!treatment.isInsuranceOnly || hasPermission(currentUser, 'view_insurance_only_treatments'))
+    );
+    const safeSum = (values: number[]) => {
+      let total = 0;
+      for (const value of values) {
+        if (!Number.isSafeInteger(value) || value < 0) return 0;
+        total += value;
+        if (!Number.isSafeInteger(total)) return 0;
+      }
+      return total;
+    };
+    return {
+      recordCount: visible.length,
+      grossTotal: safeSum(visible.map(row => row.grossAmount)),
+      discountTotal: safeSum(visible.map(row => row.discount)),
+      insuranceShareTotal: safeSum(visible.map(row => row.insuranceShare)),
+      patientShareTotal: safeSum(visible.map(row => row.netPayable)),
+    };
+  }, [treatments, currentUser]);
+
   const getDoctorPayrollMonthlyTotals = useCallback(async (
     doctorId: string,
     request: { dateStart: string; dateEnd: string },
@@ -4683,6 +4737,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getLatestPayments,
         getPaymentSummary,
         getEmployeeDiscountTotals,
+        getDoctorReportSummary,
         getDoctorPayrollMonthlyTotals,
         getReportRangeSummary,
         getDashboardFinancialSummary,
