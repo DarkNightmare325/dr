@@ -942,6 +942,35 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
   }
 });
 
+ipcMain.handle('clinic-reports:get-doctor-summary', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadReports = manager || permissions.has('view_reports');
+    const canReadTreatments = manager ||
+      ['view_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
+    if (!canReadReports || !canReadTreatments || !hasKeyPermission(session, 'treatments', 'read')) {
+      return { ok: true, value: { recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0, patientShareTotal: 0 } };
+    }
+    const canViewAll = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
+    const today = getCurrentJalaliDateTehran();
+    const value = store.getDoctorReportSummary(
+      request.doctorId,
+      canViewAll ? request.dateStart : today,
+      canViewAll ? request.dateEnd : today,
+      {
+        excludeHidden: !(manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'))),
+        excludeInsuranceOnly: !(manager || permissions.has('view_insurance_only_treatments')),
+      },
+    );
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:get-range-summary', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
