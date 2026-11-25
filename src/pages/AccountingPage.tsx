@@ -960,7 +960,9 @@ export const AccountingPage: React.FC = () => {
               const adjustments=(person.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(commissionMonth));
               const additions=adjustments.filter((item)=>item.direction==='addition').reduce((sum,item)=>sum+item.amount,0);
               const deductions=adjustments.filter((item)=>item.direction==='deduction'&&item.deductFromSalary).reduce((sum,item)=>sum+item.amount,0);
-              const employeeDiscounts=payrollEmployeePaymentRows.filter((payment)=>payment.discountCategory==='employee'&&payment.discountDeductFromSalary).reduce((sum,payment)=>sum+payment.discount,0);
+              const employeeMonthTotals=payrollEmployeeMonthlyTotals.filter(item=>item.employeeId===person.id);
+              const employeeCurrentMonth=employeeMonthTotals.find(item=>item.month===commissionMonth);
+              const employeeDiscounts=employeeCurrentMonth?.salaryDeductionTotal||0;
               const net=Math.max(0,base+additions-deductions-employeeDiscounts);
               const startKey=toEnglishDigits(person.startDateJalali).slice(0,7);
               const monthOrdinal=(key:string)=>{const [y,m]=key.split('/').map(Number);return y*12+m-1;};
@@ -978,7 +980,7 @@ export const AccountingPage: React.FC = () => {
                 const monthlyAdjustments=(person.payrollAdjustments||[]).filter((item)=>toEnglishDigits(item.dateJalali).startsWith(key));
                 const monthlyAdditions=monthlyAdjustments.filter((item)=>item.direction==='addition').reduce((sum,item)=>sum+item.amount,0);
                 const monthlyDeductions=monthlyAdjustments.filter((item)=>item.direction==='deduction'&&item.deductFromSalary).reduce((sum,item)=>sum+item.amount,0);
-                const monthlyDiscounts=payrollEmployeePaymentRows.filter((payment)=>payment.discountCategory==='employee'&&payment.discountDeductFromSalary&&toEnglishDigits(payment.dateJalali).startsWith(key)).reduce((sum,payment)=>sum+payment.discount,0);
+                const monthlyDiscounts=employeeMonthTotals.find(item=>item.month===key)?.salaryDeductionTotal||0;
                 earnedToDate+=Math.max(0,monthlyBase+monthlyAdditions-monthlyDeductions-monthlyDiscounts);
               }
               const allPaid=(person.payrollPayments||[]).filter((item)=>item.periodKey<=commissionMonth).reduce((sum,item)=>sum+item.amount,0);
