@@ -4040,12 +4040,12 @@ function mergeDoctorPayrollPayments(existingRaw, incomingRaw, session, usersRaw,
   return JSON.stringify(merged);
 }
 
-function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw) {
+function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTransactionsRaw, incomingTransactionsRaw, session, usersRaw, options = {}) {
   const existingItems = parseRecordArray(existingItemsRaw, 'اقلام انبار ذخیره‌شده')
     .map(item => ({ ...item, isActive: item.isActive !== false }));
   const incomingItems = parseRecordArray(incomingItemsRaw, 'اقلام انبار ارسالی')
     .map(item => ({ ...item, isActive: item.isActive !== false }));
-  const existingTransactions = parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
+  const existingTransactions = options.partialTransactions ? [] : parseRecordArray(existingTransactionsRaw, 'گردش‌های انبار ذخیره‌شده');
   const incomingTransactions = parseRecordArray(incomingTransactionsRaw, 'گردش‌های انبار ارسالی');
   const beforeItems = recordMap(existingItems, 'قلم انبار');
   const afterItems = recordMap(incomingItems, 'قلم انبار');
@@ -4075,6 +4075,7 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
     }
     if (!can('adjust_inventory')) throw new Error('برای ثبت گردش ورود یا خروج انبار مجوز مستقل لازم است.');
     if (!next || typeof next !== 'object' || Array.isArray(next) ||
+        Object.keys(next).some(field => !['id', 'itemId', 'itemName', 'type', 'quantity', 'dateJalali', 'description', 'createdBy'].includes(field)) ||
         typeof next.id !== 'string' || !next.id.trim() || next.id.length > 128 ||
         typeof next.itemId !== 'string' || !next.itemId.trim() ||
         !['in', 'out'].includes(next.type) ||

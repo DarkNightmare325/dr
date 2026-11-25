@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 24;
+const SCHEMA_VERSION = 25;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -236,6 +236,25 @@ function parseActivityChanges(value) {
   }
   if (!Object.keys(result).length) throw new Error('هیچ تغییر معتبری برای ثبت ارسال نشده است.');
   return result;
+}
+
+function parseInventoryTransactionChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات افزایشی گردش انبار معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 200 ||
+      Object.keys(data).some(key => key !== 'upsert')) throw new Error('ساختار تغییرات افزایشی گردش انبار معتبر نیست.');
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 || ids.has(record.id)) {
+      throw new Error('شناسه گردش انبار معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
+  return { upsert: data.upsert };
 }
 
 function parseAuditChanges(value) {
@@ -539,6 +558,13 @@ function applySchemaV24(db) {
   ].join(';'));
 }
 
+function applySchemaV25(db) {
+  db.exec([
+    'CREATE INDEX IF NOT EXISTS idx_inventory_tx_type_ordinal ON inventory_tx(type, ordinal ASC)',
+    "INSERT OR IGNORE INTO collection_counters(collection, record_count) VALUES ('inventory_tx', (SELECT COUNT(*) FROM inventory_tx))",
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -564,6 +590,7 @@ const MIGRATIONS = Object.freeze([
   { version: 22, up: applySchemaV22 },
   { version: 23, up: applySchemaV23 },
   { version: 24, up: applySchemaV24 },
+  { version: 25, up: applySchemaV25 },
 ]);
 
 function createSchema(db) {
@@ -836,6 +863,63 @@ class ClinicSqliteStore {
     return [...grouped.entries()]
       .sort((left, right) => left[0].localeCompare(right[0]))
       .map(([dateJalali, count]) => ({ dateJalali, count }));
+  }
+
+  queryInventoryTransactions(options = {}) {
+    const limit = options.limit === undefined ? 100 : options.limit;
+    const cursor = options.cursor === undefined || options.cursor === null ? null : options.cursor;
+    const query = typeof options.query === 'string' ? options.query.trim() : '';
+    const type = options.type === undefined ? 'all' : options.type;
+    const sort = options.sort === undefined ? 'newest' : options.sort;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+        (cursor !== null && !Number.isSafeInteger(cursor)) || query.length > 128 ||
+        !['all', 'in', 'out'].includes(type) || !['newest', 'oldest'].includes(sort)) {
+      throw new Error('فیلتر یا صفحه‌بندی گردش‌های انبار معتبر نیست.');
+    }
+    const where = [], params = [];
+    if (type !== 'all') { where.push('type = ?'); params.push(type); }
+    if (query) {
+      where.push("(json_extract(payload_json, '$.itemName') LIKE ? OR " +
+        "json_extract(payload_json, '$.description') LIKE ? OR " +
+        "json_extract(payload_json, '$.createdBy') LIKE ?)");
+      const pattern = '%' + query + '%';
+      params.push(pattern, pattern, pattern);
+    }
+    if (cursor !== null) { where.push(sort === 'newest' ? 'ordinal > ?' : 'ordinal < ?'); params.push(cursor); }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const direction = sort === 'newest' ? 'ASC' : 'DESC';
+    const rows = this.db.prepare('SELECT ordinal, payload_json FROM inventory_tx' + clause +
+      ' ORDER BY ordinal ' + direction + ' LIMIT ?').all(...params, limit + 1);
+    const hasMore = rows.length > limit;
+    const pageRows = rows.slice(0, limit);
+    let total;
+    if (type === 'all' && !query) {
+      const counter = this.db.prepare("SELECT record_count AS value FROM collection_counters WHERE collection = 'inventory_tx'").get();
+      if (!counter || !Number.isSafeInteger(counter.value) || counter.value < 0) {
+        throw new Error('شمارنده تاریخچه گردش انبار معتبر نیست؛ برای جلوگیری از نمایش ناقص سوابق، صفحه‌بندی متوقف شد.');
+      }
+      total = counter.value;
+    } else {
+      const filters = [], filterParams = [];
+      if (type !== 'all') { filters.push('type = ?'); filterParams.push(type); }
+      if (query) {
+        filters.push("(json_extract(payload_json, '$.itemName') LIKE ? OR " +
+          "json_extract(payload_json, '$.description') LIKE ? OR " +
+          "json_extract(payload_json, '$.createdBy') LIKE ?)");
+        const pattern = '%' + query + '%';
+        filterParams.push(pattern, pattern, pattern);
+      }
+      total = this.db.prepare('SELECT COUNT(*) AS value FROM inventory_tx' +
+        (filters.length ? ' WHERE ' + filters.join(' AND ') : '')).get(...filterParams).value;
+    }
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('تعداد گردش‌های انبار از محدوده عددی امن خارج است.');
+    return { rows: pageRows.map(row => JSON.parse(row.payload_json)), total,
+      nextCursor: pageRows.length ? pageRows[pageRows.length - 1].ordinal : null, hasMore };
+  }
+
+  getRecentInventoryTransactions(limit = 200) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error('تعداد گردش‌های اخیر انبار معتبر نیست.');
+    return this.queryInventoryTransactions({ limit, sort: 'newest' }).rows;
   }
 
   getExpensesByFilter(options = {}) {
@@ -2061,6 +2145,38 @@ class ClinicSqliteStore {
     return { claims, treatments };
   }
 
+  writeInventoryTransactionChanges(changes) {
+    if (!changes || !Array.isArray(changes.upsert) || !changes.upsert.length || changes.upsert.length > 200) {
+      throw new Error('فهرست تغییرات افزایشی گردش انبار معتبر نیست.');
+    }
+    const allowed = new Set(['id', 'itemId', 'itemName', 'type', 'quantity', 'dateJalali', 'description', 'createdBy']);
+    const minimum = this.db.prepare('SELECT MIN(ordinal) AS value FROM inventory_tx').get().value;
+    const firstOrdinal = minimum === null ? 0 : minimum - changes.upsert.length;
+    if (!Number.isSafeInteger(firstOrdinal) || !Number.isSafeInteger(firstOrdinal + changes.upsert.length - 1)) {
+      throw new Error('ترتیب ثبت گردش انبار از محدوده عددی امن خارج شده است.');
+    }
+    const insert = this.db.prepare(INSERT_SQL.inventory_tx);
+    const existing = this.db.prepare('SELECT 1 FROM inventory_tx WHERE record_id = ?');
+    changes.upsert.forEach((record, index) => {
+      if (!record || typeof record !== 'object' || Array.isArray(record) ||
+          Object.keys(record).some(field => !allowed.has(field)) ||
+          typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 ||
+          typeof record.itemId !== 'string' || !record.itemId.trim() || record.itemId.length > 128 ||
+          typeof record.itemName !== 'string' || !record.itemName.trim() || record.itemName.length > 160 ||
+          !['in', 'out'].includes(record.type) || !Number.isSafeInteger(record.quantity) || record.quantity <= 0 ||
+          typeof record.dateJalali !== 'string' || !record.dateJalali.trim() ||
+          typeof record.description !== 'string' || record.description.length > 500 ||
+          typeof record.createdBy !== 'string' || !record.createdBy.trim() || record.createdBy.length > 120) {
+        throw new Error('اطلاعات گردش انبار برای ذخیره افزایشی معتبر نیست.');
+      }
+      if (existing.get(record.id)) throw new Error('شناسه گردش انبار قبلاً ثبت شده است؛ تاریخچه گردش‌ها قابل بازنویسی نیست.');
+      insert.run(record.id, firstOrdinal + index, ...COLLECTIONS.inventory_tx.columns(record), JSON.stringify(record));
+    });
+    const updated = this.db.prepare("UPDATE collection_counters SET record_count = record_count + ? WHERE collection = 'inventory_tx'").run(changes.upsert.length);
+    if (updated.changes !== 1) throw new Error('شمارنده تاریخچه گردش انبار در دسترس نیست؛ ثبت تغییر متوقف شد.');
+    this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('inventory_tx')").run();
+  }
+
   writeAuditChanges(changes) {
     const rows = changes.upsert;
     const minimum = this.db.prepare('SELECT MIN(ordinal) AS value FROM audit').get().value;
@@ -2145,13 +2261,17 @@ class ClinicSqliteStore {
     if (Object.prototype.hasOwnProperty.call(values, 'audit') && Object.prototype.hasOwnProperty.call(values, 'audit_changes')) {
       throw new Error('ذخیره هم‌زمان جایگزینی کامل و ثبت افزایشی گزارش ممیزی مجاز نیست.');
     }
+    if (Object.prototype.hasOwnProperty.call(values, 'inventory_tx') && Object.prototype.hasOwnProperty.call(values, 'inventory_tx_changes')) {
+      throw new Error('ذخیره هم‌زمان فهرست کامل و تغییرات افزایشی گردش انبار مجاز نیست.');
+    }
     const parsed = Object.entries(values).map(([key, value]) => [key,
       key === 'activity_changes' ? parseActivityChanges(value)
         : key === 'patient_changes' ? parsePatientChanges(value)
           : key === 'insurance_receipt_changes' ? parseInsuranceReceiptChanges(value)
             : key === 'expense_changes' ? parseExpenseChanges(value)
               : key === 'audit_changes' ? parseAuditChanges(value)
-                : parseValue(key, value)]);
+                : key === 'inventory_tx_changes' ? parseInventoryTransactionChanges(value)
+                  : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
@@ -2176,6 +2296,10 @@ class ClinicSqliteStore {
           this.writeAuditChanges(data);
           continue;
         }
+        if (key === 'inventory_tx_changes') {
+          this.writeInventoryTransactionChanges(data);
+          continue;
+        }
         if (COLLECTIONS[key]) {
           this.writeCollection(key, data, { deferDeletes: true });
           pendingDeletes.set(key, data);
@@ -2188,6 +2312,9 @@ class ClinicSqliteStore {
       }
       if (parsed.some(([key]) => key === 'audit')) {
         this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM audit) WHERE collection = 'audit'").run();
+      }
+      if (parsed.some(([key]) => key === 'inventory_tx')) {
+        this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM inventory_tx) WHERE collection = 'inventory_tx'").run();
       }
     });
     transaction();
@@ -2398,6 +2525,7 @@ class ClinicSqliteStore {
       // persisted counter in the same transaction so paged history totals cannot
       // refer to the pre-restore database.
       this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM audit) WHERE collection = 'audit'").run();
+      this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM inventory_tx) WHERE collection = 'inventory_tx'").run();
     });
     transaction();
     this.assertForeignKeys();

@@ -3491,6 +3491,18 @@ test('inventory adjustment requires an authenticated movement record matching th
   ), /گردش ورود یا خروج متناظر/);
 });
 
+test('inventory validator accepts append-only movements without loading prior history', () => {
+  const fixture = makeInventoryFixture();
+  const today = getCurrentJalaliDateTehran();
+  const changed = { ...fixture.items[0], quantity: 12, status: 'normal' };
+  const movement = { id: 'tx-new-patch', itemId: 'inv-1', itemName: 'ماسک', type: 'in', quantity: 2,
+    dateJalali: today, description: 'رسید جدید', createdBy: 'مسئول انبار' };
+  const saved = mergeInventoryUpdates(fixture.items, [changed], '[]', [movement],
+    { ...fixture.session, permissions: ['adjust_inventory'] }, fixture.users, { partialTransactions: true });
+  assert.equal(JSON.parse(saved.inventory)[0].quantity, 12);
+  assert.deepEqual(JSON.parse(saved.inventoryTransactions), [movement]);
+});
+
 test('inventory items cannot be physically deleted', () => {
   const fixture = makeInventoryFixture();
   assert.throws(() => validateInventoryFixture(fixture, [], []), /حذف فیزیکی قلم انبار/);

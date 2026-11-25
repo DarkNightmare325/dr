@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }, { version: 25 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -150,6 +150,38 @@ test('adds ordinal indexes for patient directory and high-volume history collect
     'EXPLAIN QUERY PLAN SELECT payload_json FROM patients ORDER BY ordinal ASC LIMIT 8 OFFSET 0'
   ).all();
   assert.ok(patientPlan.some(row => String(row.detail || '').includes('idx_patients_ordinal')));
+});
+
+test('inventory transaction patches append immutable rows and paginate with indexed cursors', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const item = { id: 'inv-1', name: 'ماسک', category: 'consumables', categoryLabel: 'مواد مصرفی',
+    quantity: 10, alertThreshold: 3, unit: 'عدد', status: 'normal',
+    lastRestockedJalali: '1405/08/01', isActive: true };
+  f.store.setItem('inventory', [item]);
+  f.store.setMany({ inventory_tx_changes: { upsert: [
+    { id: 'tx-1', itemId: 'inv-1', itemName: 'ماسک', type: 'in', quantity: 1, dateJalali: '1405/08/01', description: 'اول', createdBy: 'مدیر' },
+    { id: 'tx-2', itemId: 'inv-1', itemName: 'ماسک', type: 'out', quantity: 2, dateJalali: '1405/08/02', description: 'دوم', createdBy: 'مدیر' },
+    { id: 'tx-3', itemId: 'inv-1', itemName: 'ماسک', type: 'in', quantity: 3, dateJalali: '1405/08/03', description: 'سوم', createdBy: 'مدیر' },
+  ] } });
+  assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'inventory_tx'").get().record_count, 3);
+  const first = f.store.queryInventoryTransactions({ limit: 2, sort: 'newest' });
+  assert.deepEqual(first.rows.map(row => row.id), ['tx-1', 'tx-2']);
+  assert.equal(first.total, 3);
+  assert.equal(first.hasMore, true);
+  const second = f.store.queryInventoryTransactions({ limit: 2, cursor: first.nextCursor, sort: 'newest' });
+  assert.deepEqual(second.rows.map(row => row.id), ['tx-3']);
+  assert.equal(second.hasMore, false);
+  assert.equal(f.store.queryInventoryTransactions({ limit: 10, type: 'out' }).total, 1);
+  assert.equal(f.store.queryInventoryTransactions({ limit: 10, query: 'سوم' }).rows[0].id, 'tx-3');
+  assert.deepEqual(f.store.getRecentInventoryTransactions(1).map(row => row.id), ['tx-1']);
+  assert.throws(() => f.store.setMany({ inventory_tx_changes: { upsert: [
+    { id: 'tx-1', itemId: 'inv-1', itemName: 'ماسک', type: 'in', quantity: 1, dateJalali: '1405/08/01', description: 'تکراری', createdBy: 'مدیر' },
+  ] } }), /قابل بازنویسی نیست/);
+  assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'inventory_tx'").get().record_count, 3);
+  f.store.setItem('inventory_tx', JSON.parse(f.store.getItem('inventory_tx')));
+  assert.equal(f.store.db.prepare("SELECT record_count FROM collection_counters WHERE collection = 'inventory_tx'").get().record_count, 3);
+  assert.ok(f.store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_inventory_tx_type_ordinal'").get());
 });
 
 test('refuses databases created by a newer unsupported schema version', (t) => {
