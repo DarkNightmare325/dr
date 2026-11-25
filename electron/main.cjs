@@ -664,6 +664,24 @@ ipcMain.handle('clinic-activity:get-latest-payments', (event) => {
 });
 
 
+ipcMain.handle('clinic-patients:get-organization-options', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canViewPatientList = manager ||
+      (permissions.has('view_patients') && permissions.has('view_patient_list'));
+    if (!canViewPatientList || !hasKeyPermission(session, 'patients', 'read')) {
+      return { ok: true, value: '[]', hasMore: false };
+    }
+    const result = store.getPatientOrganizationOptions(request.limit);
+    return { ok: true, value: JSON.stringify(result.values), hasMore: result.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-patients:query', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
