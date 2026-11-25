@@ -927,10 +927,10 @@ function createClinicStorageSetManyHandler({
     values = { ...values, insurance_receipt_changes: { upsert: normalizedReceipts } };
   }
 
-  if (Object.prototype.hasOwnProperty.call(values, 'claims') || Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
+  if (Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
     validateInsuranceClaimReceipts(
       values.claims ?? store.getItem('claims'),
-      values.insurance_receipts ?? store.getItem('insurance_receipts'),
+      values.insurance_receipts,
       JSON.stringify(claimLinkedTreatments),
       {
         receiptsRaw: store.getItem('insurance_receipts'),
@@ -938,6 +938,30 @@ function createClinicStorageSetManyHandler({
         treatmentsRaw: JSON.stringify(claimLinkedTreatments),
       },
     );
+  } else if (Object.prototype.hasOwnProperty.call(values, 'claims')) {
+    // Claim ceiling edits are checked against one SQL group aggregate, not by
+    // hydrating the complete append-only insurance receipt ledger.
+    const totals = new Map(
+      store.getInsuranceClaimAccountingSummary().receiptTotalsByClaim.map(row => [row.claimId, row.received]),
+    );
+    const nextClaims = parseIncomingRows(values.claims, 'اسناد بیمه');
+    for (const claim of nextClaims) {
+      const previous = store.getClinicRecord('claims', claim.id);
+      const dueFieldsChanged = !previous ||
+        previous.acceptedAmount !== claim.acceptedAmount ||
+        previous.rejectedAmount !== claim.rejectedAmount ||
+        previous.managerDecision !== claim.managerDecision ||
+        previous.isInsuranceOnly !== claim.isInsuranceOnly;
+      if (!dueFieldsChanged) continue;
+      const accepted = Number.isSafeInteger(claim.acceptedAmount) && claim.acceptedAmount >= 0 ? claim.acceptedAmount : 0;
+      const rejected = Number.isSafeInteger(claim.rejectedAmount) && claim.rejectedAmount >= 0 ? claim.rejectedAmount : 0;
+      const due = accepted + (claim.isInsuranceOnly === true ||
+        claim.managerDecision === undefined || claim.managerDecision === 'remain_receivable' ? rejected : 0);
+      const received = totals.get(claim.id) || 0;
+      if (!Number.isSafeInteger(due) || due < 0 || received > due) {
+        throw new Error('وصول ثبت‌شده بیمه نمی‌تواند از سقف جدید مطالبه بیشتر باشد.');
+      }
+    }
   }
   const previousFinancialState = {};
   const nextFinancialState = {};
