@@ -650,7 +650,7 @@ export const SettingsPage: React.FC = () => {
             activeTab === 'audit' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditLogs.length)})</span>
+          <span>لاگ و ممیزی رویدادها ({toPersianDigits(auditTotal)})</span>
         </button>}
       </div>
 
