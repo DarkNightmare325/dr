@@ -4,7 +4,12 @@ const path = require('node:path');
 
 const COLLECTIONS = Object.freeze({
   users: { table: 'users', columns: r => [r.username ?? null, r.role ?? null, r.isActive === false ? 0 : 1] },
-  patients: { table: 'patients', columns: r => [intOrNull(r.fileNumber), digits(r.nationalId)] },
+  patients: { table: 'patients', columns: r => [
+    intOrNull(r.fileNumber), digits(r.nationalId),
+    normalizePatientSearchText(r.firstName), normalizePatientSearchText(r.lastName),
+    normalizePatientSearchText(String(r.firstName || '') + ' ' + String(r.lastName || '')),
+    digits(r.mobile), digits(r.phone),
+  ] },
   appointments: { table: 'appointments', columns: r => [intOrNull(r.fileNumber), r.doctorId ?? null, r.dateJalali ?? null, r.time ?? null, r.status ?? null] },
   treatments: { table: 'treatments', columns: r => [intOrNull(r.fileNumber), r.insurerId ?? null, r.dateJalali ?? null] },
   payments: { table: 'payments', columns: r => [intOrNull(r.fileNumber), intOrNull(r.receiptNumber), r.dateJalali ?? null] },
@@ -34,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 15;
+const SCHEMA_VERSION = 16;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -48,6 +53,15 @@ function digits(value) {
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   return s || null;
+}
+function normalizePatientSearchText(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/\\s+/g, ' ')
+    .toLocaleLowerCase('fa-IR');
 }
 function recentLimit(value = 10) {
   if (!Number.isSafeInteger(value) || value < 1 || value > 10) {
@@ -334,6 +348,39 @@ function applySchemaV15(db) {
   );
 }
 
+function applySchemaV16(db) {
+  // Denormalized normalized keys allow bounded indexed directory search without rewriting patient payloads.
+  db.exec([
+    'ALTER TABLE patients ADD COLUMN first_name_search TEXT',
+    'ALTER TABLE patients ADD COLUMN last_name_search TEXT',
+    'ALTER TABLE patients ADD COLUMN full_name_search TEXT',
+    'ALTER TABLE patients ADD COLUMN mobile_search TEXT',
+    'ALTER TABLE patients ADD COLUMN phone_search TEXT',
+  ].join(';'));
+  const rows = db.prepare('SELECT record_id, payload_json FROM patients ORDER BY ordinal').iterate();
+  const update = db.prepare(
+    'UPDATE patients SET first_name_search = ?, last_name_search = ?, full_name_search = ?, mobile_search = ?, phone_search = ? WHERE record_id = ?'
+  );
+  for (const row of rows) {
+    const patient = JSON.parse(row.payload_json);
+    update.run(
+      normalizePatientSearchText(patient.firstName),
+      normalizePatientSearchText(patient.lastName),
+      normalizePatientSearchText(String(patient.firstName || '') + ' ' + String(patient.lastName || '')),
+      digits(patient.mobile),
+      digits(patient.phone),
+      row.record_id,
+    );
+  }
+  db.exec([
+    'CREATE INDEX IF NOT EXISTS idx_patients_first_name_search ON patients(first_name_search, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_patients_last_name_search ON patients(last_name_search, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_patients_full_name_search ON patients(full_name_search, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_patients_mobile_search ON patients(mobile_search, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_patients_phone_search ON patients(phone_search, ordinal)',
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -350,6 +397,7 @@ const MIGRATIONS = Object.freeze([
   { version: 13, up: applySchemaV13 },
   { version: 14, up: applySchemaV14 },
   { version: 15, up: applySchemaV15 },
+  { version: 16, up: applySchemaV16 },
 ]);
 
 function createSchema(db) {
@@ -379,7 +427,7 @@ function createSchema(db) {
 
 const INSERT_SQL = {
   users: 'INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)',
-  patients: 'INSERT INTO patients VALUES (?, ?, ?, ?, ?)',
+  patients: 'INSERT INTO patients(record_id, ordinal, file_number, national_id, first_name_search, last_name_search, full_name_search, mobile_search, phone_search, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   appointments: 'INSERT INTO appointments VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   treatments: 'INSERT INTO treatments VALUES (?, ?, ?, ?, ?, ?)',
   payments: 'INSERT INTO payments VALUES (?, ?, ?, ?, ?, ?)',
@@ -1247,6 +1295,82 @@ class ClinicSqliteStore {
     const table = COLLECTIONS[key].table;
     const row = this.db.prepare('SELECT payload_json FROM ' + table + ' WHERE record_id = ?').get(id);
     return row ? JSON.parse(row.payload_json) : null;
+  }
+
+  getPatientsByFilter(options = {}) {
+    const limit = options.limit === undefined ? 8 : options.limit;
+    const offset = options.offset === undefined ? 0 : options.offset;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+        !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+      throw new Error('صفحه‌بندی فهرست بیماران معتبر نیست.');
+    }
+    const rawQuery = typeof options.query === 'string' ? options.query.trim() : '';
+    if (rawQuery.length > 128) throw new Error('عبارت جستجوی پرونده بیش از حد طولانی است.');
+    const where = [];
+    const params = [];
+    if (options.includeInactive === false) {
+      where.push("COALESCE(json_extract(payload_json, '$.isActive'), 1) <> 0");
+    }
+    if (options.hasTreatmentDate !== undefined) {
+      const dates = jalaliDateVariants(options.hasTreatmentDate);
+      if (!dates.length) throw new Error('تاریخ مجاز جستجوی درمان بیمار معتبر نیست.');
+      where.push(
+        "EXISTS (SELECT 1 FROM treatments AS t WHERE t.patient_file_number = patients.file_number " +
+        "AND t.date_jalali IN (" + dates.map(() => '?').join(', ') + ") " +
+        "AND COALESCE(json_extract(t.payload_json, '$.isHiddenFromReception'), 0) <> 1 " +
+        "AND COALESCE(json_extract(t.payload_json, '$.isInsuranceOnly'), 0) <> 1 " +
+        "AND COALESCE(json_extract(t.payload_json, '$.serviceRole'), '') <> 'insurance_claim')"
+      );
+      params.push(...dates);
+    }
+    if (options.hasPaymentDate !== undefined) {
+      const dates = jalaliDateVariants(options.hasPaymentDate);
+      if (!dates.length) throw new Error('تاریخ مجاز جستجوی پرداخت بیمار معتبر نیست.');
+      where.push(
+        "EXISTS (SELECT 1 FROM payments AS p WHERE p.patient_file_number = patients.file_number " +
+        "AND p.date_jalali IN (" + dates.map(() => '?').join(', ') + "))"
+      );
+      params.push(...dates);
+    }
+
+    const search = [];
+    const queryDigits = digits(rawQuery) || '';
+    const normalized = normalizePatientSearchText(rawQuery);
+    if (rawQuery) {
+      if (/^\\d+$/.test(queryDigits)) {
+        const fileNumber = Number(queryDigits);
+        if (Number.isSafeInteger(fileNumber) && fileNumber > 0) {
+          const exact = this.db.prepare(
+            'SELECT payload_json FROM patients WHERE file_number = ?' +
+            (where.length ? ' AND ' + where.join(' AND ') : '') + ' LIMIT 1'
+          ).get(fileNumber, ...params);
+          if (exact) return { rows: [JSON.parse(exact.payload_json)], total: 1, hasMore: false };
+        }
+        const upper = queryDigits + '\\uffff';
+        search.push('(national_id >= ? AND national_id < ?)');
+        params.push(queryDigits, upper);
+        for (const column of ['mobile_search', 'phone_search']) {
+          search.push('(' + column + ' >= ? AND ' + column + ' < ?)');
+          params.push(queryDigits, upper);
+        }
+      } else {
+        if (!normalized) return { rows: [], total: 0, hasMore: false };
+        const upper = normalized + '\\uffff';
+        for (const column of ['first_name_search', 'last_name_search', 'full_name_search']) {
+          search.push('(' + column + ' >= ? AND ' + column + ' < ?)');
+          params.push(normalized, upper);
+        }
+      }
+      if (!search.length) return { rows: [], total: 0, hasMore: false };
+      where.push('(' + search.join(' OR ') + ')');
+    }
+
+    const whereSql = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = this.db.prepare('SELECT COUNT(*) AS total FROM patients' + whereSql).get(...params).total;
+    const rows = this.db.prepare(
+      'SELECT payload_json FROM patients' + whereSql + ' ORDER BY ordinal ASC LIMIT ? OFFSET ?'
+    ).all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    return { rows, total, hasMore: offset + rows.length < total };
   }
 
   getPatientByFileNumber(fileNumber) {
