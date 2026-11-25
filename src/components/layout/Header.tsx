@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
+import { hasPermission } from '../../utils/authorization';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
 interface HeaderProps {
@@ -171,13 +172,15 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
                 <p className="text-xs font-semibold text-[#F4F3F8]">{currentUser?.fullName}</p>
                 <p className="text-[11px] text-[#B9B8C8]">{currentUser?.roleTitle}</p>
               </div>
-              <div className="px-3 py-2 border-b border-[#30323E] mb-1 space-y-2">
-                <label htmlFor="tooth-number-display" className="block text-[11px] font-semibold text-[#B9B8C8]">شیوه نمایش شماره دندان</label>
-                <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} onChange={(event) => updateOwnToothNumberDisplay(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5]">
-                  <option value="fdi">FDI · ۲۲، ۱۴، ۳۶</option>
-                  <option value="palmer">پالمر · شماره با علامت ربع فک</option>
-                </select>
-              </div>
+              {hasPermission(currentUser, 'change_tooth_number_display') && (
+                <div className="px-3 py-2 border-b border-[#30323E] mb-1 space-y-2">
+                  <label htmlFor="tooth-number-display" className="block text-[11px] font-semibold text-[#B9B8C8]">شیوه نمایش شماره دندان</label>
+                  <select id="tooth-number-display" value={currentUser?.toothNumberDisplay || 'fdi'} onChange={(event) => updateOwnToothNumberDisplay(event.target.value as 'fdi' | 'palmer')} className="w-full h-9 rounded-lg bg-[#2B2D39] border border-[#3D4050] px-2 text-xs text-[#F4F3F8] outline-none focus:border-[#59A7F5]">
+                    <option value="fdi">FDI · ۲۲، ۱۴، ۳۶</option>
+                    <option value="palmer">پالمر · شماره با علامت ربع فک</option>
+                  </select>
+                </div>
+              )}
               <button
                 onClick={() => {
                   setShowUserMenu(false);

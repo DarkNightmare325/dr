@@ -1707,10 +1707,15 @@ ipcMain.handle('clinic-audit:query', (event, request = {}) => {
 ipcMain.on('clinic-user:set-tooth-number-display', (event, display) => {
   try {
     const { store, session } = requireStorage(event);
+    if (session.role !== 'manager' &&
+        (!Array.isArray(session.permissions) || !session.permissions.includes('change_tooth_number_display'))) {
+      throw new Error('برای تغییر شیوه نمایش شماره دندان، مجوز مستقل لازم است.');
+    }
     const updatedUsers = updateOwnToothNumberDisplay(
       store.getItem('users'),
       session.userId,
       display,
+      session,
     );
     store.setItem('users', updatedUsers);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());

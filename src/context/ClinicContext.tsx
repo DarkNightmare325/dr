@@ -1663,7 +1663,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const updateOwnToothNumberDisplay = (display: ToothNumberDisplay): boolean => {
-    if (!canExposeClinicData || !currentUser || (display !== 'fdi' && display !== 'palmer')) return false;
+    if (!canExposeClinicData || !currentUser || !hasPermission(currentUser, 'change_tooth_number_display') || (display !== 'fdi' && display !== 'palmer')) return false;
     const storedUser = users.find((user) => user.id === currentUser.id);
     if (!storedUser) return false;
     if (storedUser.toothNumberDisplay === display) {
