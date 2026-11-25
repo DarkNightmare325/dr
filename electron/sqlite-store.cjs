@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -309,6 +309,13 @@ function applySchemaV11(db) {
   );
 }
 
+function applySchemaV12(db) {
+  // Restricted treatment-history views are scoped to one patient and the current work date.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_treatments_patient_date_tooth ON treatments(patient_file_number, date_jalali, CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER))"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -321,6 +328,7 @@ const MIGRATIONS = Object.freeze([
   { version: 9, up: applySchemaV9 },
   { version: 10, up: applySchemaV10 },
   { version: 11, up: applySchemaV11 },
+  { version: 12, up: applySchemaV12 },
 ]);
 
 function createSchema(db) {
@@ -900,10 +908,17 @@ class ClinicSqliteStore {
     if (options.excludeInsuranceOnly === true) {
       toothFilters.push("COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) <> 1");
     }
+    const dateVariants = options.dateJalali ? jalaliDateVariants(options.dateJalali) : [];
+    if (options.dateJalali && !dateVariants.length) {
+      throw new Error('تاریخ خلاصه سوابق درمان معتبر نیست.');
+    }
+    if (dateVariants.length) {
+      toothFilters.push('date_jalali IN (' + dateVariants.map(() => '?').join(', ') + ')');
+    }
     const toothRows = this.db.prepare(
       "SELECT DISTINCT CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) AS tooth_number " +
       "FROM treatments WHERE " + toothFilters.join(' AND ') + " ORDER BY tooth_number"
-    ).all(normalizedFileNumber);
+    ).all(normalizedFileNumber, ...dateVariants);
     const toothNumbers = toothRows.map(row => row.tooth_number)
       .filter(value => Number.isSafeInteger(value) && value > 0);
 
