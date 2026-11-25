@@ -28,7 +28,7 @@ import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { canViewAllInstallments, hasPermission } from '../utils/authorization';
 import { toPersianDigits, formatRial, getCurrentJalaliDate, JALALI_MONTH_NAMES } from '../utils/jalali';
 import { isValidJalaliDate, normalizeJalaliDateKey } from '../utils/financialValidation';
-import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, getPatientCommissionBase, sumAppliedDiscounts } from '../utils/financialCalculations';
+import { calculateCommissionAccrual, DEFAULT_DOCTOR_COMMISSION_RATE, sumAppliedDiscounts } from '../utils/financialCalculations';
 
 export const ReportsPage: React.FC = () => {
   const {
@@ -305,15 +305,22 @@ export const ReportsPage: React.FC = () => {
         ]));
         break;
       case 'doctor': {
-        const treatmentRows = await collectAllPages(offset =>
-          queryTreatments({
+        const treatmentRows: import('../types').TreatmentRecord[] = [];
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await queryTreatments({
             doctorId: selectedDoctorId,
             dateStart: selectedMonth + '/01',
             dateEnd: selectedMonth + '/31',
             limit: 200,
             offset,
-          })
-        );
+          });
+          treatmentRows.push(...page.records);
+          offset += page.records.length;
+          hasMore = page.hasMore;
+          if (page.records.length === 0) break;
+        }
         addTreatmentRows(treatmentRows);
         break;
       }
