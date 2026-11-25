@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -671,6 +671,33 @@ test('recent payment query reads only the ten newest matching receipts from its 
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_recent_ordinal'));
   assert.ok(indexes.includes('idx_payments_date_recent'));
+});
+
+
+test('debtor report returns bounded patient pages and full SQL balance total', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [
+      { ...patient('p-1', 1, '0012345678'), firstName: 'علی', balance: 1200 },
+      { ...patient('p-2', 2, '0023456789'), firstName: 'رضا', balance: 3000 },
+      { ...patient('p-3', 3, '0034567890'), firstName: 'سارا', balance: 0 },
+      { ...patient('p-4', 4, '0045678901'), firstName: 'مینا', balance: 500 },
+      { ...patient('p-5', 5, '0056789012'), firstName: 'آرش', balance: -250 },
+    ],
+  });
+  const first = f.store.getDebtorPatients({ limit: 2, offset: 0 });
+  assert.deepEqual(first.rows.map(row => row.id), ['p-1', 'p-2']);
+  assert.equal(first.total, 3);
+  assert.equal(first.balanceTotal, 4700);
+  assert.equal(first.hasMore, true);
+  const second = f.store.getDebtorPatients({ limit: 2, offset: 2 });
+  assert.deepEqual(second.rows.map(row => row.id), ['p-4']);
+  assert.equal(second.balanceTotal, 4700);
+  assert.equal(second.hasMore, false);
+  assert.throws(() => f.store.getDebtorPatients({ limit: 201 }), /صفحه‌بندی گزارش/);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_patients_positive_balance'));
 });
 
 
