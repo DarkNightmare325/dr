@@ -1066,9 +1066,18 @@ test('daily activity and doctor commission summaries aggregate in SQLite', (t) =
       { id: 'apt-2', fileNumber: 1, doctorId: 'doc-1', dateJalali: '۱۴۰۵/۰۶/۰۱', time: '10:00', status: 'cancelled' },
       { id: 'apt-3', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/06/01', time: '11:00', status: 'registered', isDeleted: true },
     ],
+    insurance_receipts: [
+      { id: 'ins-receipt-today', claimId: 'claim-1', treatmentId: 't-1', insurerId: 'ins-1', fileNumber: 1, dateJalali: '1405/06/01', amount: 1200 },
+      { id: 'ins-receipt-other-day', claimId: 'claim-1', treatmentId: 't-1', insurerId: 'ins-1', fileNumber: 1, dateJalali: '1405/06/02', amount: 900 },
+    ],
+    expenses: [
+      { id: 'expense-today', dateJalali: '1405/06/01', amount: 350 },
+      { id: 'expense-other-day', dateJalali: '1405/06/02', amount: 700 },
+    ],
   });
   assert.deepEqual(f.store.getDailyActivitySummary('1405/06/01'), {
-    appointmentsCount: 2, paymentCount: 1, cashCollected: 4000, posCollected: 5000, paymentRevenue: 9000, treatmentsCount: 1,
+    appointmentsCount: 2, paymentCount: 1, cashCollected: 4000, posCollected: 5000, paymentRevenue: 9000,
+    treatmentsCount: 1, insuranceCollected: 1200, expensesTotal: 350, inventoryChanges: 0,
   });
   assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
     commissionBase: 17000, doctorDiscountTotal: 1000,
