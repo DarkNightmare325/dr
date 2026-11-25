@@ -1023,6 +1023,71 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
   }
 });
 
+ipcMain.handle('clinic-reports:query-appointments', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    if ((!manager && !permissions.has('view_reports')) ||
+        !(manager || permissions.has('view_appointments')) ||
+        !hasKeyPermission(session, 'appointments', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getAppointmentsByFilter(request);
+    return {
+      ok: true,
+      value: sanitizeAppointmentList(JSON.stringify(page.rows), session),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-reports:query-expenses', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadExpenses = manager ||
+      permissions.has('view_accounting') || permissions.has('view_expenses') || permissions.has('manage_expenses');
+    if ((!manager && !permissions.has('view_reports')) ||
+        !canReadExpenses || !hasKeyPermission(session, 'expenses', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getExpensesByFilter(request);
+    return { ok: true, value: JSON.stringify(page.rows), total: page.total, hasMore: page.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-reports:query-insurance-receipts', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadReceipts = manager || permissions.has('view_accounting') ||
+      permissions.has('view_insurance') || permissions.has('receive_insurance_payments') ||
+      permissions.has('approve_insurance');
+    if ((!manager && !permissions.has('view_reports')) ||
+        !canReadReceipts || !hasKeyPermission(session, 'insurance_receipts', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getInsuranceReceiptsByFilter(request);
+    return {
+      ok: true,
+      value: sanitizeInsuranceReceiptList(JSON.stringify(page.rows), session),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:get-doctor-summary', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
