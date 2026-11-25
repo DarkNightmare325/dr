@@ -955,6 +955,15 @@ class ClinicSqliteStore {
       "SELECT COUNT(*) AS record_count FROM appointments WHERE " + where +
       " AND COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1"
     ).get(...dates);
+    const insurance = this.db.prepare(
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total FROM insurance_receipts WHERE " + where
+    ).get(...dates);
+    const expenses = this.db.prepare(
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total FROM expenses WHERE " + where
+    ).get(...dates);
+    const inventory = this.db.prepare(
+      "SELECT COUNT(*) AS record_count FROM inventory_tx WHERE " + where
+    ).get(...dates);
     const result = {
       appointmentsCount: appointments.record_count,
       paymentCount: payment.record_count,
@@ -962,6 +971,9 @@ class ClinicSqliteStore {
       posCollected: payment.pos_collected,
       paymentRevenue: payment.payment_revenue,
       treatmentsCount: treatment.record_count,
+      insuranceCollected: insurance.total,
+      expensesTotal: expenses.total,
+      inventoryChanges: inventory.record_count,
     };
     if (!Object.values(result).every(Number.isSafeInteger) ||
         Object.values(result).some(value => value < 0)) {
