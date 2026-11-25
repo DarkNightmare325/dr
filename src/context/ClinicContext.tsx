@@ -692,25 +692,52 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activeModule, setActiveModule] = useState<string>('dashboard');
 
   // Active Patient Context (Starts null - Rule 12.1)
-  const [patients, setPatients] = useState<Patient[]>(() => loadFromStorage<Patient[]>('patients', []));
+  const [patients, setPatientState] = useState<Patient[]>(() =>
+    isPackagedDesktopRuntime() ? [] : loadFromStorage<Patient[]>('patients', [])
+  );
+  const setPatients = useCallback<React.Dispatch<React.SetStateAction<Patient[]>>>((update) => {
+    setPatientState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
+  const patientCacheRef = useRef<Patient[]>(patients);
+  patientCacheRef.current = patients;
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
   const [activeReferralLetterId, setActiveReferralLetterId] = useState<string | null>(null);
+
+  const cachePatientRecord = useCallback((patient: Patient) => {
+    setPatients(previous => {
+      const index = previous.findIndex(item => item.id === patient.id);
+      if (index >= 0) {
+        if (JSON.stringify(previous[index]) === JSON.stringify(patient)) return previous;
+        const next = [...previous];
+        next[index] = patient;
+        return next;
+      }
+      return [patient, ...previous].slice(0, 200);
+    });
+  }, [setPatients]);
 
   const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
     if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
-      return window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+      const patient = window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+      if (patient) cachePatientRecord(patient);
+      return patient;
     }
-    return patients.find(patient => patient.fileNumber === fileNumber) || null;
-  }, [patients]);
+    return patientCacheRef.current.find(patient => patient.fileNumber === fileNumber) || null;
+  }, [cachePatientRecord]);
 
   const getPatientById = useCallback((id: string): Patient | null => {
     if (typeof id !== 'string' || !id.trim()) return null;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByIdSync) {
-      return window.clinicStorage.getPatientByIdSync(id);
+      const patient = window.clinicStorage.getPatientByIdSync(id);
+      if (patient) cachePatientRecord(patient);
+      return patient;
     }
-    return patients.find(patient => patient.id === id) || null;
-  }, [patients]);
+    return patientCacheRef.current.find(patient => patient.id === id) || null;
+  }, [cachePatientRecord]);
 
   // Appointments
   const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
