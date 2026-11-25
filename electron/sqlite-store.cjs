@@ -951,7 +951,12 @@ class ClinicSqliteStore {
     const treatment = this.db.prepare(
       "SELECT COUNT(*) AS record_count FROM treatments WHERE " + where + " AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'"
     ).get(...dates);
+    const appointments = this.db.prepare(
+      "SELECT COUNT(*) AS record_count FROM appointments WHERE " + where +
+      " AND COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1"
+    ).get(...dates);
     const result = {
+      appointmentsCount: appointments.record_count,
       paymentCount: payment.record_count,
       cashCollected: payment.cash_collected,
       posCollected: payment.pos_collected,
