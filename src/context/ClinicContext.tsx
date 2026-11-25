@@ -44,7 +44,7 @@ import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppoint
 import { normalizeJalaliDateKey, validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
 import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
-import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReferralPatients, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
+import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
@@ -129,7 +129,6 @@ interface ClinicContextType {
 
   // Patient Management (Section 4.3, 12.1, 12.2, 14.2)
   patients: Patient[];
-  insuranceReferralPatients: Patient[];
   activePatient: Patient | null;
   setActivePatient: (patient: Patient | null) => void;
   activeReferralLetterId: string | null;
@@ -175,6 +174,11 @@ interface ClinicContextType {
   }>;
   queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
     records: Patient[]; total: number; balanceTotal: number; hasMore: boolean;
+  }>;
+  queryPatientReferralsByInsurer: (request: { insurerId: string; limit?: number; offset?: number }) => Promise<{
+    records: Array<{ patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>; letter: PatientReferralLetter }>;
+    total: number;
+    hasMore: boolean;
   }>;
   queryReportAppointments: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
   queryReportExpenses: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
@@ -343,6 +347,9 @@ declare global {
   }>;
       queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
         value: string; total: number; balanceTotal: number; hasMore: boolean;
+      }>;
+      queryPatientReferralsByInsurer: (request: { insurerId: string; limit?: number; offset?: number }) => Promise<{
+        value: string; total: number; hasMore: boolean;
       }>;
       queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -4494,6 +4501,43 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { records, total: eligible.length, balanceTotal, hasMore: offset + records.length < eligible.length };
   }, [patients]);
 
+  const queryPatientReferralsByInsurer = useCallback(async (
+    request: { insurerId: string; limit?: number; offset?: number },
+  ): Promise<{
+    records: Array<{ patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>; letter: PatientReferralLetter }>;
+    total: number;
+    hasMore: boolean;
+  }> => {
+    if (!request.insurerId || typeof request.insurerId !== 'string') {
+      throw new Error('بیمه‌گر برای دریافت معرفی‌نامه‌ها معتبر نیست.');
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPatientReferralsByInsurer) {
+      const page = await window.clinicStorage.queryPatientReferralsByInsurer(request);
+      const records = parseStoredValue<Array<{
+        patient: Pick<Patient, 'id' | 'fileNumber' | 'firstName' | 'lastName'>;
+        letter: PatientReferralLetter;
+      }>>(page.value, [], 'insurance_referral_page');
+      return { records, total: page.total, hasMore: page.hasMore };
+    }
+    const matched = patients.filter(patient => patient.isActive).flatMap(patient =>
+      (patient.referralLetters || [])
+        .filter(letter => letter.insurerId === request.insurerId)
+        .map(letter => ({
+          patient: {
+            id: patient.id,
+            fileNumber: patient.fileNumber,
+            firstName: patient.firstName,
+            lastName: patient.lastName,
+          },
+          letter,
+        }))
+    );
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(100, Math.max(1, request.limit ?? 100));
+    const records = matched.slice(offset, offset + limit);
+    return { records, total: matched.length, hasMore: offset + records.length < matched.length };
+  }, [patients]);
+
   const queryReportAppointments = useCallback(async (
     request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
   ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
@@ -4819,10 +4863,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'create_referral_letters',
   ] as const).some(permission => hasPermission(currentUser, permission));
   const canViewInsuranceWorklistData = canViewInsuranceWorklist(currentUser);
-  const clientInsuranceReferralPatients = exposeRecordsToClient(
-    canExposeClinicData && canViewInsuranceReferralPatients(currentUser),
-    patients.filter((patient) => patient.isActive).map((patient) => ({ ...projectPatient(patient), referralLetters: patient.referralLetters })),
-  );
   const canViewExpenses = (['view_accounting', 'manage_expenses', 'view_expenses', 'edit_expenses', 'delete_expenses', 'approve_expenses'] as const)
     .some(permission => hasPermission(currentUser, permission));
   const canViewStaff = canReadStaffCollection(currentUser);
@@ -4918,7 +4958,6 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         activeModule,
         setActiveModule,
         patients: clientPatients,
-        insuranceReferralPatients: clientInsuranceReferralPatients,
         activePatient: clientActivePatient,
         setActivePatient: selectActivePatient,
         activeReferralLetterId,
@@ -4979,6 +5018,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getDoctorReportSummary,
         getDoctorPayrollMonthlyTotals,
         queryReportDebtors,
+        queryPatientReferralsByInsurer,
         queryReportAppointments,
         queryReportExpenses,
         queryReportInsuranceReceipts,
