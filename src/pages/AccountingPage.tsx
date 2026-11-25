@@ -31,7 +31,6 @@ export const AccountingPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    searchPatient,
     getLatestPayments,
     queryPayments,
     queryTreatments,
@@ -41,9 +40,12 @@ export const AccountingPage: React.FC = () => {
     getPaymentSummary,
     getEmployeeDiscountTotals,
     getDoctorPayrollMonthlyTotals,
+    getDashboardFinancialSummary,
+    queryPatients,
+    queryReportDebtors,
+    getPatientByFileNumber,
     expenses,
     addExpense,
-    patients,
     staffList,
     claims,
     insuranceReceipts,
@@ -99,6 +101,14 @@ export const AccountingPage: React.FC = () => {
   const [patientLedgerPaymentHasMore, setPatientLedgerPaymentHasMore] = useState(false);
   const [patientLedgerLoading, setPatientLedgerLoading] = useState(false);
   const patientLedgerPageSize = 100;
+  const [debtorPatients, setDebtorPatients] = useState<import('../types').Patient[]>([]);
+  const [debtorPage, setDebtorPage] = useState(1);
+  const [debtorTotal, setDebtorTotal] = useState(0);
+  const [debtorHasMore, setDebtorHasMore] = useState(false);
+  const [debtorLoading, setDebtorLoading] = useState(false);
+  const [debtorError, setDebtorError] = useState('');
+  const [totalPatientDebt, setTotalPatientDebt] = useState<number | null>(null);
+  const debtorPageSize = 100;
   const [payrollDoctorTreatmentRows, setPayrollDoctorTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
   const [payrollDoctorTreatmentPage, setPayrollDoctorTreatmentPage] = useState(1);
   const [payrollDoctorTreatmentTotal, setPayrollDoctorTreatmentTotal] = useState(0);
@@ -342,7 +352,61 @@ export const AccountingPage: React.FC = () => {
   const totalRevenue = paymentSummary.netRevenue + insuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const netProfit = totalRevenue - totalExpenses;
-  const totalPatientDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((s, p) => s + p.balance, 0);
+  useEffect(() => {
+    if (!canViewFinancialBalance) {
+      setTotalPatientDebt(null);
+      return;
+    }
+    let active = true;
+    setTotalPatientDebt(null);
+    const today = toEnglishDigits(getCurrentJalaliDate());
+    const month = today.slice(0, 7);
+    getDashboardFinancialSummary({
+      todayJalali: today,
+      monthStart: month + '/01',
+      monthEnd: month + '/31',
+    }).then(summary => {
+      if (active) setTotalPatientDebt(summary.todayDebt);
+    }).catch(error => {
+      console.error('Could not load the SQL patient debt summary:', error);
+      if (active) setTotalPatientDebt(null);
+    });
+    return () => { active = false; };
+  }, [canViewFinancialBalance, getDashboardFinancialSummary]);
+
+  useEffect(() => {
+    if (activeTab !== 'debtors' || !canViewFinancialBalance) {
+      setDebtorPatients([]);
+      setDebtorTotal(0);
+      setDebtorHasMore(false);
+      setDebtorLoading(false);
+      setDebtorError('');
+      return;
+    }
+    let active = true;
+    setDebtorLoading(true);
+    setDebtorError('');
+    queryReportDebtors({
+      limit: debtorPageSize,
+      offset: (debtorPage - 1) * debtorPageSize,
+    }).then(page => {
+      if (!active) return;
+      setDebtorPatients(page.records);
+      setDebtorTotal(page.total);
+      setDebtorHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load accounting debtor page:', error);
+      if (active) {
+        setDebtorPatients([]);
+        setDebtorTotal(0);
+        setDebtorHasMore(false);
+        setDebtorError(error instanceof Error ? error.message : 'دریافت فهرست بدهکاران ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setDebtorLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, canViewFinancialBalance, debtorPage, queryReportDebtors]);
   const totalInsuranceReceivable = claims.reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
   const activeInsuranceReceivable = claims.filter((claim) => !claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
   const closedInsuranceReceivable = claims.filter((claim) => claim.isClosed).reduce((sum, claim) => sum + getClaimInsuranceOutstanding(claim, insuranceReceipts), 0);
@@ -351,7 +415,7 @@ export const AccountingPage: React.FC = () => {
   const doctors = staffList.filter((s) => s.role === 'doctor');
 
   // Patient lookup handler (Section 12.1)
-  const handlePatientLookup = () => {
+  const handlePatientLookup = async () => {
     if (!canViewPatientAccount) {
       setPatientLookupError('برای مشاهده گردش حساب بیمار، مجوز «مشاهده مانده مالی» لازم است.');
       return;
@@ -363,14 +427,22 @@ export const AccountingPage: React.FC = () => {
       setPatientLookupError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
       return;
     }
-    const res = searchPatient(patientLookupQuery);
-    if (res.found && res.patient) {
-      setActivePatient(res.patient);
-      setActiveTab('patient_account');
-    } else {
+    try {
+      const result = await queryPatients({ query: patientLookupQuery.trim(), limit: 2, offset: 0 });
+      if (result.total === 1 && result.records.length === 1) {
+        setActivePatient(result.records[0]);
+        setActiveTab('patient_account');
+      } else {
+        setActivePatient(null);
+        setActiveTab('summary');
+        setPatientLookupError(result.total > 1
+          ? 'چند پرونده با این عبارت پیدا شد. لطفاً شماره پرونده یا کد ملی کامل را وارد کنید.'
+          : 'بیماری با مشخصات واردشده یافت نشد.');
+      }
+    } catch (error) {
       setActivePatient(null);
       setActiveTab('summary');
-      setPatientLookupError(res.error || 'بیماری یافت نشد.');
+      setPatientLookupError(error instanceof Error ? error.message : 'جستجوی پرونده بیمار ناموفق بود.');
     }
   };
 
@@ -414,8 +486,13 @@ export const AccountingPage: React.FC = () => {
   const handleExportAccounting = async () => {
     setIsExportingAccounting(true);
     let exportPayments: import('../types').PaymentRecord[] = [];
+    let exportPatientBalances: import('../types').Patient[] = [];
     try {
       exportPayments = await collectPages(offset => queryPayments({ limit: 200, offset }));
+      if (canViewFinancialBalance) {
+        exportPatientBalances = await collectPages(offset => queryPatients({ includeInactive: false, limit: 100, offset }));
+        exportPatientBalances = exportPatientBalances.filter(patient => patient.balance !== 0);
+      }
     } catch (error) {
       console.error('Could not load payment records for accounting export:', error);
       alert('دریافت کامل پرداخت‌ها برای خروجی انجام نشد. لطفاً دوباره تلاش کنید.');
@@ -428,10 +505,10 @@ export const AccountingPage: React.FC = () => {
       ...exportPayments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
       ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
       ...insuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
-      ...(canViewFinancialBalance ? patients.filter(patient => patient.isActive && patient.balance !== 0).map(patient => [
+      ...exportPatientBalances.map(patient => [
         'مانده بیمار', patient.fileNumber, '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
         patient.balance > 0 ? 'بدهکار' : 'بستانکار', patient.balance, '', '',
-      ]) : []),
+      ]),
       ...claims.map(claim => ['مطالبه بیمه', claim.id, claim.submissionDateJalali || '', claim.fileNumber, claim.patientName,
         claim.serviceName + ' · ' + claim.status, claim.expectedInsuranceAmount ?? claim.claimedAmount, '', '']),
     ];
@@ -459,7 +536,7 @@ export const AccountingPage: React.FC = () => {
   const totalInstallmentOutstanding = activeInstallmentPlans.reduce((sum, plan) => sum + getPlanOutstanding(plan), 0);
   const totalActiveInstallmentPrincipal = activeInstallmentPlans.reduce((sum, plan) => sum + plan.totalAmount, 0);
   const overdueInstallments = activeInstallmentPlans.flatMap((plan) => {
-    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+    const patient = getPatientByFileNumber(plan.fileNumber);
     return plan.installments
       .filter((item) => normalizeJalaliDateKey(item.dueDateJalali) < todayInstallmentDate && item.amount > item.paidAmount)
       .map((item) => ({
@@ -476,7 +553,7 @@ export const AccountingPage: React.FC = () => {
   const organizationInstallmentStats = (() => {
     const groups = new Map<string, { organizationName: string; planCount: number; patientFiles: Set<number>; outstanding: number; overdueCount: number; overdueAmount: number }>();
     activeInstallmentPlans.forEach((plan) => {
-      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+      const patient = getPatientByFileNumber(plan.fileNumber);
       const organizationName = patient?.organizationName?.trim() || 'بدون سازمان';
       const current = groups.get(organizationName) || { organizationName, planCount: 0, patientFiles: new Set<number>(), outstanding: 0, overdueCount: 0, overdueAmount: 0 };
       current.planCount += 1;
@@ -588,12 +665,12 @@ export const AccountingPage: React.FC = () => {
         </button>}
 
         {canViewFinancialBalance && <button
-          onClick={() => setActiveTab('debtors')}
+          onClick={() => { setDebtorPage(1); setActiveTab('debtors'); }}
           className={`px-4 py-2 rounded-xl transition-colors ${
             activeTab === 'debtors' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          فهرست بدهکاران ({toPersianDigits(debtorPatients.length)})
+          فهرست بدهکاران ({toPersianDigits(debtorTotal)})
         </button>}
 
         {canViewPayroll && <button
@@ -654,7 +731,7 @@ export const AccountingPage: React.FC = () => {
             {canViewFinancialBalance && <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">طلب از بیماران (بدهکاران)</span>
               <div className="text-xl font-bold text-[#F5B544] mt-1 tabular-nums">
-                {formatRial(totalPatientDebt)} ریال
+                {totalPatientDebt === null ? 'در حال دریافت...' : formatRial(totalPatientDebt) + ' ریال'}
               </div>
             </div>}
           </div>
@@ -828,7 +905,7 @@ export const AccountingPage: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h3 className="text-sm font-bold text-[#F4F3F8]">فهرست بیماران دارای بدهی معوق</h3>
             <span className="text-xs text-[#EF5B6B] font-bold">
-              مجموع مطالبات از بیماران: {formatRial(totalPatientDebt)} ریال
+              مجموع مطالبات از بیماران: {totalPatientDebt === null ? 'در حال دریافت...' : formatRial(totalPatientDebt) + ' ریال'}
             </span>
           </div>
 
@@ -867,8 +944,16 @@ export const AccountingPage: React.FC = () => {
                     </td>
                   </tr>
                 ))}
+                {debtorPatients.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-[#85869A]">{debtorLoading ? 'در حال دریافت فهرست بدهکاران...' : debtorError || 'پرونده بدهکار پیدا نشد.'}</td></tr>}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">{toPersianDigits(debtorPatients.length)} پرونده در این صفحه از {toPersianDigits(debtorTotal)} · صفحه {toPersianDigits(debtorPage)}{debtorLoading ? ' · در حال دریافت...' : ''}</span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={debtorPage <= 1 || debtorLoading} onClick={() => setDebtorPage(page => Math.max(1, page - 1))} className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!debtorHasMore || debtorLoading} onClick={() => setDebtorPage(page => page + 1)} className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+            </div>
           </div>
         </div>
       )}
@@ -1051,7 +1136,7 @@ export const AccountingPage: React.FC = () => {
                 </tr></thead>
                 <tbody className="divide-y divide-[#30323E]/50">
                   {installmentPlans.map((plan) => {
-                    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+                    const patient = getPatientByFileNumber(plan.fileNumber);
                     const outstanding = getPlanOutstanding(plan);
                     const statusLabel = plan.status === 'active' ? 'فعال' : plan.status === 'completed' ? 'تکمیل‌شده' : 'لغوشده';
                     return (
