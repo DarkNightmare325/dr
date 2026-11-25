@@ -676,6 +676,9 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
     const canSelectPatientForAppointment =
       permissions.has('access_appointments_page') &&
       ['create_appointments', 'edit_appointments'].some(permission => permissions.has(permission));
+    const canSelectPatientForPayment = permissions.has('access_payments_page') &&
+      ['create_payments', 'edit_payments', 'delete_payments', 'pay_installments', 'create_installment_plans']
+        .some(permission => permissions.has(permission));
     const canSearchPatientRecords = manager || canViewPatientList ||
       (permissions.has('access_patients_page') && (
         (permissions.has('view_patients') && permissions.has('view_patient_search')) ||
@@ -683,8 +686,9 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
       )) ||
       (permissions.has('access_treatments_page') &&
         ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission))) ||
-      canSelectPatientForAppointment;
-    const canReadPatientCollection = hasKeyPermission(session, 'patients', 'read') || canSelectPatientForAppointment;
+      canSelectPatientForAppointment || canSelectPatientForPayment;
+    const canReadPatientCollection = hasKeyPermission(session, 'patients', 'read') ||
+      canSelectPatientForAppointment || canSelectPatientForPayment;
 
     if (query ? (!canSearchPatientRecords || !canReadPatientCollection)
       : (!canViewPatientList || !canReadPatientCollection)) {
@@ -712,11 +716,12 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
     });
 
     let value;
-    if (canSelectPatientForPaymentAction) {
+    if (canSelectPatientForPayment && !canViewPatientContext) {
       value = JSON.stringify(page.rows.map(patient => ({
         id: patient.id, fileNumber: patient.fileNumber,
         firstName: patient.firstName, lastName: patient.lastName,
-        isActive: patient.isActive !== false, balance: 0, installmentBalance: 0,
+        isActive: patient.isActive !== false,
+        ...(permissions.has('view_financial_balance') ? { balance: patient.balance } : {}),
       })));
     } else if (canSelectPatientForTreatment) {
       value = JSON.stringify(page.rows.map(patient => {
@@ -801,7 +806,11 @@ ipcMain.on('clinic-patient:get-by-file-number', (event, fileNumber) => {
     const permissions = new Set(session.permissions || []);
     const canSelectPatientForAppointment = permissions.has('access_appointments_page') &&
       ['create_appointments', 'edit_appointments'].some(permission => permissions.has(permission));
-    if (!hasKeyPermission(session, 'patients', 'read') && !canSelectPatientForAppointment) {
+    const canSelectPatientForPayment = permissions.has('access_payments_page') &&
+      ['create_payments', 'edit_payments', 'delete_payments', 'pay_installments', 'create_installment_plans']
+        .some(permission => permissions.has(permission));
+    if (!hasKeyPermission(session, 'patients', 'read') &&
+        !canSelectPatientForAppointment && !canSelectPatientForPayment) {
       throw new Error('مجوز دریافت پرونده بیمار وجود ندارد.');
     }
     const patient = store.getPatientByFileNumber(fileNumber);
@@ -809,11 +818,13 @@ ipcMain.on('clinic-patient:get-by-file-number', (event, fileNumber) => {
       event.returnValue = null;
       return;
     }
-    if (canSelectPatientForAppointment && !hasKeyPermission(session, 'patients', 'read')) {
+    if (!hasKeyPermission(session, 'patients', 'read') &&
+        (canSelectPatientForAppointment || canSelectPatientForPayment)) {
       event.returnValue = JSON.stringify([{
         id: patient.id, fileNumber: patient.fileNumber,
         firstName: patient.firstName, lastName: patient.lastName,
-        mobile: patient.mobile || '', phone: patient.phone || '',
+        ...(canSelectPatientForAppointment ? { mobile: patient.mobile || '', phone: patient.phone || '' } : {}),
+        ...(permissions.has('view_financial_balance') ? { balance: patient.balance } : {}),
         isActive: patient.isActive !== false,
       }]);
       return;
