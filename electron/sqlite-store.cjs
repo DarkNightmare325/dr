@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -407,6 +407,13 @@ function applySchemaV16(db) {
   ].join(';'));
 }
 
+function applySchemaV17(db) {
+  // Patient debt reports only need rows with a positive integer Rial balance.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_patients_positive_balance ON patients(CAST(json_extract(payload_json, '$.balance') AS INTEGER), ordinal) WHERE CAST(json_extract(payload_json, '$.balance') AS INTEGER) > 0"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -424,6 +431,7 @@ const MIGRATIONS = Object.freeze([
   { version: 14, up: applySchemaV14 },
   { version: 15, up: applySchemaV15 },
   { version: 16, up: applySchemaV16 },
+  { version: 17, up: applySchemaV17 },
 ]);
 
 function createSchema(db) {
@@ -1400,6 +1408,39 @@ class ClinicSqliteStore {
     const table = COLLECTIONS[key].table;
     const row = this.db.prepare('SELECT payload_json FROM ' + table + ' WHERE record_id = ?').get(id);
     return row ? JSON.parse(row.payload_json) : null;
+  }
+
+  getDebtorPatients(options = {}) {
+    const limit = options.limit === undefined ? 100 : options.limit;
+    const offset = options.offset === undefined ? 0 : options.offset;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+        !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+      throw new Error('صفحه‌بندی گزارش بدهکاران معتبر نیست.');
+    }
+    const balanceExpression = "CAST(COALESCE(json_extract(payload_json, '$.balance'), 0) AS INTEGER)";
+    const where = balanceExpression + ' > 0';
+    const summary = this.db.prepare(
+      'SELECT COUNT(*) AS total, COALESCE(SUM(' + balanceExpression + '), 0) AS balance_total FROM patients WHERE ' + where
+    ).get();
+    if (!Number.isSafeInteger(summary.total) || summary.total < 0 ||
+        !Number.isSafeInteger(summary.balance_total) || summary.balance_total < 0) {
+      throw new Error('خلاصه بدهی بیماران از محدوده عددی امن خارج شده است.');
+    }
+    const rows = this.db.prepare(
+      'SELECT payload_json FROM patients WHERE ' + where +
+      ' ORDER BY ordinal ASC LIMIT ? OFFSET ?'
+    ).all(limit, offset).map(row => JSON.parse(row.payload_json));
+    for (const patient of rows) {
+      if (!Number.isSafeInteger(patient.balance) || patient.balance <= 0) {
+        throw new Error('مبلغ مانده یک پرونده در گزارش بدهکاران معتبر نیست.');
+      }
+    }
+    return {
+      rows,
+      total: summary.total,
+      balanceTotal: summary.balance_total,
+      hasMore: offset + rows.length < summary.total,
+    };
   }
 
   getPatientsByFilter(options = {}) {
