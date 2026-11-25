@@ -427,15 +427,76 @@ test('employee payroll discount totals aggregate monthly deductions by employee 
       { id: 'other-month', fileNumber: 1, receiptNumber: 15005, dateJalali: '1405/06/31', discountCategory: 'employee', discountEmployeeId: 'staff-a', discount: 700, discountDeductFromSalary: true },
     ],
   });
-  assert.deepEqual(f.store.getEmployeeDiscountTotals('1405/07/01', '1405/07/31'), [
-    { employeeId: 'staff-a', recordCount: 2, discountTotal: 200, salaryDeductionTotal: 120 },
-    { employeeId: 'staff-b', recordCount: 1, discountTotal: 300, salaryDeductionTotal: 300 },
+  assert.deepEqual(f.store.getEmployeeDiscountTotals('1405/06/01', '1405/07/31'), [
+    { employeeId: 'staff-a', month: '1405/06', recordCount: 1, discountTotal: 700, salaryDeductionTotal: 700 },
+    { employeeId: 'staff-a', month: '1405/07', recordCount: 2, discountTotal: 200, salaryDeductionTotal: 120 },
+    { employeeId: 'staff-b', month: '1405/07', recordCount: 1, discountTotal: 300, salaryDeductionTotal: 300 },
   ]);
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_employee_discount_month'));
-  assert.throws(() => f.store.getEmployeeDiscountTotals('1405/07/02', '1405/07/31'), /بازه ماه/);
+  assert.throws(() => f.store.getEmployeeDiscountTotals('1405/07/31', '1405/07/02'), /بازه/);
 });
 
+
+test('doctor payroll monthly totals aggregate treatment bases, insurance receipts, and write-offs in SQLite', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    treatments: [
+      { id: 'free-june', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/06/03', grossAmount: 1000, patientShare: 1000, discount: 50 },
+      { id: 'free-july', fileNumber: 1, doctorId: 'doc-1', dateJalali: '۱۴۰۵/۰۷/۰۲', grossAmount: 2000, patientShare: 2000, discount: 100 },
+      { id: 'franchise-july', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/07/05', grossAmount: 1000, franchiseAmount: 300, discount: 20 },
+      { id: 'insured-july', fileNumber: 1, doctorId: 'doc-1', insurerId: 'ins-1', dateJalali: '1405/07/07', grossAmount: 1200, insuranceShare: 700, discount: 10 },
+      { id: 'hidden-july', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/07/08', grossAmount: 900, discount: 0, isHiddenFromReception: true },
+      { id: 'insurance-only-july', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/07/09', insurerId: 'ins-1', grossAmount: 800, insuranceShare: 800, isInsuranceOnly: true },
+      { id: 'claim-line', fileNumber: 1, doctorId: 'doc-1', dateJalali: '1405/07/10', serviceRole: 'insurance_claim', grossAmount: 9999 },
+    ],
+    claims: [
+      { id: 'claim-writeoff', fileNumber: 1, treatmentId: 'insured-july', insurerId: 'ins-1', managerDecision: 'discount', rejectedAmount: 90, decisionDateJalali: '1405/07/12' },
+    ],
+    insurance_receipts: [
+      { id: 'receipt-june', fileNumber: 1, claimId: 'claim-writeoff', treatmentId: 'insured-july', insurerId: 'ins-1', doctorId: 'doc-1', dateJalali: '1405/06/20', amount: 400 },
+      { id: 'receipt-july', fileNumber: 1, claimId: 'claim-writeoff', treatmentId: 'insured-july', insurerId: 'ins-1', doctorId: 'doc-1', dateJalali: '1405/07/20', amount: 1500 },
+    ],
+  });
+
+  assert.deepEqual(f.store.getDoctorPayrollMonthlyTotals('doc-1', '1405/06/01', '1405/07/31', {
+    excludeHidden: true,
+    excludeInsuranceOnly: true,
+  }), [
+    {
+      month: '1405/06',
+      freeBase: 1000,
+      freeDiscount: 50,
+      franchiseBase: 0,
+      franchiseDiscount: 0,
+      insuranceServiceBase: 0,
+      insuranceServiceDiscount: 0,
+      insuranceReceiptBase: 400,
+      insuranceWriteOff: 0,
+    },
+    {
+      month: '1405/07',
+      freeBase: 2000,
+      freeDiscount: 100,
+      franchiseBase: 300,
+      franchiseDiscount: 20,
+      insuranceServiceBase: 700,
+      insuranceServiceDiscount: 10,
+      insuranceReceiptBase: 1500,
+      insuranceWriteOff: 90,
+    },
+  ]);
+
+  const withoutInsuranceDetails = f.store.getDoctorPayrollMonthlyTotals(
+    'doc-1', '1405/07/01', '1405/07/31',
+    { includeInsuranceReceipts: false, includeClaims: false, excludeHidden: true, excludeInsuranceOnly: true },
+  );
+  assert.equal(withoutInsuranceDetails[0].insuranceReceiptBase, 0);
+  assert.equal(withoutInsuranceDetails[0].insuranceWriteOff, 0);
+});
 
 test('recent payment query reads only the ten newest matching receipts from its own table', (t) => {
   const f = fixture();
