@@ -42,7 +42,7 @@ import { createRecordId } from '../utils/ids';
 import { decryptClinicBackup, encryptClinicBackup, parseClinicBackup } from '../utils/backup';
 import { canTransitionAppointmentStatus, findAppointmentConflict, prepareAppointmentCancellation, validateAppointmentSlot } from '../utils/appointmentConflict';
 import { normalizeJalaliDateKey, validateExpenseAmounts, validateInstallmentPlanAmounts, validateInstallmentDownpayment, validatePaymentAmounts, validateTariffAmounts, validateTreatmentAmounts, isValidFdiToothNumber, isValidJalaliDate, isDuplicateSubmission, matchesConfiguredPaymentMethod } from '../utils/financialValidation';
-import { hasDuplicateInventoryName } from '../utils/inventoryManagement';
+import { filterInventoryTransactions, hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
 import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
@@ -279,6 +279,7 @@ interface ClinicContextType {
   // Inventory (Section 4.11)
   inventory: InventoryItem[];
   inventoryTransactions: InventoryTransaction[];
+  queryInventoryTransactions: (request?: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null }) => Promise<{ records: InventoryTransaction[]; total: number; nextCursor: number | null; hasMore: boolean }>;
   addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => boolean;
   updateInventoryItem: (id: string, updates: Pick<InventoryItem, 'name' | 'category' | 'categoryLabel' | 'alertThreshold' | 'unit'>) => boolean;
   deactivateInventoryItem: (id: string) => boolean;
@@ -353,7 +354,8 @@ declare global {
       }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
-      queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>
+      queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>;
+      queryInventoryTransactions: (request?: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>;
       getPatientOrganizationOptions: (request?: { limit?: number }) => Promise<{ value: string; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
       getPatientByIdSync: (id: string) => Patient | null;
@@ -971,7 +973,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Inventory
   const [inventory, setInventory] = useState<InventoryItem[]>(() => loadFromStorage<InventoryItem[]>('inventory', []));
-  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => loadFromStorage<InventoryTransaction[]>('inventory_tx', []));
+  const [inventoryTransactions, setInventoryTransactionState] = useState<InventoryTransaction[]>(() =>
+    loadFromStorage<InventoryTransaction[]>('inventory_tx', [])
+  );
+  const setInventoryTransactions = useCallback<React.Dispatch<React.SetStateAction<InventoryTransaction[]>>>((update) => {
+    setInventoryTransactionState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
 
   // Configurable Dropdowns
   const [configurableOptions, setConfigurableOptions] = useState<ConfigurableOption[]>(() => loadFromStorage('options', INITIAL_CONFIGURABLE_OPTIONS));
@@ -1052,6 +1062,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const pendingInsuranceReceiptChangesRef = useRef<InsuranceReceiptRecord[]>([]);
   const pendingExpenseChangesRef = useRef<ExpenseRecord[]>([]);
   const pendingAuditChangesRef = useRef<AuditLog[]>([]);
+  const pendingInventoryTransactionChangesRef = useRef<InventoryTransaction[]>([]);
+  const pendingInventorySnapshotRef = useRef<InventoryItem[] | null>(null);
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
@@ -1162,6 +1174,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       changed.expense_changes = { upsert: batch };
       pendingExpenseChangesRef.current = [...expenseRowsById.values()].slice(200);
     }
+    const inventoryTransactionRowsById = new Map<string, InventoryTransaction>();
+    for (const record of pendingInventoryTransactionChangesRef.current) inventoryTransactionRowsById.set(record.id, record);
+    if (Object.prototype.hasOwnProperty.call(changed, 'inventory_tx')) {
+      const previousRows = Array.isArray(previous.inventory_tx) ? previous.inventory_tx as InventoryTransaction[] : [];
+      const previousById = new Map(previousRows.map(record => [record.id, record]));
+      for (const record of inventoryTransactions) {
+        const before = previousById.get(record.id);
+        if (!before) inventoryTransactionRowsById.set(record.id, record);
+        else if (JSON.stringify(before) !== JSON.stringify(record)) console.error('Inventory transaction history is append-only; an existing movement edit was ignored.');
+      }
+      delete changed.inventory_tx;
+    }
+    if (inventoryTransactionRowsById.size > 0) {
+      const rows = [...inventoryTransactionRowsById.values()];
+      changed.inventory_tx_changes = { upsert: rows.slice(0, 200) };
+      pendingInventoryTransactionChangesRef.current = rows.slice(200);
+      pendingInventorySnapshotRef.current = inventory;
+    }
+    if (pendingInventorySnapshotRef.current) changed.inventory = pendingInventorySnapshotRef.current;
+
     const auditRowsById = new Map<string, AuditLog>();
     for (const entry of pendingAuditChangesRef.current) auditRowsById.set(entry.id, entry);
     if (Object.prototype.hasOwnProperty.call(changed, 'audit')) {
@@ -1190,7 +1222,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
       );
     const hasAuditChanges = Object.prototype.hasOwnProperty.call(changed, 'audit_changes') || pendingAuditChangesRef.current.length > 0;
-    if (Object.keys(changed).length === 0 && !hasActivityChanges && !hasAuditChanges) return;
+    const hasInventoryTransactionChanges = Object.prototype.hasOwnProperty.call(changed, 'inventory_tx_changes') || pendingInventoryTransactionChangesRef.current.length > 0;
+    if (Object.keys(changed).length === 0 && !hasActivityChanges && !hasAuditChanges && !hasInventoryTransactionChanges) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
     const persistenceParents: Record<string, string[]> = {
@@ -1205,6 +1238,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       doctor_commission_payments: ['staff'],
       doctor_payroll_payments: ['staff'],
       inventory_tx: ['inventory'],
+      inventory_tx_changes: ['inventory'],
     };
     const insurerCollectionWritePermissions: Permission[] = [
       'create_insurance', 'edit_insurance', 'delete_insurance', 'approve_insurance',
@@ -1229,6 +1263,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (changed.insurance_receipt_changes) orderedChanges.insurance_receipt_changes = changed.insurance_receipt_changes;
     if (changed.expense_changes) orderedChanges.expense_changes = changed.expense_changes;
     if (changed.audit_changes) orderedChanges.audit_changes = changed.audit_changes;
+    if (changed.inventory_tx_changes) orderedChanges.inventory_tx_changes = changed.inventory_tx_changes;
+    const outgoingInventoryTransactionChanges = changed.inventory_tx_changes as { upsert: InventoryTransaction[] } | undefined;
+    const inventorySnapshotForWrite = pendingInventorySnapshotRef.current;
+    const requeueInventoryTransactionChanges = () => {
+      if (!outgoingInventoryTransactionChanges?.upsert.length) return;
+      const merged = new Map<string, InventoryTransaction>();
+      for (const record of outgoingInventoryTransactionChanges.upsert) merged.set(record.id, record);
+      for (const record of pendingInventoryTransactionChangesRef.current) merged.set(record.id, record);
+      pendingInventoryTransactionChangesRef.current = [...merged.values()];
+      if (inventorySnapshotForWrite) pendingInventorySnapshotRef.current = inventorySnapshotForWrite;
+      setInventoryTransactions(previous => [...previous]);
+      setInventory(previous => [...previous]);
+    };
+    const completeInventoryTransactionWrite = () => {
+      if (pendingInventoryTransactionChangesRef.current.length > 0) setInventoryTransactions(previous => [...previous]);
+      else if (pendingInventorySnapshotRef.current === inventorySnapshotForWrite) pendingInventorySnapshotRef.current = null;
+    };
     const outgoingAuditChanges = changed.audit_changes as { upsert: AuditLog[] } | undefined;
     const requeueAuditChanges = () => {
       if (!outgoingAuditChanges?.upsert.length) return;
@@ -1277,12 +1328,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (success) {
           if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
           if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
+          completeInventoryTransactionWrite();
           return;
         }
         requeuePatientChanges();
         requeueInsuranceReceiptChanges();
         requeueExpenseChanges();
         requeueAuditChanges();
+        requeueInventoryTransactionChanges();
         if (outgoing.appointments.upsert.length) {
           const mergedAppointments = new Map<string, Appointment>();
           for (const appointment of outgoing.appointments.upsert) mergedAppointments.set(appointment.id, appointment);
@@ -1338,9 +1391,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           requeueInsuranceReceiptChanges();
           requeueExpenseChanges();
           requeueAuditChanges();
+          requeueInventoryTransactionChanges();
         } else {
           if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
           if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
+          completeInventoryTransactionWrite();
         }
       });
     }
@@ -4552,6 +4607,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
+    // The full snapshot is already durable. Drop previous renderer diffs so bounded caches
+    // are not replayed as duplicate append-only transactions after restore.
+    lastPersistedSnapshot.current = null;
+    pendingInventoryTransactionChangesRef.current = [];
+    pendingInventorySnapshotRef.current = null;
     // Update in-memory state only after the complete restored snapshot is durable.
     hasStorageReadFailure = false;
     hasStorageWriteFailure = false;
@@ -5313,6 +5373,24 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { records, total: projected.length, hasMore: offset + limit < projected.length };
   }, [currentUser]);
 
+  const queryInventoryTransactions = useCallback(async (
+    request: { query?: string; type?: 'all' | 'in' | 'out'; sort?: 'newest' | 'oldest'; limit?: number; cursor?: number | null } = {},
+  ): Promise<{ records: InventoryTransaction[]; total: number; nextCursor: number | null; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryInventoryTransactions) {
+      const page = await window.clinicStorage.queryInventoryTransactions(request);
+      return {
+        records: parseStoredValue<InventoryTransaction[]>(page.value, [], 'inventory_transactions_page'),
+        total: page.total, nextCursor: page.nextCursor, hasMore: page.hasMore,
+      };
+    }
+    const selected = filterInventoryTransactions(inventoryTransactions, request.query || '', request.type || 'all', request.sort || 'newest');
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const offset = Math.max(0, request.cursor ?? 0);
+    const records = selected.slice(offset, offset + limit);
+    const hasMore = offset + records.length < selected.length;
+    return { records, total: selected.length, nextCursor: hasMore ? offset + records.length : null, hasMore };
+  }, [inventoryTransactions]);
+
   const canViewPatientInstallments = hasPermission(currentUser, 'view_patient_installments') || hasPermission(currentUser, 'manage_installments_restricted') || hasPermission(currentUser, 'pay_installments') || hasPermission(currentUser, 'create_installment_plans') || hasPermission(currentUser, 'delete_payments') || canViewAllInstallments(currentUser);
   const canViewTariffCatalogue = ([
     'view_tariffs', 'manage_tariffs', 'create_tariffs', 'edit_tariffs', 'delete_tariffs', 'approve_tariffs',
@@ -5550,6 +5628,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addDoctorCommissionPayment,
         inventory: exposeRecordsToClient(canExposeClinicData && canViewInventory, inventory),
         inventoryTransactions: exposeRecordsToClient(canExposeClinicData && canViewInventoryTransactions, inventoryTransactions),
+        queryInventoryTransactions,
         addInventoryItem,
         updateInventoryItem,
         deactivateInventoryItem,
