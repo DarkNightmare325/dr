@@ -171,6 +171,9 @@ interface ClinicContextType {
     recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
     patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
   }>;
+  queryReportAppointments: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
+  queryReportExpenses: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
+  queryReportInsuranceReceipts: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
     treatmentCount: number;
@@ -328,6 +331,9 @@ declare global {
     recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
     patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
   }>;
+      queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryReportInsuranceReceipts: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
     treatmentCount: number;
@@ -4348,6 +4354,51 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return result;
   }, [currentUser, treatments, insuranceReceipts, claims]);
 
+  const queryReportAppointments = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportAppointments) {
+      const page = await window.clinicStorage.queryReportAppointments(request);
+      return { records: parseStoredValue<Appointment[]>(page.value, [], 'report_appointments'), total: page.total, hasMore: page.hasMore };
+    }
+    const selected = appointments.filter(record => record.isDeleted !== true &&
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [appointments]);
+
+  const queryReportExpenses = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportExpenses) {
+      const page = await window.clinicStorage.queryReportExpenses(request);
+      return { records: parseStoredValue<ExpenseRecord[]>(page.value, [], 'report_expenses'), total: page.total, hasMore: page.hasMore };
+    }
+    const canRead = hasPermission(currentUser, 'view_accounting') || hasPermission(currentUser, 'view_expenses') || hasPermission(currentUser, 'manage_expenses');
+    if (!canRead) return { records: [], total: 0, hasMore: false };
+    const selected = expenses.filter(record =>
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [expenses, currentUser]);
+
+  const queryReportInsuranceReceipts = useCallback(async (
+    request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
+  ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportInsuranceReceipts) {
+      const page = await window.clinicStorage.queryReportInsuranceReceipts(request);
+      return { records: parseStoredValue<InsuranceReceiptRecord[]>(page.value, [], 'report_insurance_receipts'), total: page.total, hasMore: page.hasMore };
+    }
+    if (!canViewInsuranceReceipts(currentUser)) return { records: [], total: 0, hasMore: false };
+    const selected = insuranceReceipts.filter(record =>
+      normalizeJalaliDateKey(record.dateJalali) >= normalizeJalaliDateKey(request.dateStart) &&
+      normalizeJalaliDateKey(record.dateJalali) <= normalizeJalaliDateKey(request.dateEnd));
+    const offset = request.offset ?? 0, limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
+  }, [insuranceReceipts, currentUser]);
+
   const getReportRangeSummary = useCallback(async (
     request: { rangeStart: string; rangeEnd: string },
   ): Promise<{
@@ -4781,6 +4832,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getEmployeeDiscountTotals,
         getDoctorReportSummary,
         getDoctorPayrollMonthlyTotals,
+        queryReportAppointments,
+        queryReportExpenses,
+        queryReportInsuranceReceipts,
         getReportRangeSummary,
         getDashboardFinancialSummary,
         queryPayments,
