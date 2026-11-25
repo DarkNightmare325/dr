@@ -698,6 +698,38 @@ ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
   }
 });
 
+ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canOpenPatientRecord = manager ||
+      (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
+    const canAccessTreatmentPage = manager || (permissions.has('access_treatments_page') &&
+      ['view_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)));
+    if (!hasKeyPermission(session, 'treatments', 'read') || (!canOpenPatientRecord && !canAccessTreatmentPage)) {
+      return { ok: true, value: { toothNumbers: [], referralInsuranceUsage: null } };
+    }
+    const canViewHidden = manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'));
+    const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
+    const canReadReferralClaims = hasKeyPermission(session, 'claims', 'read');
+    const referralLetter = canReadReferralClaims ? request.referralLetter ?? null : null;
+    const value = store.getPatientTreatmentOverview(
+      request.fileNumber,
+      referralLetter ? request.insurerId : null,
+      referralLetter,
+      {
+        excludeHidden: !canViewHidden,
+        excludeInsuranceOnly: !canViewInsuranceOnly,
+      },
+    );
+    if (request.referralLetter && !canReadReferralClaims) value.referralInsuranceUsage = null;
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-patient:get-payments', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
