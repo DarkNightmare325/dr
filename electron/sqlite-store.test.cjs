@@ -509,24 +509,34 @@ test('doctor report summary aggregates complete treatment totals without loading
   f.store.setMany({
     patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
     treatments: [
-      { id: 't-1', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/02', grossAmount: 1000, discount: 100, insuranceShare: 200, netPayable: 700 },
-      { id: 't-2', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '۱۴۰۵/۰۴/۰۳', grossAmount: 2000, discount: 200, insuranceShare: 500, netPayable: 1300 },
+      { id: 't-1', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/02', grossAmount: 1000, patientShare: 800, discount: 100, insuranceShare: 200, netPayable: 700 },
+      { id: 't-2', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '۱۴۰۵/۰۴/۰۳', grossAmount: 2000, patientShare: 1500, discount: 200, insuranceShare: 500, netPayable: 1300 },
       { id: 'hidden', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/04', grossAmount: 9000, discount: 0, insuranceShare: 0, netPayable: 9000, isHiddenFromReception: true },
       { id: 'insurance-only', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/05', grossAmount: 8000, discount: 0, insuranceShare: 8000, netPayable: 0, isInsuranceOnly: true },
+      { id: 'full-discount', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/07', grossAmount: 400, patientShare: 0, discount: 400, netPayable: 0, isFullDiscount: true },
       { id: 'claim-row', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/06', serviceRole: 'insurance_claim', grossAmount: 7000 },
       { id: 'other-doctor', fileNumber: 2, doctorId: 'doctor-b', dateJalali: '1405/04/02', grossAmount: 6000, netPayable: 6000 },
       { id: 'out-of-range', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/05/02', grossAmount: 5000, netPayable: 5000 },
+    ],
+    payments: [
+      { id: 'doctor-discount', fileNumber: 1, receiptNumber: 17001, dateJalali: '1405/04/08', discountDoctorId: 'doctor-a', discountCategory: 'doctor', discount: 75 },
+      { id: 'employee-discount', fileNumber: 1, receiptNumber: 17002, dateJalali: '1405/04/08', discountDoctorId: 'doctor-a', discountCategory: 'employee', discount: 900 },
     ],
   });
   assert.deepEqual(f.store.getDoctorReportSummary('doctor-a', '1405/04/01', '1405/04/31', {
     excludeHidden: true, excludeInsuranceOnly: true,
   }), {
-    recordCount: 2,
-    grossTotal: 3000,
-    discountTotal: 300,
+    recordCount: 3,
+    grossTotal: 3400,
+    discountTotal: 700,
     insuranceShareTotal: 700,
     patientShareTotal: 2000,
+    commissionBase: 2400,
+    doctorPaymentDiscount: 75,
   });
+  assert.equal(f.store.getDoctorReportSummary('doctor-a', '1405/04/01', '1405/04/31', {
+    excludeHidden: true, excludeInsuranceOnly: true, includePayments: false,
+  }).doctorPaymentDiscount, 0);
   assert.throws(() => f.store.getDoctorReportSummary('doctor-a', '1405/05/01', '1405/04/31'), /بازه گزارش پزشک/);
 });
 
