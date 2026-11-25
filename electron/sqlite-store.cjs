@@ -1420,8 +1420,10 @@ class ClinicSqliteStore {
           if (exact) return { rows: [JSON.parse(exact.payload_json)], total: 1, hasMore: false };
         }
         const upper = queryDigits + '\uffff';
-        search.push('(national_id >= ? AND national_id < ?)');
-        params.push(queryDigits, upper);
+        if (options.allowNationalIdSearch !== false) {
+          search.push('(national_id >= ? AND national_id < ?)');
+          params.push(queryDigits, upper);
+        }
         for (const column of ['mobile_search', 'phone_search']) {
           search.push('(' + column + ' >= ? AND ' + column + ' < ?)');
           params.push(queryDigits, upper);
