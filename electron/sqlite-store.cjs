@@ -688,7 +688,7 @@ class ClinicSqliteStore {
     const normalizeDate = (value, label) => {
       if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
       const normalized = digits(value).replace(/-/g, '/');
-      if (!/^\\d{4}\\/\\d{2}\\/\\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
       return normalized;
     };
     const today = normalizeDate(todayJalali, 'تاریخ روز داشبورد');
