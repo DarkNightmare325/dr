@@ -1362,7 +1362,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.error('Could not verify legacy commission expenses in SQLite:', error);
     });
     return () => { active = false; };
-  }, [doctorCommissionPayments]);
+  }, [doctorCommissionPayments, currentUser?.id]);
 
   // Helper for audit logging
   const logAuditEvent = (
