@@ -30,8 +30,8 @@ export const PaymentsPage: React.FC = () => {
   const {
     activePatient,
     setActivePatient,
-    patients,
     queryPatients,
+    getPatientByFileNumber,
     getLatestPayments,
     queryPayments,
     addPayment,
@@ -1038,7 +1038,7 @@ export const PaymentsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 gap-4">
             {visiblePatientPlans.map((plan) => {
-              const patientRecord = patients.find((patient) => patient.fileNumber === plan.fileNumber);
+              const patientRecord = getPatientByFileNumber(plan.fileNumber);
               return (
               <div key={plan.id} className="p-4 rounded-xl bg-[#2B2D39] border border-[#3D4050] space-y-3 text-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
