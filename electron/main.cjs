@@ -940,6 +940,56 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
   }
 });
 
+ipcMain.handle('clinic-reports:get-range-summary', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    if (!manager && !permissions.has('view_reports')) {
+      throw new Error('مجوز مشاهده گزارش‌ها وجود ندارد.');
+    }
+
+    const today = getCurrentJalaliDateTehran();
+    const canReadTreatments = manager ||
+      ['view_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
+    const canViewAllTreatments = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
+    const canReadPayments = manager ||
+      ['view_all_payments', 'view_accounting', 'view_payments', 'access_payments_page',
+        'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
+        'edit_payroll', 'approve_payroll', 'settle_doctors'].some(permission => permissions.has(permission));
+    const canViewAllPayments = manager || permissions.has('view_all_payments') || permissions.has('view_accounting');
+    const canViewPayrollPayments = [
+      'view_payroll', 'manage_payroll_adjustments', 'create_payroll_payments',
+      'edit_payroll', 'approve_payroll', 'settle_doctors',
+    ].some(permission => permissions.has(permission));
+    const canReadInsuranceReceipts = manager || permissions.has('view_accounting') ||
+      permissions.has('view_insurance') || permissions.has('receive_insurance_payments');
+    const canReadExpenses = manager || permissions.has('view_accounting') ||
+      permissions.has('view_expenses') || permissions.has('manage_expenses');
+    const canReadAppointments = manager || permissions.has('view_appointments');
+
+    return {
+      ok: true,
+      value: store.getReportRangeSummary(request.rangeStart, request.rangeEnd, {
+        includeAppointments: canReadAppointments && hasKeyPermission(session, 'appointments', 'read'),
+        includeTreatments: canReadTreatments && hasKeyPermission(session, 'treatments', 'read'),
+        includePayments: canReadPayments && hasKeyPermission(session, 'payments', 'read'),
+        includeInsuranceReceipts: canReadInsuranceReceipts && hasKeyPermission(session, 'insurance_receipts', 'read'),
+        includeExpenses: canReadExpenses && hasKeyPermission(session, 'expenses', 'read'),
+        treatmentStart: canViewAllTreatments ? request.rangeStart : today,
+        treatmentEnd: canViewAllTreatments ? request.rangeEnd : today,
+        paymentStart: (canViewAllPayments || canViewPayrollPayments) ? request.rangeStart : today,
+        paymentEnd: (canViewAllPayments || canViewPayrollPayments) ? request.rangeEnd : today,
+        excludeHiddenTreatments: !(manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'))),
+        excludeInsuranceOnlyTreatments: !(manager || permissions.has('view_insurance_only_treatments')),
+      }),
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-payroll:get-employee-discount-totals', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
