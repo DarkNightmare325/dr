@@ -96,6 +96,30 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !Array.isArray(result.value)) throw new Error(result?.error || 'دریافت خلاصه کسورات حقوق کارکنان ناموفق بود.');
     return result.value;
   },
+  queryReportAppointments: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-reports:query-appointments', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه نوبت‌های گزارش ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
+  queryReportExpenses: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-reports:query-expenses', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه هزینه‌های گزارش ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
+  queryReportInsuranceReceipts: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-reports:query-insurance-receipts', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه وصولی بیمه گزارش ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
   getReportRangeSummary: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:get-range-summary', request);
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه گزارش بازه‌ای ناموفق بود.');
