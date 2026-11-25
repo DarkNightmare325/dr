@@ -1661,10 +1661,65 @@ ipcMain.handle('clinic-storage:create-backup', async (event, request) => {
   if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای تهیه پشتیبان، ابتدا مجوز معتبر نرم‌افزار را فعال کنید.');
   if (!clinicAuth || !clinicStore || storageStartupError) throw new Error('ذخیره‌سازی امن آماده تهیه پشتیبان نیست.');
   clinicAuth.requireManager(event.sender.id);
+  let rendererBackup;
+  try {
+    rendererBackup = JSON.parse(request?.backupJson);
+  } catch {
+    throw new Error('ساختار داده اولیه پشتیبان برای تکمیل مجموعه‌های خالی معتبر نیست.');
+  }
+  if (!rendererBackup || typeof rendererBackup !== 'object' ||
+      !rendererBackup.data || typeof rendererBackup.data !== 'object' || Array.isArray(rendererBackup.data)) {
+    throw new Error('ساختار داده اولیه پشتیبان معتبر نیست.');
+  }
+
+  const snapshotFields = {
+    identity: 'clinicIdentity',
+    users: 'users',
+    patients: 'patients',
+    appointments: 'appointments',
+    treatments: 'treatments',
+    payments: 'payments',
+    installment_plans: 'installmentPlans',
+    insurers: 'insurers',
+    tariffs: 'tariffs',
+    claims: 'claims',
+    insurance_receipts: 'insuranceReceipts',
+    expenses: 'expenses',
+    staff: 'staffList',
+    shifts: 'shifts',
+    doctor_commission_payments: 'doctorCommissionPayments',
+    doctor_payroll_payments: 'doctorPayrollPayments',
+    inventory: 'inventory',
+    inventory_tx: 'inventoryTransactions',
+    options: 'configurableOptions',
+    features: 'featureFlags',
+    audit: 'auditLogs',
+    workday: 'workDay',
+  };
+  const fullData = { ...rendererBackup.data, currencyUnit: 'IRR' };
+  for (const [storageKey, backupField] of Object.entries(snapshotFields)) {
+    const raw = clinicStore.getItem(storageKey);
+    if (raw !== null) {
+      try {
+        fullData[backupField] = JSON.parse(raw);
+      } catch {
+        throw new Error('داده ذخیره‌شده «' + storageKey + '» برای پشتیبان‌گیری قابل خواندن نیست؛ از گرفتن بکاپ ناقص جلوگیری شد.');
+      }
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(rendererBackup.data, backupField)) {
+      throw new Error('مجموعه «' + storageKey + '» نه در دیتابیس مقداردهی شده و نه در داده اولیه پشتیبان وجود دارد.');
+    }
+  }
+  const completeBackup = JSON.stringify({
+    ...rendererBackup,
+    exportedAt: new Date().toISOString(),
+    data: fullData,
+  });
   let trustedUsers;
   try { trustedUsers = JSON.parse(clinicStore.getItem('users') || '[]'); }
   catch { throw new Error('فهرست امن حساب‌های کاربری قابل خواندن نیست.'); }
-  return { ok: true, backupJson: createEncryptedBackup(request?.backupJson, request?.password, trustedUsers) };
+  return { ok: true, backupJson: createEncryptedBackup(completeBackup, request?.password, trustedUsers) };
 });
 
 ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
