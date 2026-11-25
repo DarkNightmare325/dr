@@ -262,15 +262,16 @@ export const ReportsPage: React.FC = () => {
   };
 
   // Daily Totals (Section 14.14 Table 6)
-  const totalCashCollected = dailyRealPayments.reduce((s, p) => s + (p.cashAmount || 0), 0);
-  const totalCardCollected = dailyRealPayments.reduce((s, p) => s + (p.cardAmount || 0), 0);
-  const totalInsuranceReceived = dailyInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
+  const totalCashCollected = dailySummary.paymentCash;
+  const totalCardCollected = dailySummary.paymentCard;
+  const totalInsuranceReceived = dailySummary.insuranceReceived;
   const totalReceived = totalCashCollected + totalCardCollected + totalInsuranceReceived;
-  const totalTreatmentsGross = dailyTreatments.reduce((s, t) => s + t.grossAmount, 0);
-  const totalTreatmentsDiscounts = sumAppliedDiscounts(dailyTreatments, dailyDiscountsAndZeros) ?? 0;
-  const totalTreatmentsInsShare = dailyTreatments.reduce((s, t) => s + t.insuranceShare, 0);
-  const totalTreatmentsPatientShare = dailyTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const totalExpensesAmount = canViewExpenses ? dailyExpenses.reduce((sum, expense) => sum + expense.amount, 0) : 0;
+  const totalTreatmentsGross = dailySummary.treatmentGross;
+  const dailyDiscountTotal = dailySummary.treatmentDiscount + dailySummary.paymentDiscount;
+  const totalTreatmentsDiscounts = Number.isSafeInteger(dailyDiscountTotal) ? dailyDiscountTotal : 0;
+  const totalTreatmentsInsShare = dailySummary.treatmentInsuranceShare;
+  const totalTreatmentsPatientShare = dailySummary.treatmentPatientShare;
+  const totalExpensesAmount = canViewExpenses ? dailySummary.expensesTotal : 0;
   const netDailyCashFlow = totalReceived - totalExpensesAmount;
 
   // 2. Doctor Performance Data (Section 14.15)
@@ -324,15 +325,42 @@ export const ReportsPage: React.FC = () => {
     ]));
 
     switch (selectedReportType) {
-      case 'daily':
+      case 'daily': {
         if (selectedDailyTables.includes('appointments')) addAppointmentRows(dailyAppointments);
-        if (selectedDailyTables.includes('treatments')) addTreatmentRows(dailyTreatments);
-        if (selectedDailyTables.includes('payments')) addPaymentRows(dailyRealPayments);
-        if (selectedDailyTables.includes('discounts')) {
-          dailyDiscountsAndZeros.forEach(p => rows.push([
-            'تخفیف/صفر', p.dateJalali, p.fileNumber, p.patientName, p.notes || 'تخفیف ثبت‌شده',
-            p.grossAmount, '', p.discount,
-          ]));
+        if (selectedDailyTables.includes('treatments')) {
+          const allDailyTreatments: import('../types').TreatmentRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyTreatments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addTreatmentRows(allDailyTreatments);
+        }
+        if (selectedDailyTables.includes('payments') || selectedDailyTables.includes('discounts')) {
+          const allDailyPayments: import('../types').PaymentRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyPayments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          if (selectedDailyTables.includes('payments')) {
+            addPaymentRows(allDailyPayments.filter(payment => !payment.isFullDiscountZeroReceipt && payment.netAmount > 0));
+          }
+          if (selectedDailyTables.includes('discounts')) {
+            allDailyPayments.filter(payment => payment.isFullDiscountZeroReceipt || (payment.discount || 0) > 0)
+              .forEach(payment => rows.push([
+                'تخفیف/صفر', payment.dateJalali, payment.fileNumber, payment.patientName,
+                payment.notes || 'تخفیف ثبت‌شده', payment.grossAmount, '', payment.discount,
+              ]));
+          }
         }
         if (selectedDailyTables.includes('expenses') && canViewExpenses) addExpenseRows(dailyExpenses);
         dailyInsuranceReceipts.forEach(receipt => rows.push([
@@ -340,6 +368,7 @@ export const ReportsPage: React.FC = () => {
           receipt.amount, receipt.amount, '',
         ]));
         break;
+      }
       case 'doctor': {
         const treatmentRows: import('../types').TreatmentRecord[] = [];
         let offset = 0;
@@ -778,7 +807,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Clock className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailyAppointments.length)} نوبت)
+                  جدول ۱: ریز نوبت‌های روز ({toPersianDigits(dailySummary.appointmentCount)} نوبت)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">شامل ساعت، نام بیمار، پزشک، وضعیت و ثبت‌کننده</span>
@@ -838,7 +867,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <FileText className="text-[#59A7F5]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailyTreatments.length)} مورد)
+                  جدول ۲: ریز خدمات و درمان‌های انجام شده ({toPersianDigits(dailySummary.treatmentCount)} مورد)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">تفکیک پزشک معالج، ثبت‌کننده سند و سهم‌های مالی</span>
@@ -890,6 +919,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(dailyTreatments.length)} مورد در این صفحه از {toPersianDigits(dailyTreatmentTotal)} درمان · صفحه {toPersianDigits(dailyTreatmentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyTreatmentPage <= 1 || activityLoading}
+                  onClick={() => setDailyTreatmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyTreatmentHasMore || activityLoading}
+                  onClick={() => setDailyTreatmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
 
           {/* TABLE 3: RECEIPTS (CASH & POS) (Section 14.14 Item 3) */}
@@ -898,7 +940,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <DollarSign className="text-[#2EC4A6]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailyRealPayments.length)} ریالراکنش وصولی)
+                  جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailySummary.paymentCount)} رسید)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای تخفیف صفر)</span>
@@ -952,7 +994,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Gift className="text-amber-400" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد)
+                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد در این صفحه)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ تخفیف (بدون اضافه شدن به مانده صندوق)</span>
@@ -1003,6 +1045,19 @@ export const ReportsPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(reportPayments.length)} رسید در این صفحه از {toPersianDigits(dailyPaymentTotal)} رسید · صفحه {toPersianDigits(dailyPaymentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyPaymentPage <= 1 || activityLoading}
+                  onClick={() => setDailyPaymentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyPaymentHasMore || activityLoading}
+                  onClick={() => setDailyPaymentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
             </div>
           </div>
 
