@@ -35,6 +35,7 @@ export const ReportsPage: React.FC = () => {
     appointments,
     queryTreatments,
     queryPayments,
+    getDoctorReportSummary,
     getReportRangeSummary,
     expenses,
     staffList,
@@ -73,7 +74,17 @@ export const ReportsPage: React.FC = () => {
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
     paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
+  const [doctorReportSummary, setDoctorReportSummary] = useState({
+    recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+    patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+  });
+  const [doctorReportPage, setDoctorReportPage] = useState(1);
+  const doctorReportPageSize = 100;
   const [activityLoading, setActivityLoading] = useState(false);
+
+  useEffect(() => {
+    setDoctorReportPage(1);
+  }, [selectedDoctorId, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -101,19 +112,23 @@ export const ReportsPage: React.FC = () => {
       const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
       const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
       const shouldLoadRange = selectedReportType === 'range' && validRange;
-      const [treatmentRows, paymentRows, rangeSummaryValue] = await Promise.all([
+      const [treatmentRows, paymentRows, rangeSummaryValue, doctorSummaryValue] = await Promise.all([
         shouldLoadDaily
           ? collectAllPages(offset => queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
           : shouldLoadDoctor
-            ? collectAllPages(offset => queryTreatments({ dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId, limit: 200, offset }))
+            ? queryTreatments({
+                dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId,
+                limit: doctorReportPageSize, offset: (doctorReportPage - 1) * doctorReportPageSize,
+              }).then(page => page.records)
             : Promise.resolve([]),
         shouldLoadDaily
           ? collectAllPages(offset => queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
-          : shouldLoadDoctor
-            ? collectAllPages(offset => queryPayments({ dateStart: monthlyStart, dateEnd: monthlyEnd, discountDoctorId: selectedDoctorId, limit: 200, offset }))
-            : Promise.resolve([]),
+          : Promise.resolve([]),
         shouldLoadRange
           ? getReportRangeSummary({ rangeStart, rangeEnd })
+          : Promise.resolve(null),
+        shouldLoadDoctor
+          ? getDoctorReportSummary({ doctorId: selectedDoctorId, dateStart: monthlyStart, dateEnd: monthlyEnd })
           : Promise.resolve(null),
       ]);
       if (!active) return;
@@ -125,11 +140,20 @@ export const ReportsPage: React.FC = () => {
         treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
         paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
       });
+      if (doctorSummaryValue) setDoctorReportSummary(doctorSummaryValue);
+      else setDoctorReportSummary({
+        recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+        patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+      });
     })().catch(error => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
         setReportTreatments([]);
         setReportPayments([]);
+        setDoctorReportSummary({
+          recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+          patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+        });
         setRangeSummary({
           appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
           treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
@@ -140,7 +164,8 @@ export const ReportsPage: React.FC = () => {
       if (active) setActivityLoading(false);
     });
     return () => { active = false; };
-  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments, getReportRangeSummary]);
+  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, doctorReportPage,
+    queryTreatments, queryPayments, getDoctorReportSummary, getReportRangeSummary]);
 ;
 
   // Reports are a composition of separately authorized data sources. The
@@ -215,13 +240,13 @@ export const ReportsPage: React.FC = () => {
   // 2. Doctor Performance Data (Section 14.15)
   const currentSelectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
   const doctorTreatments = selectedDoctorId ? reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && t.doctorId === selectedDoctorId && normalizeDate(t.dateJalali).startsWith(selectedMonth)) : [];
-  const docGrossTotal = doctorTreatments.reduce((s, t) => s + t.grossAmount, 0);
-  const docDiscountTotal = doctorTreatments.reduce((s, t) => s + (t.discount || 0), 0);
-  const docNetTotal = doctorTreatments.reduce((s, t) => s + t.netPayable, 0);
-  const docInsShareTotal = doctorTreatments.reduce((s, t) => s + t.insuranceShare, 0);
+  const docGrossTotal = doctorReportSummary.grossTotal;
+  const docDiscountTotal = doctorReportSummary.discountTotal;
+  const docNetTotal = doctorReportSummary.patientShareTotal;
+  const docInsShareTotal = doctorReportSummary.insuranceShareTotal;
   const commissionPercent = currentSelectedDoctor?.doctorCommissionRate ?? DEFAULT_DOCTOR_COMMISSION_RATE;
-  const docCommissionBase = getPatientCommissionBase(reportTreatments, currentSelectedDoctor?.id || '', selectedMonth);
-  const docPaymentDoctorDiscount = reportPayments.filter((payment) => payment.discount > 0 && (payment.discountCategory === 'doctor' || !payment.discountCategory) && payment.discountDoctorId === currentSelectedDoctor?.id && normalizeDate(payment.dateJalali).startsWith(selectedMonth)).reduce((sum, payment) => sum + payment.discount, 0);
+  const docCommissionBase = doctorReportSummary.commissionBase;
+  const docPaymentDoctorDiscount = doctorReportSummary.doctorPaymentDiscount;
   const docCommissionEarnings = Math.max(0, calculateCommissionAccrual(docCommissionBase, commissionPercent) - docPaymentDoctorDiscount);
 
   // 3. Debtors
@@ -279,9 +304,19 @@ export const ReportsPage: React.FC = () => {
           receipt.amount, receipt.amount, '',
         ]));
         break;
-      case 'doctor':
-        addTreatmentRows(doctorTreatments);
+      case 'doctor': {
+        const treatmentRows = await collectAllPages(offset =>
+          queryTreatments({
+            doctorId: selectedDoctorId,
+            dateStart: selectedMonth + '/01',
+            dateEnd: selectedMonth + '/31',
+            limit: 200,
+            offset,
+          })
+        );
+        addTreatmentRows(treatmentRows);
         break;
+      }
       case 'debtors':
         debtorPatients.forEach(patient => rows.push([
           'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
@@ -1083,7 +1118,7 @@ export const ReportsPage: React.FC = () => {
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
                 <span className="text-[#85869A]">تعداد کل درمان‌ها:</span>
                 <div className="text-base font-bold text-[#F4F3F8] mt-1 tabular-nums">
-                  {toPersianDigits(doctorTreatments.length)} خدمت
+                  {toPersianDigits(doctorReportSummary.recordCount)} خدمت
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-[#171821] border border-[#30323E]">
@@ -1117,7 +1152,7 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <h4 className="text-sm font-bold text-[#F4F3F8]">
-                ریز کامل اسناد و درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorTreatments.length)} مورد)
+                ریز درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorReportSummary.recordCount)} مورد)
               </h4>
               <span className="text-xs text-[#85869A]">تفکیک ناخالص، تخفیف، سهم بیمه و ثبت‌کننده</span>
             </div>
@@ -1185,6 +1220,19 @@ export const ReportsPage: React.FC = () => {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(doctorTreatments.length)} مورد در این صفحه از {toPersianDigits(doctorReportSummary.recordCount)} درمان · صفحه {toPersianDigits(doctorReportPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={doctorReportPage <= 1 || activityLoading}
+                  onClick={() => setDoctorReportPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={doctorReportPage * doctorReportPageSize >= doctorReportSummary.recordCount || activityLoading}
+                  onClick={() => setDoctorReportPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
             </div>
           </div>
         </div>
