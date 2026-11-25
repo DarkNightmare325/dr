@@ -62,6 +62,7 @@ export const DashboardPage: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState(todayParts[2]);
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
   const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
+  const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
 
   const [dashboardTreatments, setDashboardTreatments] = useState<import('../types').TreatmentRecord[]>([]);
   const [dashboardTodayPayments, setDashboardTodayPayments] = useState<import('../types').PaymentRecord[]>([]);
@@ -121,7 +122,6 @@ export const DashboardPage: React.FC = () => {
 
   // Live Tehran-local metrics replace the demo values previously shown here.
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
-  const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
   const todayTreatments = dashboardTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
   const todayPayments = dashboardTodayPayments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
