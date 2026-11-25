@@ -157,6 +157,27 @@ function parsePatientChanges(value) {
   return { upsert: data.upsert };
 }
 
+function parseExpenseChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات محدود هزینه‌ها معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 200 ||
+      Object.keys(data).some(key => key !== 'upsert')) {
+    throw new Error('ساختار تغییرات محدود هزینه‌ها معتبر نیست.');
+  }
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 || ids.has(record.id)) {
+      throw new Error('شناسه هزینه در تغییرات محدود معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
+  return { upsert: data.upsert };
+}
+
 function parseInsuranceReceiptChanges(value) {
   let data = value;
   if (typeof value === 'string') {
@@ -751,18 +772,53 @@ class ClinicSqliteStore {
 
   getExpensesByFilter(options = {}) {
     const { limit, offset } = activityPage(options);
-    if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
-      throw new Error('تاریخ شروع و پایان فهرست هزینه‌ها باید مشخص باشند.');
+    const where = [];
+    const params = [];
+    if (options.dateStart !== undefined || options.dateEnd !== undefined) {
+      if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
+        throw new Error('تاریخ شروع و پایان فهرست هزینه‌ها باید با هم مشخص باشند.');
+      }
+      const starts = jalaliDateVariants(options.dateStart);
+      const ends = jalaliDateVariants(options.dateEnd);
+      if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ هزینه‌ها معتبر نیست.');
+      where.push('(' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')');
+      params.push(...starts.flatMap((value, index) => [value, ends[index]]));
     }
-    const starts = jalaliDateVariants(options.dateStart);
-    const ends = jalaliDateVariants(options.dateEnd);
-    if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ هزینه‌ها معتبر نیست.');
-    const clause = ' WHERE (' + starts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')';
-    const params = starts.flatMap((value, index) => [value, ends[index]]);
+    if (options.category !== undefined) {
+      if (typeof options.category !== 'string' || !options.category.trim() || options.category.length > 120) {
+        throw new Error('فیلتر سرفصل هزینه معتبر نیست.');
+      }
+      where.push("json_extract(payload_json, '$.category') = ?");
+      params.push(options.category);
+    }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const direction = options.sort === 'asc' ? 'ASC' : 'DESC';
     const total = this.db.prepare('SELECT COUNT(*) AS total FROM expenses' + clause).get(...params).total;
-    const rows = this.db.prepare('SELECT payload_json FROM expenses' + clause + ' ORDER BY date_jalali ASC, ordinal ASC LIMIT ? OFFSET ?')
-      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    const rows = this.db.prepare(
+      'SELECT payload_json FROM expenses' + clause +
+      ' ORDER BY date_jalali ' + direction + ', ordinal ' + direction + ' LIMIT ? OFFSET ?'
+    ).all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
     return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getRecentExpenses(limit = 200) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error('تعداد هزینه‌های cache شده معتبر نیست.');
+    }
+    return this.db.prepare(
+      'SELECT payload_json FROM expenses ORDER BY date_jalali DESC, ordinal DESC LIMIT ?'
+    ).all(limit).map(row => JSON.parse(row.payload_json));
+  }
+
+  getExpenseAccountingSummary() {
+    const row = this.db.prepare(
+      "SELECT COUNT(*) AS record_count, COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS amount_total FROM expenses"
+    ).get();
+    if (!Number.isSafeInteger(row.record_count) || row.record_count < 0 ||
+        !Number.isSafeInteger(row.amount_total) || row.amount_total < 0) {
+      throw new Error('خلاصه هزینه‌های حسابداری از محدوده عددی امن خارج شده است.');
+    }
+    return { recordCount: row.record_count, totalAmount: row.amount_total };
   }
 
   getInsuranceReceiptsByFilter(options = {}) {
@@ -1649,7 +1705,7 @@ class ClinicSqliteStore {
   }
 
   getClinicRecord(key, id) {
-    if (!['treatments', 'payments', 'installment_plans', 'claims', 'insurance_receipts'].includes(key) ||
+    if (!['treatments', 'payments', 'installment_plans', 'claims', 'insurance_receipts', 'expenses'].includes(key) ||
         typeof id !== 'string' || !id.trim() || id.length > 128) {
       throw new Error('شناسه رکورد برای دریافت اطلاعات معتبر نیست.');
     }
@@ -1987,7 +2043,8 @@ class ClinicSqliteStore {
       key === 'activity_changes' ? parseActivityChanges(value)
         : key === 'patient_changes' ? parsePatientChanges(value)
           : key === 'insurance_receipt_changes' ? parseInsuranceReceiptChanges(value)
-            : parseValue(key, value)]);
+            : key === 'expense_changes' ? parseExpenseChanges(value)
+              : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
@@ -2002,6 +2059,10 @@ class ClinicSqliteStore {
         }
         if (key === 'insurance_receipt_changes') {
           this.writeInsuranceReceiptChanges(data);
+          continue;
+        }
+        if (key === 'expense_changes') {
+          this.writeExpenseChanges(data);
           continue;
         }
         if (COLLECTIONS[key]) {
@@ -2082,6 +2143,30 @@ class ClinicSqliteStore {
       throw new Error('تعداد معرفی‌نامه‌های بیمه از محدوده عددی امن خارج شده است.');
     }
     return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  writeExpenseChanges(changes) {
+    if (!changes || !Array.isArray(changes.upsert) || !changes.upsert.length || changes.upsert.length > 200) {
+      throw new Error('فهرست تغییرات محدود هزینه‌ها معتبر نیست.');
+    }
+    const columns = this.db.pragma('table_info(expenses)').map(column => column.name);
+    if (!columns.includes('record_id')) throw new Error('ساختار جدول هزینه‌ها برای ذخیره محدود معتبر نیست.');
+    const insert = this.db.prepare(INSERT_SQL.expenses);
+    let nextOrdinal = this.db.prepare('SELECT COALESCE(MAX(ordinal), -1) + 1 AS value FROM expenses').get().value;
+    const findExisting = this.db.prepare('SELECT 1 FROM expenses WHERE record_id = ?');
+    for (const expense of changes.upsert) {
+      if (!expense || typeof expense !== 'object' || Array.isArray(expense) ||
+          typeof expense.id !== 'string' || !expense.id.trim() || expense.id.length > 128 ||
+          !Number.isSafeInteger(expense.amount) || expense.amount <= 0 ||
+          typeof expense.dateJalali !== 'string' || !expense.dateJalali.trim()) {
+        throw new Error('اطلاعات هزینه برای ذخیره محدود معتبر نیست.');
+      }
+      if (findExisting.get(expense.id)) {
+        throw new Error('شناسه هزینه قبلاً ثبت شده است؛ هزینه‌های ثبت‌شده قابل بازنویسی نیستند.');
+      }
+      insert.run(expense.id, nextOrdinal++, ...COLLECTIONS.expenses.columns(expense), JSON.stringify(expense));
+    }
+    this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('expenses')").run();
   }
 
   writeInsuranceReceiptChanges(changes) {
