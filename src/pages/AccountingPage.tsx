@@ -39,6 +39,8 @@ export const AccountingPage: React.FC = () => {
     getPatientTreatments,
     getClaimTreatments,
     getPaymentSummary,
+    getEmployeeDiscountTotals,
+    getDoctorPayrollMonthlyTotals,
     expenses,
     addExpense,
     patients,
@@ -98,8 +100,21 @@ export const AccountingPage: React.FC = () => {
   const [patientLedgerLoading, setPatientLedgerLoading] = useState(false);
   const patientLedgerPageSize = 100;
   const [payrollDoctorTreatmentRows, setPayrollDoctorTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
-  const [payrollDoctorPaymentRows, setPayrollDoctorPaymentRows] = useState<import('../types').PaymentRecord[]>([]);
+  const [payrollDoctorTreatmentPage, setPayrollDoctorTreatmentPage] = useState(1);
+  const [payrollDoctorTreatmentTotal, setPayrollDoctorTreatmentTotal] = useState(0);
+  const [payrollDoctorTreatmentHasMore, setPayrollDoctorTreatmentHasMore] = useState(false);
+  const [payrollDoctorMonthlyTotals, setPayrollDoctorMonthlyTotals] = useState<Array<{
+    month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
+    insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
+  }>>([]);
   const [payrollEmployeePaymentRows, setPayrollEmployeePaymentRows] = useState<import('../types').PaymentRecord[]>([]);
+  const [payrollEmployeePaymentPage, setPayrollEmployeePaymentPage] = useState(1);
+  const [payrollEmployeePaymentTotal, setPayrollEmployeePaymentTotal] = useState(0);
+  const [payrollEmployeePaymentHasMore, setPayrollEmployeePaymentHasMore] = useState(false);
+  const [payrollEmployeeMonthlyTotals, setPayrollEmployeeMonthlyTotals] = useState<Array<{
+    employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number;
+  }>>([]);
+  const payrollSourcePageSize = 100;
   const [claimLinkedTreatmentRows, setClaimLinkedTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
   const [isExportingAccounting, setIsExportingAccounting] = useState(false);
 
@@ -184,11 +199,21 @@ export const AccountingPage: React.FC = () => {
   ]);
 
   useEffect(() => {
+    setPayrollDoctorTreatmentPage(1);
+    setPayrollEmployeePaymentPage(1);
+  }, [selectedPayrollStaffId, commissionMonth]);
+
+  useEffect(() => {
     const selectedStaff = staffList.find(person => person.id === selectedPayrollStaffId);
     if (!selectedStaff || activeTab !== 'settlements') {
       setPayrollDoctorTreatmentRows([]);
-      setPayrollDoctorPaymentRows([]);
+      setPayrollDoctorTreatmentTotal(0);
+      setPayrollDoctorTreatmentHasMore(false);
+      setPayrollDoctorMonthlyTotals([]);
       setPayrollEmployeePaymentRows([]);
+      setPayrollEmployeePaymentTotal(0);
+      setPayrollEmployeePaymentHasMore(false);
+      setPayrollEmployeeMonthlyTotals([]);
       return;
     }
     let active = true;
@@ -197,44 +222,61 @@ export const AccountingPage: React.FC = () => {
     const start = toEnglishDigits(selectedStaff.startDateJalali || '').slice(0, 10);
     const dateStart = /^\d{4}\/\d{2}\/\d{2}$/.test(start) ? start : monthStart;
     const isDoctor = selectedStaff.role === 'doctor';
-    const tasks: [
-      Promise<import('../types').TreatmentRecord[]>,
-      Promise<import('../types').PaymentRecord[]>,
-      Promise<import('../types').PaymentRecord[]>,
-    ] = [
+    const tasks = Promise.all([
       isDoctor
-        ? collectPages(offset => queryTreatments({
-            doctorId: selectedStaff.id, dateStart, dateEnd: monthEnd, limit: 200, offset,
-          }))
-        : Promise.resolve([]),
+        ? getDoctorPayrollMonthlyTotals(selectedStaff.id, { dateStart, dateEnd: monthEnd })
+        : Promise.resolve([] as Array<{
+            month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number;
+            insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number;
+          }>),
       isDoctor
-        ? collectPages(offset => queryPayments({
-            discountDoctorId: selectedStaff.id, discountCategory: 'doctor',
-            dateStart: monthStart, dateEnd: monthEnd, limit: 200, offset,
-          }))
-        : Promise.resolve([]),
+        ? queryTreatments({
+            doctorId: selectedStaff.id, dateStart: monthStart, dateEnd: monthEnd,
+            limit: payrollSourcePageSize, offset: (payrollDoctorTreatmentPage - 1) * payrollSourcePageSize,
+          })
+        : Promise.resolve({ records: [] as import('../types').TreatmentRecord[], total: 0, hasMore: false }),
       !isDoctor
-        ? collectPages(offset => queryPayments({
+        ? getEmployeeDiscountTotals({ monthStart: dateStart, monthEnd })
+        : Promise.resolve([] as Array<{
+            employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number;
+          }>),
+      !isDoctor
+        ? queryPayments({
             discountEmployeeId: selectedStaff.id, discountCategory: 'employee',
-            dateStart, dateEnd: monthEnd, limit: 200, offset,
-          }))
-        : Promise.resolve([]),
-    ];
-    Promise.all(tasks).then(([doctorTreatments, doctorPayments, employeePayments]) => {
+            dateStart: monthStart, dateEnd: monthEnd,
+            limit: payrollSourcePageSize, offset: (payrollEmployeePaymentPage - 1) * payrollSourcePageSize,
+          })
+        : Promise.resolve({ records: [] as import('../types').PaymentRecord[], total: 0, hasMore: false }),
+    ]);
+    tasks.then(([doctorTotals, doctorTreatmentPage, employeeTotals, employeePaymentPage]) => {
       if (!active) return;
-      setPayrollDoctorTreatmentRows(doctorTreatments);
-      setPayrollDoctorPaymentRows(doctorPayments);
-      setPayrollEmployeePaymentRows(employeePayments);
+      setPayrollDoctorMonthlyTotals(doctorTotals);
+      setPayrollDoctorTreatmentRows(doctorTreatmentPage.records);
+      setPayrollDoctorTreatmentTotal(doctorTreatmentPage.total);
+      setPayrollDoctorTreatmentHasMore(doctorTreatmentPage.hasMore);
+      setPayrollEmployeeMonthlyTotals(employeeTotals);
+      setPayrollEmployeePaymentRows(employeePaymentPage.records);
+      setPayrollEmployeePaymentTotal(employeePaymentPage.total);
+      setPayrollEmployeePaymentHasMore(employeePaymentPage.hasMore);
     }).catch(error => {
-      console.error('Could not load selected staff payroll source records:', error);
+      console.error('Could not load selected staff payroll summaries:', error);
       if (active) {
+        setPayrollDoctorMonthlyTotals([]);
         setPayrollDoctorTreatmentRows([]);
-        setPayrollDoctorPaymentRows([]);
+        setPayrollDoctorTreatmentTotal(0);
+        setPayrollDoctorTreatmentHasMore(false);
+        setPayrollEmployeeMonthlyTotals([]);
         setPayrollEmployeePaymentRows([]);
+        setPayrollEmployeePaymentTotal(0);
+        setPayrollEmployeePaymentHasMore(false);
       }
     });
     return () => { active = false; };
-  }, [activeTab, selectedPayrollStaffId, commissionMonth, staffList, queryTreatments, queryPayments]);
+  }, [
+    activeTab, selectedPayrollStaffId, commissionMonth, staffList,
+    payrollDoctorTreatmentPage, payrollEmployeePaymentPage,
+    getDoctorPayrollMonthlyTotals, getEmployeeDiscountTotals, queryTreatments, queryPayments,
+  ]);
 
   useEffect(() => {
     if (activeTab !== 'claims' || !claims.length || !canViewInsuranceClaims) {
