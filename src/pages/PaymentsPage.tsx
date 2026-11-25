@@ -170,6 +170,24 @@ export const PaymentsPage: React.FC = () => {
     }
   };
 
+  const rememberInstallmentReceipt = (receipt: PaymentRecord) => {
+    setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+    if (receipt.installmentPaymentKind !== 'installment' || !receipt.installmentPlanId || !receipt.installmentId) return;
+    const key = receipt.installmentPlanId + ':' + receipt.installmentId;
+    setInstallmentReceiptLookup(previous => {
+      const current = previous[key];
+      if (!current?.loaded) return previous;
+      return {
+        ...previous,
+        [key]: {
+          ...current,
+          total: current.total + 1,
+          loadedCount: current.loadedCount + 1,
+        },
+      };
+    });
+  };
+
   const canEditPayments = hasPermission(currentUser, 'edit_payments');
   const canRecordRestrictedInstallments = canRecordInstallmentAccess(currentUser);
   const canManageInstallments = hasInstallmentManagement(currentUser);
@@ -477,6 +495,21 @@ export const PaymentsPage: React.FC = () => {
       return;
     }
     setInstallmentReceiptRows(previous => previous.filter(item => item.id !== payment.id));
+    if (isInstallment && payment.installmentPlanId && payment.installmentId) {
+      const key = payment.installmentPlanId + ':' + payment.installmentId;
+      setInstallmentReceiptLookup(previous => {
+        const current = previous[key];
+        if (!current?.loaded) return previous;
+        return {
+          ...previous,
+          [key]: {
+            ...current,
+            total: Math.max(0, current.total - 1),
+            loadedCount: Math.max(0, current.loadedCount - 1),
+          },
+        };
+      });
+    }
     removeLatestClinicPayment(payment.id);
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
@@ -505,7 +538,7 @@ export const PaymentsPage: React.FC = () => {
     if (organizationDuePaymentMethod === 'cash') {
       return payInstallment(item.planId, item.installmentId, item.remaining, 'cash', undefined, undefined, (receipt) => {
         addLatestClinicPayment(receipt);
-        setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+        rememberInstallmentReceipt(receipt);
       });
     }
     const channel = organizationDuePaymentMethod === 'bank'
@@ -523,7 +556,7 @@ export const PaymentsPage: React.FC = () => {
     }
     return payInstallment(item.planId, item.installmentId, item.remaining, 'card', channel, organizationDueTrackingNumber.trim(), (receipt) => {
       addLatestClinicPayment(receipt);
-      setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]);
+      rememberInstallmentReceipt(receipt);
     });
   };
 
@@ -544,7 +577,11 @@ export const PaymentsPage: React.FC = () => {
       alert('شماره پیگیری کارتخوان برای پرداخت قسط الزامی است.');
       return;
     }
-    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => { addLatestClinicPayment(receipt); setPrintedReceipt(receipt); setInstallmentReceiptRows(previous => [receipt, ...previous.filter(item => item.id !== receipt.id)]); });
+    const success = payInstallment(planId, installmentId, amount, selectedMethod, selectedChannel, selectedTracking, (receipt) => {
+      addLatestClinicPayment(receipt);
+      setPrintedReceipt(receipt);
+      rememberInstallmentReceipt(receipt);
+    });
     if (!success) {
       alert('پرداخت قسط انجام نشد؛ روز کاری ممکن است بسته باشد یا اطلاعات پرداخت معتبر نباشد.');
       return;
