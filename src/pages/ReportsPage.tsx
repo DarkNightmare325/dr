@@ -35,6 +35,7 @@ export const ReportsPage: React.FC = () => {
     appointments,
     queryTreatments,
     queryPayments,
+    queryReportDebtors,
     queryReportAppointments,
     queryReportExpenses,
     queryReportInsuranceReceipts,
@@ -42,7 +43,6 @@ export const ReportsPage: React.FC = () => {
     getReportRangeSummary,
     expenses,
     staffList,
-    patients,
     claims,
     organizationInstallmentDues,
     doctorCommissionPayments,
@@ -102,6 +102,12 @@ export const ReportsPage: React.FC = () => {
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
     paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
+  const [debtorPatients, setDebtorPatients] = useState<import('../types').Patient[]>([]);
+  const [debtorReportTotal, setDebtorReportTotal] = useState(0);
+  const [debtorBalanceTotal, setDebtorBalanceTotal] = useState(0);
+  const [debtorReportPage, setDebtorReportPage] = useState(1);
+  const debtorReportPageSize = 100;
+  const [debtorReportHasMore, setDebtorReportHasMore] = useState(false);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState(false);
 
@@ -117,6 +123,10 @@ export const ReportsPage: React.FC = () => {
   }, [reportDate]);
 
   useEffect(() => {
+    setDebtorReportPage(1);
+  }, [selectedReportType]);
+
+  useEffect(() => {
     let active = true;
     setActivityLoading(true);
     setActivityError(false);
@@ -130,7 +140,7 @@ export const ReportsPage: React.FC = () => {
       const shouldLoadRange = selectedReportType === 'range' && validRange;
       const [
         appointmentPageResult, expensePageResult, treatmentPageResult, paymentPageResult,
-        rangeSummaryValue, doctorSummaryValue, dailySummaryValue,
+        rangeSummaryValue, doctorSummaryValue, dailySummaryValue, debtorPageResult,
       ] = await Promise.all([
         shouldLoadDaily
           ? queryReportAppointments({
@@ -170,6 +180,12 @@ export const ReportsPage: React.FC = () => {
         shouldLoadDaily
           ? getReportRangeSummary({ rangeStart: reportDate, rangeEnd: reportDate })
           : Promise.resolve(null),
+        selectedReportType === 'debtors'
+          ? queryReportDebtors({
+              limit: debtorReportPageSize,
+              offset: (debtorReportPage - 1) * debtorReportPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').Patient[], total: 0, balanceTotal: 0, hasMore: false }),
       ]);
       if (!active) return;
       setDailyAppointments(appointmentPageResult.records);
@@ -201,6 +217,10 @@ export const ReportsPage: React.FC = () => {
         recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
         patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
       });
+      setDebtorPatients(debtorPageResult.records);
+      setDebtorReportTotal(debtorPageResult.total);
+      setDebtorBalanceTotal(debtorPageResult.balanceTotal);
+      setDebtorReportHasMore(selectedReportType === 'debtors' && debtorPageResult.hasMore);
     })().catch(error => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
@@ -231,6 +251,10 @@ export const ReportsPage: React.FC = () => {
           treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
           paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
         });
+        setDebtorPatients([]);
+        setDebtorReportTotal(0);
+        setDebtorBalanceTotal(0);
+        setDebtorReportHasMore(false);
       }
     }).finally(() => {
       if (active) setActivityLoading(false);
@@ -238,8 +262,8 @@ export const ReportsPage: React.FC = () => {
     return () => { active = false; };
   }, [
     selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, doctorReportPage,
-    dailyAppointmentPage, dailyExpensePage, dailyTreatmentPage, dailyPaymentPage,
-    queryReportAppointments, queryReportExpenses, queryTreatments, queryPayments,
+    dailyAppointmentPage, dailyExpensePage, dailyTreatmentPage, dailyPaymentPage, debtorReportPage,
+    queryReportDebtors, queryReportAppointments, queryReportExpenses, queryTreatments, queryPayments,
     getDoctorReportSummary, getReportRangeSummary,
   ]);
 ;
@@ -328,7 +352,6 @@ export const ReportsPage: React.FC = () => {
 
   // 3. Debtors
   const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
-  const debtorPatients = canViewPatientBalances ? patients.filter((p) => p.balance > 0) : [];
   const canViewReports = hasPermission(currentUser, 'view_reports');
   const canPrintReports = hasPermission(currentUser, 'print_documents') && canViewReports && hasPermission(currentUser, 'print_reports');
   const canExportReports = canViewReports && hasPermission(currentUser, 'export_reports');
@@ -465,12 +488,21 @@ export const ReportsPage: React.FC = () => {
         addTreatmentRows(treatmentRows);
         break;
       }
-      case 'debtors':
-        debtorPatients.forEach(patient => rows.push([
-          'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
-          patient.mobile || '', patient.balance, '', patient.balance,
-        ]));
+      case 'debtors': {
+        let offset = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await queryReportDebtors({ limit: 200, offset });
+          page.records.forEach(patient => rows.push([
+            'بدهی بیمار', '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
+            patient.mobile || '', patient.balance, '', patient.balance,
+          ]));
+          offset += page.records.length;
+          hasMore = page.hasMore;
+          if (page.records.length === 0) break;
+        }
         break;
+      }
       case 'claims':
         claims.forEach(claim => rows.push([
           'مطالبه بیمه', claim.submissionDateJalali || claim.decisionDateJalali || claim.closedAtJalali || '', claim.fileNumber, claim.patientName,
@@ -597,7 +629,7 @@ export const ReportsPage: React.FC = () => {
             selectedReportType === 'debtors' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          <span>صورت بیماران بدهکار ({toPersianDigits(debtorPatients.length)})</span>
+          <span>صورت بیماران بدهکار ({toPersianDigits(debtorReportTotal)})</span>
         </button>
         <button
           onClick={() => setSelectedReportType('claims')}
@@ -1455,12 +1487,12 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[#30323E]">
             <h4 className="text-sm font-bold text-[#EF5B6B]">
-              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorPatients.length)} پرونده)
+              لیست تفصیلی بیماران دارای مانده بدهی ({toPersianDigits(debtorReportTotal)} پرونده)
             </h4>
             <span className="text-xs text-[#85869A]">
               مجموع کل مطالبات از بیماران:{' '}
               <strong className="text-[#EF5B6B] tabular-nums">
-                {formatRial(debtorPatients.reduce((s, p) => s + p.balance, 0))} ریال
+                {formatRial(debtorBalanceTotal)} ریال
               </strong>
             </span>
           </div>
@@ -1488,8 +1520,24 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 font-bold text-[#EF5B6B] tabular-nums text-sm">{formatRial(p.balance)} ریال</td>
                   </tr>
                 ))}
+                {debtorPatients.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">{activityLoading ? 'در حال دریافت فهرست بدهکاران...' : 'پرونده بدهکار پیدا نشد.'}</td></tr>}
               </tbody>
             </table>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(debtorPatients.length)} پرونده در این صفحه از {toPersianDigits(debtorReportTotal)} · صفحه {toPersianDigits(debtorReportPage)}
+              {activityLoading ? ' · در حال دریافت...' : ''}
+              {activityError ? ' · خطا در دریافت اطلاعات' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={debtorReportPage <= 1 || activityLoading}
+                onClick={() => setDebtorReportPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!debtorReportHasMore || activityLoading}
+                onClick={() => setDebtorReportPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+            </div>
           </div>
         </div>
       )}
