@@ -8,7 +8,7 @@ const COLLECTIONS = Object.freeze({
     intOrNull(r.fileNumber), digits(r.nationalId),
     normalizePatientSearchText(r.firstName), normalizePatientSearchText(r.lastName),
     normalizePatientSearchText(String(r.firstName || '') + ' ' + String(r.lastName || '')),
-    digits(r.mobile), digits(r.phone),
+    normalizePatientPhone(r.mobile), normalizePatientPhone(r.phone),
   ] },
   appointments: { table: 'appointments', columns: r => [intOrNull(r.fileNumber), r.doctorId ?? null, r.dateJalali ?? null, r.time ?? null, r.status ?? null] },
   treatments: { table: 'treatments', columns: r => [intOrNull(r.fileNumber), r.insurerId ?? null, r.dateJalali ?? null] },
@@ -53,6 +53,9 @@ function digits(value) {
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   return s || null;
+}
+function normalizePatientPhone(value) {
+  return (digits(value) || '').replace(/\\D/g, '');
 }
 function normalizePatientSearchText(value) {
   return String(value ?? '')
@@ -367,8 +370,8 @@ function applySchemaV16(db) {
       normalizePatientSearchText(patient.firstName),
       normalizePatientSearchText(patient.lastName),
       normalizePatientSearchText(String(patient.firstName || '') + ' ' + String(patient.lastName || '')),
-      digits(patient.mobile),
-      digits(patient.phone),
+      normalizePatientPhone(patient.mobile),
+      normalizePatientPhone(patient.phone),
       row.record_id,
     );
   }
@@ -1351,7 +1354,7 @@ class ClinicSqliteStore {
     }
 
     const search = [];
-    const queryDigits = digits(rawQuery) || '';
+    const queryDigits = (digits(rawQuery) || '').replace(/\\D/g, '');
     const normalized = normalizePatientSearchText(rawQuery);
     if (rawQuery) {
       if (/^\d+$/.test(queryDigits)) {
