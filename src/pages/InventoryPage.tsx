@@ -174,21 +174,53 @@ export const InventoryPage: React.FC = () => {
     alert('کالا غیرفعال شد و سوابق کاردکس آن حفظ شد.');
   };
 
-  const downloadCurrentCsv = () => {
-    const rows = activeTab === 'transactions'
-      ? [['تاریخ', 'نام کالا', 'نوع گردش', 'تعداد', 'شرح', 'ثبت‌کننده'], ...displayedTransactions.map(tx => [
-          tx.dateJalali, tx.itemName, tx.type === 'in' ? 'ورود' : 'خروج', tx.quantity, tx.description, tx.createdBy,
-        ])]
-      : [['نام کالا', 'دسته‌بندی', 'موجودی', 'حد هشدار', 'واحد', 'وضعیت'], ...displayedItems.map(item => [
-          item.name, item.categoryLabel, item.quantity, item.alertThreshold, item.unit, item.status,
-        ])];
-    const blob = new Blob([createInventoryCsv(rows)], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = activeTab === 'transactions' ? 'inventory-transactions.csv' : 'inventory-items.csv';
-    document.body.appendChild(anchor); anchor.click(); anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  const downloadCurrentCsv = async () => {
+    try {
+      let rows: unknown[][];
+      if (activeTab === 'transactions') {
+        const transactionCsvRows: unknown[][] = [
+          ['تاریخ', 'نام کالا', 'نوع گردش', 'تعداد', 'شرح', 'ثبت‌کننده'],
+        ];
+        let cursor: number | null = null;
+        let hasMore = true;
+        while (hasMore) {
+          const page = await queryInventoryTransactions({
+            query: transactionSearch,
+            type: transactionTypeFilter,
+            sort: transactionSort,
+            limit: 200,
+            cursor,
+          });
+          transactionCsvRows.push(...page.records.map(tx => [
+            tx.dateJalali, tx.itemName, tx.type === 'in' ? 'ورود' : 'خروج',
+            tx.quantity, tx.description, tx.createdBy,
+          ]));
+          if (!page.records.length) break;
+          if (page.nextCursor === cursor && page.hasMore) {
+            throw new Error('صفحه‌بندی خروجی گردش انبار متوقف شد.');
+          }
+          cursor = page.nextCursor;
+          hasMore = page.hasMore;
+        }
+        rows = transactionCsvRows;
+      } else {
+        rows = [
+          ['نام کالا', 'دسته‌بندی', 'موجودی', 'حد هشدار', 'واحد', 'وضعیت'],
+          ...displayedItems.map(item => [
+            item.name, item.categoryLabel, item.quantity, item.alertThreshold, item.unit, item.status,
+          ]),
+        ];
+      }
+      const blob = new Blob([createInventoryCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = activeTab === 'transactions' ? 'inventory-transactions.csv' : 'inventory-items.csv';
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'ساخت خروجی انبار ناموفق بود.');
+    }
   };
 
   const handleCreateItemSubmit = (e: React.FormEvent) => {
