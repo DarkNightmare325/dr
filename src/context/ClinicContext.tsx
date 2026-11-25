@@ -179,6 +179,8 @@ interface ClinicContextType {
     appointmentCount: number;
     treatmentCount: number;
     paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
     insuranceReceiptCount: number;
     treatmentGross: number;
     treatmentPatientShare: number;
@@ -340,6 +342,8 @@ declare global {
     appointmentCount: number;
     treatmentCount: number;
     paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
     insuranceReceiptCount: number;
     treatmentGross: number;
     treatmentPatientShare: number;
@@ -4415,6 +4419,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     appointmentCount: number;
     treatmentCount: number;
     paymentCount: number;
+    realPaymentCount: number;
+    discountPaymentCount: number;
     insuranceReceiptCount: number;
     treatmentGross: number;
     treatmentPatientShare: number;
@@ -4461,6 +4467,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       appointmentCount: appointments.filter(record => within(record.dateJalali)).length,
       treatmentCount: visibleTreatments.length,
       paymentCount: visiblePayments.length,
+      realPaymentCount: visiblePayments.filter(record => !record.isFullDiscountZeroReceipt && record.netAmount > 0).length,
+      discountPaymentCount: visiblePayments.filter(record => record.isFullDiscountZeroReceipt || record.discount > 0).length,
       insuranceReceiptCount: visibleReceipts.length,
       treatmentGross: safeSum(visibleTreatments.map(record => record.grossAmount)),
       treatmentPatientShare: safeSum(visibleTreatments.map(record => record.netPayable)),
