@@ -968,7 +968,10 @@ class ClinicSqliteStore {
         "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER)), 0) AS gross_total,",
         "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
         "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.insuranceShare'), 0) AS INTEGER)), 0) AS insurance_share_total,",
-        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.netPayable'), 0) AS INTEGER)), 0) AS patient_share_total",
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.netPayable'), 0) AS INTEGER)), 0) AS patient_share_total,",
+        "COALESCE(SUM(CASE WHEN COALESCE(json_extract(payload_json, '$.isInsuranceOnly'), 0) = 1 THEN 0",
+        "WHEN COALESCE(json_extract(payload_json, '$.isFullDiscount'), 0) = 1 THEN CAST(COALESCE(json_extract(payload_json, '$.grossAmount'), 0) AS INTEGER)",
+        "ELSE MAX(0, CAST(COALESCE(json_extract(payload_json, '$.patientShare'), 0) AS INTEGER) - CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)) END), 0) AS commission_base",
         'FROM treatments WHERE ' + filters.join(' AND '),
       ].join(' ')
     ).get(doctorId, ...starts.flatMap((value, index) => [value, ends[index]]));
@@ -979,7 +982,21 @@ class ClinicSqliteStore {
       discountTotal: row.discount_total,
       insuranceShareTotal: row.insurance_share_total,
       patientShareTotal: row.patient_share_total,
+      commissionBase: row.commission_base,
+      doctorPaymentDiscount: 0,
     };
+    if (options.includePayments !== false) {
+      const paymentStarts = jalaliDateVariants(start);
+      const paymentEnds = jalaliDateVariants(end);
+      const paymentRange = '(' + paymentStarts.map(() => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ') + ')';
+      const payment = this.db.prepare(
+        "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total " +
+        "FROM payments WHERE json_extract(payload_json, '$.discountDoctorId') = ? " +
+        "AND (json_extract(payload_json, '$.discountCategory') = 'doctor' OR json_extract(payload_json, '$.discountCategory') IS NULL) " +
+        "AND " + paymentRange
+      ).get(doctorId, ...paymentStarts.flatMap((value, index) => [value, paymentEnds[index]]));
+      result.doctorPaymentDiscount = payment.discount_total;
+    }
     if (!Object.values(result).every(value => Number.isSafeInteger(value) && value >= 0)) {
       throw new Error('خلاصه عملکرد پزشک از محدوده عددی امن خارج شده است.');
     }
