@@ -963,6 +963,27 @@ test('patient_changes upserts only submitted patient rows and never deletes omit
 });
 
 
+test('patient creation metadata checks duplicate national IDs and allocates next file number with optional exclusion', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [
+      patient('p-1', 1, '0012345678'),
+      patient('p-2', 4, '0098765432'),
+    ],
+  });
+  assert.deepEqual(f.store.getPatientCreationMetadata('۰۰۱۲۳۴۵۶۷۸'), {
+    duplicateNationalId: true, nextFileNumber: 5,
+  });
+  assert.deepEqual(f.store.getPatientCreationMetadata('۰۰۱۲۳۴۵۶۷۸', 'p-1'), {
+    duplicateNationalId: false, nextFileNumber: 5,
+  });
+  assert.deepEqual(f.store.getPatientCreationMetadata('۰۰۱۲۳۴۵۶۷۸', 'p-2'), {
+    duplicateNationalId: true, nextFileNumber: 5,
+  });
+  assert.throws(() => f.store.getPatientCreationMetadata('123'), /کد ملی/);
+});
+
 test('patient directory search and pagination use normalized indexed columns', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
