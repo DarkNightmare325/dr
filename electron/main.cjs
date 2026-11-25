@@ -1253,7 +1253,7 @@ ipcMain.handle('clinic-accounting:get-existing-expense-ids', (event, ids = []) =
   try {
     const { store, session } = requireStorage(event);
     if (!hasKeyPermission(session, 'expenses', 'write')) {
-      return { ok: true, value: [] };
+      return { ok: false, error: 'مجوز بررسی و مهاجرت هزینه‌های قدیمی وجود ندارد.' };
     }
     return { ok: true, value: store.getExistingExpenseIds(ids) };
   } catch (error) {
