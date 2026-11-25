@@ -81,6 +81,7 @@ export const ReportsPage: React.FC = () => {
   const [doctorReportPage, setDoctorReportPage] = useState(1);
   const doctorReportPageSize = 100;
   const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState(false);
 
   useEffect(() => {
     setDoctorReportPage(1);
@@ -104,6 +105,7 @@ export const ReportsPage: React.FC = () => {
       return rows;
     };
     setActivityLoading(true);
+    setActivityError(false);
     (async () => {
       const monthlyStart = selectedMonth + '/01';
       const monthlyEnd = selectedMonth + '/31';
@@ -148,6 +150,7 @@ export const ReportsPage: React.FC = () => {
     })().catch(error => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
+        setActivityError(true);
         setReportTreatments([]);
         setReportPayments([]);
         setDoctorReportSummary({
@@ -1157,6 +1160,7 @@ export const ReportsPage: React.FC = () => {
 
           {/* Full Doctor Treatments Breakdown (Section 14.15) */}
           <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-5 space-y-3">
+            {activityError && <p role="alert" className="rounded-lg border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#F4B3BA]">دریافت گزارش انجام نشد؛ ارقام این صفحه قابل اتکا نیستند. پس از بررسی اتصال دیتابیس دوباره تلاش کنید.</p>}
             <div className="flex items-center justify-between pb-2 border-b border-[#30323E]">
               <h4 className="text-sm font-bold text-[#F4F3F8]">
                 ریز درمان‌های دندان‌پزشک معالج ({toPersianDigits(doctorReportSummary.recordCount)} مورد)
