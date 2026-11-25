@@ -929,7 +929,7 @@ test('new claim paired with an activity patch validates only the linked treatmen
     doctorId: 'doctor-1', doctorName: 'دکتر', grossAmount: 1000, discount: 0,
     netPayable: 200, patientShare: 200, insuranceShare: 800, serviceRole: 'performed',
     insurerId: 'insurer-1', insuranceName: 'بیمه', referralLetterId: 'ref-1',
-    insuranceClaimServiceName: 'درمان بیمه‌ای', insuranceClaimBaseAmount: 800,
+    insuranceClaimServiceCode: 'S-1', insuranceClaimServiceName: 'درمان بیمه‌ای', insuranceClaimBaseAmount: 800,
     createdBy: 'مدیر', createdAtJalali: today + ' - 10:00',
   };
   const billing = {
@@ -956,7 +956,7 @@ test('new claim paired with an activity patch validates only the linked treatmen
   });
   const result = handler({ sender: { id: 105 } }, {
     activity_changes: {
-      treatments: { upsert: [performed, billing], deleteIds: [] },
+      treatments: { upsert: [billing, performed], deleteIds: [] },
     },
     claims: [claim],
     patients: [{ id: 'p-12', fileNumber: 12, firstName: 'A', lastName: 'B', balance: 200, isActive: true }],
