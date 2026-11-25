@@ -136,6 +136,24 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     }
     return { value: result.value, total: result.total, hasMore: result.hasMore === true };
   },
+  queryExpenses: async (request = {}) => {
+    const result = await ipcRenderer.invoke('clinic-accounting:query-expenses', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه هزینه‌ها ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
+  getExpenseAccountingSummary: async () => {
+    const result = await ipcRenderer.invoke('clinic-accounting:get-expense-summary');
+    const value = result?.value;
+    if (!result || !result.ok || !value ||
+        !Number.isSafeInteger(value.recordCount) || value.recordCount < 0 ||
+        !Number.isSafeInteger(value.totalAmount) || value.totalAmount < 0) {
+      throw new Error(result?.error || 'دریافت خلاصه هزینه‌های حسابداری ناموفق بود.');
+    }
+    return value;
+  },
   queryReportExpenses: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:query-expenses', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||
