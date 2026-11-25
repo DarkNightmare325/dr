@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 23;
+const SCHEMA_VERSION = 24;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -528,6 +528,17 @@ function applySchemaV23(db) {
   ].join(';'));
 }
 
+function applySchemaV24(db) {
+  // Keep directory and append-only ledger reads in ordinal order without a full-table sort.
+  db.exec([
+    'CREATE INDEX IF NOT EXISTS idx_patients_ordinal ON patients(ordinal ASC)',
+    'CREATE INDEX IF NOT EXISTS idx_claims_ordinal ON claims(ordinal ASC)',
+    'CREATE INDEX IF NOT EXISTS idx_installment_plans_ordinal ON installment_plans(ordinal ASC)',
+    'CREATE INDEX IF NOT EXISTS idx_inventory_tx_ordinal ON inventory_tx(ordinal ASC)',
+    'CREATE INDEX IF NOT EXISTS idx_expenses_ordinal ON expenses(ordinal ASC)',
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -552,6 +563,7 @@ const MIGRATIONS = Object.freeze([
   { version: 21, up: applySchemaV21 },
   { version: 22, up: applySchemaV22 },
   { version: 23, up: applySchemaV23 },
+  { version: 24, up: applySchemaV24 },
 ]);
 
 function createSchema(db) {
