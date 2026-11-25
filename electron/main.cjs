@@ -1169,6 +1169,32 @@ ipcMain.handle('clinic-reports:query-insurance-receipts', (event, request = {}) 
 });
 
 
+ipcMain.handle('clinic-reports:query-debtors', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    if ((!manager && (!permissions.has('view_reports') || !permissions.has('view_financial_balance'))) ||
+        !hasKeyPermission(session, 'patients', 'read')) {
+      return { ok: true, value: '[]', total: 0, balanceTotal: 0, hasMore: false };
+    }
+    const page = store.getDebtorPatients({
+      limit: request.limit,
+      offset: request.offset,
+    });
+    return {
+      ok: true,
+      value: sanitizePatientList(JSON.stringify(page.rows), session, null, getCurrentJalaliDateTehran()),
+      total: page.total,
+      balanceTotal: page.balanceTotal,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:get-doctor-summary', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
