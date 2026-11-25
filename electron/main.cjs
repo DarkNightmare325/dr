@@ -741,6 +741,32 @@ ipcMain.handle('clinic-accounting:get-payment-summary', (event) => {
   }
 });
 
+ipcMain.handle('clinic-dashboard:get-financial-summary', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const isManager = session.role === 'manager';
+    const canViewAccounting = isManager || permissions.has('view_accounting');
+    const canViewPatientBalances = isManager || permissions.has('view_financial_balance');
+    const canReadAllFinancialSources = canViewAccounting &&
+      hasKeyPermission(session, 'payments', 'read') &&
+      hasKeyPermission(session, 'insurance_receipts', 'read') &&
+      hasKeyPermission(session, 'expenses', 'read');
+    return {
+      ok: true,
+      value: store.getDashboardFinancialSummary(
+        request.todayJalali, request.monthStart, request.monthEnd,
+        {
+          includeFinancials: canReadAllFinancialSources,
+          includeDebt: canViewPatientBalances && hasKeyPermission(session, 'patients', 'read'),
+        },
+      ),
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
   try {
     const { store, session } = requireStorage(event);
