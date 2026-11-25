@@ -136,6 +136,14 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     }
     return { value: result.value, total: result.total, hasMore: result.hasMore === true };
   },
+  getExistingExpenseIds: async (ids) => {
+    const result = await ipcRenderer.invoke('clinic-accounting:get-existing-expense-ids', ids);
+    if (!result || !result.ok || !Array.isArray(result.value) ||
+        !result.value.every(id => typeof id === 'string')) {
+      throw new Error(result?.error || 'بررسی شناسه‌های هزینه‌های قدیمی ناموفق بود.');
+    }
+    return result.value;
+  },
   queryExpenses: async (request = {}) => {
     const result = await ipcRenderer.invoke('clinic-accounting:query-expenses', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||
