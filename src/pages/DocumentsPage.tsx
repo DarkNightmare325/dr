@@ -23,10 +23,11 @@ import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 export const DocumentsPage: React.FC = () => {
   const {
     activePatient, setActivePatient, activeReferralLetterId, queryPatients, getPatientByFileNumber,
-    getPatientTreatments, clinicIdentity, claims, appointments, insurers, currentUser,
+    getPatientTreatments, queryAppointments, clinicIdentity, claims, insurers, currentUser,
   } = useClinic();
 
   const [patientTreatmentRows, setPatientTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
+  const [patientAppointments, setPatientAppointments] = useState<import('../types').Appointment[]>([]);
   const [insurancePrintPatients, setInsurancePrintPatients] = useState<import('../types').Patient[]>([]);
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
@@ -62,6 +63,31 @@ export const DocumentsPage: React.FC = () => {
   const canViewInsuranceReport = canViewDocumentTemplate(currentUser, 'insurance_list');
   const canViewOfficialInsurance = canViewDocumentTemplate(currentUser, 'insurance_report_form');
   const canViewAppointment = canViewDocumentTemplate(currentUser, 'appointment_card');
+
+  // Appointment cards query only the selected patient's future appointments, never the full clinic schedule.
+  const appointmentQueryStartDate = toEnglishDigits(getCurrentJalaliDate());
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || selectedTemplate !== 'appointment_card' || !canViewAppointment) {
+      setPatientAppointments([]);
+      return;
+    }
+    let active = true;
+    queryAppointments({
+      dateStart: appointmentQueryStartDate,
+      dateEnd: '1499/12/29',
+      fileNumber,
+      excludeNonActionable: true,
+      limit: 50,
+      offset: 0,
+    }).then(page => {
+      if (active) setPatientAppointments(page.records);
+    }).catch(error => {
+      console.error('Could not load the selected patient future appointments:', error);
+      if (active) setPatientAppointments([]);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, selectedTemplate, canViewAppointment, appointmentQueryStartDate, queryAppointments]);
   const canViewAnyPatientDocument = canViewTreatmentSheet || canViewOfficialInsurance || canViewAppointment;
   const canViewAnyDocument = canViewAnyPatientDocument || canViewInsuranceReport;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
@@ -175,9 +201,6 @@ export const DocumentsPage: React.FC = () => {
     (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
   );
 
-  const patientAppointments = activePatient
-    ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber)
-    : [];
   const todayKey = toEnglishDigits(getCurrentJalaliDate());
   const nextPatientAppointment = [...patientAppointments]
     .filter((appointment) =>
