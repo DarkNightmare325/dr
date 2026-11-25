@@ -85,6 +85,7 @@ export const PatientsPage: React.FC = () => {
   const [patientPaymentRows, setPatientPaymentRows] = useState<PaymentRecord[]>([]);
   const [patientTreatmentPage, setPatientTreatmentPage] = useState(1);
   const [patientPaymentPage, setPatientPaymentPage] = useState(1);
+  const [patientActivityRefresh, setPatientActivityRefresh] = useState(0);
   const [patientTreatmentTotal, setPatientTreatmentTotal] = useState(0);
   const [patientPaymentTotal, setPatientPaymentTotal] = useState(0);
   const [patientTreatmentHasMore, setPatientTreatmentHasMore] = useState(false);
@@ -129,7 +130,7 @@ export const PatientsPage: React.FC = () => {
       if (active) setPatientTreatmentLoading(false);
     });
     return () => { active = false; };
-  }, [activePatient?.fileNumber, activeTab, patientTreatmentPage, getPatientTreatments]);
+  }, [activePatient?.fileNumber, activeTab, patientTreatmentPage, patientActivityRefresh, getPatientTreatments]);
 
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
@@ -161,7 +162,7 @@ export const PatientsPage: React.FC = () => {
       if (active) setPatientPaymentLoading(false);
     });
     return () => { active = false; };
-  }, [activePatient?.fileNumber, activeTab, patientPaymentPage, getPatientPayments]);
+  }, [activePatient?.fileNumber, activeTab, patientPaymentPage, patientActivityRefresh, getPatientPayments]);
 
   const [newReferralInsurerId, setNewReferralInsurerId] = useState('');
   const [newReferralNumber, setNewReferralNumber] = useState('');
@@ -611,6 +612,7 @@ export const PatientsPage: React.FC = () => {
       updates.discountReason = treatmentEditForm.discountReason.trim();
     }
     if (!updateTreatment(editingTreatment.id, updates)) { alert('ویرایش درمان انجام نشد؛ مجوزها، تاریخ، مبلغ و اطلاعات پزشک را بررسی کنید.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     setEditingTreatment(null);
     alert('اطلاعات درمان با موفقیت اصلاح شد.');
   };
@@ -618,6 +620,7 @@ export const PatientsPage: React.FC = () => {
   const handleDeleteTreatment = (treatment: TreatmentRecord) => {
     if (!canDeleteTreatments || !confirm('این درمان حذف شود؟ مانده پرونده نیز اصلاح خواهد شد. درمان‌های بیمه‌ای و متصل به اسناد مطالبه از این مسیر حذف نمی‌شوند.')) return;
     if (!deleteTreatment(treatment.id)) { alert('حذف درمان انجام نشد؛ ممکن است درمان بیمه‌ای باشد یا به سند مطالبه متصل باشد.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
   const beginEditPatientPayment = (payment: PaymentRecord) => {
@@ -639,6 +642,7 @@ export const PatientsPage: React.FC = () => {
       notes: patientPaymentEditForm.notes.trim(),
     });
     if (!saved) { alert('ویرایش رسید انجام نشد؛ مجوز، تاریخ و مبالغ را بررسی کنید.'); return; }
+    setPatientActivityRefresh(value => value + 1);
     setEditingPatientPayment(null);
     alert('رسید پرداخت اصلاح شد و مانده پرونده به‌روزرسانی گردید.');
   };
@@ -662,6 +666,7 @@ export const PatientsPage: React.FC = () => {
       alert('حذف رسید انجام نشد؛ مجوز و مانده مربوط به بیمار یا قسط را بررسی کنید.');
       return;
     }
+    setPatientActivityRefresh(value => value + 1);
     alert(isInstallment ? 'رسید قسط حذف شد و مانده همان قسط اصلاح گردید.' : 'رسید حذف شد و مانده حساب بیمار اصلاح گردید.');
   };
 
@@ -881,6 +886,11 @@ export const PatientsPage: React.FC = () => {
 
             const pageSize = 8;
             const totalPages = Math.ceil(filtered.length / pageSize) || 1;
+            const pageWindowStart = Math.max(1, Math.min(allPatientsPage - 2, totalPages - 4));
+            const visiblePageNumbers = Array.from(
+              { length: Math.min(totalPages, 5) },
+              (_, index) => pageWindowStart + index,
+            );
             const pageItems = filtered.slice((allPatientsPage - 1) * pageSize, allPatientsPage * pageSize);
 
             return (
@@ -964,7 +974,7 @@ export const PatientsPage: React.FC = () => {
                     >
                       قبلی
                     </button>
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                    {visiblePageNumbers.map((num) => (
                       <button
                         key={num}
                         onClick={() => setAllPatientsPage(num)}
@@ -1423,7 +1433,9 @@ export const PatientsPage: React.FC = () => {
                   })}
                   {patientTreatments.length === 0 && (
                     <tr>
-                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0) + ((canEditTreatments || canDeleteTreatments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">درمانی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={4 + (canViewInsurance ? 2 : 0) + (canViewFinance ? 4 : 0) + ((canEditTreatments || canDeleteTreatments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                        {patientTreatmentLoading ? 'در حال دریافت سوابق درمان...' : 'درمانی برای این پرونده ثبت نشده است.'}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -1487,7 +1499,9 @@ export const PatientsPage: React.FC = () => {
                   ))}
                   {patientPayments.length === 0 && (
                     <tr>
-                      <td colSpan={6 + ((canEditPayments || canDeletePayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">پرداختی برای این پرونده ثبت نشده است.</td>
+                      <td colSpan={6 + ((canEditPayments || canDeletePayments) ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                        {patientPaymentLoading ? 'در حال دریافت سوابق پرداخت...' : 'پرداختی برای این پرونده ثبت نشده است.'}
+                      </td>
                     </tr>
                   )}
                 </tbody>
