@@ -931,6 +931,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Persist only collections whose state reference changed; a SQLite write must not rewrite every table.
   // Login, password recovery and storage-recovery screens must never write partially loaded records.
   const lastPersistedSnapshot = useRef<Record<string, unknown> | null>(null);
+  const pendingPatientChangesRef = useRef<Patient[]>([]);
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
@@ -959,6 +960,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Hydration is read-only. Persist only deliberate state changes after the first complete render.
     if (!previous || !canExposeClinicData) return;
     const changed = Object.fromEntries(Object.entries(snapshot).filter(([key, value]) => previous[key] !== value));
+    const patientRowsById = new Map<string, Patient>();
+    for (const patient of pendingPatientChangesRef.current) patientRowsById.set(patient.id, patient);
+    if (Object.prototype.hasOwnProperty.call(changed, 'patients')) {
+      const previousPatients = Array.isArray(previous.patients) ? previous.patients as Patient[] : [];
+      const previousById = new Map(previousPatients.map(patient => [patient.id, patient]));
+      const nextPatients = Array.isArray(patients) ? patients : [];
+      for (const patient of nextPatients) {
+        const before = previousById.get(patient.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(patient)) {
+          patientRowsById.set(patient.id, patient);
+        }
+      }
+      // Hard deletion of a patient is never inferred from an omitted renderer row.
+      delete changed.patients;
+    }
+    if (patientRowsById.size > 0) {
+      changed.patient_changes = { upsert: [...patientRowsById.values()] };
+      pendingPatientChangesRef.current = [];
+    }
     const transientPlans = transientInstallmentPlansRef.current;
     if (transientPlans) {
       // Do not persist an empty or patient-filtered projection as though it were
@@ -975,10 +995,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
     const persistenceParents: Record<string, string[]> = {
-      appointments: ['patients'],
-      treatments: ['patients'],
-      payments: ['patients'],
-      installment_plans: ['patients'],
+      appointments: [],
+      treatments: [],
+      payments: [],
+      installment_plans: [],
       tariffs: ['insurers'],
       claims: ['patients', 'insurers'],
       insurance_receipts: ['patients', 'insurers', 'claims'],
@@ -1006,12 +1026,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const orderedChanges = Object.fromEntries(Object.entries(snapshot).filter(([key]) =>
       Object.prototype.hasOwnProperty.call(changed, key)
     ));
+    if (changed.patient_changes) orderedChanges.patient_changes = changed.patient_changes;
+    const outgoingPatientChanges = changed.patient_changes as { upsert: Patient[] } | undefined;
+    const requeuePatientChanges = () => {
+      if (!outgoingPatientChanges?.upsert.length) return;
+      const merged = new Map<string, Patient>();
+      for (const patient of outgoingPatientChanges.upsert) merged.set(patient.id, patient);
+      for (const patient of pendingPatientChangesRef.current) merged.set(patient.id, patient);
+      pendingPatientChangesRef.current = [...merged.values()];
+      setPatients(previous => [...previous]);
+    };
     if (hasActivityChanges) {
       const outgoing = JSON.parse(JSON.stringify(pending)) as typeof pending;
       orderedChanges.activity_changes = outgoing;
       pendingActivityChangesRef.current = emptyActivityChanges();
       saveManyToStorage(orderedChanges, success => {
         if (success) return;
+        requeuePatientChanges();
         const current = pendingActivityChangesRef.current;
         for (const key of ['treatments', 'payments'] as const) {
           if (key === 'treatments') {
@@ -1053,7 +1084,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       return;
     }
-    if (Object.keys(orderedChanges).length) saveManyToStorage(orderedChanges);
+    if (Object.keys(orderedChanges).length) {
+      saveManyToStorage(orderedChanges, success => {
+        if (!success) requeuePatientChanges();
+      });
+    }
   }, [
     canExposeClinicData, currentUser, users, clinicIdentity, patients, appointments, treatments, payments, installmentPlans,
     insurers, tariffs, claims, insuranceReceipts, expenses, staffList, shifts, doctorCommissionPayments, doctorPayrollPayments, inventory, inventoryTransactions,
