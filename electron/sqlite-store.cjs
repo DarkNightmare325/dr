@@ -1407,7 +1407,7 @@ class ClinicSqliteStore {
     }
 
     const search = [];
-    const queryDigits = (digits(rawQuery) || '').replace(/\\D/g, '');
+    const queryDigits = (digits(rawQuery) || '').replace(/\D/g, '');
     const normalized = normalizePatientSearchText(rawQuery);
     if (rawQuery) {
       if (/^\d+$/.test(queryDigits)) {
