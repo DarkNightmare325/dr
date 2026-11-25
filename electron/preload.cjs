@@ -101,6 +101,13 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه گزارش بازه‌ای ناموفق بود.');
     return result.value;
   },
+  getDoctorReportSummary: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-reports:get-doctor-summary', request);
+    if (!result || !result.ok || !result.value || !Object.values(result.value).every(Number.isSafeInteger)) {
+      throw new Error(result?.error || 'دریافت خلاصه گزارش پزشک ناموفق بود.');
+    }
+    return result.value;
+  },
   getDashboardFinancialSummary: async (request) => {
     const result = await ipcRenderer.invoke('clinic-dashboard:get-financial-summary', request);
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه مالی داشبورد ناموفق بود.');
