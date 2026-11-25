@@ -813,13 +813,13 @@ ipcMain.on('clinic-patient:get-by-id', (event, id) => {
   }
 });
 
-ipcMain.on('clinic-patient:get-creation-metadata', (event, nationalId) => {
+ipcMain.on('clinic-patient:get-creation-metadata', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
-    if (session.role !== 'manager' && !session.permissions.includes('create_patients')) {
-      throw new Error('مجوز بررسی کد ملی و شماره پرونده جدید وجود ندارد.');
-    }
-    event.returnValue = store.getPatientCreationMetadata(nationalId);
+    const allowed = session.role === 'manager' ||
+      session.permissions.includes('create_patients') || session.permissions.includes('edit_patients');
+    if (!allowed) throw new Error('مجوز بررسی کد ملی و شماره پرونده وجود ندارد.');
+    event.returnValue = store.getPatientCreationMetadata(request.nationalId, request.excludeRecordId ?? null);
   } catch (error) {
     event.returnValue = { error: error.message };
   }
