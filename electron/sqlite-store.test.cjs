@@ -721,6 +721,7 @@ test('patient treatment overview returns distinct teeth and referral-scoped insu
       { id: 'claim-legacy-parent', fileNumber: 1, treatmentId: 'billing-2', insurerId: 'ins-1', referralLetterId: 'ref-1' },
       { id: 'claim-legacy-fallback', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-1', letterOfIntroNumber: 'A-10', letterOfIntroDateJalali: '1405/04/01' },
       { id: 'claim-other-referral', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-1', referralLetterId: 'ref-other', expectedInsuranceAmount: 999 },
+      { id: 'claim-invalid-amount', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-1', referralLetterId: 'ref-invalid', expectedInsuranceAmount: null },
       { id: 'claim-other-insurer', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-2', referralLetterId: 'ref-1', expectedInsuranceAmount: 999 },
       { id: 'claim-other-patient', fileNumber: 2, treatmentId: 'unrelated-patient', insurerId: 'ins-1', referralLetterId: 'ref-1', expectedInsuranceAmount: 999 },
     ],
@@ -733,6 +734,9 @@ test('patient treatment overview returns distinct teeth and referral-scoped insu
     referralInsuranceUsage: 750,
   });
   assert.deepEqual(f.store.getPatientTreatmentOverview(2).toothNumbers, [46]);
+  assert.equal(f.store.getPatientTreatmentOverview(1, 'ins-1', {
+    id: 'ref-invalid', number: 'A-10', dateJalali: '1405/04/01',
+  }).referralInsuranceUsage, null);
   assert.deepEqual(f.store.getPatientTreatmentOverview(1, null, null, { dateJalali: '1405/04/01' }).toothNumbers, []);
   assert.deepEqual(f.store.getPatientTreatmentOverview(1, null, null, { dateJalali: '1405/04/02' }).toothNumbers, [26]);
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
