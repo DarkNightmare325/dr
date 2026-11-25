@@ -402,7 +402,7 @@ declare global {
       getClaimTreatments: (claimIds: string[]) => Promise<string>;
       getActivityRecordSync: (key: 'treatments' | 'payments', id: string) => TreatmentRecord | PaymentRecord | null;
       getMaximumReceiptNumberSync: () => number;
-      getDailyActivitySummarySync: (dateJalali: string) => { appointmentsCount: number; paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number };
+      getDailyActivitySummarySync: (dateJalali: string) => { appointmentsCount: number; paymentCount: number; cashCollected: number; posCollected: number; paymentRevenue: number; treatmentsCount: number; insuranceCollected: number; expensesTotal: number; inventoryChanges: number };
       getDoctorPatientCommissionTotalsSync: (doctorId: string, month: string) => { commissionBase: number; doctorDiscountTotal: number };
       hasTreatmentUsingTariffSync: (tariff: unknown) => boolean;
       getClaimTreatmentSync: (claimId: string) => TreatmentRecord | null;
@@ -4202,13 +4202,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? window.clinicStorage.getDailyActivitySummarySync(todayKey)
       : null;
     const todayPayments = dailySqlSummary ? [] : payments.filter((payment) => toEnglishDigits(payment.dateJalali) === todayKey);
-    const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
-    const todayExpenses = expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
+    const todayInsuranceReceipts = dailySqlSummary ? [] : insuranceReceipts.filter((receipt) => toEnglishDigits(receipt.dateJalali) === todayKey);
+    const todayExpenses = dailySqlSummary ? [] : expenses.filter((expense) => toEnglishDigits(expense.dateJalali) === todayKey);
     const cashCollected = dailySqlSummary?.cashCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cashAmount));
     const posCollected = dailySqlSummary?.posCollected ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.cardAmount));
     const paymentRevenue = dailySqlSummary?.paymentRevenue ?? sumSafeIntegerAmounts(todayPayments.map((payment) => payment.netAmount));
-    const insuranceCollected = sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
-    const expensesTotal = sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
+    const insuranceCollected = dailySqlSummary?.insuranceCollected ?? sumSafeIntegerAmounts(todayInsuranceReceipts.map((receipt) => receipt.amount));
+    const expensesTotal = dailySqlSummary?.expensesTotal ?? sumSafeIntegerAmounts(todayExpenses.map((expense) => expense.amount));
     const grossRevenue = paymentRevenue === null || insuranceCollected === null
       ? null
       : sumSafeIntegerAmounts([paymentRevenue, insuranceCollected]);
@@ -4224,7 +4224,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       cashCollected: cashCollected!,
       posCollected: posCollected!,
       expensesTotal: expensesTotal!,
-      inventoryChanges: inventoryTransactions.filter((transaction) => toEnglishDigits(transaction.dateJalali) === todayKey).length,
+      inventoryChanges: dailySqlSummary?.inventoryChanges ?? inventoryTransactions.filter((transaction) => toEnglishDigits(transaction.dateJalali) === todayKey).length,
     };
 
     setWorkDay({
