@@ -958,15 +958,52 @@ function createClinicStorageSetManyHandler({
         throw new Error('شناسه هزینه قبلاً ثبت شده است؛ هزینه‌های ثبت‌شده قابل بازنویسی نیستند.');
       }
     }
-    const normalizedExpenses = JSON.parse(mergeExpenses(
-      '[]',
-      JSON.stringify(submittedExpenses),
-      session,
-      store.getItem('users'),
-      values.options ?? store.getItem('options'),
-      values.workday ?? store.getItem('workday'),
-      getCurrentJalaliDateTehran(),
-    ));
+    const legacyCommissionExpenses = [];
+    const ordinaryExpenses = [];
+    for (const expense of submittedExpenses) {
+      const legacyMatch = typeof expense.id === 'string'
+        ? /^exp_commission_(.+)$/.exec(expense.id)
+        : null;
+      if (!legacyMatch) {
+        ordinaryExpenses.push(expense);
+        continue;
+      }
+      const sourcePayment = store.getClinicRecord('doctor_commission_payments', legacyMatch[1]);
+      if (!sourcePayment || !Number.isSafeInteger(sourcePayment.amount) || sourcePayment.amount <= 0) {
+        throw new Error('سند تسویه قدیمی برای مهاجرت هزینه پیدا نشد.');
+      }
+      const expectedExpense = {
+        id: 'exp_commission_' + sourcePayment.id,
+        dateJalali: sourcePayment.paidAtJalali.split(' - ')[0] || getCurrentJalaliDateTehran(),
+        category: 'تسویه کارانه پزشکان',
+        amount: sourcePayment.amount,
+        method: sourcePayment.method || 'روش پرداخت ثبت نشده (سوابق قدیمی)',
+        description: 'پرداخت کارانه ' + sourcePayment.doctorName + ' برای دوره ' + sourcePayment.periodKey + ' (مهاجرت سوابق)',
+        createdBy: sourcePayment.paidBy || 'سیستم',
+      };
+      if (JSON.stringify(expense) !== JSON.stringify(expectedExpense)) {
+        throw new Error('هزینه مهاجرتی با سند تسویه اصلی مطابقت ندارد.');
+      }
+      if (session.role !== 'manager' &&
+          !['settle_doctors', 'create_payroll_payments'].some(permission => (session.permissions || []).includes(permission))) {
+        throw new Error('مجوز مهاجرت سند تسویه قدیمی به دفتر هزینه وجود ندارد.');
+      }
+      legacyCommissionExpenses.push(expectedExpense);
+    }
+
+    let normalizedExpenses = [...legacyCommissionExpenses];
+    if (ordinaryExpenses.length) {
+      const normalizedOrdinary = JSON.parse(mergeExpenses(
+        '[]',
+        JSON.stringify(ordinaryExpenses),
+        session,
+        store.getItem('users'),
+        values.options ?? store.getItem('options'),
+        values.workday ?? store.getItem('workday'),
+        getCurrentJalaliDateTehran(),
+      ));
+      normalizedExpenses.push(...normalizedOrdinary);
+    }
     values = { ...values, expense_changes: { upsert: normalizedExpenses } };
   }
 
