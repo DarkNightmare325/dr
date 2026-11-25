@@ -25,6 +25,16 @@ const normalizeSearch = (value: string) => value
   .replace(/\s+/g, ' ')
   .trim();
 
+export const filterTariffOptions = (options: TariffItem[], query: string): TariffItem[] => {
+  const normalizedQuery = normalizeSearch(query);
+  if (!normalizedQuery) return options;
+  const tokens = normalizedQuery.split(' ').filter(Boolean);
+  return options.filter(option => {
+    const haystack = normalizeSearch([option.serviceName, option.serviceCode, option.version].join(' '));
+    return tokens.every(token => haystack.includes(token));
+  });
+};
+
 export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
   options,
   value,
@@ -41,17 +51,10 @@ export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const normalizedQuery = normalizeSearch(query);
-  const isOpen = isFocused && normalizedQuery.length > 0;
+  const isOpen = isFocused;
   const selected = options.find(option => option.id === value);
 
-  const filteredOptions = useMemo(() => {
-    if (!normalizedQuery) return [];
-    const tokens = normalizedQuery.split(' ').filter(Boolean);
-    return options.filter(option => {
-      const haystack = normalizeSearch([option.serviceName, option.serviceCode, option.version].join(' '));
-      return tokens.every(token => haystack.includes(token));
-    });
-  }, [options, normalizedQuery]);
+  const filteredOptions = useMemo(() => filterTariffOptions(options, query), [options, query]);
 
   const selectOption = (nextValue: string) => {
     onChange(nextValue);
@@ -98,7 +101,7 @@ export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
           onBlur={() => setIsFocused(false)}
           onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
-            if (event.key === 'Escape') setQuery('');
+            if (event.key === 'Escape') { setQuery(''); setIsFocused(false); }
           }}
           placeholder={placeholder}
           className="h-10 w-full rounded-xl border py-2 pr-9 pl-10 text-xs outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:ring-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -128,7 +131,7 @@ export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
               className="sticky top-0 z-[1] flex items-center justify-between border-b px-3 py-2 text-[10px]"
               style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-2)', color: 'var(--text-secondary)' }}
             >
-              <span>نتایج جستجو</span>
+              <span>{normalizedQuery ? 'نتایج جستجو' : 'همه خدمات'}</span>
               <span>{filteredOptions.length.toLocaleString('fa-IR')} مورد</span>
             </div>
             {allowClear && (
@@ -178,7 +181,7 @@ export const TariffSearchPicker: React.FC<TariffSearchPickerProps> = ({
             })}
             {filteredOptions.length === 0 && (
               <div className="px-3 py-6 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-                خدمتی با این عبارت پیدا نشد. بخشی از نام یا کد را کوتاه‌تر وارد کنید.
+                {normalizedQuery ? 'خدمتی با این عبارت پیدا نشد. بخشی از نام یا کد را کوتاه‌تر وارد کنید.' : 'خدمتی در این تعرفه ثبت نشده است.'}
               </div>
             )}
           </div>
