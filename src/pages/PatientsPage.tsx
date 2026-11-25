@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { printElement } from '../utils/printing';
 import {
   Search,
@@ -47,7 +47,7 @@ export const PatientsPage: React.FC = () => {
     activePatient,
     setActivePatient,
     searchPatient,
-    searchPatients,
+    queryPatients,
     patients,
     addPatient,
     updatePatient,
@@ -67,6 +67,17 @@ export const PatientsPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [searchError, setSearchError] = useState('');
   const [searchResults, setSearchResults] = useState<Patient[] | null>(null);
+  const [searchResultsTotal, setSearchResultsTotal] = useState(0);
+  const [searchResultsQuery, setSearchResultsQuery] = useState('');
+  const [searchResultsPage, setSearchResultsPage] = useState(1);
+  const [searchResultsHasMore, setSearchResultsHasMore] = useState(false);
+  const [searchResultsLoading, setSearchResultsLoading] = useState(false);
+  const searchRequestRef = useRef(0);
+  const [patientDirectoryRows, setPatientDirectoryRows] = useState<Patient[]>([]);
+  const [patientDirectoryTotal, setPatientDirectoryTotal] = useState(0);
+  const [patientDirectoryLoading, setPatientDirectoryLoading] = useState(false);
+  const patientDirectoryPageSize = 8;
+  const patientSearchPageSize = 25;
   // Receptionists land directly on the active patient-file list; no search is required.
   const [showAllPatients, setShowAllPatients] = useState(() => currentUser?.role === 'receptionist');
   const [allPatientsPage, setAllPatientsPage] = useState(1);
@@ -199,6 +210,40 @@ export const PatientsPage: React.FC = () => {
     hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients
   );
   const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
+  useEffect(() => {
+    if (!canViewPatientList || !showAllPatients || activePatient || isCreatingNew) {
+      setPatientDirectoryRows([]);
+      setPatientDirectoryTotal(0);
+      setPatientDirectoryLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientDirectoryLoading(true);
+    queryPatients({
+      query: tableFilter,
+      limit: patientDirectoryPageSize,
+      offset: (allPatientsPage - 1) * patientDirectoryPageSize,
+      includeInactive: true,
+    }).then(result => {
+      if (!active) return;
+      setPatientDirectoryRows(result.records);
+      setPatientDirectoryTotal(result.total);
+    }).catch(error => {
+      console.error('Could not load patient directory page:', error);
+      if (active) {
+        setPatientDirectoryRows([]);
+        setPatientDirectoryTotal(0);
+      }
+    }).finally(() => {
+      if (active) setPatientDirectoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    canViewPatientList, showAllPatients, activePatient?.id, isCreatingNew,
+    tableFilter, allPatientsPage, queryPatients,
+  ]);
+
+
   const canOpenPatientRecord = canEnterPatientModule &&
     (canViewPatientData || hasPermission(currentUser, 'open_patient_record') || canEditPatients || canDeletePatients);
   const canPrintPatientFile = canOpenPatientRecord && hasPermission(currentUser, 'print_patients');
@@ -382,39 +427,77 @@ export const PatientsPage: React.FC = () => {
     setReferralError('');
   };
 
-  // Search handler (Section 12.2 & 14.2)
-  const handleSearch = () => {
+  // Search handler: SQLite returns only one bounded result page.
+  const handleSearch = async () => {
     if (!canUsePatientSearch) return;
+    const query = searchInput.trim();
     setSearchError('');
     setIsCreatingNew(false);
     setShowAllPatients(false);
     setSearchResults(null);
-
-    if (!searchInput.trim()) {
+    setSearchResultsTotal(0);
+    setSearchResultsQuery(query);
+    setSearchResultsPage(1);
+    if (!query) {
       setSearchError('لطفاً کد ملی، شماره پرونده، نام یا نام خانوادگی را وارد کنید.');
       return;
     }
 
-    const result = searchPatients(searchInput);
-    if (result.found && result.patients.length === 1) {
-      // Search may find a patient without granting permission to open the record.
-      if (!canOpenPatientRecord) {
-        setSearchResults(result.patients);
-        setActivePatient(null);
-        setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+    const requestId = ++searchRequestRef.current;
+    setSearchResultsLoading(true);
+    try {
+      const result = await queryPatients({ query, limit: patientSearchPageSize, offset: 0 });
+      if (requestId !== searchRequestRef.current) return;
+      setSearchResultsTotal(result.total);
+      setSearchResultsHasMore(result.hasMore);
+      if (result.total === 1 && result.records.length === 1 && canOpenPatientRecord) {
+        setActivePatient(result.records[0]);
+        setActiveTab('summary');
+        populateForm(result.records[0]);
+        setSearchResults(null);
         return;
       }
-      // Exactly 1 patient: load into active view.
-      setActivePatient(result.patients[0]);
-      setActiveTab('summary');
-      populateForm(result.patients[0]);
-    } else if (result.found && result.patients.length > 1) {
-      // Multiple patients: show results table, DO NOT auto-select (Section 14.2)
-      setSearchResults(result.patients);
-      setActivePatient(null);
-    } else {
-      setActivePatient(null);
-      setSearchError(result.error || 'پرونده‌ای با این مشخصات یافت نشد.');
+      if (result.records.length > 0) {
+        setSearchResults(result.records);
+        setActivePatient(null);
+        if (result.total === 1 && !canOpenPatientRecord) {
+          setSearchError('پرونده پیدا شد؛ اما مجوز بازکردن پرونده برای این حساب فعال نیست.');
+        }
+      } else {
+        setActivePatient(null);
+        setSearchError('پرونده‌ای با این مشخصات یافت نشد.');
+      }
+    } catch (error) {
+      if (requestId === searchRequestRef.current) {
+        setSearchResults(null);
+        setSearchError(error instanceof Error ? error.message : 'جستجوی پرونده ناموفق بود.');
+      }
+    } finally {
+      if (requestId === searchRequestRef.current) setSearchResultsLoading(false);
+    }
+  };
+
+  const loadSearchResultsPage = async (pageNumber: number) => {
+    if (!searchResultsQuery || pageNumber < 1) return;
+    const requestId = ++searchRequestRef.current;
+    setSearchResultsLoading(true);
+    try {
+      const result = await queryPatients({
+        query: searchResultsQuery,
+        limit: patientSearchPageSize,
+        offset: (pageNumber - 1) * patientSearchPageSize,
+      });
+      if (requestId !== searchRequestRef.current) return;
+      setSearchResults(result.records);
+      setSearchResultsTotal(result.total);
+      setSearchResultsHasMore(result.hasMore);
+      setSearchResultsPage(pageNumber);
+    } catch (error) {
+      if (requestId === searchRequestRef.current) {
+        setSearchError(error instanceof Error ? error.message : 'دریافت صفحه نتایج جستجو ناموفق بود.');
+      }
+    } finally {
+      if (requestId === searchRequestRef.current) setSearchResultsLoading(false);
     }
   };
 
@@ -777,7 +860,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#59A7F5]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                نتایج جستجو ({toPersianDigits(searchResults.length)} پرونده مطابق یافت شد)
+                نتایج جستجو ({toPersianDigits(searchResultsTotal)} پرونده مطابق یافت شد)
               </h3>
             </div>
             <span className="text-xs text-[#85869A]">برای انتخاب صریح، روی دکمه «مشاهده پرونده» کلیک کنید</span>
@@ -837,6 +920,20 @@ export const PatientsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(searchResults.length)} مورد از {toPersianDigits(searchResultsTotal)} · صفحه {toPersianDigits(searchResultsPage)}
+              {searchResultsLoading ? ' · در حال دریافت...' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={searchResultsPage <= 1 || searchResultsLoading}
+                onClick={() => loadSearchResultsPage(searchResultsPage - 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!searchResultsHasMore || searchResultsLoading}
+                onClick={() => loadSearchResultsPage(searchResultsPage + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -847,7 +944,7 @@ export const PatientsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#2EC4A6]"></span>
               <h3 className="text-sm font-bold text-[#F4F3F8]">
-                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patients.length)} پرونده)
+                فهرست همه پرونده‌های کلینیک ({toPersianDigits(patientDirectoryTotal)} پرونده)
               </h3>
             </div>
 
@@ -867,31 +964,14 @@ export const PatientsPage: React.FC = () => {
 
           {/* Table */}
           {(() => {
-            const filtered = patients.filter((p) => {
-              if (!tableFilter.trim()) return true;
-              const q = normalizePatientSearchText(tableFilter);
-              const searchableName = normalizePatientSearchText(`${p.firstName} ${p.lastName}`);
-              const searchableNationalId = normalizePatientSearchText(p.nationalId);
-              const searchableMobile = normalizePatientSearchText(p.mobile);
-              const searchablePhone = normalizePatientSearchText(p.phone || '');
-              const searchableFileNumber = normalizePatientSearchText(String(p.fileNumber));
-              return (
-                searchableName.includes(q) ||
-                searchableNationalId.includes(q) ||
-                searchableFileNumber.includes(q) ||
-                searchableMobile.includes(q) ||
-                searchablePhone.includes(q)
-              );
-            });
-
-            const pageSize = 8;
-            const totalPages = Math.ceil(filtered.length / pageSize) || 1;
+            const pageSize = patientDirectoryPageSize;
+            const totalPages = Math.ceil(patientDirectoryTotal / pageSize) || 1;
             const pageWindowStart = Math.max(1, Math.min(allPatientsPage - 2, totalPages - 4));
             const visiblePageNumbers = Array.from(
               { length: Math.min(totalPages, 5) },
               (_, index) => pageWindowStart + index,
             );
-            const pageItems = filtered.slice((allPatientsPage - 1) * pageSize, allPatientsPage * pageSize);
+            const pageItems = patientDirectoryRows;
 
             return (
               <div className="space-y-4">
@@ -911,6 +991,11 @@ export const PatientsPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#30323E]/50">
+                      {patientDirectoryRows.length === 0 && (
+                        <tr><td colSpan={8 + (canViewPatientBalances ? 1 : 0)} className="py-6 text-center text-[#85869A]">
+                          {patientDirectoryLoading ? 'در حال دریافت پرونده‌ها...' : 'پرونده‌ای مطابق این فیلتر پیدا نشد.'}
+                        </td></tr>
+                      )}
                       {pageItems.map((p) => (
                         <tr key={p.id} className="hover:bg-[#2B2D39]/60 transition-colors">
                           <td className="py-3 font-bold text-[#59A7F5] tabular-nums">{toPersianDigits(p.fileNumber)}</td>
@@ -963,7 +1048,8 @@ export const PatientsPage: React.FC = () => {
                 {/* Pagination Controls */}
                 <div className="flex items-center justify-between pt-2 border-t border-[#30323E] text-xs">
                   <span className="text-[#85869A]">
-                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(filtered.length)} پرونده)
+                    صفحه {toPersianDigits(allPatientsPage)} از {toPersianDigits(totalPages)} ({toPersianDigits(patientDirectoryTotal)} پرونده)
+                    {patientDirectoryLoading ? ' · در حال دریافت...' : ''}
                   </span>
 
                   <div className="flex items-center gap-1.5">
