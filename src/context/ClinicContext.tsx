@@ -325,7 +325,7 @@ declare global {
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
       getPatientByIdSync: (id: string) => Patient | null;
-      getPatientCreationMetadataSync: (nationalId: string) => { duplicateNationalId: boolean; nextFileNumber: number };
+      getPatientCreationMetadataSync: (nationalId: string, excludeRecordId?: string | null) => { duplicateNationalId: boolean; nextFileNumber: number };
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
@@ -1785,9 +1785,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       let duplicateNationalId = false;
       try {
         if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientCreationMetadataSync) {
-          const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId);
-          duplicateNationalId = metadata.duplicateNationalId &&
-            normalizedNationalId !== toEnglishDigits(String(existingPatient.nationalId || '')).trim();
+          const metadata = window.clinicStorage.getPatientCreationMetadataSync(normalizedNationalId, patientId);
+          duplicateNationalId = metadata.duplicateNationalId;
         } else {
           duplicateNationalId = patients.some((patient) =>
             patient.id !== patientId &&
