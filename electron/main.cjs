@@ -978,6 +978,40 @@ ipcMain.handle('clinic-dashboard:get-financial-summary', (event, request = {}) =
   }
 });
 
+ipcMain.handle('clinic-insurance:query-patient-referrals', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canReadReferralWorklist = session.role === 'manager' ||
+      permissions.has('view_insurance') || permissions.has('submit_insurance_claims');
+    if (!canReadReferralWorklist || !hasKeyPermission(session, 'patients', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getPatientReferralsByInsurer(request.insurerId, {
+      limit: request.limit,
+      offset: request.offset,
+    });
+    const rows = page.rows.map(({ patient, letter }) => ({
+      patient: {
+        id: patient.id,
+        fileNumber: patient.fileNumber,
+        firstName: patient.firstName,
+        lastName: patient.lastName,
+      },
+      letter,
+    }));
+    return {
+      ok: true,
+      value: JSON.stringify(rows),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-insurance:get-claim-treatments', (event, claimIds) => {
   try {
     const { store, session } = requireStorage(event);
