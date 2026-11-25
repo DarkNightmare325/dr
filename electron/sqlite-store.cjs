@@ -654,9 +654,12 @@ class ClinicSqliteStore {
       where.push('doctor_id = ?');
       params.push(options.doctorId);
     }
+    if (options.excludeNonActionable === true) {
+      where.push("json_extract(payload_json, '$.status') NOT IN ('cancelled', 'done')");
+    }
     const clause = ' WHERE ' + where.join(' AND ');
     const total = this.db.prepare('SELECT COUNT(*) AS total FROM appointments' + clause).get(...params).total;
-    const rows = this.db.prepare('SELECT payload_json FROM appointments' + clause + ' ORDER BY date_jalali ASC, ordinal ASC LIMIT ? OFFSET ?')
+    const rows = this.db.prepare('SELECT payload_json FROM appointments' + clause + ' ORDER BY date_jalali ASC, time ASC, ordinal ASC LIMIT ? OFFSET ?')
       .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
     return { rows, total, hasMore: offset + rows.length < total };
   }
