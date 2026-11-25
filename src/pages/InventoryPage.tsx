@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Package,
   AlertTriangle,
@@ -21,12 +21,12 @@ import {
 import { useClinic } from '../context/ClinicContext';
 import { toPersianDigits } from '../utils/jalali';
 import { parseInventoryCountInput } from '../utils/financialValidation';
-import { InventoryItem } from '../types';
+import { InventoryItem, InventoryTransaction } from '../types';
 import { hasPermission } from '../utils/authorization';
-import { createInventoryCsv, filterInventoryItems, filterInventoryTransactions, InventoryCategoryFilter, InventoryTransactionSort, InventoryTransactionTypeFilter } from '../utils/inventoryManagement';
+import { createInventoryCsv, filterInventoryItems, InventoryCategoryFilter, InventoryTransactionSort, InventoryTransactionTypeFilter } from '../utils/inventoryManagement';
 
 export const InventoryPage: React.FC = () => {
-  const { inventory, inventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
+  const { inventory, queryInventoryTransactions, addInventoryItem, updateInventoryItem, deactivateInventoryItem, recordStockMovement, currentUser } = useClinic();
   const canManageInventory = hasPermission(currentUser, 'manage_inventory');
   const canCreateInventory = canManageInventory || hasPermission(currentUser, 'create_inventory_items');
   const canEditInventory = canManageInventory || hasPermission(currentUser, 'edit_inventory_items');
@@ -49,6 +49,13 @@ export const InventoryPage: React.FC = () => {
   const [transactionSearch, setTransactionSearch] = useState('');
   const [transactionTypeFilter, setTransactionTypeFilter] = useState<InventoryTransactionTypeFilter>('all');
   const [transactionSort, setTransactionSort] = useState<InventoryTransactionSort>('newest');
+  const [transactionRows, setTransactionRows] = useState<InventoryTransaction[]>([]);
+  const [transactionTotal, setTransactionTotal] = useState(0);
+  const [transactionNextCursor, setTransactionNextCursor] = useState<number | null>(null);
+  const [transactionHasMore, setTransactionHasMore] = useState(false);
+  const [transactionLoading, setTransactionLoading] = useState(false);
+  const [transactionError, setTransactionError] = useState('');
+  const transactionRequestRef = useRef(0);
 
   // Movement Modal
   const [selectedItemForTx, setSelectedItemForTx] = useState<InventoryItem | null>(null);
@@ -70,7 +77,55 @@ export const InventoryPage: React.FC = () => {
   const depletedItems = activeInventory.filter((item) => item.status === 'depleted');
   const baseDisplayedItems = activeTab === 'low' ? lowStockItems : activeTab === 'depleted' ? depletedItems : activeInventory;
   const displayedItems = filterInventoryItems(baseDisplayedItems, itemSearch, itemCategoryFilter);
-  const displayedTransactions = filterInventoryTransactions(inventoryTransactions, transactionSearch, transactionTypeFilter, transactionSort);
+  useEffect(() => {
+    if (activeTab !== 'transactions' || !canViewInventoryTransactions) return;
+    const requestId = ++transactionRequestRef.current;
+    let active = true;
+    setTransactionLoading(true);
+    setTransactionError('');
+    queryInventoryTransactions({
+      query: transactionSearch, type: transactionTypeFilter, sort: transactionSort,
+      limit: 100, cursor: null,
+    }).then(page => {
+      if (!active || requestId !== transactionRequestRef.current) return;
+      setTransactionRows(page.records);
+      setTransactionTotal(page.total);
+      setTransactionNextCursor(page.nextCursor);
+      setTransactionHasMore(page.hasMore);
+    }).catch(error => {
+      if (!active || requestId !== transactionRequestRef.current) return;
+      setTransactionRows([]);
+      setTransactionTotal(0);
+      setTransactionNextCursor(null);
+      setTransactionHasMore(false);
+      setTransactionError(error instanceof Error ? error.message : 'دریافت تاریخچه گردش انبار ناموفق بود.');
+    }).finally(() => {
+      if (active && requestId === transactionRequestRef.current) setTransactionLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, canViewInventoryTransactions, transactionSearch, transactionTypeFilter, transactionSort, queryInventoryTransactions]);
+
+  const loadMoreTransactions = async () => {
+    if (transactionLoading || !transactionHasMore || transactionNextCursor === null) return;
+    const requestId = ++transactionRequestRef.current;
+    setTransactionLoading(true);
+    setTransactionError('');
+    try {
+      const page = await queryInventoryTransactions({
+        query: transactionSearch, type: transactionTypeFilter, sort: transactionSort,
+        limit: 100, cursor: transactionNextCursor,
+      });
+      if (requestId !== transactionRequestRef.current) return;
+      setTransactionRows(previous => [...previous, ...page.records].slice(-500));
+      setTransactionTotal(page.total);
+      setTransactionNextCursor(page.nextCursor);
+      setTransactionHasMore(page.hasMore);
+    } catch (error) {
+      if (requestId === transactionRequestRef.current) setTransactionError(error instanceof Error ? error.message : 'دریافت صفحه بعدی گردش انبار ناموفق بود.');
+    } finally {
+      if (requestId === transactionRequestRef.current) setTransactionLoading(false);
+    }
+  };
 
   const handleStockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -347,7 +402,7 @@ export const InventoryPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {displayedTransactions.map((tx) => (
+                {transactionRows.map((tx) => (
                   <tr key={tx.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 tabular-nums">{toPersianDigits(tx.dateJalali)}</td>
                     <td className="py-3 font-bold text-[#F4F3F8]">{tx.itemName}</td>
@@ -363,9 +418,19 @@ export const InventoryPage: React.FC = () => {
                     <td className="py-3 text-[#85869A]">{tx.createdBy}</td>
                   </tr>
                 ))}
-                {displayedTransactions.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-[#85869A]">گردشی مطابق فیلترها پیدا نشد.</td></tr>}
+                {transactionRows.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-[#85869A]">{transactionLoading ? 'در حال دریافت گردش‌ها…' : 'گردشی مطابق فیلترها پیدا نشد.'}</td></tr>}
               </tbody>
             </table>
+          </div>
+          {transactionError && <p role="alert" className="mt-3 text-xs text-rose-300">{transactionError}</p>}
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-[#85869A]">
+              نمایش {toPersianDigits(transactionRows.length)} از {toPersianDigits(transactionTotal)} گردش
+            </span>
+            {transactionHasMore && <button type="button" disabled={transactionLoading} onClick={() => void loadMoreTransactions()}
+              className="h-9 rounded-xl border border-[#3D4050] bg-[#2B2D39] px-4 text-xs font-bold text-[#D8D7E1] disabled:opacity-50">
+              {transactionLoading ? 'در حال دریافت…' : 'نمایش موارد بیشتر'}
+            </button>}
           </div>
         </div>
       )}
