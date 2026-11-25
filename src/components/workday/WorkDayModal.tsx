@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { printElement } from '../../utils/printing';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
@@ -27,16 +27,35 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   const today = getCurrentJalaliDate();
   const currentWorkDayOpen = isWorkDayOpenForDate(workDay, today);
   const reportDate = currentWorkDayOpen ? today : workDay.dateJalali;
-  const todayApts = appointments.filter((a) => a.dateJalali === reportDate);
-  const todayTreatments = treatments.filter((t) => t.dateJalali === reportDate);
-  const todayPayments = payments.filter((p) => p.dateJalali === reportDate);
-  const todayExpenses = expenses.filter((e) => e.dateJalali === reportDate);
-  const todayStockTx = inventoryTransactions.filter((tx) => tx.dateJalali === reportDate);
+  const [dailySummary, setDailySummary] = useState<{
+    appointmentsCount: number; treatmentsCount: number; paymentCount: number;
+    cashCollected: number; posCollected: number; paymentRevenue: number;
+    insuranceCollected: number; expensesTotal: number; inventoryChanges: number;
+  } | null>(null);
+  useEffect(() => {
+    try {
+      const summary = window.clinicStorage?.getDailyActivitySummarySync
+        ? window.clinicStorage.getDailyActivitySummarySync(toPersianDigits(reportDate).replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()))
+        : null;
+      setDailySummary(summary);
+    } catch (error) {
+      console.error('Could not load SQL daily activity summary:', error);
+      setDailySummary(null);
+    }
+  }, [reportDate]);
 
-  const grossRevenue = todayPayments.reduce((s, p) => s + p.netAmount, 0);
-  const cashCollected = todayPayments.reduce((s, p) => s + p.cashAmount, 0);
-  const posCollected = todayPayments.reduce((s, p) => s + p.cardAmount, 0);
-  const totalExpenses = todayExpenses.reduce((s, e) => s + e.amount, 0);
+  const todayApts = dailySummary?.appointmentsCount ?? appointments.filter((a) => a.dateJalali === reportDate).length;
+  const todayTreatments = dailySummary?.treatmentsCount ?? treatments.filter((t) => t.dateJalali === reportDate).length;
+  const todayPayments = dailySummary?.paymentCount ?? payments.filter((p) => p.dateJalali === reportDate).length;
+  const todayExpenses = dailySummary?.expensesTotal ?? expenses.filter((e) => e.dateJalali === reportDate).reduce((sum, item) => sum + item.amount, 0);
+  const todayStockTx = dailySummary?.inventoryChanges ?? inventoryTransactions.filter((tx) => tx.dateJalali === reportDate).length;
+
+  const grossRevenue = dailySummary?.paymentRevenue ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.netAmount, 0);
+  const cashCollected = dailySummary?.cashCollected ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.cashAmount, 0);
+  const posCollected = dailySummary?.posCollected ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.cardAmount, 0);
+  const totalExpenses = typeof todayExpenses === 'number'
+    ? (dailySummary ? todayExpenses : todayExpenses)
+    : 0;
   const netDailyProfit = grossRevenue - totalExpenses;
 
   const handleCloseDay = () => {
@@ -113,13 +132,13 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">تعداد نوبت‌ها</span>
             <div className="text-lg font-bold text-[#F4F3F8] mt-1 tabular-nums">
-              {toPersianDigits(todayApts.length)} نوبت
+              {toPersianDigits(todayApts)} نوبت
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
             <span className="text-xs text-[#85869A]">درمان‌های انجام شده</span>
             <div className="text-lg font-bold text-[#9B70FA] mt-1 tabular-nums">
-              {toPersianDigits(todayTreatments.length)} مورد
+              {toPersianDigits(todayTreatments)} مورد
             </div>
           </div>
           <div className="p-3.5 rounded-xl bg-[#171821] border border-[#30323E]">
@@ -148,7 +167,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
           </div>
           <div className="flex justify-between items-center text-[#B9B8C8]">
             <span>تراکنش‌های کاردکس انبار:</span>
-            <span className="font-semibold text-[#F4F3F8] tabular-nums">{toPersianDigits(todayStockTx.length)} ردیف</span>
+            <span className="font-semibold text-[#F4F3F8] tabular-nums">{toPersianDigits(todayStockTx)} ردیف</span>
           </div>
           <div className="pt-2 border-t border-[#30323E] flex justify-between items-center text-sm font-bold text-[#2EC4A6]">
             <span>سود خالص عملکرد روز:</span>
