@@ -914,6 +914,32 @@ ipcMain.handle('clinic-activity:query-payments', (event, request = {}) => {
 
 
 
+ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canViewPayroll = session.role === 'manager' ||
+      ['view_payroll', 'settle_doctors'].some(permission => permissions.has(permission));
+    if (!canViewPayroll || !hasKeyPermission(session, 'payments', 'read')) {
+      return { ok: true, value: [] };
+    }
+    const value = store.getDoctorPayrollMonthlyTotals(
+      request.doctorId,
+      request.dateStart,
+      request.dateEnd,
+      {
+        excludeHidden: session.role !== 'manager' && !permissions.has('view_hidden_treatments'),
+        excludeInsuranceOnly: session.role !== 'manager' && !permissions.has('view_insurance_only_treatments'),
+        includeInsuranceReceipts: session.role === 'manager' || permissions.has('settle_doctors') || hasKeyPermission(session, 'insurance_receipts', 'read'),
+        includeClaims: session.role === 'manager' || permissions.has('settle_doctors') || hasKeyPermission(session, 'claims', 'read'),
+      },
+    );
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-payroll:get-employee-discount-totals', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
