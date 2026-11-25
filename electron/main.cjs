@@ -1032,7 +1032,10 @@ ipcMain.handle('clinic-reports:get-doctor-summary', (event, request = {}) => {
     const canReadTreatments = manager ||
       ['view_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
     if (!canReadReports || !canReadTreatments || !hasKeyPermission(session, 'treatments', 'read')) {
-      return { ok: true, value: { recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0, patientShareTotal: 0 } };
+      return { ok: true, value: {
+        recordCount: 0, grossTotal: 0, discountTotal: 0, insuranceShareTotal: 0,
+        patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
+      } };
     }
     const canViewAll = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
     const today = getCurrentJalaliDateTehran();
