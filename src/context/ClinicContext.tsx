@@ -790,7 +790,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [cachePatientRecord]);
 
   // Appointments
-  const [appointments, setAppointmentState] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
+  const [appointments, setAppointmentState] = useState<Appointment[]>(() =>
+    isPackagedDesktopRuntime() ? [] : loadFromStorage<Appointment[]>('appointments', [])
+  );
   const setAppointments = useCallback<React.Dispatch<React.SetStateAction<Appointment[]>>>((update) => {
     setAppointmentState(previous => {
       const next = typeof update === 'function' ? update(previous) : update;
