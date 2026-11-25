@@ -843,6 +843,34 @@ ipcMain.on('clinic-patient:get-creation-metadata', (event, request = {}) => {
   }
 });
 
+ipcMain.on('clinic-appointments:get-by-id-sync', (event, id) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'appointments', 'read')) throw new Error('مجوز دریافت نوبت وجود ندارد.');
+    const record = store.getActivityRecord('appointments', id);
+    if (!record) {
+      event.returnValue = null;
+      return;
+    }
+    const rows = JSON.parse(sanitizeAppointmentList(JSON.stringify([record]), session));
+    event.returnValue = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  } catch (error) {
+    event.returnValue = { error: error.message };
+  }
+});
+
+ipcMain.on('clinic-appointments:get-doctor-day-sync', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    if (!hasKeyPermission(session, 'appointments', 'read')) throw new Error('مجوز دریافت نوبت‌های پزشک وجود ندارد.');
+    const rows = store.getAppointmentsForDoctorDate(request.dateJalali, request.doctorId);
+    event.returnValue = sanitizeAppointmentList(JSON.stringify(rows), session);
+  } catch (error) {
+    event.returnValue = { error: error.message };
+  }
+});
+
+
 ipcMain.on('clinic-patient:get-by-file-number', (event, fileNumber) => {
   try {
     const { store, session } = requireStorage(event);
@@ -1510,7 +1538,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
       JSON.stringify(clinicStore.getActivityPatientFileNumbers('treatments', getCurrentJalaliDateTehran(), {
         excludeHidden: true, excludeInsuranceOnly: true, excludeInsuranceClaim: true,
       }).map(fileNumber => ({ fileNumber, dateJalali: getCurrentJalaliDateTehran() })))
-    ) : key === 'appointments' ? sanitizeAppointmentList(clinicStore.getItem(key), activeSession) : key === 'treatments' ? sanitizeTreatmentList(JSON.stringify(clinicStore.getRecentTreatments({
+    ) : key === 'appointments' ? sanitizeAppointmentList(JSON.stringify(clinicStore.getRecentAppointments(200)), activeSession) : key === 'treatments' ? sanitizeTreatmentList(JSON.stringify(clinicStore.getRecentTreatments({
       limit: 10,
       dateJalali: (activeSession.role === 'manager' || (activeSession.permissions.includes('view_treatments') && activeSession.permissions.includes('view_all_treatments'))) ? undefined : getCurrentJalaliDateTehran(),
       excludeHidden: !(activeSession.role === 'manager' || (activeSession.permissions.includes('view_treatments') && activeSession.permissions.includes('view_hidden_treatments'))),
