@@ -25,7 +25,7 @@ import { TariffSearchPicker } from '../components/treatments/TariffSearchPicker'
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { toPersianDigits, formatRial, formatCurrencyWithCommas, parseRialInput, getCurrentJalaliDate, getCurrentTehranTime } from '../utils/jalali';
 import { Patient, TreatmentRecord } from '../types';
-import { applyReferralInsuranceCap, calculateInsuranceSettlement, getReferralInsuranceUsage } from '../utils/financialCalculations';
+import { applyReferralInsuranceCap, calculateInsuranceSettlement } from '../utils/financialCalculations';
 import { normalizeTariffServiceCode } from '../utils/financialValidation';
 import { canManageHiddenTreatments, hasPermission } from '../utils/authorization';
 import { isWorkDayOpenForDate } from '../utils/workDay';
@@ -38,7 +38,6 @@ export const TreatmentsPage: React.FC = () => {
     getLatestTreatments,
     getPatientTreatments,
     getPatientTreatmentOverview,
-    claims,
     addTreatment,
     updateTreatment,
     deleteTreatment,
@@ -1219,6 +1218,14 @@ export const TreatmentsPage: React.FC = () => {
                   )}
                 </tr>
               ))}
+              {visibleTreatmentHistory.length === 0 && (
+                <tr>
+                  <td colSpan={6 + (canViewFinancialBalance ? 4 : 0) + ((canEditTreatmentRecords || canEditTreatmentFinancials || canDeleteTreatmentRecords) ? 1 : 0)}
+                    className="py-6 text-center text-[#85869A]">
+                    {activePatientTreatmentLoading ? 'در حال دریافت سوابق درمان...' : 'درمانی برای این پرونده ثبت نشده است.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
