@@ -69,6 +69,9 @@ export const TreatmentsPage: React.FC = () => {
 
   useEffect(() => {
     setActivePatientTreatmentPage(1);
+    setActivePatientTreatmentRows([]);
+    setActivePatientTreatmentTotal(0);
+    setActivePatientTreatmentHasMore(false);
   }, [activePatient?.fileNumber]);
 
   useEffect(() => {
@@ -313,6 +316,8 @@ export const TreatmentsPage: React.FC = () => {
       return;
     }
     let active = true;
+    setPatientTreatmentToothNumbers([]);
+    setReferralInsuranceUsageFromStore(null);
     setPatientTreatmentOverviewLoading(true);
     getPatientTreatmentOverview(
       fileNumber,
