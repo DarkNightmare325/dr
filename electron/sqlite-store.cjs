@@ -1457,6 +1457,28 @@ class ClinicSqliteStore {
     return { rows, total, hasMore: offset + rows.length < total };
   }
 
+  getPatientById(id) {
+    if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+      throw new Error('شناسه بیمار برای دریافت پرونده معتبر نیست.');
+    }
+    const row = this.db.prepare('SELECT payload_json FROM patients WHERE record_id = ?').get(id);
+    return row ? JSON.parse(row.payload_json) : null;
+  }
+
+  getPatientCreationMetadata(nationalId) {
+    const normalizedNationalId = digits(nationalId);
+    if (!normalizedNationalId || !/^\\d{10}$/.test(normalizedNationalId)) {
+      throw new Error('کد ملی برای ثبت پرونده معتبر نیست.');
+    }
+    const duplicate = this.db.prepare('SELECT 1 AS found FROM patients WHERE national_id = ? LIMIT 1')
+      .get(normalizedNationalId);
+    const maximum = this.db.prepare('SELECT COALESCE(MAX(file_number), 0) AS value FROM patients').get().value;
+    if (!Number.isSafeInteger(maximum) || maximum < 0 || maximum >= Number.MAX_SAFE_INTEGER) {
+      throw new Error('ظرفیت شماره‌گذاری پرونده‌ها تمام شده است.');
+    }
+    return { duplicateNationalId: Boolean(duplicate), nextFileNumber: maximum + 1 };
+  }
+
   getPatientByFileNumber(fileNumber) {
     const normalized = intOrNull(fileNumber);
     if (!Number.isSafeInteger(normalized) || normalized <= 0) throw new Error('شماره پرونده معتبر نیست.');
