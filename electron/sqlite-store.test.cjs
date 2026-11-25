@@ -448,6 +448,32 @@ test('insurance receipts can be appended in bounded patches and claim totals rem
 });
 
 
+test('expenses append in bounded patches and SQL summaries retain complete ledger totals', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    expenses: [
+      { id: 'expense-old', dateJalali: '1405/04/01', amount: 100, category: 'سایر', method: 'نقد', description: 'قدیمی', createdBy: 'مدیر' },
+    ],
+  });
+  const added = [
+    { id: 'expense-new-1', dateJalali: '1405/04/02', amount: 250, category: 'سایر', method: 'نقد', description: 'جدید ۱', createdBy: 'مدیر' },
+    { id: 'expense-new-2', dateJalali: '1405/04/03', amount: 350, category: 'مواد مصرفی', method: 'کارت', description: 'جدید ۲', createdBy: 'مدیر' },
+  ];
+  f.store.setMany({ expense_changes: { upsert: added } });
+  assert.deepEqual(f.store.getExpenseAccountingSummary(), { recordCount: 3, totalAmount: 700 });
+  const all = f.store.getExpensesByFilter({ limit: 2 });
+  assert.equal(all.total, 3);
+  assert.deepEqual(all.rows.map(row => row.id), ['expense-new-2', 'expense-new-1']);
+  assert.equal(all.hasMore, true);
+  const category = f.store.getExpensesByFilter({ category: 'سایر', limit: 10 });
+  assert.equal(category.total, 2);
+  assert.equal(f.store.getExpensesByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/02' }).total, 2);
+  assert.throws(() => f.store.setMany({ expense_changes: { upsert: [{ ...added[0], amount: 999 }] } }), /قبلاً ثبت شده/);
+  assert.deepEqual(f.store.getExpenseAccountingSummary(), { recordCount: 3, totalAmount: 700 });
+});
+
+
 test('report source activity queries return bounded pages for appointments expenses and insurance receipts', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
