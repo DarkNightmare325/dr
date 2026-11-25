@@ -137,6 +137,7 @@ interface ClinicContextType {
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ records: Patient[]; total: number; hasMore: boolean }>;
+  getPatientByFileNumber: (fileNumber: number) => Patient | null;
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
 
@@ -319,6 +320,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
@@ -1463,6 +1465,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
   };
+
+  const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
+      return window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+    }
+    return patients.find(patient => patient.fileNumber === fileNumber) || null;
+  }, [patients]);
 
   const queryPatients = useCallback(async (
     options: { query?: string; limit?: number; offset?: number; includeInactive?: boolean } = {},
@@ -4782,6 +4792,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatient,
         searchPatients,
         queryPatients,
+        getPatientByFileNumber,
         addPatient,
         updatePatient,
         appointments: exposeRecordsToClient(
