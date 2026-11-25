@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -414,6 +414,28 @@ function applySchemaV17(db) {
   );
 }
 
+function applySchemaV18(db) {
+  db.exec([
+    "CREATE TABLE IF NOT EXISTS patient_referrals(referral_id TEXT PRIMARY KEY, patient_record_id TEXT NOT NULL, insurer_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(patient_record_id) REFERENCES patients(record_id) ON DELETE CASCADE)",
+    'CREATE INDEX IF NOT EXISTS idx_patient_referrals_insurer_patient ON patient_referrals(insurer_id, patient_record_id, ordinal)',
+    'CREATE INDEX IF NOT EXISTS idx_patient_referrals_patient ON patient_referrals(patient_record_id, ordinal)',
+  ].join(';'));
+  const rows = db.prepare('SELECT record_id, payload_json FROM patients ORDER BY ordinal').iterate();
+  const insert = db.prepare(
+    'INSERT OR IGNORE INTO patient_referrals(referral_id, patient_record_id, insurer_id, ordinal, payload_json) VALUES (?, ?, ?, ?, ?)'
+  );
+  for (const row of rows) {
+    const patient = JSON.parse(row.payload_json);
+    const letters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
+    letters.forEach((letter, ordinal) => {
+      if (!letter || typeof letter !== 'object' || Array.isArray(letter) ||
+          typeof letter.id !== 'string' || !letter.id.trim() ||
+          typeof letter.insurerId !== 'string' || !letter.insurerId.trim()) return;
+      insert.run(letter.id, row.record_id, letter.insurerId, ordinal, JSON.stringify(letter));
+    });
+  }
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -432,6 +454,7 @@ const MIGRATIONS = Object.freeze([
   { version: 15, up: applySchemaV15 },
   { version: 16, up: applySchemaV16 },
   { version: 17, up: applySchemaV17 },
+  { version: 18, up: applySchemaV18 },
 ]);
 
 function createSchema(db) {
@@ -1766,6 +1789,56 @@ class ClinicSqliteStore {
     this.assertForeignKeys();
   }
 
+  syncPatientReferralRows(patient) {
+    if (!patient || typeof patient.id !== 'string' || !patient.id.trim()) {
+      throw new Error('شناسه پرونده برای به‌روزرسانی نمایه معرفی‌نامه معتبر نیست.');
+    }
+    this.db.prepare('DELETE FROM patient_referrals WHERE patient_record_id = ?').run(patient.id);
+    const letters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
+    const insert = this.db.prepare(
+      'INSERT INTO patient_referrals(referral_id, patient_record_id, insurer_id, ordinal, payload_json) VALUES (?, ?, ?, ?, ?)'
+    );
+    letters.forEach((letter, ordinal) => {
+      if (!letter || typeof letter !== 'object' || Array.isArray(letter) ||
+          typeof letter.id !== 'string' || !letter.id.trim() ||
+          typeof letter.insurerId !== 'string' || !letter.insurerId.trim()) return;
+      insert.run(letter.id, patient.id, letter.insurerId, ordinal, JSON.stringify(letter));
+    });
+  }
+
+  getPatientReferralsByInsurer(insurerId, options = {}) {
+    if (typeof insurerId !== 'string' || !insurerId.trim() || insurerId.length > 128) {
+      throw new Error('شناسه بیمه برای فهرست معرفی‌نامه‌ها معتبر نیست.');
+    }
+    const limit = options.limit === undefined ? 100 : options.limit;
+    const offset = options.offset === undefined ? 0 : options.offset;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+        !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+      throw new Error('صفحه‌بندی معرفی‌نامه‌های بیمه معتبر نیست.');
+    }
+    const where = [
+      'pr.insurer_id = ?',
+      "COALESCE(json_extract(p.payload_json, '$.isActive'), 1) <> 0",
+    ];
+    const params = [insurerId];
+    const total = this.db.prepare(
+      'SELECT COUNT(*) AS total FROM patient_referrals AS pr INNER JOIN patients AS p ON p.record_id = pr.patient_record_id WHERE ' + where.join(' AND ')
+    ).get(...params).total;
+    const rows = this.db.prepare(
+      'SELECT p.payload_json AS patient_json, pr.payload_json AS referral_json ' +
+      'FROM patient_referrals AS pr INNER JOIN patients AS p ON p.record_id = pr.patient_record_id ' +
+      'WHERE ' + where.join(' AND ') +
+      ' ORDER BY p.ordinal ASC, pr.ordinal ASC LIMIT ? OFFSET ?'
+    ).all(...params, limit, offset).map(row => ({
+      patient: JSON.parse(row.patient_json),
+      letter: JSON.parse(row.referral_json),
+    }));
+    if (!Number.isSafeInteger(total) || total < 0) {
+      throw new Error('تعداد معرفی‌نامه‌های بیمه از محدوده عددی امن خارج شده است.');
+    }
+    return { rows, total, hasMore: offset + rows.length < total };
+  }
+
   writePatientChanges(changes) {
     if (!changes || !Array.isArray(changes.upsert) || !changes.upsert.length || changes.upsert.length > 200) {
       throw new Error('فهرست تغییرات محدود پرونده‌های بیمار معتبر نیست.');
@@ -1786,6 +1859,7 @@ class ClinicSqliteStore {
       const previous = existingOrdinal.get(record.id);
       const ordinal = previous ? previous.ordinal : nextOrdinal++;
       upsert.run(record.id, ordinal, ...COLLECTIONS.patients.columns(record), JSON.stringify(record));
+      this.syncPatientReferralRows(record);
     }
     this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('patients')").run();
   }
@@ -1815,8 +1889,10 @@ class ClinicSqliteStore {
     const upsertSql = INSERT_SQL[key] + ' ON CONFLICT(record_id) DO UPDATE SET ' +
       mutableColumns.map((column) => column + ' = excluded.' + column).join(', ');
     const upsert = this.db.prepare(upsertSql);
-    normalizedData.forEach((record, ordinal) =>
-      upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record)));
+    normalizedData.forEach((record, ordinal) => {
+      upsert.run(record.id, ordinal, ...COLLECTIONS[key].columns(record), JSON.stringify(record));
+      if (key === 'patients') this.syncPatientReferralRows(record);
+    });
     this.db.prepare('INSERT OR IGNORE INTO collection_state(collection) VALUES (?)').run(key);
     if (!options.deferDeletes) this.deleteMissingRecords(key, normalizedData);
   }
