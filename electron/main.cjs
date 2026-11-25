@@ -711,6 +711,7 @@ ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) =>
       return { ok: true, value: { toothNumbers: [], referralInsuranceUsage: null } };
     }
 
+    const canViewAllTreatments = manager || (permissions.has('view_treatments') && permissions.has('view_all_treatments'));
     const canViewHidden = manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'));
     const canViewInsuranceOnly = manager || permissions.has('view_insurance_only_treatments');
     const canReadReferralClaims = hasKeyPermission(session, 'claims', 'read');
@@ -736,6 +737,7 @@ ipcMain.handle('clinic-patient:get-treatment-overview', (event, request = {}) =>
       {
         excludeHidden: !canViewHidden,
         excludeInsuranceOnly: !canViewInsuranceOnly,
+        dateJalali: canViewAllTreatments ? null : getCurrentJalaliDateTehran(),
       },
     );
     if (referralUsageUnavailable) value.referralInsuranceUsage = null;
