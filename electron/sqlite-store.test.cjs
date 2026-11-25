@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -643,6 +643,62 @@ test('daily activity and doctor commission summaries aggregate in SQLite', (t) =
   assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
     commissionBase: 17000, doctorDiscountTotal: 1000,
   });
+});
+
+
+test('dashboard financial summary aggregates monthly periods and active patient debt in SQLite', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [
+      { ...patient('p-1', 1, '0012345678'), balance: 250, isActive: true },
+      { ...patient('p-2', 2, '0023456789'), balance: -100, isActive: true },
+      { ...patient('p-3', 3, '0034567890'), balance: 600, isActive: false },
+    ],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    treatments: [{ id: 't-1', fileNumber: 1, serviceRole: 'performed', dateJalali: '1405/06/01' }],
+    claims: [{ id: 'claim-1', fileNumber: 1, treatmentId: 't-1', insurerId: 'ins-1', status: 'submitted' }],
+    payments: [
+      { id: 'pay-1', fileNumber: 1, receiptNumber: 15001, dateJalali: '1405/06/01', netAmount: 900 },
+      { id: 'pay-2', fileNumber: 1, receiptNumber: 15002, dateJalali: '1405/06/08', netAmount: 500 },
+    ],
+    insurance_receipts: [
+      { id: 'receipt-1', fileNumber: 1, claimId: 'claim-1', treatmentId: 't-1', insurerId: 'ins-1', dateJalali: '1405/06/01', amount: 100 },
+      { id: 'receipt-2', fileNumber: 1, claimId: 'claim-1', treatmentId: 't-1', insurerId: 'ins-1', dateJalali: '1405/06/25', amount: 300 },
+    ],
+    expenses: [
+      { id: 'expense-1', dateJalali: '1405/06/01', amount: 40 },
+      { id: 'expense-2', dateJalali: '1405/06/10', amount: 50 },
+      { id: 'expense-3', dateJalali: '1405/06/22', amount: 70 },
+    ],
+  });
+
+  assert.deepEqual(f.store.getDashboardFinancialSummary(
+    '1405/06/01', '1405/06/01', '1405/06/31',
+  ), {
+    todayIncome: 1000,
+    todayDebt: 250,
+    monthIncomeTotal: 1800,
+    monthExpenseTotal: 160,
+    monthNetTotal: 1640,
+    monthPeriodFinancials: [
+      { startDay: 1, endDay: 7, income: 1000, expense: 40 },
+      { startDay: 8, endDay: 14, income: 500, expense: 50 },
+      { startDay: 15, endDay: 21, income: 0, expense: 0 },
+      { startDay: 22, endDay: 31, income: 300, expense: 70 },
+    ],
+  });
+
+  const indexNames = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexNames.includes('idx_insurance_receipts_date'));
+  assert.ok(indexNames.includes('idx_expenses_date'));
+  assert.ok(indexNames.includes('idx_patients_active_balance'));
+  assert.equal(f.store.getDashboardFinancialSummary(
+    '1405/06/01', '1405/06/01', '1405/06/31', { includeFinancials: false },
+  ).monthIncomeTotal, 0);
+  assert.equal(f.store.getDashboardFinancialSummary(
+    '1405/06/01', '1405/06/01', '1405/06/31', { includeDebt: false },
+  ).todayDebt, 0);
 });
 
 
