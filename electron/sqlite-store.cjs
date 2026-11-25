@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 20;
+const SCHEMA_VERSION = 21;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -154,6 +154,27 @@ function parsePatientChanges(value) {
     ids.add(record.id);
   }
   if (!data.upsert.length) throw new Error('تغییر معتبری برای ذخیره پرونده بیمار ارسال نشده است.');
+  return { upsert: data.upsert };
+}
+
+function parseInsuranceReceiptChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات رسیدهای بیمه معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 200 ||
+      Object.keys(data).some(key => key !== 'upsert')) {
+    throw new Error('ساختار تغییرات رسیدهای بیمه معتبر نیست.');
+  }
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 || ids.has(record.id)) {
+      throw new Error('شناسه رسید وصول بیمه معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
   return { upsert: data.upsert };
 }
 
@@ -450,6 +471,12 @@ function applySchemaV20(db) {
   );
 }
 
+function applySchemaV21(db) {
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_insurance_receipts_claim_date ON insurance_receipts(claim_id, json_extract(payload_json, '$.dateJalali'))"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -471,6 +498,7 @@ const MIGRATIONS = Object.freeze([
   { version: 18, up: applySchemaV18 },
   { version: 19, up: applySchemaV19 },
   { version: 20, up: applySchemaV20 },
+  { version: 21, up: applySchemaV21 },
 ]);
 
 function createSchema(db) {
@@ -739,19 +767,113 @@ class ClinicSqliteStore {
 
   getInsuranceReceiptsByFilter(options = {}) {
     const { limit, offset } = activityPage(options);
-    if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
-      throw new Error('تاریخ شروع و پایان فهرست وصولی بیمه باید مشخص باشند.');
+    const where = [];
+    const params = [];
+    if (options.dateStart !== undefined || options.dateEnd !== undefined) {
+      if (typeof options.dateStart !== 'string' || typeof options.dateEnd !== 'string') {
+        throw new Error('تاریخ شروع و پایان فهرست وصولی بیمه باید با هم مشخص باشند.');
+      }
+      const starts = jalaliDateVariants(options.dateStart);
+      const ends = jalaliDateVariants(options.dateEnd);
+      if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ وصولی بیمه معتبر نیست.');
+      const dateExpression = "json_extract(payload_json, '$.dateJalali')";
+      where.push('(' + starts.map(() => '(' + dateExpression + ' >= ? AND ' + dateExpression + ' <= ?)').join(' OR ') + ')');
+      params.push(...starts.flatMap((value, index) => [value, ends[index]]));
     }
-    const starts = jalaliDateVariants(options.dateStart);
-    const ends = jalaliDateVariants(options.dateEnd);
-    if (!starts.length || starts.length !== ends.length) throw new Error('بازه تاریخ وصولی بیمه معتبر نیست.');
-    const dateExpression = "json_extract(payload_json, '$.dateJalali')";
-    const clause = ' WHERE (' + starts.map(() => '(' + dateExpression + ' >= ? AND ' + dateExpression + ' <= ?)').join(' OR ') + ')';
-    const params = starts.flatMap((value, index) => [value, ends[index]]);
+    for (const [key, column] of [['claimId', 'claim_id'], ['insurerId', 'insurer_id']]) {
+      const value = options[key];
+      if (value === undefined || value === null || value === '') continue;
+      if (typeof value !== 'string' || !value.trim() || value.length > 128) {
+        throw new Error('فیلتر فهرست وصولی بیمه معتبر نیست.');
+      }
+      where.push(column + ' = ?');
+      params.push(value);
+    }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const direction = options.sort === 'desc' ? 'DESC' : 'ASC';
     const total = this.db.prepare('SELECT COUNT(*) AS total FROM insurance_receipts' + clause).get(...params).total;
-    const rows = this.db.prepare('SELECT payload_json FROM insurance_receipts' + clause + ' ORDER BY ' + dateExpression + ' ASC, ordinal ASC LIMIT ? OFFSET ?')
-      .all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
+    const rows = this.db.prepare(
+      "SELECT payload_json FROM insurance_receipts" + clause +
+      " ORDER BY json_extract(payload_json, '$.dateJalali') " + direction +
+      ', ordinal ' + direction + ' LIMIT ? OFFSET ?'
+    ).all(...params, limit, offset).map(row => JSON.parse(row.payload_json));
     return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  getInsuranceReceiptTotalByClaim(claimId) {
+    if (typeof claimId !== 'string' || !claimId.trim() || claimId.length > 128) {
+      throw new Error('شناسه مطالبه برای محاسبه وصول بیمه معتبر نیست.');
+    }
+    const row = this.db.prepare(
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total " +
+      'FROM insurance_receipts WHERE claim_id = ?'
+    ).get(claimId);
+    if (!Number.isSafeInteger(row.total) || row.total < 0) {
+      throw new Error('مجموع وصول مطالبه بیمه از محدوده عددی امن خارج شده است.');
+    }
+    return row.total;
+  }
+
+  getInsuranceClaimAccountingSummary() {
+    const totalRow = this.db.prepare(
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total " +
+      'FROM insurance_receipts'
+    ).get();
+    if (!Number.isSafeInteger(totalRow.total) || totalRow.total < 0) {
+      throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+    }
+    const rows = this.db.prepare(
+      "SELECT c.payload_json, COALESCE(r.received, 0) AS received " +
+      "FROM claims AS c LEFT JOIN (" +
+      " SELECT claim_id, SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)) AS received " +
+      " FROM insurance_receipts GROUP BY claim_id" +
+      ") AS r ON r.claim_id = c.record_id ORDER BY c.ordinal ASC"
+    ).all();
+    let totalOutstanding = 0;
+    let activeOutstanding = 0;
+    let closedOutstanding = 0;
+    const receiptTotalsByClaim = [];
+    for (const row of rows) {
+      const claim = JSON.parse(row.payload_json);
+      const received = row.received;
+      if (!Number.isSafeInteger(received) || received < 0) {
+        throw new Error('مجموع وصول یک مطالبه بیمه از محدوده عددی امن خارج شده است.');
+      }
+      receiptTotalsByClaim.push({ claimId: claim.id, received });
+      let outstanding = 0;
+      if (claim.submissionStatus === 'submitted' &&
+          Number.isSafeInteger(claim.acceptedAmount) && claim.acceptedAmount >= 0 &&
+          Number.isSafeInteger(claim.rejectedAmount) && claim.rejectedAmount >= 0) {
+        const rejectedReceivable = claim.managerDecision === 'transfer_to_patient' || claim.managerDecision === 'discount'
+          ? 0 : claim.rejectedAmount;
+        const due = claim.acceptedAmount + rejectedReceivable;
+        if (!Number.isSafeInteger(due) || due < 0) {
+          throw new Error('مانده مطالبه بیمه از محدوده عددی امن خارج شده است.');
+        }
+        outstanding = Math.max(0, due - received);
+      }
+      totalOutstanding += outstanding;
+      if (claim.isClosed === true) closedOutstanding += outstanding;
+      else activeOutstanding += outstanding;
+      if (![totalOutstanding, activeOutstanding, closedOutstanding].every(Number.isSafeInteger)) {
+        throw new Error('مجموع مطالبات بیمه از محدوده عددی امن خارج شده است.');
+      }
+    }
+    return {
+      totalReceived: totalRow.total,
+      totalOutstanding,
+      activeOutstanding,
+      closedOutstanding,
+      receiptTotalsByClaim,
+    };
+  }
+
+  getInsuranceReceiptById(id) {
+    if (typeof id !== 'string' || !id.trim() || id.length > 128) {
+      throw new Error('شناسه رسید وصول بیمه معتبر نیست.');
+    }
+    const row = this.db.prepare('SELECT payload_json FROM insurance_receipts WHERE record_id = ?').get(id);
+    return row ? JSON.parse(row.payload_json) : null;
   }
 
   getTreatmentsByFilter(options = {}) {
@@ -1864,7 +1986,8 @@ class ClinicSqliteStore {
     const parsed = Object.entries(values).map(([key, value]) => [key,
       key === 'activity_changes' ? parseActivityChanges(value)
         : key === 'patient_changes' ? parsePatientChanges(value)
-          : parseValue(key, value)]);
+          : key === 'insurance_receipt_changes' ? parseInsuranceReceiptChanges(value)
+            : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
@@ -1875,6 +1998,10 @@ class ClinicSqliteStore {
         }
         if (key === 'patient_changes') {
           this.writePatientChanges(data);
+          continue;
+        }
+        if (key === 'insurance_receipt_changes') {
+          this.writeInsuranceReceiptChanges(data);
           continue;
         }
         if (COLLECTIONS[key]) {
@@ -1955,6 +2082,36 @@ class ClinicSqliteStore {
       throw new Error('تعداد معرفی‌نامه‌های بیمه از محدوده عددی امن خارج شده است.');
     }
     return { rows, total, hasMore: offset + rows.length < total };
+  }
+
+  writeInsuranceReceiptChanges(changes) {
+    if (!changes || !Array.isArray(changes.upsert) || !changes.upsert.length || changes.upsert.length > 200) {
+      throw new Error('فهرست تغییرات محدود رسیدهای بیمه معتبر نیست.');
+    }
+    const columns = this.db.pragma('table_info(insurance_receipts)').map(column => column.name);
+    const mutableColumns = columns.filter(column => column !== 'record_id');
+    if (!columns.includes('record_id') || !mutableColumns.length) {
+      throw new Error('ساختار جدول وصول بیمه برای ذخیره محدود معتبر نیست.');
+    }
+    const insert = this.db.prepare(INSERT_SQL.insurance_receipts);
+    let nextOrdinal = this.db.prepare('SELECT COALESCE(MAX(ordinal), -1) + 1 AS value FROM insurance_receipts').get().value;
+    const findExisting = this.db.prepare('SELECT payload_json FROM insurance_receipts WHERE record_id = ?');
+    for (const receipt of changes.upsert) {
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) ||
+          typeof receipt.id !== 'string' || !receipt.id.trim() ||
+          typeof receipt.claimId !== 'string' || !receipt.claimId.trim() ||
+          typeof receipt.treatmentId !== 'string' || !receipt.treatmentId.trim() ||
+          typeof receipt.insurerId !== 'string' || !receipt.insurerId.trim() ||
+          !Number.isSafeInteger(receipt.fileNumber) || receipt.fileNumber <= 0 ||
+          !Number.isSafeInteger(receipt.amount) || receipt.amount <= 0) {
+        throw new Error('اطلاعات رسید وصول بیمه برای ذخیره محدود معتبر نیست.');
+      }
+      if (findExisting.get(receipt.id)) {
+        throw new Error('شناسه رسید وصول بیمه قبلاً ثبت شده است؛ رسیدهای ثبت‌شده قابل بازنویسی نیستند.');
+      }
+      insert.run(receipt.id, nextOrdinal++, ...COLLECTIONS.insurance_receipts.columns(receipt), JSON.stringify(receipt));
+    }
+    this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('insurance_receipts')").run();
   }
 
   writePatientChanges(changes) {
