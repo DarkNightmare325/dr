@@ -941,15 +941,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
   const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
-  const [insuranceReceipts, setInsuranceReceiptState] = useState<InsuranceReceiptRecord[]>(() =>
-    loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []).slice(0, 200)
+  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() =>
+    loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', [])
   );
-  const setInsuranceReceipts = useCallback<React.Dispatch<React.SetStateAction<InsuranceReceiptRecord[]>>>((update) => {
-    setInsuranceReceiptState(previous => {
-      const next = typeof update === 'function' ? update(previous) : update;
-      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
-    });
-  }, []);
 
   // Accounting & Expenses
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
@@ -3438,7 +3432,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
     }
-    if (newReceipt) setInsuranceReceipts((previous) => [newReceipt!, ...previous]);
+    if (newReceipt) setInsuranceReceipts((previous) =>
+      isPackagedDesktopRuntime() ? [newReceipt!, ...previous].slice(0, 200) : [newReceipt!, ...previous]
+    );
     const receivedAfter = alreadyReceived + receiptAmount;
     if (reviewChanged) {
       const nextStatus: InsuranceClaim['status'] = insurerDue > 0 && receivedAfter >= insurerDue
