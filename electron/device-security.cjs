@@ -10,7 +10,7 @@ function createDeviceLockBackup({ userDataDirectory, backupDirectory, now = new 
   const candidates = ['clinic.sqlite', 'clinic.sqlite-wal', 'clinic.sqlite-shm', 'clinic-db-key.enc',
     'clinic-data.enc', 'clinic-sqlite-migration.json', 'clinic-sqlite-data-present',
     'clinic-recovery-key.enc', 'clinic-recovery-code-pending.enc', 'clinic-recovery-enrolled.json',
-    'clinic-recovery-export-receipt.enc'];
+    'clinic-recovery-export-receipt.enc', 'clinic-recovery-support-request.enc'];
   const present = candidates.filter(name => {
     try { return fs.statSync(path.join(userDataDirectory, name)).isFile(); } catch { return false; }
   });

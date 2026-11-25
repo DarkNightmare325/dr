@@ -428,12 +428,6 @@ class ClinicAuthService {
     const users = this.readUsers();
     const index = users.findIndex(user => user.role === 'manager' && user.isActive && user.username.trim().toLowerCase() === username);
     if (index < 0) throw new Error('نام کاربری مدیر یا وضعیت حساب معتبر نیست.');
-    const auditRaw = this.store.getItem('audit');
-    let audit;
-    try { audit = auditRaw ? JSON.parse(auditRaw) : []; }
-    catch { throw new Error('سوابق ممیزی قابل خواندن نیست؛ بازنشانی رمز متوقف شد.'); }
-    if (!Array.isArray(audit)) throw new Error('ساختار سوابق ممیزی معتبر نیست؛ بازنشانی رمز متوقف شد.');
-
     const updated = {
       ...users[index],
       passwordHash: await hashPassword(newPassword),
@@ -444,7 +438,7 @@ class ClinicAuthService {
     // One SQLite transaction: the manager hash and audit event either both commit or neither does.
     this.store.setMany({
       users: JSON.stringify(users),
-      audit: JSON.stringify([auditEvent, ...audit]),
+      audit_changes: { upsert: [auditEvent] },
     });
     this.clearAllSessions();
     return publicUser(updated);

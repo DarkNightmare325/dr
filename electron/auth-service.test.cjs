@@ -17,7 +17,24 @@ function fakeStore(initialUsers = [], initialStaff = []) {
   return {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
     setItem(key, value) { values.set(key, value); },
-    setMany(updates) { for (const [key, value] of Object.entries(updates)) values.set(key, value); },
+    setMany(updates) {
+      const before = new Map(values);
+      try {
+        for (const [key, value] of Object.entries(updates)) {
+          if (key === 'audit_changes') {
+            const changes = typeof value === 'string' ? JSON.parse(value) : value;
+            const existing = values.has('audit') ? JSON.parse(values.get('audit')) : [];
+            const byId = new Map(existing.map(record => [record.id, record]));
+            for (const record of changes.upsert) byId.set(record.id, record);
+            values.set('audit', JSON.stringify([...byId.values()]));
+          } else values.set(key, value);
+        }
+      } catch (error) {
+        values.clear();
+        for (const [key, value] of before) values.set(key, value);
+        throw error;
+      }
+    },
     users() { return JSON.parse(values.get('users') || '[]'); },
   };
 }

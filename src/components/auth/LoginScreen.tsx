@@ -8,7 +8,8 @@ import { Eye, EyeOff, Lock, User as UserIcon, ShieldAlert, ArrowLeft } from 'luc
 import { useClinic } from '../../context/ClinicContext';
 
 export const LoginScreen: React.FC = () => {
-  const { login, recoverManagerPassword, recoveryEnrollmentRequired, clinicIdentity, securityStatus } = useClinic();
+  const { login, recoverManagerPassword, recoveryEnrollmentRequired, exportManagerRecoverySupportRequest,
+    recoverManagerPasswordWithSupport, clinicIdentity, securityStatus } = useClinic();
   const [unlockToken, setUnlockToken] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -20,6 +21,37 @@ export const LoginScreen: React.FC = () => {
   const [confirmManagerPassword, setConfirmManagerPassword] = useState('');
   const [recoveryMessage, setRecoveryMessage] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [showSupportRecovery, setShowSupportRecovery] = useState(false);
+  const [supportRequestExported, setSupportRequestExported] = useState(false);
+
+  const handleSupportRequestExport = async () => {
+    setErrorMessage(''); setRecoveryMessage('');
+    const result = await exportManagerRecoverySupportRequest();
+    if (result.success) {
+      setSupportRequestExported(true);
+      setRecoveryMessage('درخواست پشتیبانی ذخیره شد. آن را برای پشتیبانی مجاز ارسال کنید؛ پس از بررسی مالکیت مطب، فایل مجوز یک‌بارمصرف برای همین دستگاه صادر می‌شود.');
+    } else if (!result.canceled) setErrorMessage(result.message || 'ساخت درخواست پشتیبانی ناموفق بود.');
+  };
+
+  const handleSupportManagerRecovery = async () => {
+    setErrorMessage(''); setRecoveryMessage('');
+    if (newManagerPassword.length < 5 || newManagerPassword.length > 128 ||
+        newManagerPassword !== confirmManagerPassword) {
+      setErrorMessage('رمز جدید باید بین ۵ تا ۱۲۸ نویسه باشد و تکرار آن دقیقاً مطابقت داشته باشد.');
+      return;
+    }
+    setRecoveryBusy(true);
+    try {
+      const result = await recoverManagerPasswordWithSupport({
+        username, newPassword: newManagerPassword, confirmPassword: confirmManagerPassword,
+      });
+      if (!result.success) setErrorMessage(result.message);
+      else {
+        setRecoveryMessage(result.message); setShowSupportRecovery(false); setSupportRequestExported(false);
+        setNewManagerPassword(''); setConfirmManagerPassword(''); setPassword('');
+      }
+    } finally { setRecoveryBusy(false); }
+  };
 
   const handleManagerRecovery = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -241,8 +273,42 @@ export const LoginScreen: React.FC = () => {
                 </form>}
           </div>
         )}
+        {!securityStatus?.locked && (
+          <div className="mt-5 border-t border-[#3D4050] pt-4">
+            {!showSupportRecovery
+              ? <button type="button" onClick={() => { setShowSupportRecovery(true); setErrorMessage(''); }}
+                  className="w-full text-xs font-semibold text-[#B9B8C8] hover:text-white">کد بازیابی ندارید؟ دریافت مجوز یک‌بارمصرف از پشتیبانی</button>
+              : <div className="space-y-3 rounded-xl border border-amber-400/25 bg-[#171821] p-4">
+                  <h3 className="text-sm font-bold text-white">بازیابی با مجوز اختصاصی پشتیبانی</h3>
+                  <p className="text-[11px] leading-6 text-[#B9B8C8]">این مسیر فقط زمانی کار می‌کند که همین ویندوز هنوز بتواند کلید دیتابیس را باز کند. درخواست به شناسه مطب و همین دستگاه متصل است؛ هیچ رمز مادر مشترکی وجود ندارد.</p>
+                  <button type="button" onClick={handleSupportRequestExport} disabled={recoveryBusy}
+                    className="h-11 w-full rounded-xl border border-[#8B5CF6]/50 bg-[#343644] text-xs font-bold text-white disabled:opacity-50">
+                    {supportRequestExported ? 'ساخت درخواست تازه برای پشتیبانی' : 'ساخت و ذخیره درخواست پشتیبانی'}
+                  </button>
+                  {supportRequestExported && <>
+                    <label className="block text-xs text-[#B9B8C8]">رمز جدید مدیر
+                      <input required type="password" minLength={5} maxLength={128} value={newManagerPassword}
+                        onChange={event => setNewManagerPassword(event.target.value)} autoComplete="new-password"
+                        dir="ltr" className="mt-1 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-left text-sm text-white"/>
+                    </label>
+                    <label className="block text-xs text-[#B9B8C8]">تکرار رمز جدید
+                      <input required type="password" minLength={5} maxLength={128} value={confirmManagerPassword}
+                        onChange={event => setConfirmManagerPassword(event.target.value)} autoComplete="new-password"
+                        dir="ltr" className="mt-1 h-11 w-full rounded-xl border border-[#3D4050] bg-[#343644] px-3 text-left text-sm text-white"/>
+                    </label>
+                    <button type="button" onClick={handleSupportManagerRecovery}
+                      disabled={recoveryBusy || !newManagerPassword || !confirmManagerPassword}
+                      className="h-11 w-full rounded-xl bg-[#8B5CF6] text-xs font-bold text-white disabled:opacity-50">
+                      {recoveryBusy ? 'در حال بررسی مجوز…' : 'انتخاب مجوز پشتیبانی و بازنشانی امن رمز'}
+                    </button>
+                  </>}
+                  <button type="button" onClick={() => { setShowSupportRecovery(false); setSupportRequestExported(false); setErrorMessage(''); }}
+                    className="w-full text-xs text-[#AFAEBB]">انصراف</button>
+                </div>}
+          </div>
+        )}
         {!securityStatus?.locked && recoveryEnrollmentRequired === true && (
-          <p className="mt-5 text-center text-[11px] leading-6 text-[#AFAEBB]">کد بازیابی هنوز توسط مدیر مطب ثبت نشده است. پس از ورود مدیر، راه‌اندازی بازیابی اجباری خواهد بود؛ در صورت فراموشی رمز پیش از آن، با پشتیبانی تماس بگیرید و دیتابیس را حذف نکنید.</p>
+          <p className="mt-3 text-center text-[11px] leading-6 text-[#AFAEBB]">کد بازیابی هنوز ثبت نشده است. تا تکمیل آن، هیچ‌گاه دیتابیس یا فایل‌های برنامه را حذف نکنید.</p>
         )}
 
       </div>

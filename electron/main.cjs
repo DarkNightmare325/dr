@@ -692,14 +692,14 @@ ipcMain.handle('clinic-auth:setup', async (event, input) => {
   return await clinicAuth.setupFirstManager(input, event.sender.id);
 });
 ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
-  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   const pending = await getVerifiedPendingRecoveryCode();
   const exported = await verifyClinicRecoveryExportReceipt(pending.envelope);
   return { ok: true, code: pending.code, clinicId: pending.envelope.clinicId, revision: pending.envelope.revision, exported };
 });
 ipcMain.handle('clinic-auth:export-recovery-file', async (event) => {
-  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError) throw new Error('خروجی فایل بازیابی در دسترس نیست.');
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('خروجی فایل بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   const pending = await getVerifiedPendingRecoveryCode();
   const targetWindow = getSenderWindow(event);
@@ -738,7 +738,7 @@ ipcMain.handle('clinic-auth:export-recovery-file', async (event) => {
   }
 });
 ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
-  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   if (!clinicRecoveryEnrollmentRequired) return { ok: true };
   const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());

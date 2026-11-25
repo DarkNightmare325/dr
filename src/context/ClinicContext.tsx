@@ -106,6 +106,8 @@ interface ClinicContextType {
   exportRecoveryFile: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
   recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
+  exportManagerRecoverySupportRequest: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
+  recoverManagerPasswordWithSupport: (input: { username: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   // Authentication & Session (Section 13.3)
   currentUser: User | null;
   storageWarning: string | null;
@@ -1527,7 +1529,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return false;
   };
 
-  const getPendingRecoveryCode = async (): Promise<string> => {
+  const getPendingRecoveryCode = async (): Promise<{ code: string; exported: boolean }> => {
     if (!isPackagedDesktopRuntime()) throw new Error('کد بازیابی فقط در نسخه دسکتاپ امن قابل دریافت است.');
     const result = await (window as any).clinicAuth.getPendingRecoveryCode();
     if (!result?.ok || typeof result.code !== 'string') throw new Error('دریافت کد بازیابی مطب ناموفق بود.');
@@ -1581,6 +1583,34 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: true, message: 'رمز مدیر با موفقیت تغییر کرد. اطلاعات مطب حفظ شده و نسخه پشتیبان هم ایجاد شد؛ اکنون با رمز جدید وارد شوید.' };
     } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : 'بازیابی رمز مدیر ناموفق بود؛ اطلاعات مطب تغییر نکرد.' };
+    }
+  };
+
+  const exportManagerRecoverySupportRequest = async (): Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'درخواست بازیابی پشتیبانی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    try {
+      const result = await (window as any).clinicAuth.exportManagerRecoverySupportRequest();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok || typeof result.path !== 'string') return { success: false, message: 'ذخیره درخواست پشتیبانی تأیید نشد.' };
+      return { success: true, path: result.path };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ساخت درخواست پشتیبانی ناموفق بود.' };
+    }
+  };
+
+  const recoverManagerPasswordWithSupport = async (input: {
+    username: string; newPassword: string; confirmPassword: string;
+  }): Promise<{ success: boolean; message: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'بازیابی پشتیبانی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    if (!input.username.trim() || input.newPassword.length < 5 || input.newPassword.length > 128 ||
+        input.newPassword !== input.confirmPassword) return { success: false, message: 'نام کاربری یا رمز جدید معتبر نیست.' };
+    try {
+      await (window as any).clinicAuth.recoverManagerPasswordWithSupport({
+        username: input.username, newPassword: input.newPassword,
+      });
+      return { success: true, message: 'رمز مدیر با مجوز یک‌بارمصرف پشتیبانی تغییر کرد. اطلاعات مطب حفظ شده و نسخه پشتیبان ایجاد شد.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'بازیابی پشتیبانی ناموفق بود؛ اطلاعات مطب تغییر نکرد.' };
     }
   };
 
@@ -5552,6 +5582,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         exportRecoveryFile,
         confirmRecoveryCode,
         recoverManagerPassword,
+        exportManagerRecoverySupportRequest,
+        recoverManagerPasswordWithSupport,
         storageWarning,
         storageRecoveryMessage,
         storageOperationError,

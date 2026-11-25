@@ -2,36 +2,49 @@
 
 ## Non-negotiable invariants
 
-1. The manager login password is authentication only. It must never encrypt, derive, replace, or regenerate the SQLite database key.
-2. Password recovery may update the manager password hash and append a recovery audit event only. It must not clear collections, replace the database, rewrite migration markers, or reset clinic identity.
-3. A missing, unreadable, or unwrappable database key is a recovery condition. The application must not create a replacement key or initialize a blank database over existing clinic data.
-4. No shared or universal master password, recovery code, or private key may ship to all clinics.
-5. Before any recovery mutation, create and verify a point-in-time backup. A failed backup refuses the mutation.
-6. Failed verification leaves the database, key files, migration markers, and existing backups unchanged.
+1. The manager login password is authentication only. It never encrypts, derives, replaces, or regenerates the SQLite database key.
+2. A manager-password reset changes only the manager password hash and appends one recovery audit event. It does not clear collections, replace the SQLite database, rewrite migration markers, or rotate the database key.
+3. A missing, unreadable, or unwrappable database key is a recovery condition. Startup must not create a replacement key or initialize a blank database over existing clinic data.
+4. No shared or universal master password, recovery code, or private key ships to all clinics.
+5. Before any password-recovery mutation, SQLite integrity must pass and a point-in-time encrypted backup of the database, protected key and recovery metadata must be created and verified. A failed backup refuses the mutation.
+6. Failed code/signature verification leaves the database, user accounts, key files, migration markers and backups unchanged.
 
 ## Key hierarchy
 
-- SQLCipher database key: random 256-bit key, unrelated to all user passwords.
-- Device wrapping: existing Windows DPAPI-backed Electron safeStorage envelope remains the normal local protector.
-- Clinic recovery code: separately generated 128-bit random secret, formatted for manual transcription.
-- Recovery envelope: AES-256-GCM authenticated wrapping of the database key. Its wrapping key is derived from the recovery code with scrypt (N=32768, r=8, p=1). The code is never written to the envelope.
-- Clinic ID and envelope revision are authenticated as AES-GCM additional data. Rotation creates a new salt, nonce and ciphertext, increments the revision, and invalidates the old code.
+- SQLCipher database key: random 256-bit key, independent of all user passwords.
+- Device wrapping: existing Windows DPAPI-backed Electron safeStorage envelope.
+- Clinic recovery code: independently generated 128-bit random secret, formatted for manual transcription. The raw code is held temporarily only inside DPAPI-protected pending storage until the owner confirms it.
+- Recovery envelope: AES-256-GCM authenticated wrapping of the database key; wrapping key derived from recovery code with scrypt (N=32768, r=8, p=1). The raw code is not written to the envelope or database.
+- Clinic ID and recovery-envelope revision are authenticated as AES-GCM additional data. Rotation primitives create fresh salt/nonce/ciphertext and increment the revision; the UI/IPC rotation workflow remains a release task.
 
-## Current implementation boundary
+## Implemented in the current development branch
 
-The recovery module implements the cryptographic envelope, strict validation, atomic persistence, unwrapping and rotation primitives. Its tests cover incorrect codes, tampering, rotation, key round trips and file persistence. This is a cryptographic foundation, not a completed end-user recovery workflow.
+1. Cryptographic envelope module with key round-trip, wrong-code and tamper rejection, strict format checks, atomic file persistence and rotation primitives.
+2. First-run enrollment gate: manager must view and re-enter the generated code, export the encrypted offline recovery envelope, and confirm that it was saved before clinic modules unlock.
+3. Same-device manager-password recovery: validates the recovery code against the exact key opening the current SQLCipher database; checks SQLite integrity and WAL checkpoint; creates a verified encrypted backup; then changes only the manager password hash and appends an audit event in one SQLite transaction.
+4. Recovery audit insertion uses the database's incremental audit API rather than reading and rewriting the full audit ledger.
+5. Support fallback request and signed authorization: a separate Ed25519 purpose-bound token is bound to the clinic ID, key revision, device fingerprint, random challenge and short expiry. The challenge is consumed before the password mutation and its consumed-ID ledger is DPAPI protected and excluded from ordinary backup rotation.
+6. Full database replacement path issues a fresh recovery envelope for its new database key and forces the owner to enroll the new code before using the clinic.
+7. Existing fail-closed startup checks and device lock checks remain in place.
 
-## Required integration before commercial release
+## Support authorization rules
 
-1. First-run enrollment: create the envelope after the database key exists; show the code once; require owner confirmation that it was saved before normal use. Never persist the raw code.
-2. Offline recovery file: export the versioned encrypted envelope with a verifiable manifest. Store it separately from the computer and routine backup.
-3. Same-device reset: accept the clinic code without a login session, unwrap the envelope, compare the recovered key with the key opening the current database, create and verify an immediate backup, then update only the active manager password hash and append an immutable recovery event.
-4. Rotation: require an authenticated manager session, create and verify a backup, atomically write the next envelope, and record the revision. The prior code must stop working after commit.
-5. Support recovery: use separate short-lived, single-use, clinic- and challenge-bound signed authorization. Never use a global password or repurpose device-unlock tokens.
-6. Cross-device migration: accept the recovery envelope and encrypted database snapshot; unwrap the same database key, verify SQLCipher open and integrity, then wrap it under the new Windows DPAPI identity. Never attempt an empty-database fallback.
-7. History: append actor/source, date, action, result, clinic ID and envelope revision. Never log passwords or recovery-code contents.
-8. Release tests: cover forgotten manager password, code rotation/revocation, interrupted writes, corrupted DPAPI key, Windows reinstall, second device/profile transfer and backup rollback. Verify patient, treatment, payment, tariff and audit counts/hashes remain unchanged.
+- The support request can be created only while this Windows installation can already open the current database and pass its integrity check.
+- The request contains no recovery code or database key. It is a challenge file intended for the authenticated support process.
+- The signed token has a dedicated purpose string and cannot be used as a device-unlock token. It is tied to this clinic, envelope revision, device fingerprint and challenge; it expires within 30 minutes after issuance.
+- The support private key is kept outside the app and outside customer installations. There is no universal master password or shared secret.
+- A token is one-time: the challenge ID is written to a DPAPI-protected consumed ledger before changing the manager credential. If the app crashes after consumption, a new support request is required; clinic data remains intact.
+
+## Not yet complete — commercial release blockers
+
+1. **Cross-device / Windows-reinstall transfer:** package the encrypted SQLCipher database with its recovery envelope and manifest; restore on a new Windows DPAPI identity by unwrapping the same database key with the owner code, validating hashes and SQLite integrity, and wrapping that same key under the destination DPAPI. The current offline envelope export alone is not a complete database transfer.
+2. **Recovery-code rotation workflow:** manager UI, verified backup, atomic new-envelope export/confirmation and audit/revocation lifecycle. Cryptographic rotation helper exists but is not yet wired into settings.
+3. **Full support operations:** support ownership verification and issuance procedures, private-key custody/rotation, customer communication and service audit. The application token verifier and signer utility exist, but the organization-side operating procedure must be finalized.
+4. **End-to-end Windows tests:** forgot-password reset, wrong code, interrupted writes, corrupted DPAPI key, device-profile change, reinstall, new-device transfer, rollback, support-token replay, and file corruption. Each test must prove patient, treatment, payment, tariff, user and audit data remain intact.
+5. Run TypeScript, unit, Electron SQLite smoke and Windows NSIS package tests before merging or publishing. Do not promote the PR while these checks have not actually run and passed.
 
 ## Existing protections to preserve
 
-Startup already refuses to generate a replacement encryption key when the database exists but its DPAPI key file is missing, checks the persisted-data marker and refuses a known-empty SQLite store after prior data was recorded. The recovery integration must preserve these fail-closed checks and must not route password reset through full database replacement or portable JSON import.
+Startup refuses to generate a replacement encryption key when the database exists but its DPAPI key file is missing, checks the persisted-data marker, and refuses a known-empty SQLite store when prior clinic data was recorded. Recovery must preserve these checks and must not route a password reset through full database replacement or portable JSON import.
+
+A failed recovery operation must stop and preserve all source files. No automatic "start fresh" or blank-database fallback is permitted when prior data is detected.
