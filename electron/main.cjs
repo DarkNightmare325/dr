@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage, session } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, session, dialog } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
 const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
@@ -59,6 +59,7 @@ const AUTOMATIC_BACKUP_DIRECTORY = () => path.join(app.getPath('userData'), 'aut
 const CLINIC_RECOVERY_ENVELOPE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-key.enc');
 const CLINIC_RECOVERY_PENDING_CODE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-code-pending.enc');
 const CLINIC_RECOVERY_ENROLLED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-enrolled.json');
+const CLINIC_RECOVERY_EXPORT_RECEIPT_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-export-receipt.enc');
 let automaticBackupTimer = null;
 let deviceSecurityTimer = null;
 
@@ -282,6 +283,7 @@ async function restoreInterruptedStorageRecovery() {
     CLINIC_RECOVERY_ENVELOPE_FILE(),
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
+    CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
   ]);
   for (const entry of [...marker.files].reverse()) {
     if (!entry || !allowed.has(entry.original) ||
@@ -353,10 +355,12 @@ async function issueNewClinicRecoveryEnrollment(databaseKey) {
   const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
   const envelopePath = CLINIC_RECOVERY_ENVELOPE_FILE();
   const enrolledPath = CLINIC_RECOVERY_ENROLLED_FILE();
+  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
   const encryptedPendingCode = await encryptWithSafeStorage(generated.code);
   if (fs.existsSync(pendingPath)) await archiveClinicRecoveryFile(pendingPath);
   if (fs.existsSync(envelopePath)) await archiveClinicRecoveryFile(envelopePath);
   if (fs.existsSync(enrolledPath)) await archiveClinicRecoveryFile(enrolledPath);
+  if (fs.existsSync(receiptPath)) await archiveClinicRecoveryFile(receiptPath);
   await writeKeyFile(pendingPath, encryptedPendingCode);
   writeRecoveryEnvelope(envelopePath, generated.envelope);
   clinicRecoveryEnrollmentRequired = true;
@@ -434,6 +438,25 @@ async function getVerifiedPendingRecoveryCode() {
   const recoveredKey = unwrapDatabaseKey(code, envelope);
   if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد بازیابی با کلید دیتابیس فعلی مطابقت ندارد.');
   return { code, envelope };
+}
+
+async function verifyClinicRecoveryExportReceipt(expectedEnvelope) {
+  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
+  if (!fs.existsSync(receiptPath)) return false;
+  try {
+    const receipt = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(receiptPath)));
+    if (!receipt || receipt.version !== 1 || typeof receipt.path !== 'string' ||
+        typeof receipt.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.sha256) ||
+        !fs.existsSync(receipt.path)) return false;
+    const exportedBytes = fs.readFileSync(receipt.path);
+    const digest = crypto.createHash('sha256').update(exportedBytes).digest('hex');
+    if (digest !== receipt.sha256) return false;
+    const exportedEnvelope = readRecoveryEnvelope(receipt.path);
+    return exportedEnvelope.clinicId === expectedEnvelope.clinicId &&
+      exportedEnvelope.revision === expectedEnvelope.revision;
+  } catch {
+    return false;
+  }
 }
 
 async function readLegacyEncryptedStores() {
@@ -672,13 +695,56 @@ ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
   if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   const pending = await getVerifiedPendingRecoveryCode();
-  return { ok: true, code: pending.code, clinicId: pending.envelope.clinicId, revision: pending.envelope.revision };
+  const exported = await verifyClinicRecoveryExportReceipt(pending.envelope);
+  return { ok: true, code: pending.code, clinicId: pending.envelope.clinicId, revision: pending.envelope.revision, exported };
+});
+ipcMain.handle('clinic-auth:export-recovery-file', async (event) => {
+  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError) throw new Error('خروجی فایل بازیابی در دسترس نیست.');
+  clinicAuth.requireManager(event.sender.id);
+  const pending = await getVerifiedPendingRecoveryCode();
+  const targetWindow = getSenderWindow(event);
+  if (!targetWindow) throw new Error('پنجره اصلی برنامه در دسترس نیست.');
+  const saveResult = await dialog.showSaveDialog(targetWindow, {
+    title: 'ذخیره فایل بازیابی رمزگذاری‌شده مطب',
+    defaultPath: path.join(app.getPath('documents'), 'Clinic-Recovery-' + pending.envelope.clinicId + '.json'),
+    buttonLabel: 'ذخیره فایل بازیابی',
+    filters: [{ name: 'Encrypted Clinic Recovery File', extensions: ['json'] }],
+  });
+  if (saveResult.canceled || !saveResult.filePath) return { ok: false, canceled: true };
+
+  const targetPath = saveResult.filePath;
+  const temporaryPath = targetPath + '.tmp-' + process.pid + '-' + crypto.randomUUID();
+  try {
+    const payload = JSON.stringify(pending.envelope, null, 2);
+    await fs.promises.writeFile(temporaryPath, payload, { flag: 'wx', mode: 0o600 });
+    const checked = readRecoveryEnvelope(temporaryPath);
+    if (checked.clinicId !== pending.envelope.clinicId || checked.revision !== pending.envelope.revision) {
+      throw new Error('اعتبارسنجی فایل بازیابی ذخیره‌شده ناموفق بود.');
+    }
+    await fs.promises.rename(temporaryPath, targetPath);
+    const exportedBytes = fs.readFileSync(targetPath);
+    const receipt = {
+      version: 1,
+      path: targetPath,
+      sha256: crypto.createHash('sha256').update(exportedBytes).digest('hex'),
+      exportedAt: new Date().toISOString(),
+    };
+    await writeKeyFile(CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
+      await encryptWithSafeStorage(JSON.stringify(receipt)));
+    return { ok: true, path: targetPath };
+  } catch (error) {
+    try { await fs.promises.unlink(temporaryPath); } catch {}
+    throw error;
+  }
 });
 ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   if (!clinicRecoveryEnrollmentRequired) return { ok: true };
   const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+  if (!await verifyClinicRecoveryExportReceipt(envelope)) {
+    throw new Error('ابتدا فایل بازیابی رمزگذاری‌شده را در یک حافظه یا محل امن خارج از این رایانه ذخیره و اعتبارسنجی کنید.');
+  }
   const databaseKey = await loadDatabaseEncryptionKey();
   const recoveredKey = unwrapDatabaseKey(input?.code, envelope);
   if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد واردشده برای این مطب معتبر نیست؛ وضعیت اطلاعات تغییر نکرد.');
@@ -703,6 +769,8 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   await writeKeyFile(CLINIC_RECOVERY_ENROLLED_FILE(), Buffer.from(JSON.stringify(marker), 'utf8'));
   const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
   if (fs.existsSync(pendingPath)) await fs.promises.unlink(pendingPath);
+  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
+  if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
   clinicRecoveryEnrollmentRequired = false;
   return { ok: true };
 });
@@ -1970,6 +2038,7 @@ async function recoverClinicStorageFromSnapshot(values) {
     CLINIC_RECOVERY_ENVELOPE_FILE(),
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
+    CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
   ];
   const files = paths.map(original => ({
     original,

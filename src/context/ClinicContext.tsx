@@ -102,7 +102,8 @@ interface ClinicContextType {
   authBootstrapStatus: AuthBootstrapStatus;
   authBootstrapMessage: string | null;
   recoveryEnrollmentRequired: boolean | null;
-  getPendingRecoveryCode: () => Promise<string>;
+  getPendingRecoveryCode: () => Promise<{ code: string; exported: boolean }>;
+  exportRecoveryFile: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
   recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   // Authentication & Session (Section 13.3)
@@ -1530,7 +1531,19 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!isPackagedDesktopRuntime()) throw new Error('کد بازیابی فقط در نسخه دسکتاپ امن قابل دریافت است.');
     const result = await (window as any).clinicAuth.getPendingRecoveryCode();
     if (!result?.ok || typeof result.code !== 'string') throw new Error('دریافت کد بازیابی مطب ناموفق بود.');
-    return result.code;
+    return { code: result.code, exported: result.exported === true };
+  };
+
+  const exportRecoveryFile = async (): Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند فایل بازیابی را ذخیره کند.' };
+    try {
+      const result = await (window as any).clinicAuth.exportRecoveryFile();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok || typeof result.path !== 'string') return { success: false, message: 'ذخیره فایل بازیابی تأیید نشد.' };
+      return { success: true, path: result.path };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ذخیره فایل بازیابی ناموفق بود.' };
+    }
   };
 
   const confirmRecoveryCode = async (code: string): Promise<{ success: boolean; message: string }> => {
@@ -5536,6 +5549,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         authBootstrapMessage,
         recoveryEnrollmentRequired,
         getPendingRecoveryCode,
+        exportRecoveryFile,
         confirmRecoveryCode,
         recoverManagerPassword,
         storageWarning,

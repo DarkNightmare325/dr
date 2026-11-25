@@ -3,9 +3,11 @@ import { ShieldCheck, Copy, LogOut, AlertTriangle } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
 export const ClinicRecoveryEnrollment: React.FC = () => {
-  const { getPendingRecoveryCode, confirmRecoveryCode, logout } = useClinic();
+  const { getPendingRecoveryCode, exportRecoveryFile, confirmRecoveryCode, logout } = useClinic();
   const [code, setCode] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [offlineFileSaved, setOfflineFileSaved] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -14,7 +16,10 @@ export const ClinicRecoveryEnrollment: React.FC = () => {
   useEffect(() => {
     let active = true;
     getPendingRecoveryCode().then(value => {
-      if (active) setCode(value);
+      if (active) {
+        setCode(value.code);
+        setOfflineFileSaved(value.exported);
+      }
     }).catch(reason => {
       if (active) setError(reason instanceof Error ? reason.message : 'کد بازیابی قابل دریافت نیست.');
     }).finally(() => {
@@ -32,10 +37,31 @@ export const ClinicRecoveryEnrollment: React.FC = () => {
     }
   };
 
+  const handleExport = async () => {
+    setError('');
+    setSuccess('');
+    setExportBusy(true);
+    try {
+      const result = await exportRecoveryFile();
+      if (result.success) {
+        setOfflineFileSaved(true);
+        setSuccess('فایل بازیابی ذخیره و دوباره بررسی شد. آن را در حافظه‌ای جدا از رایانه مطب نگهداری کنید.');
+      } else if (!result.canceled) {
+        setError(result.message || 'ذخیره فایل بازیابی ناموفق بود.');
+      }
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
   const handleConfirm = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
     setSuccess('');
+    if (!offlineFileSaved) {
+      setError('پیش از تأیید، فایل بازیابی رمزگذاری‌شده را در محل امن خارج از این رایانه ذخیره کنید.');
+      return;
+    }
     if (!code || confirmation.trim().toUpperCase() !== code.toUpperCase()) {
       setError('برای تأیید، کد را دقیقاً همان‌طور که نمایش داده شده وارد کنید.');
       return;
@@ -71,6 +97,15 @@ export const ClinicRecoveryEnrollment: React.FC = () => {
             <input readOnly value={code} dir="ltr" onFocus={event => event.currentTarget.select()}
               className="h-14 min-w-0 flex-1 rounded-xl border border-[#8B5CF6]/40 bg-[#171821] px-3 text-center font-mono text-base sm:text-lg font-bold tracking-widest text-white"/>
             <button type="button" onClick={copyCode} className="rounded-xl bg-[#343644] px-4 text-white" title="کپی کد"><Copy size={18}/></button>
+          </div>
+          <div className="space-y-2">
+            <button type="button" onClick={handleExport} disabled={exportBusy}
+              className="h-11 w-full rounded-xl border border-[#8B5CF6]/50 bg-[#343644] text-sm font-bold text-white disabled:opacity-50">
+              {exportBusy ? 'در حال ذخیره فایل…' : offlineFileSaved ? 'ذخیره دوباره فایل بازیابی آفلاین' : 'ذخیره فایل بازیابی آفلاین'}
+            </button>
+            <p className="text-[11px] leading-6 text-[#B9B8C8]">
+              {offlineFileSaved ? 'فایل آفلاین تأیید شده است؛ آن را جدا از رایانه نگهداری کنید.' : 'فایل شامل کلید رمزگذاری‌شده است و خودِ کد را دربر ندارد.'}
+            </p>
           </div>
           <form onSubmit={handleConfirm} className="space-y-3">
             <label className="block text-xs font-semibold text-[#B9B8C8]">برای تأیید ذخیره کد، آن را دوباره وارد کنید</label>

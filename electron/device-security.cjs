@@ -9,7 +9,8 @@ function createDeviceLockBackup({ userDataDirectory, backupDirectory, now = new 
   if (typeof userDataDirectory !== 'string' || typeof backupDirectory !== 'string') throw new TypeError('Device-lock backup paths are required.');
   const candidates = ['clinic.sqlite', 'clinic.sqlite-wal', 'clinic.sqlite-shm', 'clinic-db-key.enc',
     'clinic-data.enc', 'clinic-sqlite-migration.json', 'clinic-sqlite-data-present',
-    'clinic-recovery-key.enc', 'clinic-recovery-code-pending.enc', 'clinic-recovery-enrolled.json'];
+    'clinic-recovery-key.enc', 'clinic-recovery-code-pending.enc', 'clinic-recovery-enrolled.json',
+    'clinic-recovery-export-receipt.enc'];
   const present = candidates.filter(name => {
     try { return fs.statSync(path.join(userDataDirectory, name)).isFile(); } catch { return false; }
   });
