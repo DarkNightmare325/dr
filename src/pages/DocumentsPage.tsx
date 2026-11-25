@@ -21,9 +21,13 @@ import { canPrintDocumentTemplate, canViewDocumentTemplate, hasPermission } from
 import { buildInsuranceReferralPrintRows } from '../utils/insurancePrintReport';
 
 export const DocumentsPage: React.FC = () => {
-  const { activePatient, setActivePatient, activeReferralLetterId, searchPatient, patients, getPatientTreatments, clinicIdentity, claims, appointments, insurers, currentUser } = useClinic();
+  const {
+    activePatient, setActivePatient, activeReferralLetterId, queryPatients, getPatientByFileNumber,
+    getPatientTreatments, clinicIdentity, claims, appointments, insurers, currentUser,
+  } = useClinic();
 
   const [patientTreatmentRows, setPatientTreatmentRows] = useState<import('../types').TreatmentRecord[]>([]);
+  const [insurancePrintPatients, setInsurancePrintPatients] = useState<import('../types').Patient[]>([]);
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
     if (!fileNumber) {
@@ -89,19 +93,26 @@ export const DocumentsPage: React.FC = () => {
           ? canPrintAppointment && Boolean(activePatient)
           : canPrintTreatment && Boolean(activePatient));
 
-  const handleSearch = () => {
+  const handleSearch = async () => {
     setSearchError('');
     if (!searchQuery.trim()) {
       setActivePatient(null);
       setSearchError('لطفاً شماره پرونده یا کد ملی را وارد کنید.');
       return;
     }
-    const res = searchPatient(searchQuery);
-    if (res.found && res.patient) {
-      setActivePatient(res.patient);
-    } else {
+    try {
+      const result = await queryPatients({ query: searchQuery.trim(), limit: 2, offset: 0 });
+      if (result.total === 1 && result.records.length === 1) {
+        setActivePatient(result.records[0]);
+      } else {
+        setActivePatient(null);
+        setSearchError(result.total > 1
+          ? 'چند پرونده با این عبارت پیدا شد؛ شماره پرونده یا کد ملی کامل را وارد کنید.'
+          : 'پرونده بیمار یافت نشد.');
+      }
+    } catch (error) {
       setActivePatient(null);
-      setSearchError(res.error || 'پرونده بیمار یافت نشد.');
+      setSearchError(error instanceof Error ? error.message : 'جستجوی پرونده بیمار ناموفق بود.');
     }
   };
 
@@ -142,7 +153,23 @@ export const DocumentsPage: React.FC = () => {
     claim.submissionStatus === 'submitted' &&
     (selectedInsurerId === 'all' || (selectedInsurerId !== 'free' && claim.insurerId === effectiveReportInsurerId))
   );
-  const insuranceSubmissionRows = buildInsuranceReferralPrintRows(submittedInsurerClaims, patients, patientTreatmentRows);
+  useEffect(() => {
+    if (selectedTemplate !== 'insurance_list' || !canPrintInsuranceReport) {
+      setInsurancePrintPatients([]);
+      return;
+    }
+    let active = true;
+    const fileNumbers = [...new Set(claims.filter((claim) =>
+      claim.submissionStatus === 'submitted' &&
+      (selectedInsurerId === 'all' || (selectedInsurerId !== 'free' && claim.insurerId === effectiveReportInsurerId))
+    ).map(claim => claim.fileNumber))];
+    const rows = fileNumbers.map(fileNumber => getPatientByFileNumber(fileNumber))
+      .filter((patient): patient is import('../types').Patient => Boolean(patient));
+    if (active) setInsurancePrintPatients(rows);
+    return () => { active = false; };
+  }, [selectedTemplate, canPrintInsuranceReport, selectedInsurerId, effectiveReportInsurerId, claims, getPatientByFileNumber]);
+
+  const insuranceSubmissionRows = buildInsuranceReferralPrintRows(submittedInsurerClaims, insurancePrintPatients, patientTreatmentRows);
   const insuranceSubmissionPages = Array.from(
     { length: Math.ceil(insuranceSubmissionRows.length / 10) },
     (_, pageIndex) => insuranceSubmissionRows.slice(pageIndex * 10, pageIndex * 10 + 10)
