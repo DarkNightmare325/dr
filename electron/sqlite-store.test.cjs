@@ -936,6 +936,33 @@ test('dashboard financial summary aggregates monthly periods and active patient 
 });
 
 
+test('patient_changes upserts only submitted patient rows and never deletes omitted records', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const first = { ...patient('p-1', 1, '0012345678'), firstName: 'علی', lastName: 'اول' };
+  const second = { ...patient('p-2', 2, '0023456789'), firstName: 'مریم', lastName: 'دوم' };
+  f.store.setMany({ patients: [first, second] });
+
+  const updated = { ...first, firstName: 'علی‌رضا', mobile: '09120000000' };
+  const added = { ...patient('p-3', 3, '0034567890'), firstName: 'سارا', lastName: 'سوم' };
+  f.store.setMany({ patient_changes: { upsert: [updated, added] } });
+
+  assert.equal(f.store.getCounts().patients, 3);
+  assert.equal(f.store.getPatientById('p-1').firstName, 'علی‌رضا');
+  assert.equal(f.store.getPatientById('p-2').lastName, 'دوم');
+  assert.equal(f.store.getPatientById('p-3').fileNumber, 3);
+  assert.deepEqual(f.store.getPatientsByFilter({ limit: 10 }).rows.map(row => row.id), ['p-1', 'p-2', 'p-3']);
+  assert.deepEqual(f.store.getPatientsByIds(['p-1', 'p-3']).map(row => row.id), ['p-1', 'p-3']);
+  assert.equal(f.store.getMaximumPatientFileNumber(), 3);
+  assert.equal(f.store.getPatientCreationMetadata('0023456789').duplicateNationalId, true);
+  assert.equal(f.store.getPatientCreationMetadata('0023456789', 'p-2').duplicateNationalId, false);
+  assert.throws(() => f.store.setMany({
+    patient_changes: { upsert: [{ ...added, id: 'p-4' }, { ...added, id: 'p-4' }] },
+  }), /شناسه یا شماره پرونده/);
+  assert.equal(f.store.getCounts().patients, 3);
+});
+
+
 test('patient directory search and pagination use normalized indexed columns', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
