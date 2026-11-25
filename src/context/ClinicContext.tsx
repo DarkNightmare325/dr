@@ -165,6 +165,7 @@ interface ClinicContextType {
   payments: PaymentRecord[];
   getLatestPayments: () => Promise<PaymentRecord[]>;
   getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+  getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
   getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
     todayIncome: number;
     todayDebt: number;
@@ -297,6 +298,7 @@ declare global {
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+      getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
       getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
     todayIncome: number;
     todayDebt: number;
@@ -4116,6 +4118,32 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [payments]);
 
+  const getEmployeeDiscountTotals = useCallback(async (
+    request: { monthStart: string; monthEnd: string },
+  ): Promise<Array<{ employeeId: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getEmployeeDiscountTotals) {
+      return window.clinicStorage.getEmployeeDiscountTotals(request);
+    }
+    const start = normalizeJalaliDateKey(request.monthStart);
+    const end = normalizeJalaliDateKey(request.monthEnd);
+    const grouped = new Map<string, { employeeId: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>();
+    for (const payment of payments) {
+      const date = normalizeJalaliDateKey(payment.dateJalali);
+      if (payment.discountCategory !== 'employee' || !payment.discountEmployeeId || date < start || date > end) continue;
+      const current = grouped.get(payment.discountEmployeeId) || {
+        employeeId: payment.discountEmployeeId, recordCount: 0, discountTotal: 0, salaryDeductionTotal: 0,
+      };
+      current.recordCount += 1;
+      current.discountTotal += payment.discount;
+      if (payment.discountDeductFromSalary) current.salaryDeductionTotal += payment.discount;
+      if (![current.recordCount, current.discountTotal, current.salaryDeductionTotal].every(Number.isSafeInteger)) {
+        throw new Error('مجموع کسورات حقوق کارکنان از محدوده عددی امن خارج شده است.');
+      }
+      grouped.set(payment.discountEmployeeId, current);
+    }
+    return [...grouped.values()].sort((left, right) => left.employeeId.localeCompare(right.employeeId));
+  }, [payments]);
+
   const getDashboardFinancialSummary = useCallback(async (
     request: { todayJalali: string; monthStart: string; monthEnd: string },
   ): Promise<{
@@ -4480,6 +4508,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
         getLatestPayments,
         getPaymentSummary,
+        getEmployeeDiscountTotals,
         getDashboardFinancialSummary,
         queryPayments,
         getPatientPayments,
