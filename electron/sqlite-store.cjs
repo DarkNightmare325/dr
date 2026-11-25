@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -327,6 +327,13 @@ function applySchemaV14(db) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(date_jalali)');
 }
 
+function applySchemaV15(db) {
+  // Monthly doctor payroll aggregates filter insurer receipts by doctor and Jalali date.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_insurance_receipts_doctor_date ON insurance_receipts(json_extract(payload_json, '$.doctorId'), json_extract(payload_json, '$.dateJalali'))"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -342,6 +349,7 @@ const MIGRATIONS = Object.freeze([
   { version: 12, up: applySchemaV12 },
   { version: 13, up: applySchemaV13 },
   { version: 14, up: applySchemaV14 },
+  { version: 15, up: applySchemaV15 },
 ]);
 
 function createSchema(db) {
