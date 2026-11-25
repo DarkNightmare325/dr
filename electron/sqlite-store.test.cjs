@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -413,6 +413,71 @@ test('recent treatment query reads at most ten visible rows from SQLite with fil
   assert.ok(indexes.includes('idx_treatments_recent_ordinal'));
   assert.ok(indexes.includes('idx_treatments_date_recent'));
 });
+
+test('report range summary aggregates activity in SQLite without loading full activity arrays', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }],
+    appointments: [
+      { id: 'apt-1', fileNumber: 1, dateJalali: '1405/04/02', time: '09:00' },
+      { id: 'apt-2', fileNumber: 1, dateJalali: '1405/04/03', time: '10:00' },
+      { id: 'apt-outside', fileNumber: 1, dateJalali: '1405/05/01', time: '11:00' },
+    ],
+    treatments: [
+      { id: 'performed-1', fileNumber: 1, dateJalali: '1405/04/02', serviceRole: 'performed', grossAmount: 1000, netPayable: 300, insuranceShare: 700, discount: 10 },
+      { id: 'billing-1', fileNumber: 1, dateJalali: '1405/04/02', serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1', grossAmount: 700 },
+      { id: 'outside-treatment', fileNumber: 1, dateJalali: '1405/05/01', serviceRole: 'performed', grossAmount: 9000, netPayable: 9000 },
+    ],
+    claims: [{ id: 'claim-1', fileNumber: 1, insurerId: 'ins-1', treatmentId: 'billing-1' }],
+    insurance_receipts: [
+      { id: 'receipt-1', claimId: 'claim-1', fileNumber: 1, dateJalali: '1405/04/03', amount: 40 },
+      { id: 'receipt-outside', claimId: 'claim-1', fileNumber: 1, dateJalali: '1405/05/01', amount: 900 },
+    ],
+    payments: [
+      { id: 'pay-1', fileNumber: 1, receiptNumber: 16001, dateJalali: '1405/04/02', grossAmount: 150, netAmount: 150, cashAmount: 100, cardAmount: 50, discount: 10 },
+      { id: 'pay-2', fileNumber: 1, receiptNumber: 16002, dateJalali: '1405/04/03', grossAmount: 50, netAmount: 0, cashAmount: 0, cardAmount: 0, discount: 50, isFullDiscountZeroReceipt: true },
+      { id: 'pay-outside', fileNumber: 1, receiptNumber: 16003, dateJalali: '1405/05/01', netAmount: 9000, cashAmount: 9000, discount: 0 },
+    ],
+    expenses: [
+      { id: 'expense-1', dateJalali: '1405/04/04', amount: 30, category: 'test' },
+      { id: 'expense-outside', dateJalali: '1405/05/01', amount: 900, category: 'test' },
+    ],
+  });
+
+  assert.deepEqual(f.store.getReportRangeSummary('1405/04/01', '1405/04/31'), {
+    appointmentCount: 2,
+    treatmentCount: 1,
+    paymentCount: 2,
+    insuranceReceiptCount: 1,
+    treatmentGross: 1000,
+    treatmentPatientShare: 300,
+    treatmentInsuranceShare: 700,
+    treatmentDiscount: 10,
+    paymentDiscount: 60,
+    paymentCash: 100,
+    paymentCard: 50,
+    insuranceReceived: 40,
+    expensesTotal: 30,
+  });
+  const restricted = f.store.getReportRangeSummary('1405/04/01', '1405/04/31', {
+    includeAppointments: false, includeTreatments: false, includePayments: false,
+    includeInsuranceReceipts: false, includeExpenses: false,
+  });
+  assert.deepEqual(restricted, {
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+    paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+  });
+  assert.equal(f.store.getReportRangeSummary('1405/04/01', '1405/04/31', {
+    treatmentStart: '1405/04/02', treatmentEnd: '1405/04/02',
+  }).treatmentCount, 1);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_appointments_date'));
+  assert.throws(() => f.store.getReportRangeSummary('1405/05/01', '1405/04/31'), /شروع بازه گزارش/);
+});
+
 
 test('employee payroll discount totals aggregate monthly deductions by employee in SQLite', (t) => {
   const f = fixture();
