@@ -280,6 +280,22 @@ function createClinicStorageSetManyHandler({
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
 
+  const patientPatchWrite = Object.prototype.hasOwnProperty.call(values, 'patient_changes');
+  if (patientPatchWrite) {
+    if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
+      throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات محدود بیماران مجاز نیست.');
+    }
+    let patch = values.patient_changes;
+    if (typeof patch === 'string') {
+      try { patch = JSON.parse(patch); } catch { throw new Error('ساختار تغییرات محدود بیماران معتبر نیست.'); }
+    }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+        !Array.isArray(patch.upsert) || !patch.upsert.length || patch.upsert.length > 200 ||
+        Object.keys(patch).some(key => key !== 'upsert')) {
+      throw new Error('ساختار تغییرات محدود بیماران معتبر نیست.');
+    }
+    values = { ...values, patient_changes: { upsert: patch.upsert } };
+  }
   const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
   let activityRowChanges = {
     treatments: { before: [], after: [] },
@@ -310,7 +326,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    if (key === 'activity_changes') continue;
+    if (key === 'activity_changes' || key === 'patient_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -510,7 +526,7 @@ function createClinicStorageSetManyHandler({
         existingPlans, incoming, session, selectedFileNumber, deletedInstallmentDeltas,
       );
     }
-    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients') && !patientPatchWrite) {
       throw new Error('به‌روزرسانی مانده اقساط باید همراه با پرونده بیمار ذخیره شود.');
     }
   } else if (Object.prototype.hasOwnProperty.call(values, 'installment_plans')) {
@@ -559,7 +575,7 @@ function createClinicStorageSetManyHandler({
     }
     values = { ...values, installment_plans: merged };
     installmentBalanceDeltas = getInstallmentBalanceDeltas(existingPlans, merged, deletedInstallmentDeltas);
-    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+    if (installmentBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients') && !patientPatchWrite) {
       throw new Error('تغییر مانده اقساط باید همراه با پرونده بیمار در یک تراکنش ثبت شود.');
     }
   }
@@ -715,11 +731,32 @@ function createClinicStorageSetManyHandler({
     nextPlanRows,
     session, getCurrentJalaliDateTehran(),
   );
-  if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients')) {
+  if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients') && !patientPatchWrite) {
     throw new Error('تغییر مانده بدهی باید همراه با سند مالی و پرونده بیمار در یک تراکنش ذخیره شود.');
   }
 
-  if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
+  if (patientPatchWrite) {
+    const incomingRows = values.patient_changes.upsert;
+    const incomingIds = incomingRows.map(record => record?.id).filter(id => typeof id === 'string');
+    const existingRows = incomingIds.length ? store.getPatientsByIds(incomingIds) : [];
+    const nextFileNumber = store.getMaximumPatientFileNumber() + 1;
+    const merged = mergePatientUpdates(
+      JSON.stringify(existingRows),
+      JSON.stringify(incomingRows),
+      session,
+      installmentBalanceDeltas,
+      patientBalanceDeltas,
+      store.getItem('staff'),
+      store.getItem('insurers'),
+      {
+        partialCollection: true,
+        nextFileNumber,
+        isNationalIdTaken: (nationalId, excludeRecordId) =>
+          store.getPatientCreationMetadata(nationalId, excludeRecordId).duplicateNationalId,
+      },
+    );
+    values = { ...values, patient_changes: { upsert: JSON.parse(merged) } };
+  } else if (Object.prototype.hasOwnProperty.call(values, 'patients')) {
     const incoming = typeof values.patients === 'string' ? values.patients : JSON.stringify(values.patients);
     values = { ...values, patients: mergePatientUpdates(
       store.getItem('patients'), incoming, session, installmentBalanceDeltas, patientBalanceDeltas,
