@@ -136,6 +136,7 @@ interface ClinicContextType {
   setActiveReferralLetterId: (referralLetterId: string | null) => void;
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
+  queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ records: Patient[]; total: number; hasMore: boolean }>;
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
   updatePatient: (patientId: string, updates: Partial<Patient>) => boolean;
 
@@ -314,6 +315,7 @@ declare global {
     };
     clinicStorage?: {
       getItem: (key: string) => string | null;
+      queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
@@ -1455,6 +1457,47 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
   };
+
+  const queryPatients = useCallback(async (
+    options: { query?: string; limit?: number; offset?: number; includeInactive?: boolean } = {},
+  ): Promise<{ records: Patient[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryPatients) {
+      const result = await window.clinicStorage.queryPatients(options);
+      const parsed = parseStoredValue<Patient[]>(result.value, [], 'patient_directory_page')
+        .map(projectPatientDirectoryRow);
+      return { records: parsed, total: result.total, hasMore: result.hasMore };
+    }
+
+    const query = (options.query || '').trim();
+    const normalized = normalizePersianText(query);
+    const numeric = toEnglishDigits(query);
+    let selected = patients;
+    if (query) {
+      const fileNumber = /^\\d+$/.test(numeric) ? Number(numeric) : Number.NaN;
+      const exactFileMatch = Number.isSafeInteger(fileNumber) && fileNumber > 0
+        ? patients.filter(patient => patient.fileNumber === fileNumber)
+        : [];
+      if (exactFileMatch.length) selected = exactFileMatch;
+      else if (/^\\d+$/.test(numeric)) {
+        selected = patients.filter(patient =>
+          toEnglishDigits(String(patient.nationalId || '')).startsWith(numeric) ||
+          toEnglishDigits(String(patient.mobile || '')).startsWith(numeric) ||
+          toEnglishDigits(String(patient.phone || '')).startsWith(numeric)
+        );
+      } else {
+        selected = patients.filter(patient =>
+          normalizePersianText(patient.firstName).startsWith(normalized) ||
+          normalizePersianText(patient.lastName).startsWith(normalized) ||
+          normalizePersianText(patient.firstName + ' ' + patient.lastName).startsWith(normalized)
+        );
+      }
+    }
+    if (options.includeInactive === false) selected = selected.filter(patient => patient.isActive !== false);
+    const offset = Math.max(0, options.offset ?? 0);
+    const limit = Math.min(100, Math.max(1, options.limit ?? 8));
+    const records = selected.slice(offset, offset + limit).map(projectPatientDirectoryRow);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [patients, currentUser]);
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
@@ -4687,6 +4730,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setActiveReferralLetterId,
         searchPatient,
         searchPatients,
+        queryPatients,
         addPatient,
         updatePatient,
         appointments: exposeRecordsToClient(
