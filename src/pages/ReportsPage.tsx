@@ -35,6 +35,9 @@ export const ReportsPage: React.FC = () => {
     appointments,
     queryTreatments,
     queryPayments,
+    queryReportAppointments,
+    queryReportExpenses,
+    queryReportInsuranceReceipts,
     getDoctorReportSummary,
     getReportRangeSummary,
     expenses,
@@ -42,7 +45,6 @@ export const ReportsPage: React.FC = () => {
     patients,
     claims,
     organizationInstallmentDues,
-    insuranceReceipts,
     doctorCommissionPayments,
     clinicIdentity,
     currentUser,
@@ -80,13 +82,21 @@ export const ReportsPage: React.FC = () => {
   });
   const [doctorReportPage, setDoctorReportPage] = useState(1);
   const doctorReportPageSize = 100;
+  const [dailyAppointmentPage, setDailyAppointmentPage] = useState(1);
   const [dailyTreatmentPage, setDailyTreatmentPage] = useState(1);
   const [dailyPaymentPage, setDailyPaymentPage] = useState(1);
+  const [dailyExpensePage, setDailyExpensePage] = useState(1);
   const dailyActivityPageSize = 100;
+  const [dailyAppointments, setDailyAppointments] = useState<import('../types').Appointment[]>([]);
+  const [dailyExpenses, setDailyExpenses] = useState<import('../types').ExpenseRecord[]>([]);
+  const [dailyAppointmentTotal, setDailyAppointmentTotal] = useState(0);
   const [dailyTreatmentTotal, setDailyTreatmentTotal] = useState(0);
   const [dailyPaymentTotal, setDailyPaymentTotal] = useState(0);
+  const [dailyExpenseTotal, setDailyExpenseTotal] = useState(0);
+  const [dailyAppointmentHasMore, setDailyAppointmentHasMore] = useState(false);
   const [dailyTreatmentHasMore, setDailyTreatmentHasMore] = useState(false);
   const [dailyPaymentHasMore, setDailyPaymentHasMore] = useState(false);
+  const [dailyExpenseHasMore, setDailyExpenseHasMore] = useState(false);
   const [dailySummary, setDailySummary] = useState({
     appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
@@ -100,8 +110,10 @@ export const ReportsPage: React.FC = () => {
   }, [selectedDoctorId, selectedMonth]);
 
   useEffect(() => {
+    setDailyAppointmentPage(1);
     setDailyTreatmentPage(1);
     setDailyPaymentPage(1);
+    setDailyExpensePage(1);
   }, [reportDate]);
 
   useEffect(() => {
@@ -116,7 +128,22 @@ export const ReportsPage: React.FC = () => {
       const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
       const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
       const shouldLoadRange = selectedReportType === 'range' && validRange;
-      const [treatmentPageResult, paymentPageResult, rangeSummaryValue, doctorSummaryValue, dailySummaryValue] = await Promise.all([
+      const [
+        appointmentPageResult, expensePageResult, treatmentPageResult, paymentPageResult,
+        rangeSummaryValue, doctorSummaryValue, dailySummaryValue,
+      ] = await Promise.all([
+        shouldLoadDaily
+          ? queryReportAppointments({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyAppointmentPage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').Appointment[], total: 0, hasMore: false }),
+        shouldLoadDaily
+          ? queryReportExpenses({
+              dateStart: reportDate, dateEnd: reportDate,
+              limit: dailyActivityPageSize, offset: (dailyExpensePage - 1) * dailyActivityPageSize,
+            })
+          : Promise.resolve({ records: [] as import('../types').ExpenseRecord[], total: 0, hasMore: false }),
         shouldLoadDaily
           ? queryTreatments({
               dateStart: reportDate, dateEnd: reportDate,
@@ -145,6 +172,12 @@ export const ReportsPage: React.FC = () => {
           : Promise.resolve(null),
       ]);
       if (!active) return;
+      setDailyAppointments(appointmentPageResult.records);
+      setDailyExpenses(expensePageResult.records);
+      setDailyAppointmentTotal(shouldLoadDaily ? appointmentPageResult.total : 0);
+      setDailyExpenseTotal(shouldLoadDaily ? expensePageResult.total : 0);
+      setDailyAppointmentHasMore(shouldLoadDaily && appointmentPageResult.hasMore);
+      setDailyExpenseHasMore(shouldLoadDaily && expensePageResult.hasMore);
       setReportTreatments([...new Map(treatmentPageResult.records.map(row => [row.id, row])).values()]);
       setReportPayments([...new Map(paymentPageResult.records.map(row => [row.id, row])).values()]);
       setDailyTreatmentTotal(shouldLoadDaily ? treatmentPageResult.total : 0);
@@ -172,10 +205,16 @@ export const ReportsPage: React.FC = () => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
         setActivityError(true);
+        setDailyAppointments([]);
+        setDailyExpenses([]);
         setReportTreatments([]);
         setReportPayments([]);
+        setDailyAppointmentTotal(0);
+        setDailyExpenseTotal(0);
         setDailyTreatmentTotal(0);
         setDailyPaymentTotal(0);
+        setDailyAppointmentHasMore(false);
+        setDailyExpenseHasMore(false);
         setDailyTreatmentHasMore(false);
         setDailyPaymentHasMore(false);
         setDailySummary({
@@ -198,9 +237,10 @@ export const ReportsPage: React.FC = () => {
     });
     return () => { active = false; };
   }, [
-    selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId,
-    doctorReportPage, dailyTreatmentPage, dailyPaymentPage,
-    queryTreatments, queryPayments, getDoctorReportSummary, getReportRangeSummary,
+    selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, doctorReportPage,
+    dailyAppointmentPage, dailyExpensePage, dailyTreatmentPage, dailyPaymentPage,
+    queryReportAppointments, queryReportExpenses, queryTreatments, queryPayments,
+    getDoctorReportSummary, getReportRangeSummary,
   ]);
 ;
 
@@ -222,7 +262,7 @@ export const ReportsPage: React.FC = () => {
   // 1. Daily Data
   const normalizeDate = normalizeJalaliDateKey;
   const reportDateKey = normalizeDate(reportDate);
-  const dailyAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === reportDateKey);
+
   const dailyTreatments = reportTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === reportDateKey);
   
   // Real payments (excluding 100% full discount zero receipts)
@@ -232,8 +272,8 @@ export const ReportsPage: React.FC = () => {
   const dailyDiscountsAndZeros = reportPayments.filter((p) => normalizeDate(p.dateJalali) === reportDateKey && (p.isFullDiscountZeroReceipt || (p.discount && p.discount > 0)));
   
   // Daily expenses
-  const dailyExpenses = expenses.filter((e) => normalizeDate(e.dateJalali) === reportDateKey);
-  const dailyInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === reportDateKey);
+
+
   const dailyCommissionPayouts = doctorCommissionPayments.filter((payment) => normalizeDate(payment.paidAtJalali.split(' - ')[0]) === reportDateKey);
 
   const rangeStartKey = normalizeDate(rangeStart);
@@ -247,8 +287,8 @@ export const ReportsPage: React.FC = () => {
     const key = normalizeDate(value);
     return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
-  const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
+
+
   const rangeDiscountTotal = rangeSummary.treatmentDiscount + rangeSummary.paymentDiscount;
   const rangeTotals = {
     gross: rangeSummary.treatmentGross,
