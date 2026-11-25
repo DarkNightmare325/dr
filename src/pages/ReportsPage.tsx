@@ -366,7 +366,19 @@ export const ReportsPage: React.FC = () => {
 
     switch (selectedReportType) {
       case 'daily': {
-        if (selectedDailyTables.includes('appointments')) addAppointmentRows(dailyAppointments);
+        if (selectedDailyTables.includes('appointments')) {
+          const allDailyAppointments: import('../types').Appointment[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportAppointments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyAppointments.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addAppointmentRows(allDailyAppointments);
+        }
         if (selectedDailyTables.includes('treatments')) {
           const allDailyTreatments: import('../types').TreatmentRecord[] = [];
           let offset = 0;
@@ -402,8 +414,32 @@ export const ReportsPage: React.FC = () => {
               ]));
           }
         }
-        if (selectedDailyTables.includes('expenses') && canViewExpenses) addExpenseRows(dailyExpenses);
-        dailyInsuranceReceipts.forEach(receipt => rows.push([
+        if (selectedDailyTables.includes('expenses') && canViewExpenses) {
+          const allDailyExpenses: import('../types').ExpenseRecord[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportExpenses({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyExpenses.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          addExpenseRows(allDailyExpenses);
+        }
+        const allDailyInsuranceReceipts: import('../types').InsuranceReceiptRecord[] = [];
+        {
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await queryReportInsuranceReceipts({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset });
+            allDailyInsuranceReceipts.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+        }
+        allDailyInsuranceReceipts.forEach(receipt => rows.push([
           'دریافت بیمه', receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName,
           receipt.amount, receipt.amount, '',
         ]));
@@ -457,14 +493,23 @@ export const ReportsPage: React.FC = () => {
           }
           return records;
         };
-        const [treatmentRows, paymentRows] = await Promise.all([
+        const [appointmentRows, treatmentRows, paymentRows, expenseRows, receiptRows] = await Promise.all([
+          collectAllPages(offset => queryReportAppointments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
           collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
           collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+          canViewExpenses
+            ? collectAllPages(offset => queryReportExpenses({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
+            : Promise.resolve([] as import('../types').ExpenseRecord[]),
+          collectAllPages(offset => queryReportInsuranceReceipts({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
         ]);
-        addAppointmentRows(rangeAppointments);
+        addAppointmentRows(appointmentRows);
         addTreatmentRows(treatmentRows);
         addPaymentRows(paymentRows);
-        if (canViewExpenses) addExpenseRows(rangeExpenses);
+        if (canViewExpenses) addExpenseRows(expenseRows);
+        receiptRows.forEach(receipt => rows.push([
+          'دریافت بیمه', receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName,
+          receipt.amount, receipt.amount, '',
+        ]));
         break;
       }
       case 'organizations':
@@ -899,6 +944,19 @@ export const ReportsPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(dailyAppointments.length)} نوبت در این صفحه از {toPersianDigits(dailyAppointmentTotal)} نوبت · صفحه {toPersianDigits(dailyAppointmentPage)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={dailyAppointmentPage <= 1 || activityLoading}
+                  onClick={() => setDailyAppointmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!dailyAppointmentHasMore || activityLoading}
+                  onClick={() => setDailyAppointmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
+            </div>
           </div>
 
           {/* TABLE 2: TREATMENTS BREAKDOWN (Section 14.14 Item 2) */}
@@ -1108,7 +1166,7 @@ export const ReportsPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <TrendingUp className="text-[#EF5B6B]" size={16} />
                   <h3 className="text-sm font-bold text-[#F4F3F8]">
-                    جدول ۵: ریز هزینه‌های پرداخت‌شده مطب ({toPersianDigits(dailyExpenses.length)} هزینه)
+                    جدول ۵: ریز هزینه‌های پرداخت‌شده مطب ({toPersianDigits(dailyExpenseTotal)} هزینه)
                   </h3>
                 </div>
                 <span className="text-xs text-[#2EC4A6] flex items-center gap-1">
@@ -1146,6 +1204,19 @@ export const ReportsPage: React.FC = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+                <span className="text-[#85869A]">
+                  {toPersianDigits(dailyExpenses.length)} هزینه در این صفحه از {toPersianDigits(dailyExpenseTotal)} هزینه · صفحه {toPersianDigits(dailyExpensePage)}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={dailyExpensePage <= 1 || activityLoading}
+                    onClick={() => setDailyExpensePage(page => Math.max(1, page - 1))}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                  <button type="button" disabled={!dailyExpenseHasMore || activityLoading}
+                    onClick={() => setDailyExpensePage(page => page + 1)}
+                    className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+                </div>
               </div>
             </div>
           ) : (
