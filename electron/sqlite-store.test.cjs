@@ -462,6 +462,7 @@ test('expenses append in bounded patches and SQL summaries retain complete ledge
   ];
   f.store.setMany({ expense_changes: { upsert: added } });
   assert.deepEqual(f.store.getExpenseAccountingSummary(), { recordCount: 3, totalAmount: 700 });
+  assert.deepEqual(f.store.getExistingExpenseIds(['expense-new-1', 'missing', 'expense-old']), ['expense-new-1', 'expense-old']);
   const all = f.store.getExpensesByFilter({ limit: 2, sort: 'desc' });
   assert.equal(all.total, 3);
   assert.deepEqual(all.rows.map(row => row.id), ['expense-new-2', 'expense-new-1']);
