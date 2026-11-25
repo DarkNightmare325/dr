@@ -1043,6 +1043,7 @@ ipcMain.handle('clinic-reports:get-doctor-summary', (event, request = {}) => {
       {
         excludeHidden: !(manager || (permissions.has('view_treatments') && permissions.has('view_hidden_treatments'))),
         excludeInsuranceOnly: !(manager || permissions.has('view_insurance_only_treatments')),
+        includePayments: hasKeyPermission(session, 'payments', 'read'),
       },
     );
     return { ok: true, value };
