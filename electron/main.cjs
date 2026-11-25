@@ -43,6 +43,10 @@ const { createAutomaticBackup } = require('./automatic-backups.cjs');
 const { ClinicAuthService, verifyPassword } = require('./auth-service.cjs');
 const { migratePermissionSchema, ACTIVE_PERMISSION_IDS } = require('./permission-migration.cjs');
 const { createEncryptedBackup, createStorageSnapshot } = require('./portable-backup.cjs');
+const {
+  createRecoveryEnvelope, unwrapDatabaseKey, databaseKeysMatch,
+  rotateRecoveryEnvelope, readRecoveryEnvelope, writeRecoveryEnvelope,
+} = require('./clinic-recovery.cjs');
 const { normalizeLegacyStorageSnapshot } = require('./rial-currency-migration.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
@@ -52,6 +56,9 @@ const LEGACY_STORAGE_FILE = () => path.join(app.getPath('userData'), 'clinic-dat
 const SQLITE_MIGRATION_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-migration.json');
 const SQLITE_DATA_MARKER = () => path.join(app.getPath('userData'), 'clinic-sqlite-data-present');
 const AUTOMATIC_BACKUP_DIRECTORY = () => path.join(app.getPath('userData'), 'automatic-backups');
+const CLINIC_RECOVERY_ENVELOPE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-key.enc');
+const CLINIC_RECOVERY_PENDING_CODE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-code-pending.enc');
+const CLINIC_RECOVERY_ENROLLED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-enrolled.json');
 let automaticBackupTimer = null;
 let deviceSecurityTimer = null;
 
@@ -74,6 +81,8 @@ let clinicStore = null;
 let storageStartupError = null;
 const restrictedInstallmentSelectionBySender = new Map();
 let clinicAuth = null;
+let clinicRecoveryEnrollmentRequired = false;
+const managerRecoveryAttempts = new Map();
 let deviceSecurity = null;
 let offlineLicenseService = null;
 
@@ -330,6 +339,85 @@ async function loadDatabaseEncryptionKey() {
   return key;
 }
 
+async function initializeClinicRecoverySystem(databaseKey) {
+  if (!Buffer.isBuffer(databaseKey) || databaseKey.length !== 32) {
+    throw new Error('کلید دیتابیس برای آماده‌سازی بازیابی معتبر نیست.');
+  }
+  const envelopePath = CLINIC_RECOVERY_ENVELOPE_FILE();
+  const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
+  const enrolledPath = CLINIC_RECOVERY_ENROLLED_FILE();
+  const hasEnvelope = fs.existsSync(envelopePath);
+  const hasPending = fs.existsSync(pendingPath);
+  const hasEnrolledMarker = fs.existsSync(enrolledPath);
+
+  if (hasEnrolledMarker) {
+    if (!hasEnvelope) throw new Error('نشانگر تکمیل بازیابی موجود است اما فایل کلید بازیابی پیدا نشد؛ هیچ کلید جدیدی ساخته نشد.');
+    let marker;
+    try { marker = JSON.parse(fs.readFileSync(enrolledPath, 'utf8')); }
+    catch { throw new Error('نشانگر تکمیل بازیابی معتبر نیست؛ برای حفظ امنیت، راه‌اندازی متوقف شد.'); }
+    const envelope = readRecoveryEnvelope(envelopePath);
+    if (!marker || marker.version !== 1 || marker.clinicId !== envelope.clinicId ||
+        marker.revision !== envelope.revision || typeof marker.confirmedAt !== 'string') {
+      throw new Error('نشانگر تکمیل بازیابی با فایل کلید بازیابی مطابقت ندارد؛ فایل‌ها حفظ شدند.');
+    }
+    if (hasPending) await fs.promises.unlink(pendingPath);
+    clinicRecoveryEnrollmentRequired = false;
+    return;
+  }
+
+  if (hasEnvelope) {
+    if (!hasPending) {
+      throw new Error('فایل کلید بازیابی وجود دارد اما تأیید مالکیت ثبت نشده و کد موقت در دسترس نیست؛ با پشتیبانی تماس بگیرید.');
+    }
+    let pendingCode;
+    try { pendingCode = await decryptWithSafeStorage(fs.readFileSync(pendingPath)); }
+    catch { throw new Error('کد بازیابی موقت قابل رمزگشایی نیست؛ فایل‌ها حفظ شدند و دیتابیس تغییر نکرد.'); }
+    const envelope = readRecoveryEnvelope(envelopePath);
+    const recoveredKey = unwrapDatabaseKey(pendingCode, envelope);
+    if (!databaseKeysMatch(recoveredKey, databaseKey)) {
+      throw new Error('فایل بازیابی با کلید دیتابیس فعلی مطابقت ندارد؛ راه‌اندازی متوقف شد.');
+    }
+    clinicRecoveryEnrollmentRequired = true;
+    return;
+  }
+
+  // Legacy installations are enrolled only after the existing DPAPI key has opened the current database.
+  const generated = createRecoveryEnvelope(databaseKey);
+  const encryptedPendingCode = await encryptWithSafeStorage(generated.code);
+  if (hasPending) await fs.promises.unlink(pendingPath);
+  await writeKeyFile(pendingPath, encryptedPendingCode);
+  writeRecoveryEnvelope(envelopePath, generated.envelope);
+  clinicRecoveryEnrollmentRequired = true;
+}
+
+function createClinicRecoveryAuditEvent(action, details, actorId = 'system-recovery', actorName = 'بازیابی امن مطب') {
+  return {
+    id: 'log_recovery_' + crypto.randomUUID(),
+    timestampJalali: getCurrentJalaliDateTehran() + ' - ' + new Date().toLocaleTimeString('fa-IR'),
+    actorId,
+    actorName,
+    module: 'امنیت و بازیابی',
+    action,
+    target: 'حساب مدیر مطب',
+    details,
+    outcome: 'success',
+  };
+}
+
+async function getVerifiedPendingRecoveryCode() {
+  if (!clinicRecoveryEnrollmentRequired || !clinicStore || storageStartupError) {
+    throw new Error('کد بازیابی در وضعیت انتظار تأیید نیست.');
+  }
+  const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
+  if (!fs.existsSync(pendingPath)) throw new Error('کد بازیابی موقت پیدا نشد؛ اطلاعات مطب تغییر نکرد.');
+  const code = await decryptWithSafeStorage(fs.readFileSync(pendingPath));
+  const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+  const databaseKey = await loadDatabaseEncryptionKey();
+  const recoveredKey = unwrapDatabaseKey(code, envelope);
+  if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد بازیابی با کلید دیتابیس فعلی مطابقت ندارد.');
+  return { code, envelope };
+}
+
 async function readLegacyEncryptedStores() {
   const primary = LEGACY_STORAGE_FILE();
   const candidates = [primary, primary + '.bak'];
@@ -409,6 +497,7 @@ async function initializeClinicStorage() {
   }
   // Additive and idempotent permission-schema migration after legacy import.
   migratePermissionSchema(clinicStore);
+  await initializeClinicRecoverySystem(key);
 }
 
 function isTrustedStorageSender(event) {
@@ -507,11 +596,16 @@ ipcMain.handle('clinic-auth:status', (event) => {
   if (deviceSecurity?.isLocked()) return {
     hasUsers: true, hasClinicData: true, requiresFirstRun: false,
     securityStatus: deviceSecurity.getStatus(),
+    recoveryEnrollmentRequired: true,
   };
   if (storageStartupError || !clinicStore || !clinicAuth) {
     throw new Error(storageStartupError || 'سرویس احراز هویت یا پایگاه داده آماده نیست.');
   }
-  return { ...clinicAuth.getStatus(), securityStatus: deviceSecurity?.getStatus() || null };
+  return {
+    ...clinicAuth.getStatus(),
+    securityStatus: deviceSecurity?.getStatus() || null,
+    recoveryEnrollmentRequired: clinicRecoveryEnrollmentRequired,
+  };
 });
 ipcMain.on('clinic-security:status', (event) => {
   if (!isTrustedStorageSender(event)) { event.returnValue = { locked: true, message: 'درخواست وضعیت امنیتی رد شد.' }; return; }
@@ -555,6 +649,95 @@ ipcMain.handle('clinic-auth:login', async (event, input) => {
 ipcMain.handle('clinic-auth:setup', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   return await clinicAuth.setupFirstManager(input, event.sender.id);
+});
+ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
+  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
+  clinicAuth.requireManager(event.sender.id);
+  const pending = await getVerifiedPendingRecoveryCode();
+  return { ok: true, code: pending.code, clinicId: pending.envelope.clinicId, revision: pending.envelope.revision };
+});
+ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
+  if (!isTrustedStorageSender(event) || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
+  clinicAuth.requireManager(event.sender.id);
+  if (!clinicRecoveryEnrollmentRequired) return { ok: true };
+  const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+  const databaseKey = await loadDatabaseEncryptionKey();
+  const recoveredKey = unwrapDatabaseKey(input?.code, envelope);
+  if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد واردشده برای این مطب معتبر نیست؛ وضعیت اطلاعات تغییر نکرد.');
+  const auditRaw = clinicStore.getItem('audit');
+  let audit;
+  try { audit = auditRaw ? JSON.parse(auditRaw) : []; }
+  catch { throw new Error('سوابق ممیزی قابل خواندن نیست؛ تأیید بازیابی متوقف شد.'); }
+  if (!Array.isArray(audit)) throw new Error('ساختار سوابق ممیزی معتبر نیست؛ تأیید بازیابی متوقف شد.');
+  const eventRecord = createClinicRecoveryAuditEvent(
+    'تأیید کد بازیابی مطب',
+    'مالک مطب کد بازیابی اختصاصی را دریافت و تأیید کرد.',
+    clinicAuth.requireManager(event.sender.id).userId,
+    'مدیر مطب',
+  );
+  clinicStore.setMany({ audit: JSON.stringify([eventRecord, ...audit]) });
+  const marker = {
+    version: 1,
+    clinicId: envelope.clinicId,
+    revision: envelope.revision,
+    confirmedAt: new Date().toISOString(),
+  };
+  await writeKeyFile(CLINIC_RECOVERY_ENROLLED_FILE(), Buffer.from(JSON.stringify(marker), 'utf8'));
+  const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
+  if (fs.existsSync(pendingPath)) await fs.promises.unlink(pendingPath);
+  clinicRecoveryEnrollmentRequired = false;
+  return { ok: true };
+});
+ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
+  if (!isTrustedStorageSender(event) || !clinicAuth || !clinicStore || storageStartupError) {
+    throw new Error('بازیابی رمز مدیر به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
+  }
+  if (deviceSecurity?.isLocked()) throw new Error('دستگاه قفل امنیتی است؛ ابتدا باید مجوز پشتیبانی ثبت شود.');
+  if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای بازیابی رمز مدیر، مجوز معتبر نرم‌افزار لازم است.');
+  if (clinicRecoveryEnrollmentRequired || !fs.existsSync(CLINIC_RECOVERY_ENROLLED_FILE())) {
+    throw new Error('کد بازیابی هنوز توسط مدیر مطب تأیید نشده است؛ ابتدا راه‌اندازی امن بازیابی را کامل کنید.');
+  }
+  const senderId = event.sender.id;
+  const now = Date.now();
+  const attempt = managerRecoveryAttempts.get(senderId) || { failures: 0, blockedUntil: 0 };
+  if (attempt.blockedUntil > now) throw new Error('تعداد تلاش‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.');
+
+  let envelope, databaseKey, recoveredKey;
+  try {
+    envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+    databaseKey = await loadDatabaseEncryptionKey();
+    recoveredKey = unwrapDatabaseKey(input?.recoveryCode, envelope);
+    if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد بازیابی برای این دیتابیس معتبر نیست.');
+  } catch {
+    attempt.failures += 1;
+    if (attempt.failures >= 5) {
+      attempt.failures = 0;
+      attempt.blockedUntil = now + 60_000;
+    }
+    managerRecoveryAttempts.set(senderId, attempt);
+    throw new Error('کد بازیابی معتبر نیست یا با اطلاعات فعلی مطابقت ندارد؛ دیتابیس و حساب‌ها تغییر نکردند.');
+  }
+
+  if (!clinicStore.integrityCheck()) throw new Error('بررسی یکپارچگی دیتابیس موفق نبود؛ بازنشانی رمز متوقف شد.');
+  const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+  if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
+
+  const backup = createDeviceLockBackup({
+    userDataDirectory: app.getPath('userData'),
+    backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
+    reason: 'manager-password-recovery',
+  });
+  if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 2) {
+    throw new Error('تهیه و اعتبارسنجی نسخه پشتیبان پیش از بازنشانی رمز ناموفق بود؛ هیچ تغییری اعمال نشد.');
+  }
+
+  const managerAudit = createClinicRecoveryAuditEvent(
+    'بازنشانی رمز مدیر با کد بازیابی',
+    'رمز مدیر با کد بازیابی اختصاصی تغییر کرد؛ دیتابیس و کلید رمزنگاری جایگزین نشدند. نسخه پشتیبان: ' + path.basename(backup.directory),
+  );
+  await clinicAuth.recoverManagerPassword(input?.username, input?.newPassword, managerAudit);
+  managerRecoveryAttempts.delete(senderId);
+  return { ok: true, backupCreated: true };
 });
 ipcMain.handle('clinic-auth:create-user', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('مدیریت حساب‌ها در دسترس نیست.');

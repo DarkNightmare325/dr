@@ -408,6 +408,48 @@ class ClinicAuthService {
     return publicUser(users[index]);
   }
 
+  async recoverManagerPassword(usernameInput, newPassword, auditEvent) {
+    const username = typeof usernameInput === 'string' ? usernameInput.trim().toLowerCase() : '';
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username) ||
+        typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH ||
+        newPassword.length > MAX_PASSWORD_LENGTH) {
+      throw new Error('اطلاعات بازنشانی رمز مدیر معتبر نیست.');
+    }
+    if (typeof this.store.setMany !== 'function') {
+      throw new Error('ذخیره‌سازی اتمیک برای بازیابی امن مدیر در دسترس نیست.');
+    }
+    if (!auditEvent || typeof auditEvent !== 'object' || Array.isArray(auditEvent) ||
+        typeof auditEvent.id !== 'string' || typeof auditEvent.timestampJalali !== 'string' ||
+        typeof auditEvent.actorId !== 'string' || typeof auditEvent.actorName !== 'string' ||
+        typeof auditEvent.action !== 'string') {
+      throw new Error('رویداد ممیزی بازیابی معتبر نیست.');
+    }
+
+    const users = this.readUsers();
+    const index = users.findIndex(user => user.role === 'manager' && user.isActive && user.username.trim().toLowerCase() === username);
+    if (index < 0) throw new Error('نام کاربری مدیر یا وضعیت حساب معتبر نیست.');
+    const auditRaw = this.store.getItem('audit');
+    let audit;
+    try { audit = auditRaw ? JSON.parse(auditRaw) : []; }
+    catch { throw new Error('سوابق ممیزی قابل خواندن نیست؛ بازنشانی رمز متوقف شد.'); }
+    if (!Array.isArray(audit)) throw new Error('ساختار سوابق ممیزی معتبر نیست؛ بازنشانی رمز متوقف شد.');
+
+    const updated = {
+      ...users[index],
+      passwordHash: await hashPassword(newPassword),
+      mustChangePassword: false,
+    };
+    users[index] = updated;
+
+    // One SQLite transaction: the manager hash and audit event either both commit or neither does.
+    this.store.setMany({
+      users: JSON.stringify(users),
+      audit: JSON.stringify([auditEvent, ...audit]),
+    });
+    this.clearAllSessions();
+    return publicUser(updated);
+  }
+
   async changeOwnPassword(webContentsId, input) {
     const session = this.requireSession(webContentsId, { allowPasswordChange: true });
     const currentPassword = input.currentPassword;

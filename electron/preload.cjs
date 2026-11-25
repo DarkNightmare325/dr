@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('clinicAuth', {
   changePassword: (input) => ipcRenderer.invoke('clinic-auth:change-password', input),
   createUser: (input) => ipcRenderer.invoke('clinic-auth:create-user', input),
   resetUserPassword: (input) => ipcRenderer.invoke('clinic-auth:reset-user-password', input),
+  getPendingRecoveryCode: () => ipcRenderer.invoke('clinic-auth:get-pending-recovery-code'),
+  confirmRecoveryCode: (input) => ipcRenderer.invoke('clinic-auth:confirm-recovery-code', input),
+  recoverManagerPassword: (input) => ipcRenderer.invoke('clinic-auth:recover-manager-password', input),
   logout: () => ipcRenderer.sendSync('clinic-auth:logout'),
 });
 
