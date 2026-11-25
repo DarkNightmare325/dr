@@ -110,6 +110,47 @@ function normalizeActivityChanges({
     payments: { before: [], after: [] },
   };
   const incomingPlans = parseIncomingRows(values.installment_plans, 'طرح‌های اقساط');
+  const submittedTreatmentById = new Map(
+    (changes.treatments?.upsert || []).map(record => [record.id, record]),
+  );
+  const normalizedTreatmentById = new Map();
+  const treatmentNormalizationInProgress = new Set();
+  const normalizeTreatmentUpsert = (submitted, knownPrevious) => {
+    const cached = normalizedTreatmentById.get(submitted.id);
+    if (cached) return cached;
+    if (treatmentNormalizationInProgress.has(submitted.id)) {
+      throw new Error('ارتباط درمان اصلی و ردیف مالی بیمه معتبر نیست.');
+    }
+    treatmentNormalizationInProgress.add(submitted.id);
+    try {
+      const previous = knownPrevious === undefined
+        ? store.getActivityRecord('treatments', submitted.id)
+        : knownPrevious;
+      const parentSubmitted = submitted.serviceRole === 'insurance_claim'
+        ? submittedTreatmentById.get(submitted.parentTreatmentId)
+        : null;
+      const parent = parentSubmitted
+        ? normalizeTreatmentUpsert(parentSubmitted)
+        : submitted.serviceRole === 'insurance_claim'
+          ? store.getActivityRecord('treatments', submitted.parentTreatmentId)
+          : null;
+      const mergedRows = JSON.parse(mergeTreatments(
+        JSON.stringify(previous ? [previous] : []),
+        JSON.stringify([submitted]),
+        session,
+        usersRaw,
+        today,
+        JSON.stringify(parent ? [parent] : []),
+      ));
+      if (!Array.isArray(mergedRows) || mergedRows.length !== 1) {
+        throw new Error('تغییر رکورد «treatments» پس از اعتبارسنجی قابل ثبت نیست.');
+      }
+      normalizedTreatmentById.set(submitted.id, mergedRows[0]);
+      return mergedRows[0];
+    } finally {
+      treatmentNormalizationInProgress.delete(submitted.id);
+    }
+  };
 
   for (const key of ['treatments', 'payments']) {
     const patch = changes[key];
@@ -135,13 +176,12 @@ function normalizeActivityChanges({
           nextPlansRaw = JSON.stringify(nextPlan ? [nextPlan] : []);
         }
       }
-      const mergedRaw = key === 'treatments'
-        ? mergeTreatments(JSON.stringify(oldRows), JSON.stringify([submitted]), session, usersRaw, today)
-        : mergePayments(
+      const mergedRows = key === 'treatments'
+        ? [normalizeTreatmentUpsert(submitted, previous)]
+        : JSON.parse(mergePayments(
             JSON.stringify(oldRows), JSON.stringify([normalizedSubmitted]), session, today, usersRaw,
             oldPlansRaw, nextPlansRaw,
-          );
-      const mergedRows = JSON.parse(mergedRaw);
+          ));
       if (!Array.isArray(mergedRows) || mergedRows.length !== 1) {
         throw new Error('تغییر رکورد «' + key + '» پس از اعتبارسنجی قابل ثبت نیست.');
       }
@@ -561,7 +601,40 @@ function createClinicStorageSetManyHandler({
   const claimLinkedTreatments = [];
   if (needsClaimTreatmentContext) {
     if (!activityPatchWrite) {
-      claimLinkedTreatments.push(...store.getTreatmentsForClaims());
+      const linkedById = new Map();
+      for (const treatment of store.getTreatmentsForClaims()) {
+        linkedById.set(treatment.id, treatment);
+      }
+      const submittedTreatmentRows = Object.prototype.hasOwnProperty.call(values, 'treatments')
+        ? parseIncomingRows(values.treatments, 'درمان‌ها')
+        : [];
+      const submittedTreatmentById = new Map(submittedTreatmentRows.map(treatment => [treatment.id, treatment]));
+      const collectLinkedTreatment = treatmentId => {
+        if (typeof treatmentId !== 'string' || !treatmentId.trim()) return;
+        const billing = submittedTreatmentById.get(treatmentId) ||
+          linkedById.get(treatmentId) ||
+          store.getClinicRecord('treatments', treatmentId);
+        if (!billing) return;
+        linkedById.set(billing.id, billing);
+        if (typeof billing.parentTreatmentId !== 'string' || !billing.parentTreatmentId.trim()) return;
+        const parent = submittedTreatmentById.get(billing.parentTreatmentId) ||
+          linkedById.get(billing.parentTreatmentId) ||
+          store.getClinicRecord('treatments', billing.parentTreatmentId);
+        if (parent) linkedById.set(parent.id, parent);
+      };
+      if (Object.prototype.hasOwnProperty.call(values, 'claims')) {
+        const submittedClaims = parseIncomingRows(values.claims, 'اسناد بیمه');
+        for (const claim of submittedClaims) {
+          if (!store.getClinicRecord('claims', claim.id)) collectLinkedTreatment(claim.treatmentId);
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
+        const submittedReceipts = parseIncomingRows(values.insurance_receipts, 'رسیدهای بیمه');
+        for (const receipt of submittedReceipts) {
+          if (!store.getClinicRecord('insurance_receipts', receipt.id)) collectLinkedTreatment(receipt.treatmentId);
+        }
+      }
+      claimLinkedTreatments.push(...linkedById.values());
     } else {
       const treatmentById = new Map();
       for (const treatment of activityRowChanges.treatments.after) treatmentById.set(treatment.id, treatment);
