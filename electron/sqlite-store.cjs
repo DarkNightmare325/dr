@@ -707,7 +707,26 @@ class ClinicSqliteStore {
     const insurerId = tariff.insuranceId || null;
     const insurerName = typeof tariff.insuranceName === 'string' ? tariff.insuranceName : null;
     const row = this.db.prepare(
-      "SELECT 1 AS found FROM treatments WHERE COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' AND (json_extract(payload_json, '$.performedTariffId') = ? OR (COALESCE(json_extract(payload_json, '$.performedTariffId'), '') = '' AND json_extract(payload_json, '$.serviceCode') = ? AND json_extract(payload_json, '$.tariffVersion') = ? AND ((? = 'free' AND COALESCE(json_extract(payload_json, '$.insurerId'), '') = '') OR (? = 'insurance' AND (json_extract(payload_json, '$.insurerId') = ? OR (COALESCE(json_extract(payload_json, '$.insurerId'), '') = '' AND json_extract(payload_json, '$.insuranceName') = ?))))) LIMIT 1"
+      [
+        "SELECT 1 AS found FROM treatments",
+        "WHERE COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim'",
+        "AND (",
+        "  json_extract(payload_json, '$.performedTariffId') = ?",
+        "  OR (",
+        "    COALESCE(json_extract(payload_json, '$.performedTariffId'), '') = ''",
+        "    AND json_extract(payload_json, '$.serviceCode') = ?",
+        "    AND json_extract(payload_json, '$.tariffVersion') = ?",
+        "    AND (",
+        "      (? = 'free' AND COALESCE(json_extract(payload_json, '$.insurerId'), '') = '')",
+        "      OR (? = 'insurance' AND (",
+        "        json_extract(payload_json, '$.insurerId') = ?",
+        "        OR (COALESCE(json_extract(payload_json, '$.insurerId'), '') = '' AND json_extract(payload_json, '$.insuranceName') = ?)",
+        "      ))",
+        "    )",
+        "  )",
+        ")",
+        "LIMIT 1",
+      ].join(' ')
     ).get(tariff.id, tariff.serviceCode, tariff.version, targetType, targetType, insurerId, insurerName);
     return Boolean(row);
   }
