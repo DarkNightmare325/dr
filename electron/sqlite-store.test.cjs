@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -102,6 +102,31 @@ test('refuses a database whose persistent Rial currency marker is missing', (t) 
     () => new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key }),
     /نشانگر واحد پول دیتابیس معتبر نیست/,
   );
+});
+
+test('audit_changes append records and paginate through SQLite ordinal cursors', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({ audit: [
+    { id: 'old-1', actorId: 'u1', module: 'patients', action: 'قدیمی ۱', timestampJalali: '1405/01/01', outcome: 'success' },
+    { id: 'old-2', actorId: 'u1', module: 'patients', action: 'قدیمی ۲', timestampJalali: '1405/01/02', outcome: 'success' },
+  ] });
+  f.store.setMany({ audit_changes: { upsert: [
+    { id: 'new-1', actorId: 'u1', module: 'payments', action: 'جدید ۱', timestampJalali: '1405/08/01', outcome: 'success' },
+    { id: 'new-2', actorId: 'u1', module: 'payments', action: 'جدید ۲', timestampJalali: '1405/08/02', outcome: 'success' },
+  ] } });
+  const first = f.store.queryAuditLogs({ limit: 2 });
+  assert.deepEqual(first.rows.map(row => row.id), ['new-1', 'new-2']);
+  assert.equal(first.total, 4);
+  assert.equal(first.hasMore, true);
+  const second = f.store.queryAuditLogs({ limit: 2, cursor: first.nextCursor });
+  assert.deepEqual(second.rows.map(row => row.id), ['old-1', 'old-2']);
+  assert.equal(second.hasMore, false);
+  assert.deepEqual(JSON.parse(f.store.getItem('audit')).map(row => row.id), ['new-1', 'new-2', 'old-1', 'old-2']);
+  assert.deepEqual(f.store.getRecentAuditLogs(1).map(row => row.id), ['new-1']);
+  assert.ok(f.store.db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_audit_ordinal'").get());
+  assert.throws(() => f.store.setMany({ audit_changes: { upsert: [{ id: 'dup' }, { id: 'dup' }] } }), /یکتا نیست/);
+  assert.throws(() => f.store.setMany({ audit_changes: { upsert: Array.from({ length: 5001 }, (_, i) => ({ id: 'log-' + i })) } }), /معتبر نیست/);
 });
 
 test('refuses databases created by a newer unsupported schema version', (t) => {

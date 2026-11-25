@@ -234,6 +234,15 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !result.value || typeof result.value !== 'object') throw new Error(result?.error || 'دریافت خلاصه مالی داشبورد ناموفق بود.');
     return result.value;
   },
+  queryAuditLogs: async (request = {}) => {
+    const result = await ipcRenderer.invoke('clinic-audit:query', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0 ||
+        !(result.nextCursor === null || Number.isSafeInteger(result.nextCursor))) {
+      throw new Error(result?.error || 'دریافت صفحه گزارش ممیزی ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, nextCursor: result.nextCursor, hasMore: result.hasMore === true };
+  },
   queryPatientReferralsByInsurer: async (request) => {
     const result = await ipcRenderer.invoke('clinic-insurance:query-patient-referrals', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||

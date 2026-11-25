@@ -24,6 +24,7 @@ const {
   mergeInsuranceReceipts,
   mergeDoctorCommissionPayments,
   mergeSafeAuditUpdates,
+  appendSafeAuditUpdates,
   createFinancialAuditEvents,
   createTreatmentFinancialAuditEvents,
   calculatePatientBalanceDeltas,
@@ -276,6 +277,25 @@ function assertActivityCollectionUsesPatch(key, store) {
   }
 }
 
+function parseAuditPatch(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات افزایشی گزارش ممیزی معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 5000 ||
+      Object.keys(data).some(key => key !== 'upsert')) throw new Error('ساختار تغییرات افزایشی گزارش ممیزی معتبر نیست.');
+  const ids = new Set();
+  for (const row of data.upsert) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) ||
+        typeof row.id !== 'string' || !row.id.trim() || row.id.length > 128 || ids.has(row.id)) {
+      throw new Error('شناسه رویداد ممیزی در تغییرات افزایشی معتبر یا یکتا نیست.');
+    }
+    ids.add(row.id);
+  }
+  return { upsert: data.upsert };
+}
+
 function createClinicStorageSetManyHandler({
   requireStorage,
   restrictedInstallmentSelectionBySender,
@@ -285,6 +305,11 @@ function createClinicStorageSetManyHandler({
   return (event, values) => {
   const { store, session } = requireStorage(event);
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('ساختار درخواست ذخیره‌سازی معتبر نیست.');
+  const auditPatchWrite = Object.prototype.hasOwnProperty.call(values, 'audit_changes');
+  if (auditPatchWrite) {
+    if (Object.prototype.hasOwnProperty.call(values, 'audit')) throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات افزایشی ممیزی مجاز نیست.');
+    values = { ...values, audit_changes: parseAuditPatch(values.audit_changes) };
+  }
 
   const patientPatchWrite = Object.prototype.hasOwnProperty.call(values, 'patient_changes');
   if (patientPatchWrite) {
@@ -382,7 +407,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes' || key === 'expense_changes') continue;
+    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes' || key === 'expense_changes' || key === 'audit_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -889,6 +914,10 @@ function createClinicStorageSetManyHandler({
     auditRecords = JSON.parse(mergeSafeAuditUpdates(store.getItem('audit'), incoming, session, store.getItem('users')));
     values = { ...values, audit: JSON.stringify(auditRecords) };
   }
+  if (auditPatchWrite) {
+    const additions = appendSafeAuditUpdates(values.audit_changes.upsert, session, store.getItem('users'));
+    values = { ...values, audit_changes: { upsert: additions } };
+  }
   if (insuranceReceiptPatchWrite) {
     const submittedReceipts = values.insurance_receipt_changes.upsert;
     const claimIds = [...new Set(submittedReceipts.map(receipt => receipt.claimId))];
@@ -1056,17 +1085,14 @@ function createClinicStorageSetManyHandler({
     } else if (expensePatchWrite && key === 'expenses') {
       previousFinancialState[key] = '[]';
       nextFinancialState[key] = JSON.stringify(values.expense_changes.upsert);
-    } else if (activityPatchWrite && !Object.prototype.hasOwnProperty.call(values, key)) {
-      previousFinancialState[key] = '[]';
-      nextFinancialState[key] = '[]';
-    } else {
+    } else if (Object.prototype.hasOwnProperty.call(values, key)) {
       previousFinancialState[key] = store.getItem(key);
-      nextFinancialState[key] = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : previousFinancialState[key];
+      nextFinancialState[key] = values[key];
     }
   }
-  const generatedFinancialEvents = createFinancialAuditEvents(
-    previousFinancialState, nextFinancialState, session, store.getItem('users'),
-  );
+  const generatedFinancialEvents = Object.keys(previousFinancialState).length
+    ? createFinancialAuditEvents(previousFinancialState, nextFinancialState, session, store.getItem('users'))
+    : [];
   const generatedTreatmentEvents = activityPatchWrite
     ? createTreatmentFinancialAuditEvents(
         JSON.stringify(activityRowChanges.treatments.before),
@@ -1079,8 +1105,13 @@ function createClinicStorageSetManyHandler({
         )
       : [];
   if (generatedFinancialEvents.length || generatedTreatmentEvents.length) {
-    const currentAudit = auditRecords || JSON.parse(store.getItem('audit') || '[]');
-    values = { ...values, audit: JSON.stringify([...generatedFinancialEvents, ...generatedTreatmentEvents, ...currentAudit]) };
+    const generatedEvents = [...generatedFinancialEvents, ...generatedTreatmentEvents];
+    if (Object.prototype.hasOwnProperty.call(values, 'audit')) {
+      const currentAudit = auditRecords || JSON.parse(values.audit || '[]');
+      values = { ...values, audit: JSON.stringify([...generatedEvents, ...currentAudit]) };
+    } else {
+      values = { ...values, audit_changes: { upsert: [...generatedEvents, ...(values.audit_changes?.upsert || [])] } };
+    }
   }
   try {
     store.setMany(values);

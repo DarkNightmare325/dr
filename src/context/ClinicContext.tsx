@@ -297,6 +297,7 @@ interface ClinicContextType {
 
   // Audit Logs (Section 4.15)
   auditLogs: AuditLog[];
+  queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ records: AuditLog[]; total: number; nextCursor: number | null; hasMore: boolean }>;
   logAuditEvent: (module: string, action: string, details?: string, target?: string, outcome?: 'success' | 'failure', reason?: string) => void;
 
   // WorkDay Management (Section 4.16)
@@ -352,6 +353,7 @@ declare global {
       }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryAuditLogs: (request?: { limit?: number; cursor?: number | null }) => Promise<{ value: string; total: number; nextCursor: number | null; hasMore: boolean }>
       getPatientOrganizationOptions: (request?: { limit?: number }) => Promise<{ value: string; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
       getPatientByIdSync: (id: string) => Patient | null;
@@ -979,6 +981,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Audit Logs (Section 4.15)
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => loadFromStorage<AuditLog[]>('audit', []));
+  const auditLogsRef = useRef(auditLogs);
+  auditLogsRef.current = auditLogs;
 
   // Work Day (Section 4.16)
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
@@ -1047,6 +1051,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const pendingPatientChangesRef = useRef<Patient[]>([]);
   const pendingInsuranceReceiptChangesRef = useRef<InsuranceReceiptRecord[]>([]);
   const pendingExpenseChangesRef = useRef<ExpenseRecord[]>([]);
+  const pendingAuditChangesRef = useRef<AuditLog[]>([]);
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
@@ -1157,6 +1162,20 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       changed.expense_changes = { upsert: batch };
       pendingExpenseChangesRef.current = [...expenseRowsById.values()].slice(200);
     }
+    const auditRowsById = new Map<string, AuditLog>();
+    for (const entry of pendingAuditChangesRef.current) auditRowsById.set(entry.id, entry);
+    if (Object.prototype.hasOwnProperty.call(changed, 'audit')) {
+      const previousAudit = Array.isArray(previous.audit) ? previous.audit as AuditLog[] : [];
+      const previousIds = new Set(previousAudit.map(entry => entry.id));
+      for (const entry of auditLogs) if (!previousIds.has(entry.id)) auditRowsById.set(entry.id, entry);
+      delete changed.audit;
+    }
+    if (auditRowsById.size > 0) {
+      const rows = [...auditRowsById.values()];
+      changed.audit_changes = { upsert: rows.slice(0, 200) };
+      pendingAuditChangesRef.current = rows.slice(200);
+    }
+
     const transientPlans = transientInstallmentPlansRef.current;
     if (transientPlans) {
       // Do not persist an empty or patient-filtered projection as though it were
@@ -1170,7 +1189,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       (['treatments', 'payments'] as const).some(key =>
         pending[key].upsert.length > 0 || pending[key].deleteIds.length > 0
       );
-    if (Object.keys(changed).length === 0 && !hasActivityChanges) return;
+    const hasAuditChanges = Object.prototype.hasOwnProperty.call(changed, 'audit_changes') || pendingAuditChangesRef.current.length > 0;
+    if (Object.keys(changed).length === 0 && !hasActivityChanges && !hasAuditChanges) return;
     // Persist referenced parent collections with child updates. On a fresh SQLite install,
     // seeded insurers/patients/staff/inventory may exist only in renderer defaults until first write.
     const persistenceParents: Record<string, string[]> = {
@@ -1208,6 +1228,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (changed.patient_changes) orderedChanges.patient_changes = changed.patient_changes;
     if (changed.insurance_receipt_changes) orderedChanges.insurance_receipt_changes = changed.insurance_receipt_changes;
     if (changed.expense_changes) orderedChanges.expense_changes = changed.expense_changes;
+    if (changed.audit_changes) orderedChanges.audit_changes = changed.audit_changes;
+    const outgoingAuditChanges = changed.audit_changes as { upsert: AuditLog[] } | undefined;
+    const requeueAuditChanges = () => {
+      if (!outgoingAuditChanges?.upsert.length) return;
+      const merged = new Map<string, AuditLog>();
+      for (const entry of outgoingAuditChanges.upsert) merged.set(entry.id, entry);
+      for (const entry of pendingAuditChangesRef.current) merged.set(entry.id, entry);
+      pendingAuditChangesRef.current = [...merged.values()];
+      setAuditLogs(previous => [...previous]);
+    };
     const outgoingExpenseChanges = changed.expense_changes as { upsert: ExpenseRecord[] } | undefined;
     const requeueExpenseChanges = () => {
       if (!outgoingExpenseChanges?.upsert.length) return;
@@ -1246,11 +1276,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       saveManyToStorage(orderedChanges, success => {
         if (success) {
           if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
+          if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
           return;
         }
         requeuePatientChanges();
         requeueInsuranceReceiptChanges();
         requeueExpenseChanges();
+        requeueAuditChanges();
         if (outgoing.appointments.upsert.length) {
           const mergedAppointments = new Map<string, Appointment>();
           for (const appointment of outgoing.appointments.upsert) mergedAppointments.set(appointment.id, appointment);
@@ -1305,8 +1337,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           requeuePatientChanges();
           requeueInsuranceReceiptChanges();
           requeueExpenseChanges();
-        } else if (pendingExpenseChangesRef.current.length > 0) {
-          setExpenses(previous => [...previous]);
+          requeueAuditChanges();
+        } else {
+          if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
+          if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
         }
       });
     }
@@ -1385,7 +1419,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       outcome,
       reason,
     };
-    setAuditLogs((prev) => [newLog, ...prev]);
+    setAuditLogs((prev) => [newLog, ...prev].slice(0, 200));
   };
 
   // Enforce permissions at the data layer; hiding a button is not authorization.
@@ -4904,6 +4938,25 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { recordCount: expenses.length, totalAmount };
   }, [expenses, currentUser]);
 
+  const queryAuditLogs = useCallback(async (
+    request: { limit?: number; cursor?: number | null } = {},
+  ): Promise<{ records: AuditLog[]; total: number; nextCursor: number | null; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryAuditLogs) {
+      const page = await window.clinicStorage.queryAuditLogs(request);
+      return { records: parseStoredValue<AuditLog[]>(page.value, [], 'audit_logs_page'),
+        total: page.total, nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
+    if (!currentUser || !(hasPermission(currentUser, 'view_audit') || hasPermission(currentUser, 'export_audit'))) {
+      return { records: [], total: 0, nextCursor: null, hasMore: false };
+    }
+    const source = auditLogsRef.current;
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const offset = request.cursor ?? 0;
+    const records = source.slice(offset, offset + limit);
+    const hasMore = offset + records.length < source.length;
+    return { records, total: source.length, nextCursor: hasMore ? offset + records.length : null, hasMore };
+  }, [currentUser]);
+
   const queryInsuranceReceipts = useCallback(async (
     request: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' } = {},
   ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
@@ -5438,6 +5491,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         queryExpenses,
         getExpenseAccountingSummary,
         queryInsuranceReceipts,
+        queryAuditLogs,
         getInsuranceClaimAccountingSummary,
         getInsuranceReceiptTotalByClaim,
         queryReportInsuranceReceipts,

@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 21;
+const SCHEMA_VERSION = 22;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -236,6 +236,25 @@ function parseActivityChanges(value) {
   }
   if (!Object.keys(result).length) throw new Error('هیچ تغییر معتبری برای ثبت ارسال نشده است.');
   return result;
+}
+
+function parseAuditChanges(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try { data = JSON.parse(value); } catch { throw new Error('ساختار تغییرات افزایشی گزارش ممیزی معتبر نیست.'); }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !Array.isArray(data.upsert) || data.upsert.length < 1 || data.upsert.length > 5000 ||
+      Object.keys(data).some(key => key !== 'upsert')) throw new Error('ساختار تغییرات افزایشی گزارش ممیزی معتبر نیست.');
+  const ids = new Set();
+  for (const record of data.upsert) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        typeof record.id !== 'string' || !record.id.trim() || record.id.length > 128 || ids.has(record.id)) {
+      throw new Error('شناسه رویداد ممیزی معتبر یا یکتا نیست.');
+    }
+    ids.add(record.id);
+  }
+  return { upsert: data.upsert };
 }
 
 function assertPayloadSize(values) {
@@ -498,6 +517,10 @@ function applySchemaV21(db) {
   );
 }
 
+function applySchemaV22(db) {
+  db.exec('CREATE INDEX IF NOT EXISTS idx_audit_ordinal ON audit(ordinal ASC)');
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -520,6 +543,7 @@ const MIGRATIONS = Object.freeze([
   { version: 19, up: applySchemaV19 },
   { version: 20, up: applySchemaV20 },
   { version: 21, up: applySchemaV21 },
+  { version: 22, up: applySchemaV22 },
 ]);
 
 function createSchema(db) {
@@ -626,6 +650,27 @@ class ClinicSqliteStore {
         typeof metadata.applied_at !== 'string' || !Number.isFinite(Date.parse(metadata.applied_at))) {
       throw new Error('نشانگر واحد پول دیتابیس معتبر نیست؛ برای جلوگیری از محاسبه با واحد نامشخص، بازیابی امن لازم است.');
     }
+  }
+
+  queryAuditLogs(options = {}) {
+    const limit = options.limit === undefined ? 100 : options.limit;
+    const cursor = options.cursor === undefined || options.cursor === null ? null : options.cursor;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new Error('تعداد رویدادهای هر صفحه باید عدد صحیحی بین ۱ تا ۲۰۰ باشد.');
+    if (cursor !== null && !Number.isSafeInteger(cursor)) throw new Error('نشانگر صفحه‌بندی گزارش ممیزی معتبر نیست.');
+    const rows = cursor === null
+      ? this.db.prepare('SELECT ordinal, payload_json FROM audit ORDER BY ordinal ASC LIMIT ?').all(limit + 1)
+      : this.db.prepare('SELECT ordinal, payload_json FROM audit WHERE ordinal > ? ORDER BY ordinal ASC LIMIT ?').all(cursor, limit + 1);
+    const hasMore = rows.length > limit;
+    const pageRows = rows.slice(0, limit);
+    const total = this.db.prepare('SELECT COUNT(*) AS value FROM audit').get().value;
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('تعداد رویدادهای ممیزی از محدوده عددی امن خارج است.');
+    return { rows: pageRows.map(row => JSON.parse(row.payload_json)), total,
+      nextCursor: pageRows.length ? pageRows[pageRows.length - 1].ordinal : null, hasMore };
+  }
+
+  getRecentAuditLogs(limit = 200) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error('تعداد رویدادهای اخیر ممیزی باید بین ۱ تا ۵۰۰ باشد.');
+    return this.queryAuditLogs({ limit }).rows;
   }
 
   getItem(key) {
@@ -1993,6 +2038,22 @@ class ClinicSqliteStore {
     return { claims, treatments };
   }
 
+  writeAuditChanges(changes) {
+    const rows = changes.upsert;
+    const minimum = this.db.prepare('SELECT MIN(ordinal) AS value FROM audit').get().value;
+    const firstOrdinal = minimum === null ? 0 : minimum - rows.length;
+    if (!Number.isSafeInteger(firstOrdinal) || !Number.isSafeInteger(firstOrdinal + rows.length - 1)) {
+      throw new Error('ترتیب ثبت رویدادهای ممیزی از محدوده عددی امن خارج است.');
+    }
+    const insert = this.db.prepare(
+      'INSERT OR IGNORE INTO audit(record_id, ordinal, actor_id, module, action, timestamp_jalali, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    );
+    rows.forEach((record, index) => insert.run(record.id, firstOrdinal + index,
+      record.actorId ?? null, record.module ?? null, record.action ?? null,
+      record.timestampJalali ?? null, JSON.stringify(record)));
+    this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('audit')").run();
+  }
+
   writeActivityChanges(changes) {
     const prepared = [];
     for (const [key, patch] of Object.entries(changes)) {
@@ -2052,12 +2113,16 @@ class ClinicSqliteStore {
         Object.prototype.hasOwnProperty.call(values, 'patient_changes')) {
       throw new Error('ذخیره هم‌زمان جایگزینی کامل و تغییر محدود پرونده‌های بیمار مجاز نیست.');
     }
+    if (Object.prototype.hasOwnProperty.call(values, 'audit') && Object.prototype.hasOwnProperty.call(values, 'audit_changes')) {
+      throw new Error('ذخیره هم‌زمان جایگزینی کامل و ثبت افزایشی گزارش ممیزی مجاز نیست.');
+    }
     const parsed = Object.entries(values).map(([key, value]) => [key,
       key === 'activity_changes' ? parseActivityChanges(value)
         : key === 'patient_changes' ? parsePatientChanges(value)
           : key === 'insurance_receipt_changes' ? parseInsuranceReceiptChanges(value)
             : key === 'expense_changes' ? parseExpenseChanges(value)
-              : parseValue(key, value)]);
+              : key === 'audit_changes' ? parseAuditChanges(value)
+                : parseValue(key, value)]);
     const transaction = this.db.transaction(() => {
       this.db.pragma('defer_foreign_keys = ON');
       const pendingDeletes = new Map();
@@ -2076,6 +2141,10 @@ class ClinicSqliteStore {
         }
         if (key === 'expense_changes') {
           this.writeExpenseChanges(data);
+          continue;
+        }
+        if (key === 'audit_changes') {
+          this.writeAuditChanges(data);
           continue;
         }
         if (COLLECTIONS[key]) {

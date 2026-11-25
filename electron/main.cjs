@@ -1667,8 +1667,24 @@ ipcMain.on('clinic-storage:get', (event, key) => {
         !['view_insurance', 'submit_insurance_claims', 'approve_insurance', 'receive_insurance_payments'].some(permission => activeSession.permissions.includes(permission)))
         ? JSON.stringify(clinicStore.getClaimExpectedInsuranceAmounts())
         : '[]'
-    ) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
+    ) : key === 'audit' ? JSON.stringify(clinicStore.getRecentAuditLogs(200)) : key === 'insurers' ? sanitizeInsurerList(clinicStore.getItem(key), activeSession) : key === 'tariffs' ? sanitizeTariffList(clinicStore.getItem(key), activeSession) : clinicStore.getItem(key) };
   } catch (error) { event.returnValue = { ok: false, error: error.message }; }
+});
+
+ipcMain.handle('clinic-audit:query', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const canReadAudit = session.role === 'manager' || permissions.has('view_audit') || permissions.has('export_audit');
+    if (!canReadAudit || !hasKeyPermission(session, 'audit', 'read')) {
+      return { ok: true, value: '[]', total: 0, nextCursor: null, hasMore: false };
+    }
+    const page = store.queryAuditLogs({ limit: request.limit, cursor: request.cursor });
+    return { ok: true, value: JSON.stringify(page.rows), total: page.total,
+      nextCursor: page.nextCursor, hasMore: page.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
 });
 
 ipcMain.on('clinic-user:set-tooth-number-display', (event, display) => {
@@ -1881,7 +1897,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
     if (key === 'treatments') {
       const prepared = prepareTreatmentUpdateWithAudit(
         store.getItem('treatments'), value, session, store.getItem('users'),
-        store.getItem('audit'),
+        null,
       );
       validateReferralInsuranceCapTreatmentUpdates(
         store.getItem('treatments'),
@@ -1970,10 +1986,7 @@ ipcMain.on('clinic-storage:set', (event, key, value) => {
       const events = createFinancialAuditEvents(
         { [key]: store.getItem(key) }, { [key]: value }, session, store.getItem('users'),
       );
-      if (events.length) {
-        const existingAudit = JSON.parse(store.getItem('audit') || '[]');
-        writeValues.audit = JSON.stringify([...events, ...existingAudit]);
-      }
+      if (events.length) writeValues.audit_changes = { upsert: events };
     }
     store.setMany(writeValues);
     if (store.hasStoredData()) writePersistedDataMarker(SQLITE_DATA_MARKER());

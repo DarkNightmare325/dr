@@ -1731,35 +1731,24 @@ function prepareTreatmentUpdateWithAudit(existingTreatmentsRaw, incomingTreatmen
   const financialEvents = createTreatmentFinancialAuditEvents(
     existingTreatmentsRaw, treatments, session, usersRaw, now,
   );
-  const existingAudit = parseRecordArray(existingAuditRaw, 'گزارش ممیزی ذخیره‌شده');
-  return {
-    treatments,
-    audit: JSON.stringify([...financialEvents, ...existingAudit]),
-  };
+  const result = { treatments };
+  if (financialEvents.length) result.audit_changes = { upsert: financialEvents };
+  return result;
 }
 
-function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
-  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
-  const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
-  const existingIds = new Set(existing.map(entry => entry.id));
+function appendSafeAuditUpdates(incoming, session, usersRaw, now = new Date()) {
+  if (!Array.isArray(incoming) || incoming.length > 500) throw new Error('فهرست رویدادهای جدید ممیزی معتبر نیست.');
   const users = parseRecordArray(usersRaw, 'حساب‌های کاربری ذخیره‌شده');
-  const actor = users.find(user => user.id === session.userId && user.isActive);
+  const actor = users.find(user => user.id === session?.userId && user.isActive);
   if (!actor) throw new Error('حساب ثبت‌کننده گزارش ممیزی معتبر نیست.');
   const timestampJalali = getCurrentJalaliDateTehran(now) + ' - ' +
-    new Intl.DateTimeFormat('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(now);
-  const additions = [];
-  const seen = new Set(existingIds);
+    new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+      timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }).format(now);
+  const additions = [], seen = new Set();
   for (const entry of incoming) {
-    // The renderer echoes the complete audit collection whenever any clinic state
-    // changes. Financial audit rows are created by Main and intentionally contain
-    // reserved fields. Existing IDs are immutable history, not new client events:
-    // ignore them before validating the shape of genuinely new renderer entries.
-    if (entry && typeof entry === 'object' && !Array.isArray(entry) &&
-        typeof entry.id === 'string' && existingIds.has(entry.id)) {
-      continue;
-    }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
-        typeof entry.id !== 'string' || !entry.id || entry.id.length > 128 ||
+        typeof entry.id !== 'string' || !entry.id.trim() || entry.id.length > 128 || seen.has(entry.id) ||
         typeof entry.module !== 'string' || !entry.module || entry.module.length > 100 ||
         typeof entry.action !== 'string' || !entry.action || entry.action.length > 160 ||
         (entry.outcome !== 'success' && entry.outcome !== 'failure') ||
@@ -1767,27 +1756,26 @@ function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = n
         (entry.target !== undefined && (typeof entry.target !== 'string' || entry.target.length > 160)) ||
         (entry.reason !== undefined && (typeof entry.reason !== 'string' || entry.reason.length > 1000)) ||
         entry.treatmentId !== undefined || entry.changedFields !== undefined ||
-        entry.previousValues !== undefined || entry.newValues !== undefined ||
-        entry.occurredAtUtc !== undefined ||
-        typeof entry.action === 'string' && (entry.action.trim().includes('اطلاعات مالی درمان') || entry.action.trim().includes('ثبت درمان با اطلاعات مالی'))) {
+        entry.previousValues !== undefined || entry.newValues !== undefined || entry.occurredAtUtc !== undefined ||
+        (typeof entry.action === 'string' &&
+          (entry.action.trim().includes('اطلاعات مالی درمان') || entry.action.trim().includes('ثبت درمان با اطلاعات مالی')))) {
       throw new Error('ساختار رویداد ممیزی جدید معتبر نیست یا شامل فیلدهای رزروشده است.');
     }
-    if (seen.has(entry.id)) continue;
     seen.add(entry.id);
     additions.push({
-      id: entry.id,
-      actorId: session.userId,
-      actorName: actor.fullName,
-      module: entry.module,
-      action: entry.action,
-      target: entry.target,
-      details: entry.details,
-      outcome: entry.outcome,
-      reason: entry.reason,
-      timestampJalali,
-      occurredAtUtc: now.toISOString(),
+      id: entry.id, actorId: session.userId, actorName: actor.fullName, module: entry.module,
+      action: entry.action, target: entry.target, details: entry.details, outcome: entry.outcome,
+      reason: entry.reason, timestampJalali, occurredAtUtc: now.toISOString(),
     });
   }
+  return additions;
+}
+
+function mergeSafeAuditUpdates(existingRaw, incoming, session, usersRaw, now = new Date()) {
+  if (!Array.isArray(incoming)) throw new Error('گزارش ممیزی معتبر نیست.');
+  const existing = parseRecordArray(existingRaw, 'گزارش ممیزی ذخیره‌شده');
+  const existingIds = new Set(existing.map(entry => entry.id));
+  const additions = appendSafeAuditUpdates(incoming.filter(entry => !entry || !existingIds.has(entry.id)), session, usersRaw, now);
   return JSON.stringify([...additions, ...existing]);
 }
 
@@ -4207,4 +4195,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { appendSafeAuditUpdates, createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
