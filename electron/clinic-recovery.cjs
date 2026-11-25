@@ -79,7 +79,7 @@ function createRecoveryEnvelope(databaseKey,options={}) {
     envelope.ciphertext=Buffer.concat([cipher.update(databaseKey),cipher.final(),cipher.getAuthTag()]).toString('base64');
   } finally { wrappingKey.fill(0); }
   const encoded=code.slice(2);
-  return {code:'DR-'+encoded.match(/.{1,5}/g).join('-'),envelope};
+  return {code:'DR-'+encoded.match(/.{1,4}/g).join('-'),envelope};
 }
 function unwrapDatabaseKey(code,candidate) {
   const e=validateEnvelope(candidate), salt=decode64(e.salt,SALT_BYTES,'salt');

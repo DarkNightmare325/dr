@@ -10,7 +10,7 @@ const {createRecoveryEnvelope,unwrapDatabaseKey,rotateRecoveryEnvelope,databaseK
 
 test('creates a high-entropy clinic code and wraps the 256-bit database key',()=>{
   const key=crypto.randomBytes(32),{code,envelope}=createRecoveryEnvelope(key);
-  assert.match(code,/^DR-(?:[A-HJ-NP-Z2-9]{5}-){4}[A-HJ-NP-Z2-9]{6}$/);
+  assert.match(code, /^DR-(?:[A-HJ-NP-Z2-9]{4}-){6}[A-HJ-NP-Z2-9]{2}$/);
   assert.equal(envelope.revision,1);
   assert.equal(JSON.stringify(envelope).includes(code),false);
   assert.equal(databaseKeysMatch(unwrapDatabaseKey(code,envelope),key),true);
