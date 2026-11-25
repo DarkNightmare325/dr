@@ -67,7 +67,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const page = await queryAuditLogs({ limit: 100, cursor: reset ? null : auditCursorRef.current });
       auditCursorRef.current = page.nextCursor;
-      setAuditRows(previous => reset ? page.records : [...previous, ...page.records]);
+      setAuditRows(previous => reset ? page.records : [...previous, ...page.records].slice(-500));
       setAuditTotal(page.total);
       setAuditHasMore(page.hasMore);
     } catch (error) {
