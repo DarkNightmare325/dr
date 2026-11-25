@@ -38,6 +38,7 @@ export const PatientsPage: React.FC = () => {
     activePatient,
     setActivePatient,
     queryPatients,
+    getPatientOrganizationOptions,
     patients,
     addPatient,
     updatePatient,
@@ -66,6 +67,7 @@ export const PatientsPage: React.FC = () => {
   const [patientDirectoryRows, setPatientDirectoryRows] = useState<Patient[]>([]);
   const [patientDirectoryTotal, setPatientDirectoryTotal] = useState(0);
   const [patientDirectoryLoading, setPatientDirectoryLoading] = useState(false);
+  const [organizationSuggestions, setOrganizationSuggestions] = useState<string[]>([]);
   const patientDirectoryPageSize = 8;
   const patientSearchPageSize = 25;
   // Receptionists land directly on the active patient-file list; no search is required.
@@ -201,6 +203,37 @@ export const PatientsPage: React.FC = () => {
   );
   const canViewPatientList = canViewPatientData && hasPermission(currentUser, 'view_patient_list');
   useEffect(() => {
+    if (!canViewPatientList) {
+      setPatientDirectoryTotal(0);
+      return;
+    }
+    if (showAllPatients && !activePatient && !isCreatingNew) return;
+    let active = true;
+    queryPatients({ limit: 1, offset: 0, includeInactive: true })
+      .then(result => { if (active) setPatientDirectoryTotal(result.total); })
+      .catch(error => {
+        console.error('Could not load total patient count:', error);
+        if (active) setPatientDirectoryTotal(0);
+      });
+    return () => { active = false; };
+  }, [canViewPatientList, showAllPatients, activePatient?.id, isCreatingNew, queryPatients]);
+
+  useEffect(() => {
+    if (!canViewPatientList) {
+      setOrganizationSuggestions([]);
+      return;
+    }
+    let active = true;
+    getPatientOrganizationOptions(200).then(values => {
+      if (active) setOrganizationSuggestions(values);
+    }).catch(error => {
+      console.error('Could not load patient organization suggestions:', error);
+      if (active) setOrganizationSuggestions([]);
+    });
+    return () => { active = false; };
+  }, [canViewPatientList, getPatientOrganizationOptions]);
+
+  useEffect(() => {
     if (!canViewPatientList || !showAllPatients || activePatient || isCreatingNew) {
       setPatientDirectoryRows([]);
       setPatientDirectoryTotal(0);
@@ -307,10 +340,7 @@ export const PatientsPage: React.FC = () => {
   const maritalOptions = getOptionsFor('maritalStatus');
   const jobOptions = getOptionsFor('job');
   const acquaintanceOptions = getOptionsFor('acquaintance');
-  // Suggestions are derived only from patient records already authorized for this account.
-  const organizationSuggestions = Array.from(new Set(
-    patients.map((patient) => patient.organizationName?.trim() || '').filter(Boolean),
-  )).sort((left, right) => left.localeCompare(right, 'fa'));
+
 
   const clearReferralLetterDrafts = (letterId: string) => {
     setReferralFranchiseDrafts((previous) => {
@@ -811,7 +841,7 @@ export const PatientsPage: React.FC = () => {
                 }`}
               >
                 <FileText size={15} />
-                <span>نمایش همه پرونده‌ها ({toPersianDigits(patients.length)})</span>
+                <span>نمایش همه پرونده‌ها ({toPersianDigits(patientDirectoryTotal)})</span>
               </button>
             )}
 
