@@ -674,6 +674,43 @@ test('recent payment query reads only the ten newest matching receipts from its 
 });
 
 
+test('appointment activity patches update one row and preserve all older appointments', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const rows = Array.from({ length: 245 }, (_, index) => ({
+    id: 'appointment-' + index,
+    fileNumber: 1,
+    doctorId: 'doc-a',
+    doctorName: 'Doctor A',
+    dateJalali: '1405/08/01',
+    time: String(Math.floor(index / 60)).padStart(2, '0') + ':' + String(index % 60).padStart(2, '0'),
+    status: 'registered',
+    patientName: 'Patient ' + index,
+  }));
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    appointments: rows,
+  });
+  const edited = { ...rows[244], status: 'done', followUp: 'تماس انجام شد' };
+  f.store.setMany({
+    activity_changes: {
+      appointments: { upsert: [edited], deleteIds: [] },
+    },
+  });
+  assert.equal(f.store.getActivityRecord('appointments', 'appointment-244').status, 'done');
+  assert.equal(f.store.getActivityRecord('appointments', 'appointment-0').status, 'registered');
+  assert.equal(f.store.getAppointmentsByFilter({
+    dateStart: '1405/08/01', dateEnd: '1405/08/01', limit: 300, offset: 0,
+  }).total, 245);
+  assert.equal(f.store.getRecentAppointments(200).length, 200);
+  assert.throws(() => f.store.setMany({
+    activity_changes: {
+      appointments: { upsert: [], deleteIds: ['appointment-0'] },
+    },
+  }), /فهرست تغییرات محدود|نوبت/);
+});
+
+
 test('appointment cache and doctor-day conflict lookup read only one indexed schedule', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
