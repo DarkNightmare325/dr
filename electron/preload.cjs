@@ -96,6 +96,22 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !Array.isArray(result.value)) throw new Error(result?.error || 'دریافت خلاصه کسورات حقوق کارکنان ناموفق بود.');
     return result.value;
   },
+  getAppointmentByIdSync: (id) => {
+    const result = ipcRenderer.sendSync('clinic-appointments:get-by-id-sync', id);
+    if (result && typeof result === 'object' && 'error' in result) {
+      throw new Error(result.error || 'دریافت نوبت ناموفق بود.');
+    }
+    return result || null;
+  },
+  getAppointmentsForDoctorDateSync: (request) => {
+    const result = ipcRenderer.sendSync('clinic-appointments:get-doctor-day-sync', request);
+    if (result && typeof result === 'object' && 'error' in result) {
+      throw new Error(result.error || 'دریافت نوبت‌های پزشک ناموفق بود.');
+    }
+    if (typeof result !== 'string') return [];
+    const rows = JSON.parse(result);
+    return Array.isArray(rows) ? rows : [];
+  },
   queryAppointments: async (request) => {
     const result = await ipcRenderer.invoke('clinic-appointments:query', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||
