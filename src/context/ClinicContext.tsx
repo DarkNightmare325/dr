@@ -1153,13 +1153,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       delete changed.expenses;
     }
     if (expenseRowsById.size > 0) {
-      if (expenseRowsById.size > 200) {
-        // Large backup imports keep the established full-collection path.
-        changed.expenses = expenses;
-      } else {
-        changed.expense_changes = { upsert: [...expenseRowsById.values()] };
-      }
-      pendingExpenseChangesRef.current = [];
+      const batch = [...expenseRowsById.values()].slice(0, 200);
+      changed.expense_changes = { upsert: batch };
+      pendingExpenseChangesRef.current = [...expenseRowsById.values()].slice(200);
     }
     const transientPlans = transientInstallmentPlansRef.current;
     if (transientPlans) {
@@ -1248,7 +1244,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pendingActivityChangesRef.current = emptyActivityChanges();
       pendingAppointmentChangesRef.current = [];
       saveManyToStorage(orderedChanges, success => {
-        if (success) return;
+        if (success) {
+          if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
+          return;
+        }
         requeuePatientChanges();
         requeueInsuranceReceiptChanges();
         requeueExpenseChanges();
@@ -1306,6 +1305,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           requeuePatientChanges();
           requeueInsuranceReceiptChanges();
           requeueExpenseChanges();
+        } else if (pendingExpenseChangesRef.current.length > 0) {
+          setExpenses(previous => [...previous]);
         }
       });
     }
@@ -1347,9 +1348,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!active) return;
       commissionExpenseMigrationSignatureRef.current = signature;
       if (migratedExpenses.length) {
+        const queued = new Map(pendingExpenseChangesRef.current.map(expense => [expense.id, expense]));
+        for (const expense of migratedExpenses) queued.set(expense.id, expense);
+        pendingExpenseChangesRef.current = [...queued.values()];
         setExpenses(previous => {
           const currentIds = new Set(previous.map(expense => expense.id));
-          return [...migratedExpenses.filter(expense => !currentIds.has(expense.id)), ...previous];
+          const additions = migratedExpenses.filter(expense => !currentIds.has(expense.id));
+          return [...additions, ...previous].slice(0, isPackagedDesktopRuntime() ? 200 : Number.MAX_SAFE_INTEGER);
         });
       }
     };
