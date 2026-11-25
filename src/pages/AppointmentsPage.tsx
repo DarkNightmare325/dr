@@ -121,6 +121,7 @@ export const AppointmentsPage: React.FC = () => {
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
   }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
+  const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
 
   useEffect(() => {
     setAppointmentPage(1);
@@ -226,14 +227,7 @@ export const AppointmentsPage: React.FC = () => {
   const selectedDateParts = selectedDate.split('/').map(Number);
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
 
-  const appointmentTargetDateKey = toEnglishDigits(formData.dateJalali || selectedDate);
-  // Filter appointments for selected day
-  const filteredAppointments = appointments.filter((a) => {
-    const normalizedAppointmentDate = a.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    const matchesDate = normalizedAppointmentDate === selectedDate;
-    const matchesDoctor = Boolean(doctorFilter) && a.doctorId === doctorFilter;
-    return !a.isDeleted && matchesDate && matchesDoctor;
-  }).sort((left, right) => toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time)));
+
 
   const selectAppointmentPatient = (patient: Patient) => {
     setFormData((previous) => ({
@@ -418,6 +412,7 @@ export const AppointmentsPage: React.FC = () => {
         setFormError(result.conflictMessage || 'ویرایش نوبت انجام نشد.');
         return;
       }
+      setAppointmentRefresh(value => value + 1);
       setIsModalOpen(false);
     } else {
       const result = addAppointment({
@@ -440,6 +435,7 @@ export const AppointmentsPage: React.FC = () => {
         return;
       }
 
+      setAppointmentRefresh(value => value + 1);
       setIsModalOpen(false);
     }
   };
@@ -607,6 +603,7 @@ export const AppointmentsPage: React.FC = () => {
                                 if (nextReason !== (apt.reason || '')) {
                                   const result = updateAppointment(apt.id, { reason: nextReason });
                                   if (!result.success) alert(result.conflictMessage || 'ویرایش علت مراجعه ذخیره نشد.');
+                                  else setAppointmentRefresh(value => value + 1);
                                 }
                                 setReasonDrafts((previous) => { const next = { ...previous }; delete next[apt.id]; return next; });
                               }}
@@ -630,10 +627,12 @@ export const AppointmentsPage: React.FC = () => {
                                 if (reason === null) return;
                                 if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
                                 if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                else setAppointmentRefresh(value => value + 1);
                                 return;
                               }
                               const result = updateAppointment(apt.id, { status: nextStatus });
                               if (!result.success) alert(result.conflictMessage || 'تغییر وضعیت نوبت ذخیره نشد.');
+                              else setAppointmentRefresh(value => value + 1);
                             }}
                             title={{ registered: 'ثبت شده', waiting: 'در انتظار نوبت', visiting: 'در حال مراجعه', done: 'انجام شد', cancelled: 'لغو شده' }[apt.status]}
                             className="h-7 w-full min-w-0 rounded-md border border-[#3D4050] bg-[#343644] px-1 text-[10px] text-[#F4F3F8] truncate overflow-hidden"
@@ -658,6 +657,7 @@ export const AppointmentsPage: React.FC = () => {
                               onChange={(e) => {
                                 const result = updateAppointment(apt.id, { followUp: e.target.value });
                                 if (!result.success) alert(result.conflictMessage || 'تغییر پیگیری نوبت ذخیره نشد.');
+                                else setAppointmentRefresh(value => value + 1);
                               }}
                               title={apt.followUp || 'بدون پیگیری'}
                               className="h-7 w-full min-w-0 bg-[#343644] border border-[#3D4050] rounded-md px-1 text-[10px] text-[#F4F3F8] focus:border-[#59A7F5] cursor-pointer truncate overflow-hidden"
@@ -692,6 +692,7 @@ export const AppointmentsPage: React.FC = () => {
                                   if (reason === null) return;
                                   if (!reason.trim()) { alert('برای لغو نوبت ثبت دلیل الزامی است.'); return; }
                                   if (!cancelAppointment(apt.id, reason)) alert('لغو نوبت انجام نشد؛ مجوز و وضعیت نوبت را بررسی کنید.');
+                                else setAppointmentRefresh(value => value + 1);
                                 }}
                                 className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF8B6B] hover:bg-[#EF8B6B]/10 transition-colors cursor-pointer"
                                 title="لغو نوبت"
@@ -716,6 +717,7 @@ export const AppointmentsPage: React.FC = () => {
                                   const confirmed = window.confirm(`نوبت ${apt.patientName} در تاریخ ${apt.dateJalali} از فهرست نوبت‌ها مخفی شود؟ سابقه آن در پایگاه داده حفظ می‌شود.`);
                                   if (!confirmed) return;
                                   if (!deleteAppointment(apt.id)) alert('حذف نوبت انجام نشد؛ مجوز دسترسی را بررسی کنید.');
+                                  else setAppointmentRefresh(value => value + 1);
                                 }}
                                 className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#85869A] hover:text-[#EF5B6B] hover:bg-[#EF5B6B]/10 transition-colors cursor-pointer"
                                  
