@@ -45,6 +45,8 @@ export const AccountingPage: React.FC = () => {
     queryReportDebtors,
     queryInsuranceReceipts,
     getInsuranceClaimAccountingSummary,
+    queryExpenses,
+    getExpenseAccountingSummary,
     getPatientByFileNumber,
     expenses,
     addExpense,
@@ -90,6 +92,66 @@ export const AccountingPage: React.FC = () => {
   const [commissionMonth, setCommissionMonth] = useState(() => getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).slice(0, 7));
   const [selectedPayrollStaffId, setSelectedPayrollStaffId] = useState<string | null>(null);
   const [payrollSubTab, setPayrollSubTab] = useState<'calculation' | 'slips'>('calculation');
+
+  useEffect(() => {
+    if (!canViewExpenses) {
+      setExpenseSummary({ recordCount: 0, totalAmount: 0 });
+      setExpenseSummaryLoading(false);
+      setExpenseSummaryError('');
+      return;
+    }
+    let active = true;
+    setExpenseSummaryLoading(true);
+    setExpenseSummaryError('');
+    getExpenseAccountingSummary().then(summary => {
+      if (!active) return;
+      setExpenseSummary(summary);
+    }).catch(error => {
+      console.error('Could not load SQL expense accounting summary:', error);
+      if (active) {
+        setExpenseSummaryError(error instanceof Error ? error.message : 'دریافت خلاصه هزینه‌ها ناموفق بود.');
+        setExpenseSummary({ recordCount: 0, totalAmount: 0 });
+      }
+    }).finally(() => {
+      if (active) setExpenseSummaryLoading(false);
+    });
+    return () => { active = false; };
+  }, [canViewExpenses, getExpenseAccountingSummary]);
+
+  useEffect(() => {
+    if (activeTab !== 'expenses' || !canViewExpenses) {
+      setExpenseRows([]);
+      setExpenseTotal(0);
+      setExpenseHasMore(false);
+      setExpenseLoading(false);
+      setExpenseError('');
+      return;
+    }
+    let active = true;
+    setExpenseLoading(true);
+    setExpenseError('');
+    queryExpenses({
+      limit: expensePageSize,
+      offset: (expensePage - 1) * expensePageSize,
+      sort: 'desc',
+    }).then(page => {
+      if (!active) return;
+      setExpenseRows(page.records);
+      setExpenseTotal(page.total);
+      setExpenseHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load accounting expense page:', error);
+      if (active) {
+        setExpenseRows([]);
+        setExpenseTotal(0);
+        setExpenseHasMore(false);
+        setExpenseError(error instanceof Error ? error.message : 'دریافت صفحه هزینه‌ها ناموفق بود.');
+      }
+    }).finally(() => {
+      if (active) setExpenseLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab, canViewExpenses, expensePage, queryExpenses]);
 
   useEffect(() => {
     if (!canViewAccountingSummary && !canViewInsuranceClaims) {
@@ -155,6 +217,16 @@ export const AccountingPage: React.FC = () => {
     return () => { active = false; };
   }, [activeTab, canViewInsuranceClaims, accountingReceiptPage, queryInsuranceReceipts]);
 
+  const [expenseSummary, setExpenseSummary] = useState({ recordCount: 0, totalAmount: 0 });
+  const [expenseSummaryLoading, setExpenseSummaryLoading] = useState(false);
+  const [expenseSummaryError, setExpenseSummaryError] = useState('');
+  const [expenseRows, setExpenseRows] = useState<import('../types').ExpenseRecord[]>([]);
+  const [expensePage, setExpensePage] = useState(1);
+  const [expenseTotal, setExpenseTotal] = useState(0);
+  const [expenseHasMore, setExpenseHasMore] = useState(false);
+  const [expenseLoading, setExpenseLoading] = useState(false);
+  const [expenseError, setExpenseError] = useState('');
+  const expensePageSize = 100;
   const [latestAccountPayments, setLatestAccountPayments] = useState<import('../types').PaymentRecord[]>([]);
   const [paymentSummary, setPaymentSummary] = useState({ recordCount: 0, netRevenue: 0 });
   const [patientLedgerTreatments, setPatientLedgerTreatments] = useState<import('../types').TreatmentRecord[]>([]);
@@ -429,7 +501,7 @@ export const AccountingPage: React.FC = () => {
 
   // KPI Calculations
   const totalRevenue = paymentSummary.netRevenue + insuranceAccountingSummary.totalReceived;
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const totalExpenses = expenseSummary.totalAmount;
   const netProfit = totalRevenue - totalExpenses;
   const receiptTotalsByClaim = new Map(
     insuranceAccountingSummary.receiptTotalsByClaim.map(row => [row.claimId, row.received])
@@ -579,9 +651,13 @@ export const AccountingPage: React.FC = () => {
     setIsExportingAccounting(true);
     let exportPayments: import('../types').PaymentRecord[] = [];
     let exportInsuranceReceipts: import('../types').InsuranceReceiptRecord[] = [];
+    let exportExpenseRows: import('../types').ExpenseRecord[] = [];
     let exportPatientBalances: import('../types').Patient[] = [];
     try {
       exportPayments = await collectPages(offset => queryPayments({ limit: 200, offset }));
+      if (canViewExpenses) {
+        exportExpenseRows = await collectPages(offset => queryExpenses({ limit: 200, offset, sort: 'asc' }));
+      }
       exportInsuranceReceipts = await collectPages(offset => queryInsuranceReceipts({ limit: 200, offset, sort: 'asc' }));
       if (canViewFinancialBalance) {
         exportPatientBalances = await collectPages(offset => queryPatients({ includeInactive: false, limit: 100, offset }));
@@ -597,7 +673,7 @@ export const AccountingPage: React.FC = () => {
     const rows: unknown[][] = [
       ['نوع سند', 'شماره/شناسه', 'تاریخ', 'شماره پرونده', 'نام بیمار/طرف حساب', 'شرح', 'مبلغ (ریال)', 'روش پرداخت', 'ثبت‌کننده'],
       ...exportPayments.map(payment => ['دریافت', payment.receiptNumber, payment.dateJalali, payment.fileNumber, payment.patientName, payment.notes || '', payment.netAmount, payment.paymentMethod, payment.createdBy]),
-      ...expenses.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
+      ...exportExpenseRows.map(expense => ['هزینه', expense.id, expense.dateJalali, '', '', expense.category + ' · ' + expense.description, expense.amount, expense.method, expense.createdBy]),
       ...exportInsuranceReceipts.map(receipt => ['دریافت بیمه', receipt.id, receipt.dateJalali, receipt.fileNumber, receipt.patientName, receipt.insurerName, receipt.amount, receipt.method, receipt.createdBy]),
       ...exportPatientBalances.map(patient => [
         'مانده بیمار', patient.fileNumber, '', patient.fileNumber, patient.firstName + ' ' + patient.lastName,
@@ -753,7 +829,7 @@ export const AccountingPage: React.FC = () => {
             activeTab === 'expenses' ? 'bg-[#352746] text-[#8B5CF6] font-bold' : 'text-[#B9B8C8] hover:bg-[#2B2D39]'
           }`}
         >
-          {canViewExpenses ? `هزینه‌های مطب (${toPersianDigits(expenses.length)})` : 'ثبت هزینه'}
+          {canViewExpenses ? `هزینه‌های مطب (${toPersianDigits(expenseTotal)})` : 'ثبت هزینه'}
         </button>}
 
         {canViewFinancialBalance && <button
@@ -809,14 +885,14 @@ export const AccountingPage: React.FC = () => {
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">مجموع هزینه‌های جاری</span>
               <div className="text-xl font-bold text-[#EF5B6B] mt-1 tabular-nums">
-                {formatRial(totalExpenses)} ریال
+                {expenseSummaryLoading ? 'در حال محاسبه...' : expenseSummaryError ? 'خطا در دریافت' : formatRial(totalExpenses) + ' ریال'}
               </div>
             </div>
 
             <div className="bg-[#242631] border border-[#3D4050] rounded-2xl p-4">
               <span className="text-xs text-[#85869A]">سود خالص عملیاتی</span>
               <div className="text-xl font-bold text-[#59A7F5] mt-1 tabular-nums">
-                {insuranceAccountingSummaryLoading ? 'در حال محاسبه...' : insuranceAccountingSummaryError ? 'محاسبه ناموفق' : formatRial(netProfit) + ' ریال'}
+                {insuranceAccountingSummaryLoading || expenseSummaryLoading ? 'در حال محاسبه...' : insuranceAccountingSummaryError || expenseSummaryError ? 'محاسبه ناموفق' : formatRial(netProfit) + ' ریال'}
               </div>
             </div>
 
@@ -974,7 +1050,7 @@ export const AccountingPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#30323E]/50">
-                {expenses.map((e) => (
+                {expenseRows.map((e) => (
                   <tr key={e.id} className="hover:bg-[#2B2D39]/40">
                     <td className="py-3 tabular-nums">{toPersianDigits(e.dateJalali)}</td>
                     <td className="py-3 font-semibold text-[#59A7F5]">{e.category}</td>
@@ -984,10 +1060,28 @@ export const AccountingPage: React.FC = () => {
                     <td className="py-3 text-[#85869A]">{e.createdBy}</td>
                   </tr>
                 ))}
+                {expenseRows.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">
+                  {expenseLoading ? 'در حال دریافت هزینه‌ها...' : expenseError || 'هزینه‌ای ثبت نشده است.'}
+                </td></tr>}
               </tbody>
             </table>
             </div>
           ) : <p className="rounded-xl border border-dashed border-[#3D4050] p-4 text-xs leading-6 text-[#85869A]">این حساب فقط مجوز ثبت هزینه دارد؛ فهرست و سوابق هزینه‌های قبلی برای آن قابل مشاهده نیست.</p>}
+          {canViewExpenses && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs text-[#85869A]">
+            <span>{toPersianDigits(expenseRows.length)} مورد از {toPersianDigits(expenseTotal)} هزینه · صفحه {toPersianDigits(expensePage)}
+              {expenseSummaryLoading ? ' · در حال محاسبه جمع کل' : expenseSummaryError ? ' · خطا در خلاصه کل' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={expensePage <= 1 || expenseLoading}
+                onClick={() => setExpensePage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+              <button type="button" disabled={!expenseHasMore || expenseLoading}
+                onClick={() => setExpensePage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                {expenseLoading ? 'در حال دریافت...' : 'بعدی'}
+              </button>
+            </div>
+          </div>}
         </div>
       )}
 
