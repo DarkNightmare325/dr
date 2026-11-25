@@ -121,8 +121,10 @@ export const PaymentsPage: React.FC = () => {
     loaded: boolean; loading: boolean; hasMore: boolean; total: number; loadedCount: number; error: boolean;
   }>>({});
   const installmentReceiptRequestsRef = useRef(new Set<string>());
+  const installmentReceiptAccessEpochRef = useRef(0);
   useEffect(() => {
     if (canDeletePayments) return;
+    installmentReceiptAccessEpochRef.current += 1;
     setInstallmentReceiptRows([]);
     setInstallmentReceiptLookup({});
     installmentReceiptRequestsRef.current.clear();
@@ -136,6 +138,7 @@ export const PaymentsPage: React.FC = () => {
     if (lookup?.loaded && !lookup.hasMore) return;
     const offset = lookup?.loadedCount ?? 0;
     installmentReceiptRequestsRef.current.add(key);
+    const accessEpoch = installmentReceiptAccessEpochRef.current;
     setInstallmentReceiptLookup(previous => ({
       ...previous,
       [key]: { loaded: previous[key]?.loaded || false, loading: true, hasMore: previous[key]?.hasMore || false,
@@ -149,6 +152,7 @@ export const PaymentsPage: React.FC = () => {
         limit: 50,
         offset,
       });
+      if (accessEpoch !== installmentReceiptAccessEpochRef.current || !canDeletePayments) return;
       setInstallmentReceiptRows(previous => [
         ...previous,
         ...page.records.filter(record => !previous.some(item => item.id === record.id)),
@@ -159,6 +163,7 @@ export const PaymentsPage: React.FC = () => {
           loadedCount: offset + page.records.length, error: false },
       }));
     } catch (error) {
+      if (accessEpoch !== installmentReceiptAccessEpochRef.current || !canDeletePayments) return;
       console.error('Could not load receipts for selected installment:', error);
       setInstallmentReceiptLookup(previous => ({
         ...previous,
