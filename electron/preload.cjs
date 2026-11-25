@@ -103,7 +103,9 @@ contextBridge.exposeInMainWorld('clinicStorage', {
   },
   getDoctorReportSummary: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:get-doctor-summary', request);
-    if (!result || !result.ok || !result.value || !Object.values(result.value).every(Number.isSafeInteger)) {
+    if (!result || !result.ok || !result.value ||
+        !['recordCount', 'grossTotal', 'discountTotal', 'insuranceShareTotal', 'patientShareTotal', 'commissionBase', 'doctorPaymentDiscount']
+          .every(key => Number.isSafeInteger(result.value[key]) && result.value[key] >= 0)) {
       throw new Error(result?.error || 'دریافت خلاصه گزارش پزشک ناموفق بود.');
     }
     return result.value;
