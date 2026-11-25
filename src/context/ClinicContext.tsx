@@ -173,6 +173,9 @@ interface ClinicContextType {
     recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
     patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
   }>;
+  queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
+    records: Patient[]; total: number; balanceTotal: number; hasMore: boolean;
+  }>;
   queryReportAppointments: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
   queryReportExpenses: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
   queryReportInsuranceReceipts: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
@@ -338,6 +341,9 @@ declare global {
     recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
     patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
   }>;
+      queryReportDebtors: (request?: { limit?: number; offset?: number }) => Promise<{
+        value: string; total: number; balanceTotal: number; hasMore: boolean;
+      }>;
       queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryReportInsuranceReceipts: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -4438,6 +4444,29 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return result;
   }, [currentUser, treatments, insuranceReceipts, claims]);
 
+  const queryReportDebtors = useCallback(async (
+    request: { limit?: number; offset?: number } = {},
+  ): Promise<{ records: Patient[]; total: number; balanceTotal: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryReportDebtors) {
+      const page = await window.clinicStorage.queryReportDebtors(request);
+      const records = parseStoredValue<Patient[]>(page.value, [], 'report_debtors_page')
+        .map(projectPatientDirectoryRow);
+      return {
+        records,
+        total: page.total,
+        balanceTotal: page.balanceTotal,
+        hasMore: page.hasMore,
+      };
+    }
+    const eligible = patients.filter(patient => patient.balance > 0);
+    const balanceTotal = eligible.reduce((sum, patient) => sum + patient.balance, 0);
+    if (!Number.isSafeInteger(balanceTotal)) throw new Error('مجموع بدهی بیماران از محدوده عددی امن خارج شده است.');
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = eligible.slice(offset, offset + limit).map(projectPatientDirectoryRow);
+    return { records, total: eligible.length, balanceTotal, hasMore: offset + records.length < eligible.length };
+  }, [patients]);
+
   const queryReportAppointments = useCallback(async (
     request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
   ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
@@ -4922,6 +4951,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getEmployeeDiscountTotals,
         getDoctorReportSummary,
         getDoctorPayrollMonthlyTotals,
+        queryReportDebtors,
         queryReportAppointments,
         queryReportExpenses,
         queryReportInsuranceReceipts,
