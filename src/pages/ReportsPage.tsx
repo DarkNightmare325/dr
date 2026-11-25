@@ -187,15 +187,13 @@ export const ReportsPage: React.FC = () => {
     return rangeIsValid && Boolean(key) && key >= rangeStartKey && key <= rangeEndKey;
   };
   const rangeAppointments = appointments.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeTreatments = reportTreatments.filter((item) => item.serviceRole !== 'insurance_claim' && isWithinReportRange(item.dateJalali));
-  const rangePayments = reportPayments.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
-  const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
+  const rangeDiscountTotal = rangeSummary.treatmentDiscount + rangeSummary.paymentDiscount;
   const rangeTotals = {
     gross: rangeSummary.treatmentGross,
     patientShare: rangeSummary.treatmentPatientShare,
     insuranceShare: rangeSummary.treatmentInsuranceShare,
-    discounts: rangeSummary.treatmentDiscount + rangeSummary.paymentDiscount,
+    discounts: Number.isSafeInteger(rangeDiscountTotal) ? rangeDiscountTotal : 0,
     cash: rangeSummary.paymentCash,
     card: rangeSummary.paymentCard,
     insuranceReceived: rangeSummary.insuranceReceived,
