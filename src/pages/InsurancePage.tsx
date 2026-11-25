@@ -99,7 +99,7 @@ export const InsurancePage: React.FC = () => {
       if (active) setInsuranceReceiptSummaryLoading(false);
     });
     return () => { active = false; };
-  }, [canApproveInsuranceClaims, canReceiveInsurancePayments, currentUser, getInsuranceClaimAccountingSummary]);
+  }, [canApproveInsuranceClaims, canReceiveInsurancePayments, currentUser, insuranceReceipts, getInsuranceClaimAccountingSummary]);
 
   const getClaimReceivedTotal = (claimId: string) => insuranceReceiptTotalsByClaim[claimId] || 0;
 
