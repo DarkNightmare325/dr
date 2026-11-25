@@ -664,6 +664,87 @@ ipcMain.handle('clinic-activity:get-latest-payments', (event) => {
 });
 
 
+ipcMain.handle('clinic-patients:query', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const query = typeof request.query === 'string' ? request.query.trim() : '';
+    const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
+    const canViewPatientList = manager ||
+      (permissions.has('view_patients') && permissions.has('view_patient_list'));
+    const canSearchPatientRecords = manager ||
+      (permissions.has('access_patients_page') && (
+        (permissions.has('view_patients') && permissions.has('view_patient_search')) ||
+        permissions.has('open_patient_record') || permissions.has('edit_patients') || permissions.has('delete_patients')
+      )) ||
+      (permissions.has('access_treatments_page') &&
+        ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)));
+
+    if (query ? (!canSearchPatientRecords || !hasKeyPermission(session, 'patients', 'read'))
+      : (!canViewPatientList || !hasKeyPermission(session, 'patients', 'read'))) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+
+    const canSelectPatientForPaymentAction = !canViewPatientContext &&
+      permissions.has('access_payments_page') &&
+      (permissions.has('edit_payments') || permissions.has('delete_payments'));
+    const canSelectPatientForTreatment = !canViewPatientContext &&
+      permissions.has('access_treatments_page') &&
+      ['create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission));
+    const canCreateTreatment = permissions.has('create_treatments');
+    const canSelectPatientForDeletion = !canViewPatientContext &&
+      permissions.has('access_patients_page') && permissions.has('delete_patients');
+    const today = getCurrentJalaliDateTehran();
+    const page = store.getPatientsByFilter({
+      query,
+      limit: request.limit,
+      offset: request.offset,
+      includeInactive: !(canSelectPatientForTreatment || canSelectPatientForDeletion),
+      ...(canSelectPatientForPaymentAction ? { hasPaymentDate: today } : {}),
+      ...(canSelectPatientForTreatment && !canCreateTreatment ? { hasTreatmentDate: today } : {}),
+    });
+
+    let value;
+    if (canSelectPatientForPaymentAction) {
+      value = JSON.stringify(page.rows.map(patient => ({
+        id: patient.id, fileNumber: patient.fileNumber,
+        firstName: patient.firstName, lastName: patient.lastName,
+        isActive: patient.isActive !== false, balance: 0, installmentBalance: 0,
+      })));
+    } else if (canSelectPatientForTreatment) {
+      value = JSON.stringify(page.rows.map(patient => {
+        const referral = Array.isArray(patient.referralLetters) ? patient.referralLetters[patient.referralLetters.length - 1] : null;
+        return {
+          id: patient.id, fileNumber: patient.fileNumber,
+          firstName: patient.firstName, lastName: patient.lastName,
+          primaryDoctorId: patient.primaryDoctorId, primaryDoctorName: patient.primaryDoctorName,
+          isActive: patient.isActive !== false,
+          ...(manager || permissions.has('view_financial_balance') ? { balance: patient.balance } : {}),
+          ...(permissions.has('create_treatments') || permissions.has('edit_treatments') ? {
+            referralLetters: referral ? [{
+              id: referral.id, insurerId: referral.insurerId, insurerName: referral.insurerName,
+              number: referral.number, dateJalali: referral.dateJalali,
+              franchisePercent: referral.franchisePercent, insuranceCapAmount: referral.insuranceCapAmount,
+            }] : [],
+          } : {}),
+        };
+      }));
+    } else if (canSelectPatientForDeletion) {
+      value = JSON.stringify(page.rows.map(patient => ({
+        id: patient.id, fileNumber: patient.fileNumber,
+        firstName: patient.firstName, lastName: patient.lastName, isActive: true,
+      })));
+    } else {
+      value = sanitizePatientList(JSON.stringify(page.rows), session, null, today);
+    }
+
+    return { ok: true, value, total: page.total, hasMore: page.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
