@@ -351,7 +351,6 @@ export const ReportsPage: React.FC = () => {
   const docCommissionEarnings = Math.max(0, calculateCommissionAccrual(docCommissionBase, commissionPercent) - docPaymentDoctorDiscount);
 
   // 3. Debtors
-  const canViewPatientBalances = hasPermission(currentUser, 'view_financial_balance');
   const canViewReports = hasPermission(currentUser, 'view_reports');
   const canPrintReports = hasPermission(currentUser, 'print_documents') && canViewReports && hasPermission(currentUser, 'print_reports');
   const canExportReports = canViewReports && hasPermission(currentUser, 'export_reports');
