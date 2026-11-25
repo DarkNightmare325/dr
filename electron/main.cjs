@@ -1156,6 +1156,49 @@ ipcMain.handle('clinic-payroll:get-doctor-monthly-totals', (event, request = {})
   }
 });
 
+ipcMain.handle('clinic-appointments:query', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadAppointments = manager ||
+      ['view_appointments', 'create_appointments', 'edit_appointments',
+        'cancel_appointments', 'delete_appointments', 'approve_appointments']
+        .some(permission => permissions.has(permission));
+    if (!canReadAppointments || !hasKeyPermission(session, 'appointments', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getAppointmentsByFilter(request);
+    return {
+      ok: true,
+      value: sanitizeAppointmentList(JSON.stringify(page.rows), session),
+      total: page.total,
+      hasMore: page.hasMore,
+    };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-appointments:get-calendar-counts', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadAppointments = manager ||
+      ['view_appointments', 'create_appointments', 'edit_appointments',
+        'cancel_appointments', 'delete_appointments', 'approve_appointments']
+        .some(permission => permissions.has(permission));
+    if (!canReadAppointments || !hasKeyPermission(session, 'appointments', 'read')) {
+      return { ok: true, value: [] };
+    }
+    return { ok: true, value: store.getAppointmentCountsByDate(request.dateStart, request.dateEnd) };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:query-appointments', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
