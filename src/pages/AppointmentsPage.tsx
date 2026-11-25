@@ -44,7 +44,7 @@ export const AppointmentsPage: React.FC = () => {
     cancelAppointment,
     deleteAppointment,
     staffList,
-    searchPatients,
+    queryPatients,
     getOptionsFor,
     currentUser,
   } = useClinic();
@@ -87,7 +87,12 @@ export const AppointmentsPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [patientLookup, setPatientLookup] = useState('');
   const [patientLookupResults, setPatientLookupResults] = useState<Patient[]>([]);
+  const [patientLookupTotal, setPatientLookupTotal] = useState(0);
+  const [patientLookupPage, setPatientLookupPage] = useState(1);
+  const [patientLookupHasMore, setPatientLookupHasMore] = useState(false);
+  const [patientLookupLoading, setPatientLookupLoading] = useState(false);
   const [patientLookupError, setPatientLookupError] = useState('');
+  const patientLookupPageSize = 25;
   const [printingAppointment, setPrintingAppointment] = useState<Appointment | null>(null);
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
 
@@ -136,28 +141,41 @@ export const AppointmentsPage: React.FC = () => {
     setFormError('');
   };
 
-  // Search through the permission-filtered Main/Context API, not the renderer's
-  // potentially restricted patient list. Ambiguous searches require explicit selection.
-  const handlePatientLookup = () => {
+  const handlePatientLookup = async (pageNumber = 1) => {
     const query = patientLookup.trim();
     if (!query) {
       setPatientLookupResults([]);
+      setPatientLookupTotal(0);
+      setPatientLookupHasMore(false);
       setPatientLookupError('شماره پرونده، کد ملی یا نام بیمار را وارد کنید.');
       return;
     }
-    const result = searchPatients(query);
-    const activeResults = result.patients.filter((patient) => patient.isActive);
-    if (!result.found || activeResults.length === 0) {
+    setPatientLookupLoading(true);
+    setPatientLookupError('');
+    try {
+      const result = await queryPatients({
+        query, includeInactive: false, limit: patientLookupPageSize,
+        offset: (pageNumber - 1) * patientLookupPageSize,
+      });
+      setPatientLookupResults(result.records.filter(patient => patient.isActive));
+      setPatientLookupTotal(result.total);
+      setPatientLookupHasMore(result.hasMore);
+      setPatientLookupPage(pageNumber);
+      if (result.total === 1 && result.records.length === 1) {
+        selectAppointmentPatient(result.records[0]);
+      } else if (result.total > 1) {
+        setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
+      } else {
+        setPatientLookupError('پرونده فعال و قابل انتخابی پیدا نشد.');
+      }
+    } catch (error) {
       setPatientLookupResults([]);
-      setPatientLookupError(result.error || 'پرونده فعال و قابل انتخابی پیدا نشد.');
-      return;
+      setPatientLookupTotal(0);
+      setPatientLookupHasMore(false);
+      setPatientLookupError(error instanceof Error ? error.message : 'جستجوی بیمار ناموفق بود.');
+    } finally {
+      setPatientLookupLoading(false);
     }
-    if (activeResults.length === 1) {
-      selectAppointmentPatient(activeResults[0]);
-      return;
-    }
-    setPatientLookupResults(activeResults);
-    setPatientLookupError('چند پرونده پیدا شد؛ بیمار درست را از فهرست انتخاب کنید.');
   };
 
   const handleOpenAddModal = () => {
@@ -702,6 +720,17 @@ export const AppointmentsPage: React.FC = () => {
                           <span className="text-[11px] text-[#A6A5B5]">پرونده {toPersianDigits(patient.fileNumber)} · {toPersianDigits(patient.mobile || '')}</span>
                         </button>
                       ))}
+                      <div className="flex items-center justify-between gap-2 border-t border-[#30323E] pt-2 text-[10px] text-[#85869A]">
+                        <span>{toPersianDigits(patientLookupResults.length)} مورد از {toPersianDigits(patientLookupTotal)} · صفحه {toPersianDigits(patientLookupPage)} {patientLookupLoading ? '· در حال دریافت...' : ''}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" disabled={patientLookupPage <= 1 || patientLookupLoading}
+                            onClick={() => handlePatientLookup(patientLookupPage - 1)}
+                            className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                          <button type="button" disabled={!patientLookupHasMore || patientLookupLoading}
+                            onClick={() => handlePatientLookup(patientLookupPage + 1)}
+                            className="rounded-lg bg-[#343644] px-2 py-1.5 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
