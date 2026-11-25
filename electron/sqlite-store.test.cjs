@@ -491,6 +491,8 @@ test('report range summary aggregates activity in SQLite without loading full ac
     appointmentCount: 2,
     treatmentCount: 1,
     paymentCount: 2,
+    realPaymentCount: 1,
+    discountPaymentCount: 1,
     insuranceReceiptCount: 1,
     treatmentGross: 1000,
     treatmentPatientShare: 300,
@@ -507,7 +509,8 @@ test('report range summary aggregates activity in SQLite without loading full ac
     includeInsuranceReceipts: false, includeExpenses: false,
   });
   assert.deepEqual(restricted, {
-    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0,
+    discountPaymentCount: 0, insuranceReceiptCount: 0,
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
     paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
