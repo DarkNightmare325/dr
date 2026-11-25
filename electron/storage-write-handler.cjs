@@ -40,9 +40,10 @@ function parseActivityPatch(value) {
   }
   const result = {};
   for (const [key, patch] of Object.entries(data)) {
-    if (!['treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' ||
+    if (!['appointments', 'treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' ||
         Array.isArray(patch) || !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
-        patch.upsert.length > 500 || patch.deleteIds.length > 500) {
+        patch.upsert.length > 500 || patch.deleteIds.length > 500 ||
+        (key === 'appointments' && patch.deleteIds.length > 0)) {
       throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
     }
     const upsertIds = new Set();
@@ -106,6 +107,7 @@ function normalizeActivityChanges({
   const changes = parseActivityPatch(rawChanges);
   const normalized = {};
   const rowChanges = {
+    appointments: { before: [], after: [] },
     treatments: { before: [], after: [] },
     payments: { before: [], after: [] },
   };
@@ -152,7 +154,7 @@ function normalizeActivityChanges({
     }
   };
 
-  for (const key of ['treatments', 'payments']) {
+  for (const key of ['appointments', 'treatments', 'payments']) {
     const patch = changes[key];
     if (!patch) continue;
     const upsert = [];
@@ -176,12 +178,14 @@ function normalizeActivityChanges({
           nextPlansRaw = JSON.stringify(nextPlan ? [nextPlan] : []);
         }
       }
-      const mergedRows = key === 'treatments'
-        ? [normalizeTreatmentUpsert(submitted, previous)]
-        : JSON.parse(mergePayments(
-            JSON.stringify(oldRows), JSON.stringify([normalizedSubmitted]), session, today, usersRaw,
-            oldPlansRaw, nextPlansRaw,
-          ));
+      const mergedRows = key === 'appointments'
+        ? JSON.parse(mergeAppointments(JSON.stringify(oldRows), JSON.stringify([normalizedSubmitted]), session))
+        : key === 'treatments'
+          ? [normalizeTreatmentUpsert(submitted, previous)]
+          : JSON.parse(mergePayments(
+              JSON.stringify(oldRows), JSON.stringify([normalizedSubmitted]), session, today, usersRaw,
+              oldPlansRaw, nextPlansRaw,
+            ));
       if (!Array.isArray(mergedRows) || mergedRows.length !== 1) {
         throw new Error('تغییر رکورد «' + key + '» پس از اعتبارسنجی قابل ثبت نیست.');
       }
@@ -194,7 +198,9 @@ function normalizeActivityChanges({
     for (const id of patch.deleteIds) {
       const previous = store.getActivityRecord(key, id);
       if (!previous) throw new Error('سابقه موردنظر برای حذف در دیتابیس پیدا نشد.');
-      if (key === 'treatments') {
+      if (key === 'appointments') {
+        throw new Error('حذف سخت نوبت مجاز نیست؛ از بایگانی نوبت استفاده کنید.');
+      } else if (key === 'treatments') {
         if (store.isTreatmentLinkedToClaim(id)) {
           throw new Error('درمانی که به سند مطالبه بیمه متصل است قابل حذف نیست.');
         }
@@ -261,7 +267,7 @@ function normalizeActivityChanges({
 }
 
 function assertActivityCollectionUsesPatch(key, store) {
-  if (key !== 'treatments' && key !== 'payments') return;
+  if (key !== 'appointments' && key !== 'treatments' && key !== 'payments') return;
   if (!store || typeof store.isCollectionInitialized !== 'function') {
     throw new Error('وضعیت دیتابیس برای بررسی مسیر ذخیره درمان و پرداخت در دسترس نیست.');
   }
