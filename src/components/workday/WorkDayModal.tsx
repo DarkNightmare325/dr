@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { printElement } from '../../utils/printing';
 import { X, CheckCircle, AlertOctagon, Printer, RotateCcw } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
-import { formatRial, getCurrentJalaliDate, toPersianDigits } from '../../utils/jalali';
+import { formatRial, getCurrentJalaliDate, toEnglishDigits, toPersianDigits } from '../../utils/jalali';
 import { isWorkDayOpenForDate } from '../../utils/workDay';
 import { hasPermission } from '../../utils/authorization';
 
@@ -35,7 +35,7 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
   useEffect(() => {
     try {
       const summary = window.clinicStorage?.getDailyActivitySummarySync
-        ? window.clinicStorage.getDailyActivitySummarySync(toPersianDigits(reportDate).replace(/[۰-۹]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()))
+        ? window.clinicStorage.getDailyActivitySummarySync(toEnglishDigits(reportDate))
         : null;
       setDailySummary(summary);
     } catch (error) {
@@ -46,16 +46,13 @@ export const WorkDayModal: React.FC<WorkDayModalProps> = ({ onClose }) => {
 
   const todayApts = dailySummary?.appointmentsCount ?? appointments.filter((a) => a.dateJalali === reportDate).length;
   const todayTreatments = dailySummary?.treatmentsCount ?? treatments.filter((t) => t.dateJalali === reportDate).length;
-  const todayPayments = dailySummary?.paymentCount ?? payments.filter((p) => p.dateJalali === reportDate).length;
   const todayExpenses = dailySummary?.expensesTotal ?? expenses.filter((e) => e.dateJalali === reportDate).reduce((sum, item) => sum + item.amount, 0);
   const todayStockTx = dailySummary?.inventoryChanges ?? inventoryTransactions.filter((tx) => tx.dateJalali === reportDate).length;
 
   const grossRevenue = dailySummary?.paymentRevenue ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.netAmount, 0);
   const cashCollected = dailySummary?.cashCollected ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.cashAmount, 0);
   const posCollected = dailySummary?.posCollected ?? payments.filter((p) => p.dateJalali === reportDate).reduce((sum, item) => sum + item.cardAmount, 0);
-  const totalExpenses = typeof todayExpenses === 'number'
-    ? (dailySummary ? todayExpenses : todayExpenses)
-    : 0;
+  const totalExpenses = todayExpenses;
   const netDailyProfit = grossRevenue - totalExpenses;
 
   const handleCloseDay = () => {
