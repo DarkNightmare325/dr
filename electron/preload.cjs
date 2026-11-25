@@ -161,8 +161,8 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     const rows = JSON.parse(result);
     return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
   },
-  getPatientCreationMetadataSync: (nationalId) => {
-    const result = ipcRenderer.sendSync('clinic-patient:get-creation-metadata', nationalId);
+  getPatientCreationMetadataSync: (nationalId, excludeRecordId = null) => {
+    const result = ipcRenderer.sendSync('clinic-patient:get-creation-metadata', { nationalId, excludeRecordId });
     if (!result || typeof result !== 'object' || !Number.isSafeInteger(result.nextFileNumber) ||
         result.nextFileNumber <= 0 || typeof result.duplicateNationalId !== 'boolean') {
       throw new Error(result?.error || 'بررسی کد ملی و شماره پرونده ناموفق بود.');
