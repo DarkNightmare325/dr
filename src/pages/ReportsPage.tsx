@@ -72,7 +72,7 @@ export const ReportsPage: React.FC = () => {
   const [reportTreatments, setReportTreatments] = useState<import('../types').TreatmentRecord[]>([]);
   const [reportPayments, setReportPayments] = useState<import('../types').PaymentRecord[]>([]);
   const [rangeSummary, setRangeSummary] = useState({
-    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
     paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
@@ -98,7 +98,7 @@ export const ReportsPage: React.FC = () => {
   const [dailyPaymentHasMore, setDailyPaymentHasMore] = useState(false);
   const [dailyExpenseHasMore, setDailyExpenseHasMore] = useState(false);
   const [dailySummary, setDailySummary] = useState({
-    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
     treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
     paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
   });
@@ -186,13 +186,13 @@ export const ReportsPage: React.FC = () => {
       setDailyPaymentHasMore(shouldLoadDaily && paymentPageResult.hasMore);
       if (dailySummaryValue) setDailySummary(dailySummaryValue);
       else setDailySummary({
-        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
         treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
         paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
       });
       if (rangeSummaryValue) setRangeSummary(rangeSummaryValue);
       else setRangeSummary({
-        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
         treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
         paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
       });
@@ -218,7 +218,7 @@ export const ReportsPage: React.FC = () => {
         setDailyTreatmentHasMore(false);
         setDailyPaymentHasMore(false);
         setDailySummary({
-          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
           treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
           paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
         });
@@ -227,7 +227,7 @@ export const ReportsPage: React.FC = () => {
           patientShareTotal: 0, commissionBase: 0, doctorPaymentDiscount: 0,
         });
         setRangeSummary({
-          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, realPaymentCount: 0, discountPaymentCount: 0, insuranceReceiptCount: 0,
           treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
           paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
         });
@@ -1038,7 +1038,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <DollarSign className="text-[#2EC4A6]" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۳: ریز دریافت‌ها و رسیدهای صندوق ({toPersianDigits(dailySummary.paymentCount)} رسید)
+                  جدول ۳: ریز دریافت‌های واقعی صندوق ({toPersianDigits(dailySummary.realPaymentCount)} رسید)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">نقد و کارت‌خوان (بدون احتساب رسیدهای تخفیف صفر)</span>
@@ -1092,7 +1092,7 @@ export const ReportsPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Gift className="text-amber-400" size={16} />
                 <h3 className="text-sm font-bold text-[#F4F3F8]">
-                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailyDiscountsAndZeros.length)} مورد در این صفحه)
+                  جدول ۴: ریز تخفیف‌ها و تسویه‌های صفر ({toPersianDigits(dailySummary.discountPaymentCount)} مورد)
                 </h3>
               </div>
               <span className="text-xs text-[#85869A]">رسید صفر ۱۰۰٪ تخفیف (بدون اضافه شدن به مانده صندوق)</span>
