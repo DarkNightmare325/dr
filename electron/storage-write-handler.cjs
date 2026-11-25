@@ -326,6 +326,30 @@ function createClinicStorageSetManyHandler({
     }
     values = { ...values, insurance_receipt_changes: { upsert: patch.upsert } };
   }
+  const expensePatchWrite = Object.prototype.hasOwnProperty.call(values, 'expense_changes');
+  if (expensePatchWrite) {
+    if (Object.prototype.hasOwnProperty.call(values, 'expenses')) {
+      throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات محدود هزینه‌ها مجاز نیست.');
+    }
+    let patch = values.expense_changes;
+    if (typeof patch === 'string') {
+      try { patch = JSON.parse(patch); } catch { throw new Error('ساختار تغییرات محدود هزینه‌ها معتبر نیست.'); }
+    }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+        !Array.isArray(patch.upsert) || !patch.upsert.length || patch.upsert.length > 200 ||
+        Object.keys(patch).some(key => key !== 'upsert')) {
+      throw new Error('ساختار تغییرات محدود هزینه‌ها معتبر نیست.');
+    }
+    const ids = new Set();
+    for (const expense of patch.upsert) {
+      if (!expense || typeof expense !== 'object' || Array.isArray(expense) ||
+          typeof expense.id !== 'string' || !expense.id.trim() || expense.id.length > 128 || ids.has(expense.id)) {
+        throw new Error('شناسه هزینه در تغییرات محدود معتبر یا یکتا نیست.');
+      }
+      ids.add(expense.id);
+    }
+    values = { ...values, expense_changes: { upsert: patch.upsert } };
+  }
   const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
   let activityRowChanges = {
     appointments: { before: [], after: [] },
@@ -358,7 +382,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes') continue;
+    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes' || key === 'expense_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -927,6 +951,25 @@ function createClinicStorageSetManyHandler({
     values = { ...values, insurance_receipt_changes: { upsert: normalizedReceipts } };
   }
 
+  if (expensePatchWrite) {
+    const submittedExpenses = values.expense_changes.upsert;
+    for (const expense of submittedExpenses) {
+      if (store.getClinicRecord('expenses', expense.id)) {
+        throw new Error('شناسه هزینه قبلاً ثبت شده است؛ هزینه‌های ثبت‌شده قابل بازنویسی نیستند.');
+      }
+    }
+    const normalizedExpenses = JSON.parse(mergeExpenses(
+      '[]',
+      JSON.stringify(submittedExpenses),
+      session,
+      store.getItem('users'),
+      values.options ?? store.getItem('options'),
+      values.workday ?? store.getItem('workday'),
+      getCurrentJalaliDateTehran(),
+    ));
+    values = { ...values, expense_changes: { upsert: normalizedExpenses } };
+  }
+
   if (Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
     validateInsuranceClaimReceipts(
       values.claims ?? store.getItem('claims'),
@@ -973,6 +1016,9 @@ function createClinicStorageSetManyHandler({
     } else if (insuranceReceiptPatchWrite && key === 'insurance_receipts') {
       previousFinancialState[key] = '[]';
       nextFinancialState[key] = JSON.stringify(values.insurance_receipt_changes.upsert);
+    } else if (expensePatchWrite && key === 'expenses') {
+      previousFinancialState[key] = '[]';
+      nextFinancialState[key] = JSON.stringify(values.expense_changes.upsert);
     } else if (activityPatchWrite && !Object.prototype.hasOwnProperty.call(values, key)) {
       previousFinancialState[key] = '[]';
       nextFinancialState[key] = '[]';
