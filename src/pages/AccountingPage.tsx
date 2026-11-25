@@ -156,24 +156,28 @@ export const AccountingPage: React.FC = () => {
     const start = toEnglishDigits(selectedStaff.startDateJalali || '').slice(0, 10);
     const dateStart = /^\d{4}\/\d{2}\/\d{2}$/.test(start) ? start : monthStart;
     const isDoctor = selectedStaff.role === 'doctor';
-    const tasks = [
+    const tasks: [
+      Promise<import('../types').TreatmentRecord[]>,
+      Promise<import('../types').PaymentRecord[]>,
+      Promise<import('../types').PaymentRecord[]>,
+    ] = [
       isDoctor
         ? collectPages(offset => queryTreatments({
             doctorId: selectedStaff.id, dateStart, dateEnd: monthEnd, limit: 200, offset,
           }))
-        : Promise.resolve([] as import('../types').TreatmentRecord[]),
+        : Promise.resolve([]),
       isDoctor
         ? collectPages(offset => queryPayments({
             discountDoctorId: selectedStaff.id, discountCategory: 'doctor',
             dateStart: monthStart, dateEnd: monthEnd, limit: 200, offset,
           }))
-        : Promise.resolve([] as import('../types').PaymentRecord[]),
+        : Promise.resolve([]),
       !isDoctor
         ? collectPages(offset => queryPayments({
             discountEmployeeId: selectedStaff.id, discountCategory: 'employee',
             dateStart, dateEnd: monthEnd, limit: 200, offset,
           }))
-        : Promise.resolve([] as import('../types').PaymentRecord[]),
+        : Promise.resolve([]),
     ];
     Promise.all(tasks).then(([doctorTreatments, doctorPayments, employeePayments]) => {
       if (!active) return;
