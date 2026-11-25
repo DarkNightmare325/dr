@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -699,6 +699,42 @@ test('dashboard financial summary aggregates monthly periods and active patient 
   assert.equal(f.store.getDashboardFinancialSummary(
     '1405/06/01', '1405/06/01', '1405/06/31', { includeDebt: false },
   ).todayDebt, 0);
+});
+
+
+test('patient treatment overview returns distinct teeth and referral-scoped insurance usage without loading the patient ledger', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }, { id: 'ins-2', name: 'بیمه دیگر' }],
+    treatments: [
+      { id: 'performed-1', fileNumber: 1, toothNumber: 26, serviceRole: 'performed', insuranceShare: 800 },
+      { id: 'billing-1', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1' },
+      { id: 'performed-2', fileNumber: 1, toothNumber: 36, serviceRole: 'performed', insuranceShare: 450 },
+      { id: 'billing-2', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-2' },
+      { id: 'performed-3', fileNumber: 1, toothNumber: 26, serviceRole: 'performed', insuranceShare: 200 },
+      { id: 'unrelated-patient', fileNumber: 2, toothNumber: 46, serviceRole: 'performed', insuranceShare: 900 },
+    ],
+    claims: [
+      { id: 'claim-expected', fileNumber: 1, treatmentId: 'billing-1', insurerId: 'ins-1', referralLetterId: 'ref-1', expectedInsuranceAmount: 100 },
+      { id: 'claim-legacy-parent', fileNumber: 1, treatmentId: 'billing-2', insurerId: 'ins-1', referralLetterId: 'ref-1' },
+      { id: 'claim-legacy-fallback', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-1', letterOfIntroNumber: 'A-10', letterOfIntroDateJalali: '1405/04/01' },
+      { id: 'claim-other-referral', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-1', referralLetterId: 'ref-other', expectedInsuranceAmount: 999 },
+      { id: 'claim-other-insurer', fileNumber: 1, treatmentId: 'performed-3', insurerId: 'ins-2', referralLetterId: 'ref-1', expectedInsuranceAmount: 999 },
+      { id: 'claim-other-patient', fileNumber: 2, treatmentId: 'unrelated-patient', insurerId: 'ins-1', referralLetterId: 'ref-1', expectedInsuranceAmount: 999 },
+    ],
+  });
+
+  assert.deepEqual(f.store.getPatientTreatmentOverview(1, 'ins-1', {
+    id: 'ref-1', number: 'A-10', dateJalali: '1405/04/01',
+  }), {
+    toothNumbers: [26, 36],
+    referralInsuranceUsage: 750,
+  });
+  assert.deepEqual(f.store.getPatientTreatmentOverview(2).toothNumbers, [46]);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_treatments_patient_tooth'));
 });
 
 
