@@ -96,6 +96,22 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || !Array.isArray(result.value)) throw new Error(result?.error || 'دریافت خلاصه کسورات حقوق کارکنان ناموفق بود.');
     return result.value;
   },
+  queryAppointments: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-appointments:query', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت فهرست نوبت‌ها ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
+  getAppointmentCountsByDate: async (request) => {
+    const result = await ipcRenderer.invoke('clinic-appointments:get-calendar-counts', request);
+    if (!result || !result.ok || !Array.isArray(result.value) ||
+        result.value.some(row => typeof row.dateJalali !== 'string' || !Number.isSafeInteger(row.count) || row.count < 0)) {
+      throw new Error(result?.error || 'دریافت خلاصه تقویم نوبت‌ها ناموفق بود.');
+    }
+    return result.value;
+  },
   queryReportAppointments: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:query-appointments', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||
