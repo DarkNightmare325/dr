@@ -196,8 +196,9 @@ export const AppointmentsPage: React.FC = () => {
     setFutureAppointmentsLoading(true);
     queryAppointments({
       dateStart,
-      dateEnd: '9999/12/31',
+      dateEnd: '9999/12/29',
       fileNumber,
+      excludeNonActionable: true,
       limit: 100,
       offset: 0,
     }).then(page => {
