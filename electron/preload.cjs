@@ -195,6 +195,13 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     const rows = JSON.parse(result);
     return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
   },
+  getPatientOrganizationOptions: async (request = {}) => {
+    const result = await ipcRenderer.invoke('clinic-patients:get-organization-options', request);
+    if (!result || !result.ok || typeof result.value !== 'string') {
+      throw new Error(result?.error || 'دریافت گزینه‌های سازمان ناموفق بود.');
+    }
+    return { value: result.value, hasMore: result.hasMore === true };
+  },
   queryPatients: async (options = {}) => {
     const result = await ipcRenderer.invoke('clinic-patients:query', options);
     if (!result || !result.ok || typeof result.value !== 'string' ||
