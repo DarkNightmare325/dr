@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 22;
+const SCHEMA_VERSION = 23;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -521,6 +521,13 @@ function applySchemaV22(db) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_audit_ordinal ON audit(ordinal ASC)');
 }
 
+function applySchemaV23(db) {
+  db.exec([
+    'CREATE TABLE IF NOT EXISTS collection_counters(collection TEXT PRIMARY KEY, record_count INTEGER NOT NULL CHECK(record_count >= 0))',
+    "INSERT OR IGNORE INTO collection_counters(collection, record_count) VALUES ('audit', (SELECT COUNT(*) FROM audit))",
+  ].join(';'));
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -544,6 +551,7 @@ const MIGRATIONS = Object.freeze([
   { version: 20, up: applySchemaV20 },
   { version: 21, up: applySchemaV21 },
   { version: 22, up: applySchemaV22 },
+  { version: 23, up: applySchemaV23 },
 ]);
 
 function createSchema(db) {
@@ -662,7 +670,7 @@ class ClinicSqliteStore {
       : this.db.prepare('SELECT ordinal, payload_json FROM audit WHERE ordinal > ? ORDER BY ordinal ASC LIMIT ?').all(cursor, limit + 1);
     const hasMore = rows.length > limit;
     const pageRows = rows.slice(0, limit);
-    const total = this.db.prepare('SELECT COUNT(*) AS value FROM audit').get().value;
+    const total = this.db.prepare("SELECT record_count AS value FROM collection_counters WHERE collection = 'audit'").get()?.value ?? 0;
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('تعداد رویدادهای ممیزی از محدوده عددی امن خارج است.');
     return { rows: pageRows.map(row => JSON.parse(row.payload_json)), total,
       nextCursor: pageRows.length ? pageRows[pageRows.length - 1].ordinal : null, hasMore };
@@ -2048,9 +2056,15 @@ class ClinicSqliteStore {
     const insert = this.db.prepare(
       'INSERT OR IGNORE INTO audit(record_id, ordinal, actor_id, module, action, timestamp_jalali, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
     );
-    rows.forEach((record, index) => insert.run(record.id, firstOrdinal + index,
-      record.actorId ?? null, record.module ?? null, record.action ?? null,
-      record.timestampJalali ?? null, JSON.stringify(record)));
+    let insertedCount = 0;
+    rows.forEach((record, index) => {
+      insertedCount += insert.run(record.id, firstOrdinal + index,
+        record.actorId ?? null, record.module ?? null, record.action ?? null,
+        record.timestampJalali ?? null, JSON.stringify(record)).changes;
+    });
+    if (insertedCount > 0) {
+      this.db.prepare("UPDATE collection_counters SET record_count = record_count + ? WHERE collection = 'audit'").run(insertedCount);
+    }
     this.db.prepare("INSERT OR IGNORE INTO collection_state(collection) VALUES ('audit')").run();
   }
 
@@ -2156,6 +2170,9 @@ class ClinicSqliteStore {
       }
       for (const key of COLLECTION_DELETE_ORDER) {
         if (pendingDeletes.has(key)) this.deleteMissingRecords(key, pendingDeletes.get(key));
+      }
+      if (parsed.some(([key]) => key === 'audit')) {
+        this.db.prepare("UPDATE collection_counters SET record_count = (SELECT COUNT(*) FROM audit) WHERE collection = 'audit'").run();
       }
     });
     transaction();
