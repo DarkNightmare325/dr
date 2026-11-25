@@ -1249,6 +1249,40 @@ ipcMain.handle('clinic-reports:query-appointments', (event, request = {}) => {
   }
 });
 
+ipcMain.handle('clinic-accounting:query-expenses', (event, request = {}) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadExpenses = manager || permissions.has('view_accounting') ||
+      permissions.has('view_expenses') || permissions.has('manage_expenses');
+    if (!canReadExpenses || !hasKeyPermission(session, 'expenses', 'read')) {
+      return { ok: true, value: '[]', total: 0, hasMore: false };
+    }
+    const page = store.getExpensesByFilter(request);
+    return { ok: true, value: JSON.stringify(page.rows), total: page.total, hasMore: page.hasMore };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('clinic-accounting:get-expense-summary', (event) => {
+  try {
+    const { store, session } = requireStorage(event);
+    const permissions = new Set(session.permissions || []);
+    const manager = session.role === 'manager';
+    const canReadExpenses = manager || permissions.has('view_accounting') ||
+      permissions.has('view_expenses') || permissions.has('manage_expenses');
+    if (!canReadExpenses || !hasKeyPermission(session, 'expenses', 'read')) {
+      return { ok: true, value: { recordCount: 0, totalAmount: 0 } };
+    }
+    return { ok: true, value: store.getExpenseAccountingSummary() };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+
 ipcMain.handle('clinic-reports:query-expenses', (event, request = {}) => {
   try {
     const { store, session } = requireStorage(event);
@@ -1608,7 +1642,7 @@ ipcMain.on('clinic-storage:get', (event, key) => {
     })), activeSession, getCurrentJalaliDateTehran()) : key === 'payments' ? sanitizePaymentList(JSON.stringify(clinicStore.getRecentPayments({
       limit: 10,
       dateJalali: (activeSession.role === 'manager' || activeSession.permissions.includes('view_all_payments') || activeSession.permissions.includes('view_accounting')) ? undefined : getCurrentJalaliDateTehran(),
-    })), activeSession, getCurrentJalaliDateTehran()) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(JSON.stringify(clinicStore.getInsuranceReceiptsByFilter({ limit: 200, sort: 'desc' }).rows), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(
+    })), activeSession, getCurrentJalaliDateTehran()) : key === 'expenses' ? JSON.stringify(clinicStore.getRecentExpenses(200)) : key === 'insurance_receipts' ? sanitizeInsuranceReceiptList(JSON.stringify(clinicStore.getInsuranceReceiptsByFilter({ limit: 200, sort: 'desc' }).rows), activeSession) : key === 'installment_plans' ? sanitizeInstallmentPlanList(clinicStore.getItem(key), activeSession) : key === 'staff' ? sanitizeStaffList(clinicStore.getItem(key), activeSession) : key === 'shifts' ? sanitizeShiftList(clinicStore.getItem(key), activeSession) : key === 'claims' ? sanitizeClaimList(
       clinicStore.getItem(key),
       activeSession,
       (activeSession.role !== 'manager' &&
