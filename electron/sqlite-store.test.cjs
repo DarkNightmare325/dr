@@ -503,6 +503,34 @@ test('employee payroll discount totals aggregate monthly deductions by employee 
 });
 
 
+test('doctor report summary aggregates complete treatment totals without loading the doctor ledger', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    treatments: [
+      { id: 't-1', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/02', grossAmount: 1000, discount: 100, insuranceShare: 200, netPayable: 700 },
+      { id: 't-2', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '۱۴۰۵/۰۴/۰۳', grossAmount: 2000, discount: 200, insuranceShare: 500, netPayable: 1300 },
+      { id: 'hidden', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/04', grossAmount: 9000, discount: 0, insuranceShare: 0, netPayable: 9000, isHiddenFromReception: true },
+      { id: 'insurance-only', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/05', grossAmount: 8000, discount: 0, insuranceShare: 8000, netPayable: 0, isInsuranceOnly: true },
+      { id: 'claim-row', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/04/06', serviceRole: 'insurance_claim', grossAmount: 7000 },
+      { id: 'other-doctor', fileNumber: 2, doctorId: 'doctor-b', dateJalali: '1405/04/02', grossAmount: 6000, netPayable: 6000 },
+      { id: 'out-of-range', fileNumber: 1, doctorId: 'doctor-a', dateJalali: '1405/05/02', grossAmount: 5000, netPayable: 5000 },
+    ],
+  });
+  assert.deepEqual(f.store.getDoctorReportSummary('doctor-a', '1405/04/01', '1405/04/31', {
+    excludeHidden: true, excludeInsuranceOnly: true,
+  }), {
+    recordCount: 2,
+    grossTotal: 3000,
+    discountTotal: 300,
+    insuranceShareTotal: 700,
+    patientShareTotal: 2000,
+  });
+  assert.throws(() => f.store.getDoctorReportSummary('doctor-a', '1405/05/01', '1405/04/31'), /بازه گزارش پزشک/);
+});
+
+
 test('doctor payroll monthly totals aggregate treatment bases, insurance receipts, and write-offs in SQLite', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
