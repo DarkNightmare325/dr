@@ -464,6 +464,7 @@ test('report range summary aggregates activity in SQLite without loading full ac
     appointments: [
       { id: 'apt-1', fileNumber: 1, dateJalali: '1405/04/02', time: '09:00' },
       { id: 'apt-2', fileNumber: 1, dateJalali: '1405/04/03', time: '10:00' },
+      { id: 'apt-deleted', fileNumber: 1, dateJalali: '1405/04/04', time: '11:00', isDeleted: true },
       { id: 'apt-outside', fileNumber: 1, dateJalali: '1405/05/01', time: '11:00' },
     ],
     treatments: [
