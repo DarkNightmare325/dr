@@ -709,11 +709,11 @@ test('patient treatment overview returns distinct teeth and referral-scoped insu
     patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
     insurers: [{ id: 'ins-1', name: 'بیمه آزمایشی' }, { id: 'ins-2', name: 'بیمه دیگر' }],
     treatments: [
-      { id: 'performed-1', fileNumber: 1, toothNumber: 26, serviceRole: 'performed', insuranceShare: 800 },
-      { id: 'billing-1', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1' },
-      { id: 'performed-2', fileNumber: 1, toothNumber: 36, serviceRole: 'performed', insuranceShare: 450 },
-      { id: 'billing-2', fileNumber: 1, serviceRole: 'insurance_claim', parentTreatmentId: 'performed-2' },
-      { id: 'performed-3', fileNumber: 1, toothNumber: 26, serviceRole: 'performed', insuranceShare: 200 },
+      { id: 'performed-1', fileNumber: 1, toothNumber: 26, dateJalali: '1405/04/02', serviceRole: 'performed', insuranceShare: 800 },
+      { id: 'billing-1', fileNumber: 1, dateJalali: '1405/04/02', serviceRole: 'insurance_claim', parentTreatmentId: 'performed-1' },
+      { id: 'performed-2', fileNumber: 1, toothNumber: 36, dateJalali: '1405/04/01', serviceRole: 'performed', insuranceShare: 450 },
+      { id: 'billing-2', fileNumber: 1, dateJalali: '1405/04/01', serviceRole: 'insurance_claim', parentTreatmentId: 'performed-2' },
+      { id: 'performed-3', fileNumber: 1, toothNumber: 26, dateJalali: '1405/04/02', serviceRole: 'performed', insuranceShare: 200 },
       { id: 'unrelated-patient', fileNumber: 2, toothNumber: 46, serviceRole: 'performed', insuranceShare: 900 },
     ],
     claims: [
