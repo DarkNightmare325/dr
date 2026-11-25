@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -302,6 +302,13 @@ function applySchemaV10(db) {
   ].join(';'));
 }
 
+function applySchemaV11(db) {
+  // Patient dental charts need only the small distinct set of treated tooth numbers.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_treatments_patient_tooth ON treatments(patient_file_number, CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER))"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -313,6 +320,7 @@ const MIGRATIONS = Object.freeze([
   { version: 8, up: applySchemaV8 },
   { version: 9, up: applySchemaV9 },
   { version: 10, up: applySchemaV10 },
+  { version: 11, up: applySchemaV11 },
 ]);
 
 function createSchema(db) {
@@ -869,6 +877,78 @@ class ClinicSqliteStore {
     if (!Number.isSafeInteger(normalized) || normalized <= 0) throw new Error('شماره پرونده معتبر نیست.');
     const row = this.db.prepare('SELECT payload_json FROM patients WHERE file_number = ?').get(normalized);
     return row ? JSON.parse(row.payload_json) : null;
+  }
+
+  getPatientTreatmentOverview(fileNumber, insurerId = null, referralLetter = null) {
+    const normalizedFileNumber = intOrNull(fileNumber);
+    if (!Number.isSafeInteger(normalizedFileNumber) || normalizedFileNumber <= 0) {
+      throw new Error('شماره پرونده برای خلاصه سوابق درمان معتبر نیست.');
+    }
+    if (insurerId !== null && (typeof insurerId !== 'string' || !insurerId.trim() || insurerId.length > 128)) {
+      throw new Error('شناسه بیمه‌گر برای محاسبه سقف معرفی‌نامه معتبر نیست.');
+    }
+
+    const toothRows = this.db.prepare(
+      "SELECT DISTINCT CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) AS tooth_number " +
+      "FROM treatments WHERE patient_file_number = ? " +
+      "AND COALESCE(json_extract(payload_json, '$.serviceRole'), '') <> 'insurance_claim' " +
+      "AND json_type(payload_json, '$.toothNumber') IN ('integer', 'real', 'text') " +
+      "AND CAST(json_extract(payload_json, '$.toothNumber') AS INTEGER) > 0 " +
+      "ORDER BY tooth_number"
+    ).all(normalizedFileNumber);
+    const toothNumbers = toothRows.map(row => row.tooth_number)
+      .filter(value => Number.isSafeInteger(value) && value > 0);
+
+    let referralInsuranceUsage = 0;
+    if (referralLetter !== null) {
+      if (!insurerId || !referralLetter || typeof referralLetter !== 'object' ||
+          typeof referralLetter.id !== 'string' || !referralLetter.id.trim() ||
+          typeof referralLetter.number !== 'string' || typeof referralLetter.dateJalali !== 'string') {
+        throw new Error('معرفی‌نامه برای محاسبه سقف بیمه معتبر نیست.');
+      }
+      const rows = this.db.prepare(
+        [
+          "SELECT COALESCE(",
+          "  json_extract(c.payload_json, '$.expectedInsuranceAmount'),",
+          "  json_extract(CASE",
+          "    WHEN COALESCE(json_extract(billing.payload_json, '$.serviceRole'), '') = 'insurance_claim'",
+          "      AND parent.record_id IS NOT NULL THEN parent.payload_json",
+          "    ELSE billing.payload_json",
+          "  END, '$.insuranceShare'),",
+          "  json_extract(c.payload_json, '$.claimedAmount')",
+          ") AS insurance_usage",
+          "FROM claims AS c",
+          "LEFT JOIN treatments AS billing ON billing.record_id = c.treatment_id",
+          "LEFT JOIN treatments AS parent ON parent.record_id = json_extract(billing.payload_json, '$.parentTreatmentId')",
+          "WHERE c.patient_file_number = ? AND c.insurer_id = ?",
+          "AND (json_extract(c.payload_json, '$.referralLetterId') = ? OR",
+          "  (COALESCE(json_extract(c.payload_json, '$.referralLetterId'), '') = ''",
+          "   AND json_extract(c.payload_json, '$.letterOfIntroNumber') = ?",
+          "   AND json_extract(c.payload_json, '$.letterOfIntroDateJalali') = ?))",
+          "ORDER BY c.ordinal ASC",
+        ].join(' ')
+      ).all(
+        normalizedFileNumber, insurerId, referralLetter.id,
+        referralLetter.number, referralLetter.dateJalali,
+      );
+
+      let total = 0;
+      for (const row of rows) {
+        const amount = row.insurance_usage;
+        if (!Number.isSafeInteger(amount) || amount < 0) {
+          referralInsuranceUsage = null;
+          break;
+        }
+        total += amount;
+        if (!Number.isSafeInteger(total)) {
+          referralInsuranceUsage = null;
+          break;
+        }
+      }
+      if (referralInsuranceUsage !== null) referralInsuranceUsage = total;
+    }
+
+    return { toothNumbers, referralInsuranceUsage };
   }
 
   getReferralInsuranceCapContext(fileNumber, insurerId, referralLetter) {
