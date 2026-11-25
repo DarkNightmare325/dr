@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -413,6 +413,29 @@ test('recent treatment query reads at most ten visible rows from SQLite with fil
   assert.ok(indexes.includes('idx_treatments_recent_ordinal'));
   assert.ok(indexes.includes('idx_treatments_date_recent'));
 });
+
+test('employee payroll discount totals aggregate monthly deductions by employee in SQLite', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    payments: [
+      { id: 'employee-a-1', fileNumber: 1, receiptNumber: 15001, dateJalali: '1405/07/02', discountCategory: 'employee', discountEmployeeId: 'staff-a', discount: 120, discountDeductFromSalary: true },
+      { id: 'employee-a-2', fileNumber: 1, receiptNumber: 15002, dateJalali: '۱۴۰۵/۰۷/۰۳', discountCategory: 'employee', discountEmployeeId: 'staff-a', discount: 80, discountDeductFromSalary: false },
+      { id: 'employee-b-1', fileNumber: 2, receiptNumber: 15003, dateJalali: '1405/07/04', discountCategory: 'employee', discountEmployeeId: 'staff-b', discount: 300, discountDeductFromSalary: true },
+      { id: 'other-category', fileNumber: 1, receiptNumber: 15004, dateJalali: '1405/07/04', discountCategory: 'doctor', discountEmployeeId: 'staff-a', discount: 999, discountDeductFromSalary: true },
+      { id: 'other-month', fileNumber: 1, receiptNumber: 15005, dateJalali: '1405/06/31', discountCategory: 'employee', discountEmployeeId: 'staff-a', discount: 700, discountDeductFromSalary: true },
+    ],
+  });
+  assert.deepEqual(f.store.getEmployeeDiscountTotals('1405/07/01', '1405/07/31'), [
+    { employeeId: 'staff-a', recordCount: 2, discountTotal: 200, salaryDeductionTotal: 120 },
+    { employeeId: 'staff-b', recordCount: 1, discountTotal: 300, salaryDeductionTotal: 300 },
+  ]);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_payments_employee_discount_month'));
+  assert.throws(() => f.store.getEmployeeDiscountTotals('1405/07/02', '1405/07/31'), /بازه ماه/);
+});
+
 
 test('recent payment query reads only the ten newest matching receipts from its own table', (t) => {
   const f = fixture();
