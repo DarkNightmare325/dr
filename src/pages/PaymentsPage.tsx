@@ -118,24 +118,28 @@ export const PaymentsPage: React.FC = () => {
   const canDeletePayments = hasPermission(currentUser, 'delete_payments');
   const [installmentReceiptRows, setInstallmentReceiptRows] = useState<PaymentRecord[]>([]);
   const [installmentReceiptLookup, setInstallmentReceiptLookup] = useState<Record<string, {
-    loaded: boolean; loading: boolean; hasMore: boolean; total: number; error: boolean;
+    loaded: boolean; loading: boolean; hasMore: boolean; total: number; loadedCount: number; error: boolean;
   }>>({});
   const installmentReceiptRequestsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (canDeletePayments) return;
+    setInstallmentReceiptRows([]);
+    setInstallmentReceiptLookup({});
+    installmentReceiptRequestsRef.current.clear();
+  }, [canDeletePayments]);
+
   const loadInstallmentReceipts = async (planId: string, installmentId: string) => {
     if (!canDeletePayments) return;
     const key = planId + ':' + installmentId;
     if (installmentReceiptRequestsRef.current.has(key)) return;
-    const existingCount = installmentReceiptRows.filter(item =>
-      item.installmentPaymentKind === 'installment' &&
-      item.installmentPlanId === planId && item.installmentId === installmentId
-    ).length;
     const lookup = installmentReceiptLookup[key];
     if (lookup?.loaded && !lookup.hasMore) return;
+    const offset = lookup?.loadedCount ?? 0;
     installmentReceiptRequestsRef.current.add(key);
     setInstallmentReceiptLookup(previous => ({
       ...previous,
       [key]: { loaded: previous[key]?.loaded || false, loading: true, hasMore: previous[key]?.hasMore || false,
-        total: previous[key]?.total || 0, error: false },
+        total: previous[key]?.total || 0, loadedCount: previous[key]?.loadedCount || 0, error: false },
     }));
     try {
       const page = await queryPayments({
@@ -143,7 +147,7 @@ export const PaymentsPage: React.FC = () => {
         installmentPlanId: planId,
         installmentId,
         limit: 50,
-        offset: existingCount,
+        offset,
       });
       setInstallmentReceiptRows(previous => [
         ...previous,
@@ -151,14 +155,15 @@ export const PaymentsPage: React.FC = () => {
       ]);
       setInstallmentReceiptLookup(previous => ({
         ...previous,
-        [key]: { loaded: true, loading: false, hasMore: page.hasMore, total: page.total, error: false },
+        [key]: { loaded: true, loading: false, hasMore: page.hasMore, total: page.total,
+          loadedCount: offset + page.records.length, error: false },
       }));
     } catch (error) {
       console.error('Could not load receipts for selected installment:', error);
       setInstallmentReceiptLookup(previous => ({
         ...previous,
         [key]: { loaded: previous[key]?.loaded || false, loading: false, hasMore: previous[key]?.hasMore || false,
-          total: previous[key]?.total || 0, error: true },
+          total: previous[key]?.total || 0, loadedCount: previous[key]?.loadedCount || 0, error: true },
       }));
     } finally {
       installmentReceiptRequestsRef.current.delete(key);
