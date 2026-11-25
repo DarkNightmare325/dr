@@ -34,7 +34,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -316,6 +316,13 @@ function applySchemaV12(db) {
   );
 }
 
+function applySchemaV13(db) {
+  // Employee payroll discount summaries group one month by employee directly in SQLite.
+  db.exec(
+    "CREATE INDEX IF NOT EXISTS idx_payments_employee_discount_month ON payments(json_extract(payload_json, '$.discountCategory'), date_jalali, json_extract(payload_json, '$.discountEmployeeId'))"
+  );
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -329,6 +336,7 @@ const MIGRATIONS = Object.freeze([
   { version: 10, up: applySchemaV10 },
   { version: 11, up: applySchemaV11 },
   { version: 12, up: applySchemaV12 },
+  { version: 13, up: applySchemaV13 },
 ]);
 
 function createSchema(db) {
@@ -869,6 +877,54 @@ class ClinicSqliteStore {
     return { recordCount: row.record_count, netRevenue: row.net_revenue };
   }
 
+
+  getEmployeeDiscountTotals(monthStart, monthEnd) {
+    const normalizeDate = (value, label) => {
+      if (typeof value !== 'string') throw new Error(label + ' معتبر نیست.');
+      const normalized = digits(value).replace(/-/g, '/');
+      if (!/^\d{4}\/\d{2}\/\d{2}$/.test(normalized)) throw new Error(label + ' معتبر نیست.');
+      return normalized;
+    };
+    const start = normalizeDate(monthStart, 'شروع ماه کسورات کارکنان');
+    const end = normalizeDate(monthEnd, 'پایان ماه کسورات کارکنان');
+    if (start.slice(0, 8) !== end.slice(0, 8) || !start.endsWith('/01') || !end.endsWith('/31')) {
+      throw new Error('بازه ماه کسورات کارکنان معتبر نیست.');
+    }
+    const starts = jalaliDateVariants(start);
+    const ends = jalaliDateVariants(end);
+    if (!starts.length || starts.length !== ends.length) throw new Error('بازه ماه کسورات کارکنان معتبر نیست.');
+    const ranges = starts.map((date, index) => '(date_jalali >= ? AND date_jalali <= ?)').join(' OR ');
+    const rows = this.db.prepare(
+      [
+        "SELECT json_extract(payload_json, '$.discountEmployeeId') AS employee_id,",
+        "COUNT(*) AS record_count,",
+        "COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER)), 0) AS discount_total,",
+        "COALESCE(SUM(CASE WHEN json_extract(payload_json, '$.discountDeductFromSalary') = 1",
+        "  THEN CAST(COALESCE(json_extract(payload_json, '$.discount'), 0) AS INTEGER) ELSE 0 END), 0) AS salary_deduction_total",
+        "FROM payments",
+        "WHERE json_extract(payload_json, '$.discountCategory') = 'employee'",
+        "AND COALESCE(json_extract(payload_json, '$.discountEmployeeId'), '') <> ''",
+        "AND (" + ranges + ")",
+        "GROUP BY json_extract(payload_json, '$.discountEmployeeId')",
+        "ORDER BY employee_id ASC",
+      ].join(' ')
+    ).all(...starts.flatMap((date, index) => [date, ends[index]]));
+
+    return rows.map(row => {
+      if (typeof row.employee_id !== 'string' || !row.employee_id.trim() ||
+          !Number.isSafeInteger(row.record_count) || row.record_count < 0 ||
+          !Number.isSafeInteger(row.discount_total) || row.discount_total < 0 ||
+          !Number.isSafeInteger(row.salary_deduction_total) || row.salary_deduction_total < 0) {
+        throw new Error('خلاصه کسورات حقوق کارکنان از محدوده عددی امن خارج شده است.');
+      }
+      return {
+        employeeId: row.employee_id,
+        recordCount: row.record_count,
+        discountTotal: row.discount_total,
+        salaryDeductionTotal: row.salary_deduction_total,
+      };
+    });
+  }
 
   getClinicRecord(key, id) {
     if (!['treatments', 'payments', 'installment_plans', 'claims', 'insurance_receipts'].includes(key) ||
