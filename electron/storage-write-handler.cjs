@@ -302,6 +302,30 @@ function createClinicStorageSetManyHandler({
     }
     values = { ...values, patient_changes: { upsert: patch.upsert } };
   }
+  const insuranceReceiptPatchWrite = Object.prototype.hasOwnProperty.call(values, 'insurance_receipt_changes');
+  if (insuranceReceiptPatchWrite) {
+    if (Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
+      throw new Error('ارسال هم‌زمان فهرست کامل و تغییرات محدود وصول بیمه مجاز نیست.');
+    }
+    let patch = values.insurance_receipt_changes;
+    if (typeof patch === 'string') {
+      try { patch = JSON.parse(patch); } catch { throw new Error('ساختار تغییرات محدود رسیدهای بیمه معتبر نیست.'); }
+    }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+        !Array.isArray(patch.upsert) || !patch.upsert.length || patch.upsert.length > 200 ||
+        Object.keys(patch).some(key => key !== 'upsert')) {
+      throw new Error('ساختار تغییرات محدود رسیدهای بیمه معتبر نیست.');
+    }
+    const ids = new Set();
+    for (const receipt of patch.upsert) {
+      if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt) ||
+          typeof receipt.id !== 'string' || !receipt.id.trim() || receipt.id.length > 128 || ids.has(receipt.id)) {
+        throw new Error('شناسه رسید وصول بیمه در تغییرات محدود معتبر یا یکتا نیست.');
+      }
+      ids.add(receipt.id);
+    }
+    values = { ...values, insurance_receipt_changes: { upsert: patch.upsert } };
+  }
   const activityPatchWrite = Object.prototype.hasOwnProperty.call(values, 'activity_changes');
   let activityRowChanges = {
     appointments: { before: [], after: [] },
@@ -334,7 +358,7 @@ function createClinicStorageSetManyHandler({
     'users', 'audit',
   ]);
   for (const key of Object.keys(values)) {
-    if (key === 'activity_changes' || key === 'patient_changes') continue;
+    if (key === 'activity_changes' || key === 'patient_changes' || key === 'insurance_receipt_changes') continue;
     const changes = getFormChangeEvents(key, store.getItem(key), values[key]);
     // Rich mergers enforce row-level rules. This preflight ensures a caller cannot
     // reach an unrelated domain merger through a crafted direct IPC payload.
@@ -621,7 +645,7 @@ function createClinicStorageSetManyHandler({
   // authoritative rows so hidden, untouched history is preserved rather than
   // misclassified as deleted. This does not grant any additional write rights.
   const needsClaimTreatmentContext = Object.prototype.hasOwnProperty.call(values, 'claims') ||
-    Object.prototype.hasOwnProperty.call(values, 'insurance_receipts');
+    Object.prototype.hasOwnProperty.call(values, 'insurance_receipts') || insuranceReceiptPatchWrite;
   const claimLinkedTreatments = [];
   if (needsClaimTreatmentContext) {
     if (!activityPatchWrite) {
@@ -658,6 +682,9 @@ function createClinicStorageSetManyHandler({
           if (!store.getClinicRecord('insurance_receipts', receipt.id)) collectLinkedTreatment(receipt.treatmentId);
         }
       }
+      if (insuranceReceiptPatchWrite) {
+        for (const receipt of values.insurance_receipt_changes.upsert) collectLinkedTreatment(receipt.treatmentId);
+      }
       claimLinkedTreatments.push(...linkedById.values());
     } else {
       const treatmentById = new Map();
@@ -684,6 +711,9 @@ function createClinicStorageSetManyHandler({
         for (const receipt of submittedReceipts) {
           if (!store.getClinicRecord('insurance_receipts', receipt.id)) collectLinkedTreatment(receipt.treatmentId);
         }
+      }
+      if (insuranceReceiptPatchWrite) {
+        for (const receipt of values.insurance_receipt_changes.upsert) collectLinkedTreatment(receipt.treatmentId);
       }
       claimLinkedTreatments.push(...treatmentById.values());
     }
@@ -835,6 +865,68 @@ function createClinicStorageSetManyHandler({
     auditRecords = JSON.parse(mergeSafeAuditUpdates(store.getItem('audit'), incoming, session, store.getItem('users')));
     values = { ...values, audit: JSON.stringify(auditRecords) };
   }
+  if (insuranceReceiptPatchWrite) {
+    const submittedReceipts = values.insurance_receipt_changes.upsert;
+    const claimIds = [...new Set(submittedReceipts.map(receipt => receipt.claimId))];
+    if (claimIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 128)) {
+      throw new Error('شناسه مطالبه در رسیدهای وصول بیمه معتبر نیست.');
+    }
+    const claimsSource = Object.prototype.hasOwnProperty.call(values, 'claims')
+      ? parseIncomingRows(values.claims, 'اسناد بیمه')
+      : claimIds.map(id => store.getClinicRecord('claims', id)).filter(Boolean);
+    const claimsById = new Map(claimsSource.map(claim => [claim.id, claim]));
+    const claimRows = claimIds.map(id => claimsById.get(id)).filter(Boolean);
+    if (claimRows.length !== claimIds.length) {
+      throw new Error('مطالبه مرتبط با یکی از رسیدهای وصول بیمه در پایگاه داده پیدا نشد.');
+    }
+    for (const receipt of submittedReceipts) {
+      if (store.getInsuranceReceiptById(receipt.id)) {
+        throw new Error('شناسه رسید وصول بیمه قبلاً ثبت شده است؛ رسیدهای ثبت‌شده قابل ویرایش یا بازنویسی نیستند.');
+      }
+    }
+
+    const linkedRows = store.getTreatmentsForClaims(claimIds);
+    const linkedById = new Map(linkedRows.map(treatment => [treatment.id, treatment]));
+    for (const treatment of claimLinkedTreatments) linkedById.set(treatment.id, treatment);
+    const linkedTreatments = [...linkedById.values()];
+    const normalizedReceipts = JSON.parse(mergeInsuranceReceipts(
+      '[]',
+      JSON.stringify(submittedReceipts),
+      session,
+      JSON.stringify(claimRows),
+      JSON.stringify(linkedTreatments),
+      store.getItem('users'),
+      JSON.stringify(claimRows),
+      JSON.stringify(linkedTreatments),
+    ));
+
+    const addedByClaim = new Map();
+    for (const receipt of normalizedReceipts) {
+      const next = (addedByClaim.get(receipt.claimId) || 0) + receipt.amount;
+      if (!Number.isSafeInteger(next)) throw new Error('مجموع وصول جدید مطالبه بیمه از محدوده عددی امن خارج است.');
+      addedByClaim.set(receipt.claimId, next);
+    }
+    for (const [claimId, addedAmount] of addedByClaim) {
+      const claim = claimsById.get(claimId);
+      if (!claim || claim.isClosed === true || claim.submissionStatus !== 'submitted' ||
+          !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
+          !Number.isSafeInteger(claim.rejectedAmount) || claim.rejectedAmount < 0) {
+        throw new Error('مطالبه برای ثبت وصول معتبر یا در وضعیت ارسال‌شده و باز نیست.');
+      }
+      const rejectedReceivable = claim.isInsuranceOnly === true ||
+        claim.managerDecision === undefined || claim.managerDecision === 'remain_receivable'
+        ? claim.rejectedAmount : 0;
+      const due = claim.acceptedAmount + rejectedReceivable;
+      const alreadyReceived = store.getInsuranceReceiptTotalByClaim(claimId);
+      if (!Number.isSafeInteger(due) || due < 0 ||
+          !Number.isSafeInteger(alreadyReceived + addedAmount) ||
+          alreadyReceived + addedAmount > due) {
+        throw new Error('مجموع وصول ثبت‌شده و جدید از سقف مجاز مطالبه بیمه بیشتر است.');
+      }
+    }
+    values = { ...values, insurance_receipt_changes: { upsert: normalizedReceipts } };
+  }
+
   if (Object.prototype.hasOwnProperty.call(values, 'claims') || Object.prototype.hasOwnProperty.call(values, 'insurance_receipts')) {
     validateInsuranceClaimReceipts(
       values.claims ?? store.getItem('claims'),
@@ -854,6 +946,9 @@ function createClinicStorageSetManyHandler({
     if (activityPatchWrite && key === 'payments') {
       previousFinancialState[key] = JSON.stringify(activityRowChanges.payments.before);
       nextFinancialState[key] = JSON.stringify(activityRowChanges.payments.after);
+    } else if (insuranceReceiptPatchWrite && key === 'insurance_receipts') {
+      previousFinancialState[key] = '[]';
+      nextFinancialState[key] = JSON.stringify(values.insurance_receipt_changes.upsert);
     } else if (activityPatchWrite && !Object.prototype.hasOwnProperty.call(values, key)) {
       previousFinancialState[key] = '[]';
       nextFinancialState[key] = '[]';
