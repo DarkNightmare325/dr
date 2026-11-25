@@ -38,7 +38,8 @@ import {
 
 export const AppointmentsPage: React.FC = () => {
   const {
-    appointments,
+    queryAppointments,
+    getAppointmentCountsByDate,
     addAppointment,
     updateAppointment,
     cancelAppointment,
@@ -95,6 +96,17 @@ export const AppointmentsPage: React.FC = () => {
   const patientLookupPageSize = 25;
   const [printingAppointment, setPrintingAppointment] = useState<Appointment | null>(null);
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
+  const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
+  const [filteredAppointments, setFilteredAppointments] = useState<Appointment[]>([]);
+  const [filteredAppointmentsTotal, setFilteredAppointmentsTotal] = useState(0);
+  const [filteredAppointmentsHasMore, setFilteredAppointmentsHasMore] = useState(false);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [appointmentPage, setAppointmentPage] = useState(1);
+  const appointmentPageSize = 100;
+  const [appointmentRefresh, setAppointmentRefresh] = useState(0);
+  const [futureAppointmentRows, setFutureAppointmentRows] = useState<Appointment[]>([]);
+  const [futureAppointmentTotal, setFutureAppointmentTotal] = useState(0);
+  const [futureAppointmentsLoading, setFutureAppointmentsLoading] = useState(false);
 
   const doctors = staffList.filter((s) => s.role === 'doctor' && s.status === 'active');
   const defaultDoctorId = doctors[0]?.id || '';
@@ -109,12 +121,107 @@ export const AppointmentsPage: React.FC = () => {
     return () => { window.clearTimeout(printTimer); window.removeEventListener('afterprint', clearAfterPrint); };
   }, [printingAppointment]);
   const followUpOptions = getOptionsFor('followUp');
-  // Calendar days
-  const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
-    const key = appointment.dateJalali.replace(/[۰-۹]/g, (w) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(w).toString());
-    if (!appointment.isDeleted && appointment.status !== 'cancelled') counts[key] = (counts[key] || 0) + 1;
-    return counts;
-  }, {});
+
+  useEffect(() => {
+    setAppointmentPage(1);
+  }, [selectedDate, doctorFilter]);
+
+  useEffect(() => {
+    if (!doctorFilter) {
+      setFilteredAppointments([]);
+      setFilteredAppointmentsTotal(0);
+      setFilteredAppointmentsHasMore(false);
+      setAppointmentsLoading(false);
+      return;
+    }
+    let active = true;
+    setAppointmentsLoading(true);
+    queryAppointments({
+      dateStart: selectedDate,
+      dateEnd: selectedDate,
+      doctorId: doctorFilter,
+      limit: appointmentPageSize,
+      offset: (appointmentPage - 1) * appointmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setFilteredAppointments(page.records.sort((left, right) =>
+        toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+      ));
+      setFilteredAppointmentsTotal(page.total);
+      setFilteredAppointmentsHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load selected appointment day:', error);
+      if (active) {
+        setFilteredAppointments([]);
+        setFilteredAppointmentsTotal(0);
+        setFilteredAppointmentsHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setAppointmentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedDate, doctorFilter, appointmentPage, appointmentRefresh, queryAppointments]);
+
+  useEffect(() => {
+    let active = true;
+    const monthKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0');
+    const dateStart = monthKey + '/01';
+    const dateEnd = monthKey + '/' + String(getDaysInJalaliMonth(currentYear, currentMonth)).padStart(2, '0');
+    getAppointmentCountsByDate({ dateStart, dateEnd }).then(rows => {
+      if (!active) return;
+      const counts: Record<string, number> = {};
+      rows.forEach(row => {
+        const key = toEnglishDigits(row.dateJalali).replace(/-/g, '/');
+        counts[key] = (counts[key] || 0) + row.count;
+      });
+      setAppointmentsByDate(counts);
+    }).catch(error => {
+      console.error('Could not load appointment calendar counts:', error);
+      if (active) setAppointmentsByDate({});
+    });
+    return () => { active = false; };
+  }, [currentYear, currentMonth, getAppointmentCountsByDate]);
+
+  useEffect(() => {
+    const fileNumber = Number(toEnglishDigits(formData.fileNumber));
+    const dateStart = appointmentTargetDateKey;
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0 || !/^\d{4}\/\d{2}\/\d{2}$/.test(dateStart)) {
+      setFutureAppointmentRows([]);
+      setFutureAppointmentTotal(0);
+      setFutureAppointmentsLoading(false);
+      return;
+    }
+    let active = true;
+    setFutureAppointmentsLoading(true);
+    queryAppointments({
+      dateStart,
+      dateEnd: '9999/12/31',
+      fileNumber,
+      limit: 100,
+      offset: 0,
+    }).then(page => {
+      if (!active) return;
+      const future = page.records.filter(appointment =>
+        appointment.status !== 'cancelled' && appointment.status !== 'done' &&
+        !(editingAptId && appointment.id === editingAptId)
+      ).sort((left, right) =>
+        toEnglishDigits(left.dateJalali).localeCompare(toEnglishDigits(right.dateJalali)) ||
+        toEnglishDigits(left.time).localeCompare(toEnglishDigits(right.time))
+      );
+      setFutureAppointmentRows(future);
+      setFutureAppointmentTotal(page.total);
+    }).catch(error => {
+      console.error('Could not load future patient appointments:', error);
+      if (active) {
+        setFutureAppointmentRows([]);
+        setFutureAppointmentTotal(0);
+      }
+    }).finally(() => {
+      if (active) setFutureAppointmentsLoading(false);
+    });
+    return () => { active = false; };
+  }, [formData.fileNumber, appointmentTargetDateKey, editingAptId, appointmentRefresh, queryAppointments]);
+
   const calendarDays = generateJalaliMonthDays(currentYear, currentMonth, appointmentsByDate);
   const selectedDateParts = selectedDate.split('/').map(Number);
   const selectedDateOccasion = selectedDateParts.length === 3 ? getOfficialHoliday(selectedDateParts[0], selectedDateParts[1], selectedDateParts[2]) : undefined;
@@ -467,7 +574,7 @@ export const AppointmentsPage: React.FC = () => {
                 </h3>
               </div>
               <span className="text-xs text-[#B9B8C8] bg-[#2B2D39] px-2.5 py-0.5 rounded-lg border border-[#59A7F5]/30">
-                {toPersianDigits(filteredAppointments.length)} نوبت ثبت شده
+                {toPersianDigits(filteredAppointmentsTotal)} نوبت ثبت شده
               </span>
             </div>
 
@@ -624,12 +731,26 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppointments.length === 0 && (
                     <tr>
                       <td colSpan={10} className="py-12 text-center text-[#85869A]">
-                        برای این پزشک در روز انتخاب‌شده نوبتی ثبت نشده است.
+                        {appointmentsLoading ? 'در حال دریافت نوبت‌ها...' : 'برای این پزشک در روز انتخاب‌شده نوبتی ثبت نشده است.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+              <span className="text-[#85869A]">
+                {toPersianDigits(filteredAppointments.length)} ردیف از {toPersianDigits(filteredAppointmentsTotal)} · صفحه {toPersianDigits(appointmentPage)}
+                {appointmentsLoading ? ' · در حال دریافت...' : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={appointmentPage <= 1 || appointmentsLoading}
+                  onClick={() => setAppointmentPage(page => Math.max(1, page - 1))}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">قبلی</button>
+                <button type="button" disabled={!filteredAppointmentsHasMore || appointmentsLoading}
+                  onClick={() => setAppointmentPage(page => page + 1)}
+                  className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">بعدی</button>
+              </div>
             </div>
           </div>
         </div>
@@ -830,21 +951,7 @@ export const AppointmentsPage: React.FC = () => {
 
               {/* ===================== FUTURE APPOINTMENTS PANEL (Section 14.5) ===================== */}
               {(() => {
-                const futureAppointments = appointments.filter((a) => {
-                  if (a.status === 'cancelled' || a.status === 'done') return false;
-                  if (editingAptId && a.id === editingAptId) return false;
-                  const appointmentDateKey = toEnglishDigits(a.dateJalali);
-                  if (appointmentDateKey < appointmentTargetDateKey) return false;
-                  const matchFile = Boolean(formData.fileNumber && a.fileNumber &&
-                    a.fileNumber === Number(toEnglishDigits(formData.fileNumber)));
-                  const matchName = Boolean(formData.patientName.trim() &&
-                    a.patientName.trim().length > 2 &&
-                    a.patientName.trim() === formData.patientName.trim());
-                  return matchFile || matchName;
-                }).sort((a, b) =>
-                  toEnglishDigits(a.dateJalali).localeCompare(toEnglishDigits(b.dateJalali)) ||
-                  toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time))
-                );
+                const futureAppointments = futureAppointmentRows;
 
                 if (futureAppointments.length === 0) return null;
 
@@ -856,7 +963,7 @@ export const AppointmentsPage: React.FC = () => {
                         <span>نوبت‌های آینده این بیمار (قبل از ثبت جدید بررسی نمایید):</span>
                       </div>
                       <span className="text-[11px] bg-[#F5B544]/20 text-[#F5B544] px-2 py-0.5 rounded-full">
-                        {toPersianDigits(futureAppointments.length)} نوبت در سیستم
+                        {futureAppointmentsLoading ? 'در حال دریافت...' : toPersianDigits(futureAppointmentTotal) + ' نوبت در سیستم'}
                       </span>
                     </div>
 
