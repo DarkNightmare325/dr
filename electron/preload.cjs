@@ -144,6 +144,34 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     }
     return { value: result.value, total: result.total, hasMore: result.hasMore === true };
   },
+  queryInsuranceReceipts: async (request = {}) => {
+    const result = await ipcRenderer.invoke('clinic-insurance:query-receipts', request);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه وصولی‌های بیمه ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
+  getInsuranceClaimAccountingSummary: async () => {
+    const result = await ipcRenderer.invoke('clinic-insurance:get-claim-accounting-summary');
+    const value = result?.value;
+    if (!result || !result.ok || !value ||
+        !['totalReceived', 'totalOutstanding', 'activeOutstanding', 'closedOutstanding']
+          .every(key => Number.isSafeInteger(value[key]) && value[key] >= 0) ||
+        !Array.isArray(value.receiptTotalsByClaim) ||
+        !value.receiptTotalsByClaim.every(row => typeof row.claimId === 'string' &&
+          Number.isSafeInteger(row.received) && row.received >= 0)) {
+      throw new Error(result?.error || 'دریافت خلاصه حسابداری بیمه ناموفق بود.');
+    }
+    return value;
+  },
+  getInsuranceReceiptTotalByClaimSync: (claimId) => {
+    const result = ipcRenderer.sendSync('clinic-insurance:get-claim-receipt-total', claimId);
+    if (!result || !result.ok || !Number.isSafeInteger(result.value) || result.value < 0) {
+      throw new Error(result?.error || 'دریافت مجموع وصول مطالبه بیمه ناموفق بود.');
+    }
+    return result.value;
+  },
   queryReportInsuranceReceipts: async (request) => {
     const result = await ipcRenderer.invoke('clinic-reports:query-insurance-receipts', request);
     if (!result || !result.ok || typeof result.value !== 'string' ||
