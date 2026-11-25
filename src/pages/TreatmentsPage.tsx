@@ -37,6 +37,7 @@ export const TreatmentsPage: React.FC = () => {
     searchPatients,
     getLatestTreatments,
     getPatientTreatments,
+    getPatientTreatmentOverview,
     claims,
     addTreatment,
     updateTreatment,
@@ -57,38 +58,51 @@ export const TreatmentsPage: React.FC = () => {
 
   const [latestClinicTreatments, setLatestClinicTreatments] = useState<TreatmentRecord[]>([]);
   const [activePatientTreatmentRows, setActivePatientTreatmentRows] = useState<TreatmentRecord[]>([]);
+  const [activePatientTreatmentPage, setActivePatientTreatmentPage] = useState(1);
+  const [activePatientTreatmentTotal, setActivePatientTreatmentTotal] = useState(0);
+  const [activePatientTreatmentHasMore, setActivePatientTreatmentHasMore] = useState(false);
   const [activePatientTreatmentLoading, setActivePatientTreatmentLoading] = useState(false);
+  const [activePatientTreatmentRefresh, setActivePatientTreatmentRefresh] = useState(0);
+  const [patientTreatmentToothNumbers, setPatientTreatmentToothNumbers] = useState<number[]>([]);
+  const [referralInsuranceUsageFromStore, setReferralInsuranceUsageFromStore] = useState<number | null>(null);
+  const [patientTreatmentOverviewLoading, setPatientTreatmentOverviewLoading] = useState(false);
+  const patientTreatmentPageSize = 100;
+
+  useEffect(() => {
+    setActivePatientTreatmentPage(1);
+  }, [activePatient?.fileNumber]);
 
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
     if (!fileNumber) {
       setActivePatientTreatmentRows([]);
+      setActivePatientTreatmentTotal(0);
+      setActivePatientTreatmentHasMore(false);
       setActivePatientTreatmentLoading(false);
       return;
     }
     let active = true;
-    setActivePatientTreatmentRows([]);
     setActivePatientTreatmentLoading(true);
-    (async () => {
-      const loaded: TreatmentRecord[] = [];
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore && active) {
-        const page = await getPatientTreatments(fileNumber, { limit: 200, offset });
-        loaded.push(...page.records);
-        offset += page.records.length;
-        hasMore = page.hasMore;
-        if (page.records.length === 0) break;
+    getPatientTreatments(fileNumber, {
+      limit: patientTreatmentPageSize,
+      offset: (activePatientTreatmentPage - 1) * patientTreatmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setActivePatientTreatmentRows(page.records);
+      setActivePatientTreatmentTotal(page.total);
+      setActivePatientTreatmentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient treatment history page:', error);
+      if (active) {
+        setActivePatientTreatmentRows([]);
+        setActivePatientTreatmentTotal(0);
+        setActivePatientTreatmentHasMore(false);
       }
-      if (active) setActivePatientTreatmentRows(loaded);
-    })().catch(error => {
-      console.error('Could not load patient treatment history:', error);
-      if (active) setActivePatientTreatmentRows([]);
     }).finally(() => {
       if (active) setActivePatientTreatmentLoading(false);
     });
     return () => { active = false; };
-  }, [activePatient?.fileNumber, getPatientTreatments]);
+  }, [activePatient?.fileNumber, activePatientTreatmentPage, activePatientTreatmentRefresh, getPatientTreatments]);
 
   useEffect(() => {
     let active = true;
@@ -236,6 +250,7 @@ export const TreatmentsPage: React.FC = () => {
     setActivePatientTreatmentRows(previous => previous.map(item =>
       item.id === editingTreatment.id ? { ...item, ...updates } : item
     ));
+    setActivePatientTreatmentRefresh(value => value + 1);
     setLatestClinicTreatments(previous => previous.map(item =>
       item.id === editingTreatment.id ? { ...item, ...updates } : item
     ));
@@ -258,6 +273,7 @@ export const TreatmentsPage: React.FC = () => {
       return;
     }
     setActivePatientTreatmentRows(previous => previous.filter(item => item.id !== treatment.id));
+    setActivePatientTreatmentRefresh(value => value + 1);
     setLatestClinicTreatments(previous => previous.filter(item => item.id !== treatment.id));
     alert('درمان حذف شد و مانده پرونده اصلاح گردید.');
   };
@@ -289,8 +305,46 @@ export const TreatmentsPage: React.FC = () => {
   const latestReferralLetter = activePatientReferralLetters[activePatientReferralLetters.length - 1];
   const activeInsurers = insurers.filter((insurer) => insurer.isActive && insurer.id === latestReferralLetter?.insurerId);
   const latestActiveInsurerId = activeInsurers[0]?.id || '';
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber) {
+      setPatientTreatmentToothNumbers([]);
+      setReferralInsuranceUsageFromStore(0);
+      setPatientTreatmentOverviewLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientTreatmentOverviewLoading(true);
+    getPatientTreatmentOverview(
+      fileNumber,
+      latestReferralLetter?.insurerId ?? null,
+      latestReferralLetter ?? null,
+    ).then(overview => {
+      if (!active) return;
+      setPatientTreatmentToothNumbers(overview.toothNumbers);
+      setReferralInsuranceUsageFromStore(overview.referralInsuranceUsage);
+    }).catch(error => {
+      console.error('Could not load scoped patient treatment overview:', error);
+      if (active) {
+        setPatientTreatmentToothNumbers([]);
+        setReferralInsuranceUsageFromStore(null);
+      }
+    }).finally(() => {
+      if (active) setPatientTreatmentOverviewLoading(false);
+    });
+    return () => { active = false; };
+  }, [
+    activePatient?.fileNumber,
+    latestReferralLetter?.id,
+    latestReferralLetter?.number,
+    latestReferralLetter?.dateJalali,
+    latestReferralLetter?.insurerId,
+    activePatientTreatmentRefresh,
+    getPatientTreatmentOverview,
+  ]);
+
   const referralInsuranceUsed = latestReferralLetter && activePatient
-    ? getReferralInsuranceUsage(claims, activePatientTreatmentRows, latestReferralLetter, activePatient.fileNumber)
+    ? referralInsuranceUsageFromStore
     : 0;
   const referralInsuranceRemaining = latestReferralLetter?.insuranceCapAmount != null && referralInsuranceUsed !== null
     ? Math.max(0, latestReferralLetter.insuranceCapAmount - referralInsuranceUsed)
@@ -359,7 +413,10 @@ export const TreatmentsPage: React.FC = () => {
   // Save treatment record
   const handleSaveTreatment = (capOverrunConfirmed = false) => {
     if (treatmentSubmitLock.current) return;
-    if (activePatientTreatmentLoading) { alert('سوابق درمان پرونده هنوز در حال دریافت است؛ پس از تکمیل بارگذاری ثبت را انجام دهید.'); return; }
+    if (activePatientTreatmentLoading || patientTreatmentOverviewLoading) {
+      alert('خلاصه سوابق درمان پرونده هنوز در حال دریافت است؛ پس از تکمیل دریافت ثبت را انجام دهید.');
+      return;
+    }
     if (!isCurrentWorkDayOpen) { alert('روز کاری بسته است. وضعیت روز کاری را از نوار پایین بررسی کنید.'); return; }
     if (!hasPermission(currentUser, 'create_treatments')) { alert('حساب کاربری شما مجوز ثبت درمان ندارد. با مدیر مطب تماس بگیرید.'); return; }
     if (!activePatient) {
@@ -513,9 +570,13 @@ export const TreatmentsPage: React.FC = () => {
     );
     setActivePatientTreatmentRows(previous =>
       activePatient && activePatient.fileNumber === createdTreatment.fileNumber
-        ? [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)]
+        ? [createdTreatment, ...previous.filter(item => item.id !== createdTreatment.id)].slice(0, patientTreatmentPageSize)
         : previous
     );
+    if (activePatient && activePatient.fileNumber === createdTreatment.fileNumber) {
+      setActivePatientTreatmentPage(1);
+      setActivePatientTreatmentRefresh(value => value + 1);
+    }
     alert(isFreeByZeroFranchise
       ? 'فرانشیز این خدمت صفر انتخاب شد؛ خدمت به‌صورت آزاد ثبت شد، مبلغ آن از بیمار محاسبه می‌شود و در فهرست خدمات ارسالی به بیمه نمایش داده نخواهد شد.'
       : isInsuranceOnly
@@ -534,7 +595,7 @@ export const TreatmentsPage: React.FC = () => {
   // Get teeth with treatments for this patient
   const patientTreatments = (activePatient ? activePatientTreatmentRows : latestClinicTreatments)
     .filter((treatment) => treatment.serviceRole !== 'insurance_claim');
-  const teethHistory = patientTreatments.map((t) => t.toothNumber);
+  const teethHistory = activePatient ? patientTreatmentToothNumbers : patientTreatments.map((t) => t.toothNumber);
   const visibleTreatmentHistory = patientTreatments;
 
   return (
@@ -1161,6 +1222,25 @@ export const TreatmentsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {activePatient && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#30323E] pt-3 text-xs">
+            <span className="text-[#85869A]">
+              {toPersianDigits(activePatientTreatmentRows.length)} مورد از {toPersianDigits(activePatientTreatmentTotal)} درمان · صفحه {toPersianDigits(activePatientTreatmentPage)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button"
+                disabled={activePatientTreatmentPage <= 1 || activePatientTreatmentLoading}
+                onClick={() => setActivePatientTreatmentPage(page => Math.max(1, page - 1))}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">صفحه قبل</button>
+              <button type="button"
+                disabled={!activePatientTreatmentHasMore || activePatientTreatmentLoading}
+                onClick={() => setActivePatientTreatmentPage(page => page + 1)}
+                className="rounded-lg bg-[#343644] px-3 py-2 text-[#D2D3DE] disabled:opacity-40">
+                {activePatientTreatmentLoading ? 'در حال دریافت...' : 'صفحه بعد'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
