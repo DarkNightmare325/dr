@@ -161,6 +161,14 @@ interface ClinicContextType {
   payments: PaymentRecord[];
   getLatestPayments: () => Promise<PaymentRecord[]>;
   getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+  getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }>;
   queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getPatientPayments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ records: PaymentRecord[]; total: number; hasMore: boolean }>;
   getClaimTreatments: (claimIds: string[]) => Promise<TreatmentRecord[]>;
@@ -285,6 +293,14 @@ declare global {
       getLatestTreatments: () => Promise<string>;
       getLatestPayments: () => Promise<string>;
       getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
+      getDashboardFinancialSummary: (request: { todayJalali: string; monthStart: string; monthEnd: string }) => Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }>;
       queryTreatments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; doctorId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryPayments: (options?: { fileNumber?: number; dateStart?: string; dateEnd?: string; discountEmployeeId?: string; discountDoctorId?: string; discountCategory?: string; installmentPaymentKind?: string; installmentPlanId?: string; installmentId?: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getPatientTreatments: (fileNumber: number, options?: { limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -4092,6 +4108,55 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [payments]);
 
+  const getDashboardFinancialSummary = useCallback(async (
+    request: { todayJalali: string; monthStart: string; monthEnd: string },
+  ): Promise<{
+    todayIncome: number;
+    todayDebt: number;
+    monthIncomeTotal: number;
+    monthExpenseTotal: number;
+    monthNetTotal: number;
+    monthPeriodFinancials: Array<{ startDay: number; endDay: number; income: number; expense: number }>;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getDashboardFinancialSummary) {
+      return window.clinicStorage.getDashboardFinancialSummary(request);
+    }
+    const normalize = (value: string) => normalizeJalaliDateKey(value);
+    const todayKey = normalize(request.todayJalali);
+    const inRange = (dateValue: string, startDay: number, endDay: number) => {
+      const key = normalize(dateValue);
+      const prefix = normalize(request.monthStart).slice(0, 8);
+      const day = Number(key.slice(8, 10));
+      return key.startsWith(prefix) && day >= startDay && day <= endDay;
+    };
+    const todayIncome = payments.filter(payment => normalize(payment.dateJalali) === todayKey)
+      .reduce((sum, payment) => sum + payment.netAmount, 0) +
+      insuranceReceipts.filter(receipt => normalize(receipt.dateJalali) === todayKey)
+        .reduce((sum, receipt) => sum + receipt.amount, 0);
+    const todayDebt = patients.filter(patient => patient.isActive && patient.balance > 0)
+      .reduce((sum, patient) => sum + patient.balance, 0);
+    const monthPeriodFinancials = [[1, 7], [8, 14], [15, 21], [22, 31]].map(([startDay, endDay]) => ({
+      startDay,
+      endDay,
+      income: payments.filter(payment => inRange(payment.dateJalali, startDay, endDay))
+        .reduce((sum, payment) => sum + payment.netAmount, 0) +
+        insuranceReceipts.filter(receipt => inRange(receipt.dateJalali, startDay, endDay))
+          .reduce((sum, receipt) => sum + receipt.amount, 0),
+      expense: expenses.filter(expense => inRange(expense.dateJalali, startDay, endDay))
+        .reduce((sum, expense) => sum + expense.amount, 0),
+    }));
+    const monthIncomeTotal = monthPeriodFinancials.reduce((sum, period) => sum + period.income, 0);
+    const monthExpenseTotal = monthPeriodFinancials.reduce((sum, period) => sum + period.expense, 0);
+    return {
+      todayIncome,
+      todayDebt,
+      monthIncomeTotal,
+      monthExpenseTotal,
+      monthNetTotal: monthIncomeTotal - monthExpenseTotal,
+      monthPeriodFinancials,
+    };
+  }, [payments, insuranceReceipts, expenses, patients]);
+
   const getLatestPayments = useCallback(async (): Promise<PaymentRecord[]> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getLatestPayments) {
       const serialized = await window.clinicStorage.getLatestPayments();
@@ -4376,6 +4441,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
         getLatestPayments,
         getPaymentSummary,
+        getDashboardFinancialSummary,
         queryPayments,
         getPatientPayments,
         getClaimTreatments,
