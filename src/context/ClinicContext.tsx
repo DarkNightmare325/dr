@@ -145,7 +145,7 @@ interface ClinicContextType {
   // Appointments (Section 4.4, 14.3, 14.5)
   appointments: Appointment[];
   queryAppointments: (request: {
-    dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number;
+    dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number;
   }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
   getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
   addAppointment: (apt: Omit<Appointment, 'id' | 'createdAtJalali' | 'createdBy'>) => { success: boolean; conflictMessage?: string; appointment?: Appointment };
@@ -335,7 +335,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       queryAppointments: (request: {
-        dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number;
+        dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number;
       }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       getAppointmentCountsByDate: (request: { dateStart: string; dateEnd: string }) => Promise<Array<{ dateJalali: string; count: number }>>;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
@@ -1587,7 +1587,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
 
   const queryAppointments = useCallback(async (
-    request: { dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; limit?: number; offset?: number },
+    request: { dateStart: string; dateEnd: string; fileNumber?: number; doctorId?: string; excludeNonActionable?: boolean; limit?: number; offset?: number },
   ): Promise<{ records: Appointment[]; total: number; hasMore: boolean }> => {
     if (isPackagedDesktopRuntime() && window.clinicStorage?.queryAppointments) {
       const page = await window.clinicStorage.queryAppointments(request);
@@ -1601,7 +1601,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       normalizeJalaliDateKey(item.dateJalali) >= start &&
       normalizeJalaliDateKey(item.dateJalali) <= end &&
       (request.fileNumber === undefined || item.fileNumber === request.fileNumber) &&
-      (!request.doctorId || item.doctorId === request.doctorId)
+      (!request.doctorId || item.doctorId === request.doctorId) &&
+      (request.excludeNonActionable !== true || (item.status !== 'cancelled' && item.status !== 'done'))
     );
     selected = selected.sort((left, right) =>
       normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali)) ||
