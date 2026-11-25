@@ -700,6 +700,12 @@ test('appointment date counts and SQL pages respect month, doctor, patient and c
     dateStart: '1405/08/01', dateEnd: '1405/08/31',
     fileNumber: 1, doctorId: 'doc-a', limit: 10, offset: 0,
   });
+  const future = f.store.getAppointmentsByFilter({
+    dateStart: '1405/08/01', dateEnd: '1405/08/31',
+    fileNumber: 1, doctorId: 'doc-a', excludeNonActionable: true, limit: 10, offset: 0,
+  });
+  assert.deepEqual(future.rows.map(row => row.id), ['a-1']);
+  assert.equal(future.total, 1);
   assert.deepEqual(page.rows.map(row => row.id), ['a-1']);
   assert.equal(page.total, 1);
   assert.equal(page.hasMore, false);
