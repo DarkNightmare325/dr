@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, Bell, User as UserIcon, LogOut, ShieldCheck, ChevronDown, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 import { hasPermission } from '../../utils/authorization';
+import type { Appointment } from '../../types';
 import { toPersianDigits, toEnglishDigits, getCurrentJalaliDate, formatRial } from '../../utils/jalali';
 
 interface HeaderProps {
@@ -14,9 +15,10 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
-  const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, setActiveModule, updateOwnToothNumberDisplay } = useClinic();
+  const { clinicIdentity, currentUser, logout, workDay, inventory, appointments, installmentPlans, queryAppointments, setActiveModule, updateOwnToothNumberDisplay } = useClinic();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [todayAppointmentRows, setTodayAppointmentRows] = useState<Appointment[]>([]);
 
   // Real-time clock formatted nicely in Persian
   const [currentTime, setCurrentTime] = useState('');
@@ -37,11 +39,34 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     return () => clearInterval(interval);
   }, []);
 
-  // Build operational notifications from live clinic records.
-  const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
+  // Load only today's appointment rows; the encrypted database remains the source of truth.
   const todayKey = toEnglishDigits(getCurrentJalaliDate());
-  const todaysAppointments = appointments
-    .filter((item) => toEnglishDigits(item.dateJalali) === todayKey && item.status !== 'cancelled' && item.status !== 'done')
+  useEffect(() => {
+    let active = true;
+    queryAppointments({
+      dateStart: todayKey,
+      dateEnd: todayKey,
+      excludeNonActionable: true,
+      limit: 100,
+      offset: 0,
+    }).then(page => {
+      if (active) setTodayAppointmentRows(page.records);
+    }).catch(error => {
+      console.error('Could not load today's header appointments:', error);
+      if (active) setTodayAppointmentRows([]);
+    });
+    return () => { active = false; };
+  }, [todayKey, queryAppointments]);
+
+  // Keep newly-created/edited local rows visible while the DB query is refreshing.
+  const lowStockItems = inventory.filter((i) => i.status === 'low' || i.status === 'depleted');
+  const localTodayAppointments = appointments.filter(item =>
+    toEnglishDigits(item.dateJalali) === todayKey && item.status !== 'cancelled' && item.status !== 'done'
+  );
+  const todaysAppointments = [...new Map(
+    [...todayAppointmentRows, ...localTodayAppointments].map(item => [item.id, item])
+  ).values()]
+    .filter(item => item.status !== 'cancelled' && item.status !== 'done')
     .sort((a, b) => toEnglishDigits(a.time).localeCompare(toEnglishDigits(b.time)));
   const overdueInstallments = installmentPlans.flatMap((plan) => plan.status === 'active'
     ? plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount && toEnglishDigits(item.dueDateJalali) < todayKey)
