@@ -687,6 +687,14 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [activePatient, setActivePatient] = useState<Patient | null>(null);
   const [activeReferralLetterId, setActiveReferralLetterId] = useState<string | null>(null);
 
+  const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
+    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
+      return window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+    }
+    return patients.find(patient => patient.fileNumber === fileNumber) || null;
+  }, [patients]);
+
   // Appointments
   const [appointments, setAppointments] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
 
@@ -855,7 +863,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const organizationInstallmentDues = (() => {
     const rows = installmentPlans.flatMap((plan) => {
       if (plan.status === 'voided') return [];
-      const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+      const patient = getPatientByFileNumber(plan.fileNumber);
       if (!patient?.organizationName?.trim()) return [];
       return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
         organizationName: patient.organizationName!.trim(),
@@ -1470,13 +1478,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { found: false, error: res.error || 'پرونده‌ای یافت نشد.' };
   };
 
-  const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
-    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
-    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
-      return window.clinicStorage.getPatientByFileNumberSync(fileNumber);
-    }
-    return patients.find(patient => patient.fileNumber === fileNumber) || null;
-  }, [patients]);
+
 
   const queryPatients = useCallback(async (
     options: { query?: string; limit?: number; offset?: number; includeInactive?: boolean } = {},
@@ -1802,7 +1804,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: false, conflictMessage: 'نوبت جدید ابتدا با وضعیت «ثبت شده» ایجاد می‌شود؛ سپس وضعیت را از جدول نوبت‌ها تغییر دهید.' };
     }
     const doctor = staffList.find((member) => member.id === candidate.doctorId && member.role === 'doctor' && member.status === 'active');
-    const patient = candidate.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === candidate.fileNumber && item.isActive);
+    const patient = candidate.fileNumber === undefined ? undefined : getPatientByFileNumber(candidate.fileNumber);
     if (validationError || !doctor || !candidate.patientName.trim() ||
         (candidate.fileNumber !== undefined && (!Number.isSafeInteger(candidate.fileNumber) || !patient)) ||
         (candidate.amount !== undefined && (!Number.isSafeInteger(candidate.amount) || candidate.amount < 0))) {
@@ -1871,7 +1873,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     const validationError = validateAppointmentSlot(normalizedAppointment);
     const doctor = staffList.find((member) => member.id === normalizedAppointment.doctorId && member.role === 'doctor' && member.status === 'active');
-    const patient = normalizedAppointment.fileNumber === undefined ? undefined : patients.find((item) => item.fileNumber === normalizedAppointment.fileNumber && item.isActive);
+    const patient = normalizedAppointment.fileNumber === undefined ? undefined : getPatientByFileNumber(normalizedAppointment.fileNumber);
     if (validationError || !doctor || !normalizedAppointment.patientName.trim() ||
         (normalizedAppointment.fileNumber !== undefined && (!Number.isSafeInteger(normalizedAppointment.fileNumber) || !patient)) ||
         (normalizedAppointment.amount !== undefined && (!Number.isSafeInteger(normalizedAppointment.amount) || normalizedAppointment.amount < 0)) ||
@@ -1944,7 +1946,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'روز کاری بسته است؛ ثبت درمان جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === tData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(tData.fileNumber);
     const performingDoctor = staffList.find((member) =>
       member.id === tData.doctorId && member.role === 'doctor' && member.status === 'active'
     );
@@ -2161,7 +2163,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>): boolean => {
     const existing = findActivityRecord<TreatmentRecord>('treatments', treatmentId);
     if (!existing || existing.serviceRole === 'insurance_claim') return false;
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
 
     const changed = Object.keys(updates).filter((key) =>
@@ -2264,7 +2266,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('ثبت درمان', 'رد حذف درمان', 'حذف درمان بیمه‌ای فقط برای مدیر و پیش از اتصال به سند مطالبه مجاز است.', treatmentId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
     const canViewTreatmentFinancials = hasPermission(currentUser, 'view_financial_balance');
     if (canViewTreatmentFinancials && !Number.isSafeInteger(patient.balance - existing.netPayable)) return false;
@@ -2297,7 +2299,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'روز کاری بسته است؛ ثبت دریافت جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === pData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(pData.fileNumber);
     if (!patient) {
       logAuditEvent('پرداخت', 'رد ثبت پرداخت', 'پرونده فعال بیمار برای این دریافت پیدا نشد.', undefined, 'failure');
       return null;
@@ -2400,7 +2402,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('پرداخت', 'رد ویرایش رسید', 'رسید مرتبط با اقساط یا رسید خارج از محدوده مجاز قابل ویرایش نیست.', paymentId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (!patient) return false;
     const updated: PaymentRecord = { ...existing, ...updates };
     const previousDeduction = existing.isFullDiscountZeroReceipt
@@ -2453,7 +2455,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
 
-    const patient = patients.find((item) => item.fileNumber === existing.fileNumber);
+    const patient = getPatientByFileNumber(existing.fileNumber);
     if (isInstallmentReceipt) {
       const amount = existing.netAmount;
       const plan = installmentPlans.find((item) => item.id === existing.installmentPlanId && item.fileNumber === existing.fileNumber);
@@ -2516,7 +2518,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح جدید مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(planData.fileNumber);
     const validationError = validateInstallmentPlanAmounts(planData);
     if (!patient || validationError) {
       logAuditEvent('اقساط', 'رد ایجاد طرح نامعتبر', validationError || 'پرونده فعال بیمار پیدا نشد.', undefined, 'failure');
@@ -2555,7 +2557,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد ایجاد طرح اقساط', 'روز کاری بسته است؛ ثبت طرح و پیش‌پرداخت مجاز نیست.', undefined, 'failure');
       return null;
     }
-    const patient = patients.find((item) => item.fileNumber === planData.fileNumber && item.isActive);
+    const patient = getPatientByFileNumber(planData.fileNumber);
     const planError = validateInstallmentPlanAmounts(planData);
     // A valid advance payment may exceed today's patient debt; only the installment plan total caps its down payment.
     const downpaymentError = patient
@@ -2745,7 +2747,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('اقساط', 'رد لغو طرح اقساط', 'طرح پیدا نشد یا قبلاً بسته شده است.', `طرح ${planId}`, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === plan.fileNumber);
+    const patient = getPatientByFileNumber(plan.fileNumber);
     const installmentsAreValid = plan.installments.every((item) =>
       Number.isSafeInteger(item.amount) && item.amount >= 0 &&
       Number.isSafeInteger(item.paidAmount) && item.paidAmount >= 0 && item.paidAmount <= item.amount
@@ -2986,7 +2988,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const nextPatientCharge = claim.isInsuranceOnly ? 0 : (claim.decisionAppliedToPatient ? rejectedAmount : 0);
     const balanceDelta = nextPatientCharge - previousPatientCharge;
     if (balanceDelta !== 0) {
-      const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+      const patient = getPatientByFileNumber(claim.fileNumber);
       if (!patient || !Number.isSafeInteger(patient.balance + balanceDelta)) return false;
       setPatients((prev) => prev.map((item) => item.id === patient.id ? { ...item, balance: item.balance + balanceDelta } : item));
       setActivePatient((prev) => prev?.id === patient.id ? { ...prev, balance: prev.balance + balanceDelta } : prev);
@@ -3019,7 +3021,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد تصمیم ناسازگار با وصول', 'وصول ثبت‌شده از مطالبات بیمه پس از این تصمیم بیشتر می‌شود؛ ابتدا نتیجه رسیدگی را اصلاح کنید.', claimId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const patient = getPatientByFileNumber(claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? claim.rejectedAmount : 0;
     const balanceDelta = nextPatientCharge - previousPatientCharge;
@@ -3093,7 +3095,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       logAuditEvent('بیمه و تعرفه', 'رد ثبت تکراری نتیجه بیمه', 'درخواست یکسان نتیجه رسیدگی در فاصله کوتاه دوباره ارسال شد.', claimId, 'failure');
       return false;
     }
-    const patient = patients.find((item) => item.fileNumber === claim.fileNumber);
+    const patient = getPatientByFileNumber(claim.fileNumber);
     const previousPatientCharge = claim.decisionAppliedToPatient ? claim.rejectedAmount : 0;
     const nextPatientCharge = effectiveDecision === 'transfer_to_patient' ? rejectedAmount : 0;
     const balanceDelta = reviewChanged ? nextPatientCharge - previousPatientCharge : 0;
