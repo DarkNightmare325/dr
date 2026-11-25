@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -880,6 +880,33 @@ test('dashboard financial summary aggregates monthly periods and active patient 
   ).todayDebt, 0);
 });
 
+
+test('patient directory search and pagination use normalized indexed columns', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [
+      { ...patient('p-1', 1, '0012345678'), firstName: 'علی', lastName: 'رضایی', mobile: '۰۹۱۲۱۲۳۴۵۶۷', phone: '۰۲۱۱۲۳۴۵۶۷۸' },
+      { ...patient('p-2', 2, '0023456789'), firstName: 'علی', lastName: 'محمدی', mobile: '09125556666', phone: '02176543210' },
+      { ...patient('p-3', 3, '0034567890'), firstName: 'مریم', lastName: 'کاظمی', mobile: '09127778888', phone: '' },
+    ],
+  });
+
+  assert.deepEqual(f.store.getPatientsByFilter({ query: 'علی', limit: 1, offset: 0 }).rows.map(row => row.id), ['p-1']);
+  assert.equal(f.store.getPatientsByFilter({ query: 'علی', limit: 1, offset: 0 }).total, 2);
+  assert.deepEqual(f.store.getPatientsByFilter({ query: 'علی', limit: 1, offset: 1 }).rows.map(row => row.id), ['p-2']);
+  assert.deepEqual(f.store.getPatientsByFilter({ query: '0912', limit: 10 }).rows.map(row => row.id), ['p-1', 'p-2', 'p-3']);
+  assert.deepEqual(f.store.getPatientsByFilter({ query: '۰۲۱۱۲', limit: 10 }).rows.map(row => row.id), ['p-1']);
+  assert.deepEqual(f.store.getPatientsByFilter({ query: '0023456789', limit: 10 }).rows.map(row => row.id), ['p-2']);
+  assert.deepEqual(f.store.getPatientsByFilter({ query: '2', limit: 10 }).rows.map(row => row.id), ['p-2']);
+  assert.deepEqual(f.store.getPatientsByFilter({ limit: 2, offset: 1 }).rows.map(row => row.id), ['p-2', 'p-3']);
+
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  for (const name of [
+    'idx_patients_first_name_search', 'idx_patients_last_name_search', 'idx_patients_full_name_search',
+    'idx_patients_mobile_search', 'idx_patients_phone_search',
+  ]) assert.ok(indexes.includes(name));
+});
 
 test('patient treatment overview returns distinct teeth and referral-scoped insurance usage without loading the patient ledger', (t) => {
   const f = fixture();
