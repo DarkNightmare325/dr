@@ -128,6 +128,14 @@ contextBridge.exposeInMainWorld('clinicStorage', {
     if (!result || !result.ok || typeof result.value !== 'string') throw new Error(result?.error || 'دریافت فهرست پرداخت‌ها ناموفق بود.');
     return { value: result.value, total: Number.isSafeInteger(result.total) ? result.total : 0, hasMore: result.hasMore === true };
   },
+  queryPatients: async (options = {}) => {
+    const result = await ipcRenderer.invoke('clinic-patients:query', options);
+    if (!result || !result.ok || typeof result.value !== 'string' ||
+        !Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error(result?.error || 'دریافت صفحه فهرست بیماران ناموفق بود.');
+    }
+    return { value: result.value, total: result.total, hasMore: result.hasMore === true };
+  },
   getPatientTreatmentOverview: async (request) => {
     const result = await ipcRenderer.invoke('clinic-patient:get-treatment-overview', request);
     if (!result || !result.ok || !result.value || !Array.isArray(result.value.toothNumbers) ||
