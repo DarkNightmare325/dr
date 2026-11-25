@@ -1157,7 +1157,8 @@ class ClinicSqliteStore {
       ].join(' ')
     ).all(...starts.flatMap((date, index) => [date, ends[index]]));
 
-    return rows.map(row => {
+    const grouped = new Map();
+    for (const row of rows) {
       const month = typeof row.month_raw === 'string' ? digits(row.month_raw).replace(/-/g, '/').slice(0, 7) : '';
       if (typeof row.employee_id !== 'string' || !row.employee_id.trim() ||
           !/^\d{4}\/(0[1-9]|1[0-2])$/.test(month) ||
@@ -1166,14 +1167,21 @@ class ClinicSqliteStore {
           !Number.isSafeInteger(row.salary_deduction_total) || row.salary_deduction_total < 0) {
         throw new Error('خلاصه کسورات حقوق کارکنان از محدوده عددی امن خارج شده است.');
       }
-      return {
-        employeeId: row.employee_id,
-        month,
-        recordCount: row.record_count,
-        discountTotal: row.discount_total,
-        salaryDeductionTotal: row.salary_deduction_total,
+      const key = row.employee_id + ':' + month;
+      const current = grouped.get(key) || {
+        employeeId: row.employee_id, month, recordCount: 0, discountTotal: 0, salaryDeductionTotal: 0,
       };
-    });
+      current.recordCount += row.record_count;
+      current.discountTotal += row.discount_total;
+      current.salaryDeductionTotal += row.salary_deduction_total;
+      if (![current.recordCount, current.discountTotal, current.salaryDeductionTotal].every(Number.isSafeInteger)) {
+        throw new Error('خلاصه کسورات حقوق کارکنان از محدوده عددی امن خارج شده است.');
+      }
+      grouped.set(key, current);
+    }
+    return [...grouped.values()].sort((left, right) =>
+      left.employeeId.localeCompare(right.employeeId) || left.month.localeCompare(right.month)
+    );
   }
 
   getClinicRecord(key, id) {
