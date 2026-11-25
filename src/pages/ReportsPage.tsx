@@ -35,6 +35,7 @@ export const ReportsPage: React.FC = () => {
     appointments,
     queryTreatments,
     queryPayments,
+    getReportRangeSummary,
     expenses,
     staffList,
     patients,
@@ -67,6 +68,11 @@ export const ReportsPage: React.FC = () => {
 
   const [reportTreatments, setReportTreatments] = useState<import('../types').TreatmentRecord[]>([]);
   const [reportPayments, setReportPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [rangeSummary, setRangeSummary] = useState({
+    appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+    treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+    paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+  });
   const [activityLoading, setActivityLoading] = useState(false);
 
   useEffect(() => {
@@ -95,36 +101,46 @@ export const ReportsPage: React.FC = () => {
       const shouldLoadDaily = selectedReportType === 'daily' && isValidJalaliDate(reportDate);
       const shouldLoadDoctor = selectedReportType === 'doctor' && Boolean(selectedDoctorId);
       const shouldLoadRange = selectedReportType === 'range' && validRange;
-      const [treatmentRows, paymentRows] = await Promise.all([
+      const [treatmentRows, paymentRows, rangeSummaryValue] = await Promise.all([
         shouldLoadDaily
           ? collectAllPages(offset => queryTreatments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
           : shouldLoadDoctor
             ? collectAllPages(offset => queryTreatments({ dateStart: monthlyStart, dateEnd: monthlyEnd, doctorId: selectedDoctorId, limit: 200, offset }))
-            : shouldLoadRange
-              ? collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
-              : Promise.resolve([]),
+            : Promise.resolve([]),
         shouldLoadDaily
           ? collectAllPages(offset => queryPayments({ dateStart: reportDate, dateEnd: reportDate, limit: 200, offset }))
           : shouldLoadDoctor
             ? collectAllPages(offset => queryPayments({ dateStart: monthlyStart, dateEnd: monthlyEnd, discountDoctorId: selectedDoctorId, limit: 200, offset }))
-            : shouldLoadRange
-              ? collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset }))
-              : Promise.resolve([]),
+            : Promise.resolve([]),
+        shouldLoadRange
+          ? getReportRangeSummary({ rangeStart, rangeEnd })
+          : Promise.resolve(null),
       ]);
       if (!active) return;
       setReportTreatments([...new Map(treatmentRows.map(row => [row.id, row])).values()]);
       setReportPayments([...new Map(paymentRows.map(row => [row.id, row])).values()]);
+      if (rangeSummaryValue) setRangeSummary(rangeSummaryValue);
+      else setRangeSummary({
+        appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+        treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+        paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+      });
     })().catch(error => {
       console.error('Could not load report activity for the selected period:', error);
       if (active) {
         setReportTreatments([]);
         setReportPayments([]);
+        setRangeSummary({
+          appointmentCount: 0, treatmentCount: 0, paymentCount: 0, insuranceReceiptCount: 0,
+          treatmentGross: 0, treatmentPatientShare: 0, treatmentInsuranceShare: 0, treatmentDiscount: 0,
+          paymentDiscount: 0, paymentCash: 0, paymentCard: 0, insuranceReceived: 0, expensesTotal: 0,
+        });
       }
     }).finally(() => {
       if (active) setActivityLoading(false);
     });
     return () => { active = false; };
-  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments]);
+  }, [selectedReportType, rangeStart, rangeEnd, reportDate, selectedMonth, selectedDoctorId, queryTreatments, queryPayments, getReportRangeSummary]);
 ;
 
   // Reports are a composition of separately authorized data sources. The
@@ -176,14 +192,14 @@ export const ReportsPage: React.FC = () => {
   const rangeExpenses = expenses.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeInsuranceReceipts = insuranceReceipts.filter((item) => isWithinReportRange(item.dateJalali));
   const rangeTotals = {
-    gross: rangeTreatments.reduce((sum, item) => sum + item.grossAmount, 0),
-    patientShare: rangeTreatments.reduce((sum, item) => sum + item.netPayable, 0),
-    insuranceShare: rangeTreatments.reduce((sum, item) => sum + item.insuranceShare, 0),
-    discounts: sumAppliedDiscounts(rangeTreatments, rangePayments) ?? 0,
-    cash: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cashAmount || 0), 0),
-    card: rangePayments.filter((item) => !item.isFullDiscountZeroReceipt && item.netAmount > 0).reduce((sum, item) => sum + (item.cardAmount || 0), 0),
-    insuranceReceived: rangeInsuranceReceipts.reduce((sum, item) => sum + item.amount, 0),
-    expenses: rangeExpenses.reduce((sum, item) => sum + item.amount, 0),
+    gross: rangeSummary.treatmentGross,
+    patientShare: rangeSummary.treatmentPatientShare,
+    insuranceShare: rangeSummary.treatmentInsuranceShare,
+    discounts: rangeSummary.treatmentDiscount + rangeSummary.paymentDiscount,
+    cash: rangeSummary.paymentCash,
+    card: rangeSummary.paymentCard,
+    insuranceReceived: rangeSummary.insuranceReceived,
+    expenses: rangeSummary.expensesTotal,
   };
 
   // Daily Totals (Section 14.14 Table 6)
@@ -230,7 +246,7 @@ export const ReportsPage: React.FC = () => {
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const handleExportReport = () => {
+  const handleExportReport = async () => {
     const headers = ['نوع', 'تاریخ', 'شماره پرونده', 'نام بیمار', 'شرح', 'مبلغ کل (ریال)', 'سهم بیمه (ریال)', 'سهم بیمار/دریافت (ریال)'];
     const rows: unknown[][] = [];
     const addTreatmentRows = (records: typeof reportTreatments) => records.filter(t => t.serviceRole !== 'insurance_claim').forEach(t => rows.push([
@@ -280,12 +296,32 @@ export const ReportsPage: React.FC = () => {
           claim.serviceName + ' · ' + claim.status, claim.claimedAmount, claim.expectedInsuranceAmount ?? claim.claimedAmount, '',
         ]));
         break;
-      case 'range':
+      case 'range': {
+        const collectAllPages = async <T,>(
+          fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
+        ): Promise<T[]> => {
+          const records: T[] = [];
+          let offset = 0;
+          let hasMore = true;
+          while (hasMore) {
+            const page = await fetchPage(offset);
+            records.push(...page.records);
+            offset += page.records.length;
+            hasMore = page.hasMore;
+            if (page.records.length === 0) break;
+          }
+          return records;
+        };
+        const [treatmentRows, paymentRows] = await Promise.all([
+          collectAllPages(offset => queryTreatments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+          collectAllPages(offset => queryPayments({ dateStart: rangeStart, dateEnd: rangeEnd, limit: 200, offset })),
+        ]);
         addAppointmentRows(rangeAppointments);
-        addTreatmentRows(rangeTreatments);
-        addPaymentRows(rangePayments);
+        addTreatmentRows(treatmentRows);
+        addPaymentRows(paymentRows);
         if (canViewExpenses) addExpenseRows(rangeExpenses);
         break;
+      }
       case 'organizations':
         organizationInstallmentDues.forEach(group => group.items.forEach(item => rows.push([
           'قسط سازمان', item.dueDateJalali, item.fileNumber, item.patientName,
@@ -954,10 +990,10 @@ export const ReportsPage: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             {[
-              ['تعداد نوبت‌ها', rangeAppointments.length],
-              ['تعداد خدمات ثبت‌شده', rangeTreatments.length],
-              ['تعداد رسیدها', rangePayments.length],
-              ['تعداد وصولی بیمه', rangeInsuranceReceipts.length],
+              ['تعداد نوبت‌ها', rangeSummary.appointmentCount],
+              ['تعداد خدمات ثبت‌شده', rangeSummary.treatmentCount],
+              ['تعداد رسیدها', rangeSummary.paymentCount],
+              ['تعداد وصولی بیمه', rangeSummary.insuranceReceiptCount],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-[#3D4050] bg-[#242631] p-4">
                 <div className="text-[#85869A]">{label}</div>
