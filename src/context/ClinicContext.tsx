@@ -136,6 +136,7 @@ interface ClinicContextType {
   searchPatient: (query: string) => { found: boolean; patient?: Patient; error?: string };
   searchPatients: (query: string) => { found: boolean; patients: Patient[]; error?: string };
   queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ records: Patient[]; total: number; hasMore: boolean }>;
+  getPatientOrganizationOptions: (limit?: number) => Promise<string[]>;
   getPatientByFileNumber: (fileNumber: number) => Patient | null;
   getPatientById: (id: string) => Patient | null;
   addPatient: (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>) => Patient | null;
@@ -330,6 +331,7 @@ declare global {
     clinicStorage?: {
       getItem: (key: string) => string | null;
       queryPatients: (options?: { query?: string; limit?: number; offset?: number; includeInactive?: boolean }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getPatientOrganizationOptions: (request?: { limit?: number }) => Promise<{ value: string; hasMore: boolean }>;
       getPatientByFileNumberSync: (fileNumber: number) => Patient | null;
       getPatientByIdSync: (id: string) => Patient | null;
       getPatientCreationMetadataSync: (nationalId: string, excludeRecordId?: string | null) => { duplicateNationalId: boolean; nextFileNumber: number };
@@ -1616,6 +1618,23 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const records = selected.slice(offset, offset + limit).map(projectPatientDirectoryRow);
     return { records, total: selected.length, hasMore: offset + records.length < selected.length };
   }, [patients, currentUser]);
+
+  const getPatientOrganizationOptions = useCallback(async (limit = 200): Promise<string[]> => {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      throw new Error('تعداد گزینه‌های سازمان معتبر نیست.');
+    }
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientOrganizationOptions) {
+      const result = await window.clinicStorage.getPatientOrganizationOptions({ limit });
+      const values = parseStoredValue<unknown>(result.value, [], 'patient_organization_options');
+      if (!Array.isArray(values) || values.some(value => typeof value !== 'string')) {
+        throw new Error('فهرست گزینه‌های سازمان معتبر نیست.');
+      }
+      return values;
+    }
+    return [...new Set(patients.map(patient => patient.organizationName?.trim() || '').filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right, 'fa'))
+      .slice(0, limit);
+  }, [patients]);
 
   // Add Patient (Auto sequential fileNumber, unique nationalId)
   const addPatient = (patientData: Omit<Patient, 'id' | 'fileNumber' | 'registrationDateJalali' | 'lastVisitJalali' | 'balance' | 'isActive'>): Patient | null => {
@@ -4970,6 +4989,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         searchPatient,
         searchPatients,
         queryPatients,
+        getPatientOrganizationOptions,
         getPatientByFileNumber,
         getPatientById,
         addPatient,
