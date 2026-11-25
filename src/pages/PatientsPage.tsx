@@ -27,7 +27,7 @@ import { useClinic } from '../context/ClinicContext';
 import { ToothNumberDisplay } from '../components/dental/ToothNumberDisplay';
 import { ReferralCapBreakdown } from '../components/treatments/ReferralCapBreakdown';
 import { canViewPatientAccountBalances as hasPatientBalanceVisibility, hasPermission } from '../utils/authorization';
-import { Patient, TreatmentRecord, PaymentRecord } from '../types';
+import { Patient, TreatmentRecord, PaymentRecord, Appointment } from '../types';
 import { toPersianDigits, toEnglishDigits, formatRial, formatCurrencyWithCommas, getCurrentJalaliDate, maskIranianNationalId, parseRialInput } from '../utils/jalali';
 import { validatePatientNationalId } from '../utils/patientValidation';
 import { isValidJalaliDate } from '../utils/financialValidation';
@@ -48,7 +48,7 @@ export const PatientsPage: React.FC = () => {
     getOptionsFor,
     insurers,
     staffList,
-    appointments,
+    queryAppointments,
     getPatientTreatments,
     getPatientPayments,
     currentUser,
@@ -83,6 +83,12 @@ export const PatientsPage: React.FC = () => {
     setShowAllPatients(true);
   }, [currentUser?.id, currentUser?.role, setActivePatient]);
   const [activeTab, setActiveTab] = useState<'summary' | 'appointments' | 'treatments' | 'payments' | 'edit'>('summary');
+  const [patientAppointmentRows, setPatientAppointmentRows] = useState<Appointment[]>([]);
+  const [patientAppointmentTotal, setPatientAppointmentTotal] = useState(0);
+  const [patientAppointmentHasMore, setPatientAppointmentHasMore] = useState(false);
+  const [patientAppointmentLoading, setPatientAppointmentLoading] = useState(false);
+  const [patientAppointmentPage, setPatientAppointmentPage] = useState(1);
+  const patientAppointmentPageSize = 100;
   const [patientTreatmentRows, setPatientTreatmentRows] = useState<TreatmentRecord[]>([]);
   const [patientPaymentRows, setPatientPaymentRows] = useState<PaymentRecord[]>([]);
   const [patientTreatmentPage, setPatientTreatmentPage] = useState(1);
@@ -100,7 +106,43 @@ export const PatientsPage: React.FC = () => {
   useEffect(() => {
     setPatientTreatmentPage(1);
     setPatientPaymentPage(1);
+    setPatientAppointmentPage(1);
   }, [activePatient?.fileNumber]);
+
+  useEffect(() => {
+    const fileNumber = activePatient?.fileNumber;
+    if (!fileNumber || activeTab !== 'appointments') {
+      setPatientAppointmentRows([]);
+      setPatientAppointmentTotal(0);
+      setPatientAppointmentHasMore(false);
+      setPatientAppointmentLoading(false);
+      return;
+    }
+    let active = true;
+    setPatientAppointmentLoading(true);
+    queryAppointments({
+      dateStart: '1300/01/01',
+      dateEnd: '1499/12/29',
+      fileNumber,
+      limit: patientAppointmentPageSize,
+      offset: (patientAppointmentPage - 1) * patientAppointmentPageSize,
+    }).then(page => {
+      if (!active) return;
+      setPatientAppointmentRows(page.records);
+      setPatientAppointmentTotal(page.total);
+      setPatientAppointmentHasMore(page.hasMore);
+    }).catch(error => {
+      console.error('Could not load patient appointment page:', error);
+      if (active) {
+        setPatientAppointmentRows([]);
+        setPatientAppointmentTotal(0);
+        setPatientAppointmentHasMore(false);
+      }
+    }).finally(() => {
+      if (active) setPatientAppointmentLoading(false);
+    });
+    return () => { active = false; };
+  }, [activePatient?.fileNumber, activeTab, patientAppointmentPage, queryAppointments]);
 
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
@@ -773,7 +815,7 @@ export const PatientsPage: React.FC = () => {
   };
 
   // Filtered relations
-  const patientApts = activePatient ? appointments.filter((a) => a.fileNumber === activePatient.fileNumber) : [];
+  const patientApts = activePatient ? patientAppointmentRows : [];
   const patientTreatments = activePatient ? patientTreatmentRows.filter((t) => t.serviceRole !== 'insurance_claim') : [];
   const patientPayments = activePatient ? patientPaymentRows : [];
 
@@ -1440,7 +1482,7 @@ export const PatientsPage: React.FC = () => {
                 <div><h3 className="text-sm font-bold text-[#F4F3F8]">برنامه مراجعه بیمار</h3><p className="text-[11px] text-[#85869A] mt-1">نوبت‌های آینده در ابتدای فهرست نمایش داده می‌شوند.</p></div>
                 <div className="flex items-center gap-2">
                   {canPrintPatientAppointments && <button type="button" onClick={() => printElement('.patient-appointments-print-surface')} className="no-print rounded-lg border border-[#3D4050] bg-[#2B2D39] px-3 py-2 text-[11px] font-bold text-[#D2D3DE] hover:bg-[#343644]"><Printer size={13} className="inline ml-1" />چاپ نوبت‌ها</button>}
-                  <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{toPersianDigits(patientApts.filter((appointment) => appointment.status !== 'cancelled' && appointment.dateJalali.replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString()) >= getCurrentJalaliDate().replace(/[۰-۹]/g, (digit: string) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString())).length)} نوبت آینده/فعال</span>
+                  <span className="px-3 py-1.5 rounded-lg bg-[#2B2D39] border border-[#3D4050] text-[#59A7F5] text-xs">{patientAppointmentLoading ? 'در حال دریافت...' : toPersianDigits(patientAppointmentTotal)} نوبت ثبت‌شده</span>
                 </div>
               </div>
               <div className="print-surface patient-appointments-print-surface overflow-x-auto"><table className="w-full text-right text-xs">
@@ -1460,9 +1502,16 @@ export const PatientsPage: React.FC = () => {
                       <td className="py-2.5 text-[#F4F3F8]">{a.reason || '—'}</td><td className="py-2.5 text-[#B9B8C8]">{a.followUp || '—'}</td><td className={`py-2.5 font-medium ${statusColors[a.status] || 'text-[#B9B8C8]'}`}>{statusLabels[a.status] || a.status}</td>
                     </tr>;
                   })}
-                  {patientApts.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">نوبتی برای این پرونده ثبت نشده است.</td></tr>}
+                  {patientApts.length === 0 && <tr><td colSpan={6} className="py-6 text-center text-[#85869A]">{patientAppointmentLoading ? 'در حال دریافت نوبت‌ها...' : 'نوبتی برای این پرونده ثبت نشده است.'}</td></tr>}
                 </tbody>
               </table></div>
+              <div className="no-print flex items-center justify-between gap-2 text-[11px] text-[#85869A]">
+                <span>صفحه {toPersianDigits(patientAppointmentPage)} از {toPersianDigits(Math.max(1, Math.ceil(patientAppointmentTotal / patientAppointmentPageSize)))}</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={patientAppointmentPage <= 1 || patientAppointmentLoading} onClick={() => setPatientAppointmentPage(page => Math.max(1, page - 1))} className="rounded-lg border border-[#3D4050] px-3 py-1.5 disabled:opacity-40">قبلی</button>
+                  <button type="button" disabled={!patientAppointmentHasMore || patientAppointmentLoading} onClick={() => setPatientAppointmentPage(page => page + 1)} className="rounded-lg border border-[#3D4050] px-3 py-1.5 disabled:opacity-40">بعدی</button>
+                </div>
+              </div>
             </div>
           )}
 
