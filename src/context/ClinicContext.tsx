@@ -187,6 +187,15 @@ interface ClinicContextType {
   }>;
   queryReportAppointments: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
   queryReportExpenses: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
+  queryInsuranceReceipts: (options?: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
+  getInsuranceClaimAccountingSummary: () => Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }>;
+  getInsuranceReceiptTotalByClaim: (claimId: string) => number | null;
   queryReportInsuranceReceipts: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
@@ -365,6 +374,15 @@ declare global {
       }>;
       queryReportAppointments: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
       queryReportExpenses: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      queryInsuranceReceipts: (request?: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ value: string; total: number; hasMore: boolean }>;
+      getInsuranceClaimAccountingSummary: () => Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }>;
+      getInsuranceReceiptTotalByClaimSync: (claimId: string) => number;
       queryReportInsuranceReceipts: (request: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ value: string; total: number; hasMore: boolean }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
@@ -923,7 +941,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const [tariffs, setTariffs] = useState<TariffItem[]>(() => loadFromStorage<TariffItem[]>('tariffs', []));
   const [claims, setClaims] = useState<InsuranceClaim[]>(() => loadFromStorage<InsuranceClaim[]>('claims', []));
-  const [insuranceReceipts, setInsuranceReceipts] = useState<InsuranceReceiptRecord[]>(() => loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []));
+  const [insuranceReceipts, setInsuranceReceiptState] = useState<InsuranceReceiptRecord[]>(() =>
+    loadFromStorage<InsuranceReceiptRecord[]>('insurance_receipts', []).slice(0, 200)
+  );
+  const setInsuranceReceipts = useCallback<React.Dispatch<React.SetStateAction<InsuranceReceiptRecord[]>>>((update) => {
+    setInsuranceReceiptState(previous => {
+      const next = typeof update === 'function' ? update(previous) : update;
+      return isPackagedDesktopRuntime() ? next.slice(0, 200) : next;
+    });
+  }, []);
 
   // Accounting & Expenses
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => loadFromStorage<ExpenseRecord[]>('expenses', []));
@@ -1014,6 +1040,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Login, password recovery and storage-recovery screens must never write partially loaded records.
   const lastPersistedSnapshot = useRef<Record<string, unknown> | null>(null);
   const pendingPatientChangesRef = useRef<Patient[]>([]);
+  const pendingInsuranceReceiptChangesRef = useRef<InsuranceReceiptRecord[]>([]);
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
@@ -1080,6 +1107,28 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       pendingPatientChangesRef.current = [];
     }
+    const receiptRowsById = new Map<string, InsuranceReceiptRecord>();
+    for (const receipt of pendingInsuranceReceiptChangesRef.current) receiptRowsById.set(receipt.id, receipt);
+    if (Object.prototype.hasOwnProperty.call(changed, 'insurance_receipts')) {
+      const previousReceipts = Array.isArray(previous.insurance_receipts)
+        ? previous.insurance_receipts as InsuranceReceiptRecord[] : [];
+      const previousById = new Map(previousReceipts.map(receipt => [receipt.id, receipt]));
+      for (const receipt of insuranceReceipts) {
+        const before = previousById.get(receipt.id);
+        if (!before) receiptRowsById.set(receipt.id, receipt);
+        else if (JSON.stringify(before) !== JSON.stringify(receipt)) {
+          console.error('Stored insurance receipts are append-only; an existing receipt edit was ignored.');
+        }
+      }
+      delete changed.insurance_receipts;
+    }
+    if (receiptRowsById.size > 0) {
+      if (receiptRowsById.size > 200) {
+        throw new Error('تعداد رسیدهای جدید بیمه در یک تراکنش از سقف مجاز بیشتر است.');
+      }
+      changed.insurance_receipt_changes = { upsert: [...receiptRowsById.values()] };
+      pendingInsuranceReceiptChangesRef.current = [];
+    }
     const transientPlans = transientInstallmentPlansRef.current;
     if (transientPlans) {
       // Do not persist an empty or patient-filtered projection as though it were
@@ -1129,6 +1178,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       Object.prototype.hasOwnProperty.call(changed, key)
     ));
     if (changed.patient_changes) orderedChanges.patient_changes = changed.patient_changes;
+    if (changed.insurance_receipt_changes) orderedChanges.insurance_receipt_changes = changed.insurance_receipt_changes;
+    const outgoingReceiptChanges = changed.insurance_receipt_changes as { upsert: InsuranceReceiptRecord[] } | undefined;
+    const requeueInsuranceReceiptChanges = () => {
+      if (!outgoingReceiptChanges?.upsert.length) return;
+      const merged = new Map<string, InsuranceReceiptRecord>();
+      for (const receipt of outgoingReceiptChanges.upsert) merged.set(receipt.id, receipt);
+      for (const receipt of pendingInsuranceReceiptChangesRef.current) merged.set(receipt.id, receipt);
+      pendingInsuranceReceiptChangesRef.current = [...merged.values()];
+      setInsuranceReceipts(previous => [...previous]);
+    };
     const outgoingPatientChanges = changed.patient_changes as { upsert: Patient[] } | undefined;
     const requeuePatientChanges = () => {
       if (!outgoingPatientChanges?.upsert.length) return;
@@ -1149,6 +1208,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       saveManyToStorage(orderedChanges, success => {
         if (success) return;
         requeuePatientChanges();
+        requeueInsuranceReceiptChanges();
         if (outgoing.appointments.upsert.length) {
           const mergedAppointments = new Map<string, Appointment>();
           for (const appointment of outgoing.appointments.upsert) mergedAppointments.set(appointment.id, appointment);
@@ -1199,7 +1259,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     if (Object.keys(orderedChanges).length) {
       saveManyToStorage(orderedChanges, success => {
-        if (!success) requeuePatientChanges();
+        if (!success) {
+          requeuePatientChanges();
+          requeueInsuranceReceiptChanges();
+        }
       });
     }
   }, [
@@ -3225,7 +3288,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateClaimAmounts = (claimId: string, acceptedAmount: number, rejectedAmount: number): boolean => {
     if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تأیید یا رد مبالغ مطالبه بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const insurerPayableLimit = claim?.expectedInsuranceAmount ?? claim?.claimedAmount ?? 0;
     if (!claim || !Number.isSafeInteger(insurerPayableLimit) || insurerPayableLimit < 0 ||
         !Number.isSafeInteger(claim.acceptedAmount) || claim.acceptedAmount < 0 ||
@@ -3259,7 +3322,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!requireInsuranceActionPermission('approve_insurance', 'بیمه و تعرفه', 'تصمیم درباره کسورات بیمه')) return false;
     const claim = claims.find((item) => item.id === claimId);
     if (!claim) return false;
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const acceptedAndRejected = claim.acceptedAmount + claim.rejectedAmount;
     const insurerPayableLimit = claim.expectedInsuranceAmount ?? claim.claimedAmount;
     const effectiveDecision = claim.isInsuranceOnly ? 'remain_receivable' : decision;
@@ -3327,7 +3390,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         !requireInsuranceActionPermission('receive_insurance_payments', 'بیمه و تعرفه', 'ثبت وصول واقعی از بیمه')) return false;
     if (!reviewChanged && receiptAmount === 0) return false;
 
-    const alreadyReceived = sumSafeIntegerAmounts(insuranceReceipts.filter((item) => item.claimId === claimId).map((item) => item.amount));
+    const alreadyReceived = getInsuranceReceiptTotalByClaim(claimId);
     const insurerDue = acceptedAmount + (effectiveDecision === 'remain_receivable' ? rejectedAmount : 0);
     if (!Number.isSafeInteger(receiptAmount) || receiptAmount < 0 ||
         alreadyReceived === null || !Number.isSafeInteger(alreadyReceived + receiptAmount) ||
@@ -4714,6 +4777,81 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return { records: selected.slice(offset, offset + limit), total: selected.length, hasMore: offset + limit < selected.length };
   }, [expenses, currentUser]);
 
+  const queryInsuranceReceipts = useCallback(async (
+    request: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' } = {},
+  ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.queryInsuranceReceipts) {
+      const page = await window.clinicStorage.queryInsuranceReceipts(request);
+      return {
+        records: parseStoredValue<InsuranceReceiptRecord[]>(page.value, [], 'insurance_receipts_page'),
+        total: page.total,
+        hasMore: page.hasMore,
+      };
+    }
+    if (!canViewInsuranceReceipts(currentUser)) return { records: [], total: 0, hasMore: false };
+    let selected = insuranceReceipts;
+    if (request.claimId) selected = selected.filter(receipt => receipt.claimId === request.claimId);
+    if (request.insurerId) selected = selected.filter(receipt => receipt.insurerId === request.insurerId);
+    if (request.dateStart && request.dateEnd) {
+      selected = selected.filter(receipt =>
+        normalizeJalaliDateKey(receipt.dateJalali) >= normalizeJalaliDateKey(request.dateStart!) &&
+        normalizeJalaliDateKey(receipt.dateJalali) <= normalizeJalaliDateKey(request.dateEnd!));
+    }
+    selected = [...selected].sort((left, right) => {
+      const order = normalizeJalaliDateKey(left.dateJalali).localeCompare(normalizeJalaliDateKey(right.dateJalali));
+      return request.sort === 'desc' ? -order : order;
+    });
+    const offset = Math.max(0, request.offset ?? 0);
+    const limit = Math.min(200, Math.max(1, request.limit ?? 100));
+    const records = selected.slice(offset, offset + limit);
+    return { records, total: selected.length, hasMore: offset + records.length < selected.length };
+  }, [insuranceReceipts, currentUser]);
+
+  const getInsuranceClaimAccountingSummary = useCallback(async (): Promise<{
+    totalReceived: number;
+    totalOutstanding: number;
+    activeOutstanding: number;
+    closedOutstanding: number;
+    receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
+  }> => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInsuranceClaimAccountingSummary) {
+      return window.clinicStorage.getInsuranceClaimAccountingSummary();
+    }
+    const receiptTotalsByClaim = new Map<string, number>();
+    for (const receipt of insuranceReceipts) {
+      const total = (receiptTotalsByClaim.get(receipt.claimId) || 0) + receipt.amount;
+      if (!Number.isSafeInteger(total) || total < 0) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+      receiptTotalsByClaim.set(receipt.claimId, total);
+    }
+    const totalReceived = sumSafeIntegerAmounts(insuranceReceipts.map(receipt => receipt.amount));
+    if (totalReceived === null) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+    let totalOutstanding = 0, activeOutstanding = 0, closedOutstanding = 0;
+    for (const claim of claims) {
+      const outstanding = getClaimInsuranceOutstanding(claim, insuranceReceipts);
+      totalOutstanding += outstanding;
+      if (claim.isClosed) closedOutstanding += outstanding;
+      else activeOutstanding += outstanding;
+    }
+    if (![totalOutstanding, activeOutstanding, closedOutstanding].every(Number.isSafeInteger)) {
+      throw new Error('مجموع مطالبات بیمه از محدوده عددی امن خارج شده است.');
+    }
+    return {
+      totalReceived, totalOutstanding, activeOutstanding, closedOutstanding,
+      receiptTotalsByClaim: [...receiptTotalsByClaim].map(([claimId, received]) => ({ claimId, received })),
+    };
+  }, [claims, insuranceReceipts]);
+
+  const getInsuranceReceiptTotalByClaim = useCallback((claimId: string): number | null => {
+    if (isPackagedDesktopRuntime() && window.clinicStorage?.getInsuranceReceiptTotalByClaimSync) {
+      try { return window.clinicStorage.getInsuranceReceiptTotalByClaimSync(claimId); }
+      catch (error) {
+        console.error('Could not read claim receipt total from SQLite:', error);
+        return null;
+      }
+    }
+    return sumSafeIntegerAmounts(insuranceReceipts.filter(receipt => receipt.claimId === claimId).map(receipt => receipt.amount));
+  }, [insuranceReceipts]);
+
   const queryReportInsuranceReceipts = useCallback(async (
     request: { dateStart: string; dateEnd: string; limit?: number; offset?: number },
   ): Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }> => {
@@ -5170,6 +5308,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         queryPatientReferralsByInsurer,
         queryReportAppointments,
         queryReportExpenses,
+        queryInsuranceReceipts,
+        getInsuranceClaimAccountingSummary,
+        getInsuranceReceiptTotalByClaim,
         queryReportInsuranceReceipts,
         getReportRangeSummary,
         getDashboardFinancialSummary,
