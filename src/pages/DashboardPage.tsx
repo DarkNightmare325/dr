@@ -37,12 +37,8 @@ import {
 export const DashboardPage: React.FC = () => {
   const {
     appointments,
-    queryTreatments,
-    queryPayments,
-    insuranceReceipts,
+    getDashboardFinancialSummary,
     inventory,
-    patients,
-    expenses,
     auditLogs,
     setActiveModule,
     cancelAppointment,
@@ -64,52 +60,46 @@ export const DashboardPage: React.FC = () => {
   const [financialMonth, setFinancialMonth] = useState(todayParts[1]);
   const monthPrefix = String(financialYear) + '/' + String(financialMonth).padStart(2, '0') + '/';
 
-  const [dashboardTreatments, setDashboardTreatments] = useState<import('../types').TreatmentRecord[]>([]);
-  const [dashboardTodayPayments, setDashboardTodayPayments] = useState<import('../types').PaymentRecord[]>([]);
-  const [dashboardMonthPayments, setDashboardMonthPayments] = useState<import('../types').PaymentRecord[]>([]);
+  const [dashboardSummary, setDashboardSummary] = useState({
+    todayIncome: 0,
+    todayDebt: 0,
+    monthIncomeTotal: 0,
+    monthExpenseTotal: 0,
+    monthNetTotal: 0,
+    monthPeriodFinancials: [
+      { startDay: 1, endDay: 7, income: 0, expense: 0 },
+      { startDay: 8, endDay: 14, income: 0, expense: 0 },
+      { startDay: 15, endDay: 21, income: 0, expense: 0 },
+      { startDay: 22, endDay: 31, income: 0, expense: 0 },
+    ],
+  });
 
   useEffect(() => {
     let active = true;
-    const collectPages = async <T,>(
-      fetchPage: (offset: number) => Promise<{ records: T[]; hasMore: boolean }>,
-    ): Promise<T[]> => {
-      const rows: T[] = [];
-      let offset = 0;
-      let hasMore = true;
-      while (hasMore && active) {
-        const page = await fetchPage(offset);
-        rows.push(...page.records);
-        offset += page.records.length;
-        hasMore = page.hasMore;
-        if (page.records.length === 0) break;
-      }
-      return rows;
-    };
-    (async () => {
-      const [treatmentsForToday, paymentsForToday, paymentsForMonth] = await Promise.all([
-        collectPages(offset => queryTreatments({ dateStart: todayKey, dateEnd: todayKey, limit: 200, offset })),
-        collectPages(offset => queryPayments({ dateStart: todayKey, dateEnd: todayKey, limit: 200, offset })),
-        collectPages(offset => queryPayments({
-          dateStart: monthPrefix + '01',
-          dateEnd: monthPrefix + '31',
-          limit: 200,
-          offset,
-        })),
-      ]);
-      if (!active) return;
-      setDashboardTreatments(treatmentsForToday);
-      setDashboardTodayPayments(paymentsForToday);
-      setDashboardMonthPayments(paymentsForMonth);
-    })().catch(error => {
-      console.error('Could not load dashboard activity:', error);
-      if (active) {
-        setDashboardTreatments([]);
-        setDashboardTodayPayments([]);
-        setDashboardMonthPayments([]);
-      }
+    getDashboardFinancialSummary({
+      todayJalali: todayKey,
+      monthStart: monthPrefix + '01',
+      monthEnd: monthPrefix + '31',
+    }).then(summary => {
+      if (active) setDashboardSummary(summary);
+    }).catch(error => {
+      console.error('Could not load dashboard financial summary:', error);
+      if (active) setDashboardSummary({
+        todayIncome: 0,
+        todayDebt: 0,
+        monthIncomeTotal: 0,
+        monthExpenseTotal: 0,
+        monthNetTotal: 0,
+        monthPeriodFinancials: [
+          { startDay: 1, endDay: 7, income: 0, expense: 0 },
+          { startDay: 8, endDay: 14, income: 0, expense: 0 },
+          { startDay: 15, endDay: 21, income: 0, expense: 0 },
+          { startDay: 22, endDay: 31, income: 0, expense: 0 },
+        ],
+      });
     });
     return () => { active = false; };
-  }, [todayKey, monthPrefix, queryTreatments, queryPayments]);
+  }, [todayKey, monthPrefix, getDashboardFinancialSummary]);
 
 
   const appointmentsByDate = appointments.reduce<Record<string, number>>((counts, appointment) => {
@@ -123,39 +113,21 @@ export const DashboardPage: React.FC = () => {
   // Live Tehran-local metrics replace the demo values previously shown here.
   const normalizeDate = (value: string) => value.replace(/[۰-۹]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(digit).toString());
   const todayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === todayKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const todayTreatments = dashboardTreatments.filter((t) => t.serviceRole !== 'insurance_claim' && normalizeDate(t.dateJalali) === todayKey);
-  const todayPayments = dashboardTodayPayments.filter((p) => normalizeDate(p.dateJalali) === todayKey);
-  const todayInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali) === todayKey);
-  const todayIncome = todayPayments.reduce((sum, p) => sum + p.netAmount, 0) + todayInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const todayDebt = patients.filter((p) => p.isActive && p.balance > 0).reduce((sum, p) => sum + p.balance, 0);
+  const todayIncome = dashboardSummary.todayIncome;
+  const todayDebt = dashboardSummary.todayDebt;
   const activeInventory = inventory.filter((item) => item.isActive !== false);
   const lowStockItems = activeInventory.filter((item) => item.status === 'low' || item.status === 'depleted');
   const activeInventoryItems = activeInventory.filter((item) => item.status !== 'depleted').length;
   const selectedDateKey = String(currentYear) + '/' + String(currentMonth).padStart(2, '0') + '/' + String(selectedDay).padStart(2, '0');
   const selectedDayAppointments = appointments.filter((a) => normalizeDate(a.dateJalali) === selectedDateKey).sort((a, b) => normalizeDate(a.time).localeCompare(normalizeDate(b.time)));
-  const monthPayments = dashboardMonthPayments.filter((p) => normalizeDate(p.dateJalali).startsWith(monthPrefix));
-  const monthExpenses = expenses.filter((e) => normalizeDate(e.dateJalali).startsWith(monthPrefix));
-  const monthInsuranceReceipts = insuranceReceipts.filter((receipt) => normalizeDate(receipt.dateJalali).startsWith(monthPrefix));
-  const monthIncomeTotal = monthPayments.reduce((sum, p) => sum + p.netAmount, 0) + monthInsuranceReceipts.reduce((sum, receipt) => sum + receipt.amount, 0);
-  const monthExpenseTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
-  const monthNetTotal = monthIncomeTotal - monthExpenseTotal;
-  const monthPeriodFinancials = Array.from({ length: 4 }, (_, periodIndex) => {
-    const startDay = periodIndex * 7 + 1;
-    // The dashboard uses four reporting periods; period four covers day 22 through month-end.
-    const endDay = periodIndex === 3 ? 31 : startDay + 6;
-    const inPeriod = (date: string) => {
-      const normalized = normalizeDate(date);
-      if (!normalized.startsWith(monthPrefix)) return false;
-      const day = Number(normalized.slice(monthPrefix.length));
-      return day >= startDay && day <= endDay;
-    };
-    return {
-      label: periodIndex === 3 ? 'بازه چهارم (۲۲ تا پایان ماه)' : `بازه ${['اول', 'دوم', 'سوم'][periodIndex]} (${toPersianDigits(startDay)} تا ${toPersianDigits(endDay)})`,
-      income: monthPayments.filter((payment) => inPeriod(payment.dateJalali)).reduce((sum, payment) => sum + payment.netAmount, 0) +
-        monthInsuranceReceipts.filter((receipt) => inPeriod(receipt.dateJalali)).reduce((sum, receipt) => sum + receipt.amount, 0),
-      expense: monthExpenses.filter((item) => inPeriod(item.dateJalali)).reduce((sum, item) => sum + item.amount, 0),
-    };
-  });
+  const monthIncomeTotal = dashboardSummary.monthIncomeTotal;
+  const monthExpenseTotal = dashboardSummary.monthExpenseTotal;
+  const monthNetTotal = dashboardSummary.monthNetTotal;
+  const monthPeriodFinancials = dashboardSummary.monthPeriodFinancials.map((period, periodIndex) => ({
+    ...period,
+    label: periodIndex === 3 ? 'بازه چهارم (۲۲ تا پایان ماه)' :
+      `بازه ${['اول', 'دوم', 'سوم'][periodIndex]} (${toPersianDigits(period.startDay)} تا ${toPersianDigits(period.endDay)})`,
+  }));
   const periodMaxValue = Math.max(1, ...monthPeriodFinancials.flatMap((period) => [period.income, period.expense]));
 
   // Next/prev month
