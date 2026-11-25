@@ -1175,7 +1175,7 @@ ipcMain.handle('clinic-reports:query-debtors', (event, request = {}) => {
     const permissions = new Set(session.permissions || []);
     const manager = session.role === 'manager';
     const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
-    if ((!manager && (!permissions.has('view_reports') || !permissions.has('view_financial_balance'))) ||
+    if ((!manager && !permissions.has('view_financial_balance')) ||
         !canViewPatientContext || !hasKeyPermission(session, 'patients', 'read')) {
       return { ok: true, value: '[]', total: 0, balanceTotal: 0, hasMore: false };
     }
