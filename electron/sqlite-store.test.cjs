@@ -24,10 +24,10 @@ function patient(id, fileNumber, nationalId) {
 test('applies schema migrations exactly once and records the installed version', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
-  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
+  assert.deepEqual(f.store.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }]);
   f.store.close();
   const reopened = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
-  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
+  assert.deepEqual(reopened.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }]);
   reopened.close();
 });
 
@@ -85,7 +85,7 @@ test('schema v4 records the Rial marker for an existing ledger without changing 
   );
   assert.deepEqual(
     migrated.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all(),
-    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }],
+    [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }],
   );
   assert.equal(migrated.integrityCheck(), true);
   migrated.close();
@@ -671,6 +671,43 @@ test('recent payment query reads only the ten newest matching receipts from its 
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_payments_recent_ordinal'));
   assert.ok(indexes.includes('idx_payments_date_recent'));
+});
+
+
+test('appointment date counts and SQL pages respect month, doctor, patient and cancellation filters', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678'), patient('p-2', 2, '0023456789')],
+    staff: [
+      { id: 'doc-a', fullName: 'Doctor A', role: 'doctor', status: 'active' },
+      { id: 'doc-b', fullName: 'Doctor B', role: 'doctor', status: 'active' },
+    ],
+    appointments: [
+      { id: 'a-1', fileNumber: 1, doctorId: 'doc-a', dateJalali: '1405/08/01', time: '09:00', status: 'registered' },
+      { id: 'a-2', fileNumber: 2, doctorId: 'doc-a', dateJalali: '۱۴۰۵/۰۸/۰۱', time: '10:00', status: 'done' },
+      { id: 'a-3', fileNumber: 1, doctorId: 'doc-b', dateJalali: '1405/08/02', time: '11:00', status: 'registered' },
+      { id: 'a-cancelled', fileNumber: 1, doctorId: 'doc-a', dateJalali: '1405/08/02', time: '12:00', status: 'cancelled' },
+      { id: 'a-deleted', fileNumber: 1, doctorId: 'doc-a', dateJalali: '1405/08/02', time: '13:00', status: 'registered', isDeleted: true },
+      { id: 'a-outside', fileNumber: 1, doctorId: 'doc-a', dateJalali: '1405/09/01', time: '14:00', status: 'registered' },
+    ],
+  });
+  assert.deepEqual(f.store.getAppointmentCountsByDate('1405/08/01', '1405/08/31'), [
+    { dateJalali: '1405/08/01', count: 2 },
+    { dateJalali: '1405/08/02', count: 1 },
+  ]);
+  const page = f.store.getAppointmentsByFilter({
+    dateStart: '1405/08/01', dateEnd: '1405/08/31',
+    fileNumber: 1, doctorId: 'doc-a', limit: 10, offset: 0,
+  });
+  assert.deepEqual(page.rows.map(row => row.id), ['a-1']);
+  assert.equal(page.total, 1);
+  assert.equal(page.hasMore, false);
+  assert.throws(() => f.store.getAppointmentsByFilter({
+    dateStart: '1405/08/01', dateEnd: '1405/08/31', doctorId: 12,
+  }), /شناسه پزشک/);
+  const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
+  assert.ok(indexes.includes('idx_appointments_doctor_date_time'));
 });
 
 
