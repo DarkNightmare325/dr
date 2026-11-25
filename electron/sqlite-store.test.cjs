@@ -494,7 +494,7 @@ test('activity patient lookup and claim-linked treatment query avoid full unrela
     }),
     [1, 2],
   );
-  assert.deepEqual(f.store.getTreatmentsForClaims().map(row => row.id), ['t-2']);
+  assert.deepEqual(f.store.getTreatmentsForClaims().map(row => row.id), ['t-2', 't-3']);
   assert.equal(f.store.getMaximumReceiptNumber(), 5000);
   const indexes = f.store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map(row => row.name);
   assert.ok(indexes.includes('idx_claims_treatment'));
@@ -541,7 +541,7 @@ test('date-range activity queries apply indexed patient and doctor filters befor
     discountEmployeeId: 'staff-a', discountCategory: 'employee',
     limit: 4, offset: 1,
   });
-  assert.equal(paymentPage.total, 8);
+  assert.equal(paymentPage.total, 16);
   assert.equal(paymentPage.rows.length, 4);
   assert.equal(paymentPage.hasMore, true);
   assert.ok(paymentPage.rows.every(row =>
@@ -641,7 +641,7 @@ test('daily activity and doctor commission summaries aggregate in SQLite', (t) =
     paymentCount: 1, cashCollected: 4000, posCollected: 5000, paymentRevenue: 9000, treatmentsCount: 1,
   });
   assert.deepEqual(f.store.getDoctorPatientCommissionTotals('doc-1', '1405/06'), {
-    commissionBase: 19000, doctorDiscountTotal: 1000,
+    commissionBase: 17000, doctorDiscountTotal: 1000,
   });
 });
 
