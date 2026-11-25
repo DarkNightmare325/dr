@@ -414,6 +414,47 @@ test('recent treatment query reads at most ten visible rows from SQLite with fil
   assert.ok(indexes.includes('idx_treatments_date_recent'));
 });
 
+test('report source activity queries return bounded pages for appointments expenses and insurance receipts', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  f.store.setMany({
+    patients: [patient('p-1', 1, '0012345678')],
+    appointments: Array.from({ length: 7 }, (_, index) => ({
+      id: 'appointment-' + index, fileNumber: 1, dateJalali: index % 2 ? '۱۴۰۵/۰۴/۰۲' : '1405/04/02',
+      time: '09:00', isDeleted: index === 6,
+    })),
+    expenses: Array.from({ length: 6 }, (_, index) => ({
+      id: 'expense-' + index, dateJalali: '1405/04/02', amount: 100 + index, category: 'test',
+    })),
+    insurance_receipts: Array.from({ length: 5 }, (_, index) => ({
+      id: 'insurance-receipt-' + index, dateJalali: '1405/04/02', amount: 200 + index,
+      doctorId: 'doctor-a',
+    })),
+  });
+
+  const appointments = f.store.getAppointmentsByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/31', limit: 2 });
+  assert.equal(appointments.total, 6);
+  assert.equal(appointments.rows.length, 2);
+  assert.equal(appointments.hasMore, true);
+  assert.equal(f.store.getAppointmentsByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/31', limit: 10, offset: 4 }).rows.length, 2);
+
+  const expenses = f.store.getExpensesByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/31', limit: 2, offset: 2 });
+  assert.equal(expenses.total, 6);
+  assert.deepEqual(expenses.rows.map(row => row.id), ['expense-2', 'expense-3']);
+  assert.equal(expenses.hasMore, true);
+
+  const receipts = f.store.getInsuranceReceiptsByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/31', limit: 3 });
+  assert.equal(receipts.total, 5);
+  assert.equal(receipts.rows.length, 3);
+  assert.equal(receipts.hasMore, true);
+  assert.equal(f.store.getInsuranceReceiptsByFilter({ dateStart: '1405/04/01', dateEnd: '1405/04/31', limit: 5, offset: 3 }).rows.length, 2);
+
+  assert.throws(() => f.store.getAppointmentsByFilter({ dateStart: '1405/04/01' }), /تاریخ شروع و پایان/);
+  assert.throws(() => f.store.getExpensesByFilter({ dateEnd: '1405/04/31' }), /تاریخ شروع و پایان/);
+  assert.throws(() => f.store.getInsuranceReceiptsByFilter({ dateStart: '1405/04/01' }), /تاریخ شروع و پایان/);
+});
+
+
 test('report range summary aggregates activity in SQLite without loading full activity arrays', (t) => {
   const f = fixture();
   t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
