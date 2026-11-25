@@ -673,7 +673,7 @@ ipcMain.handle('clinic-patients:query', (event, request = {}) => {
     const canViewPatientContext = manager || permissions.has('view_patients') || permissions.has('edit_patients');
     const canViewPatientList = manager ||
       (permissions.has('view_patients') && permissions.has('view_patient_list'));
-    const canSearchPatientRecords = manager ||
+    const canSearchPatientRecords = manager || canViewPatientList ||
       (permissions.has('access_patients_page') && (
         (permissions.has('view_patients') && permissions.has('view_patient_search')) ||
         permissions.has('open_patient_record') || permissions.has('edit_patients') || permissions.has('delete_patients')
