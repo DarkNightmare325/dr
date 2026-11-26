@@ -52,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenWorkDayModal }) => {
     }).then(page => {
       if (active) setTodayAppointmentRows(page.records);
     }).catch(error => {
-      console.error('Could not load today's header appointments:', error);
+      console.error("Could not load today's header appointments:", error);
       if (active) setTodayAppointmentRows([]);
     });
     return () => { active = false; };
