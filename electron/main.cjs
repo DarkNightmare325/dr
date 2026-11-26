@@ -3019,11 +3019,14 @@ function createWindow() {
     const details = first && typeof first === 'object'
       ? first
       : { level: first, message: values[1], line: values[2], sourceId: values[3] };
-    const level = Number(details.level);
+    const rawLevel = details.level;
+    const numericLevel = Number(rawLevel);
+    const severity = typeof rawLevel === 'string' ? rawLevel.toLowerCase() : '';
     const message = String(details.message || details.text || '');
-    if (level >= 2 || /Uncaught|TypeError|ReferenceError|SyntaxError|Failed to load|Loading chunk/i.test(message)) {
+    if (severity === 'error' || numericLevel >= 2 ||
+        /Uncaught|TypeError|ReferenceError|SyntaxError|Failed to load|Loading chunk/i.test(message)) {
       writeRendererDiagnostic('renderer-console-error', {
-        level: Number.isFinite(level) ? level : null,
+        level: severity || (Number.isFinite(numericLevel) ? numericLevel : null),
         message,
         line: details.lineNumber ?? details.line ?? null,
         source: details.sourceId ?? null,
