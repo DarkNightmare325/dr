@@ -57,6 +57,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [35 — PostgreSQL rewrite implementation and release checklist](35-postgresql-rewrite-implementation-and-release-checklist-v0.1.md) | Orders approval, schema, Host, command, client, migration, verification and release gates; defines evidence-based status and a no-repeat test strategy |
 | [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic, cross-engine tests and links to the primary official 1405/1406 calendar PDFs |
 | [37 — Analysis closure and disposable POC contract](37-analysis-closure-and-poc-execution-contract-v0.1.md) | Freezes the correct source baseline, records confirmed/deferred requirements, defines technical risks and the bounded PostgreSQL/Host POC exit criteria |
+| [38 — PostgreSQL Host POC foundation execution log](38-poc-host-foundation-execution-log-v0.1.md) | Records the committed Host foundation, local test evidence, blocked Actions runner attempt and remaining PostgreSQL verification gates |
 
 ## Confirmed authorization decisions
 
