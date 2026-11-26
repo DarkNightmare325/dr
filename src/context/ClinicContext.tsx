@@ -503,6 +503,73 @@ export function normalizeAndValidateStaffRecord(
   };
 }
 
+export function buildOrganizationInstallmentDues(
+  installmentPlans: readonly InstallmentPlan[],
+  getPatientByFileNumber: (fileNumber: number) => Patient | null,
+  canRead: boolean,
+) {
+  // Do not touch the database-backed patient resolver until the authenticated
+  // renderer has passed the mandatory clinic-recovery enrollment gate.
+  if (!canRead) return [];
+
+  const rows = installmentPlans.flatMap((plan) => {
+    if (plan.status === 'voided') return [];
+    const patient = getPatientByFileNumber(plan.fileNumber);
+    if (!patient?.organizationName?.trim()) return [];
+    return plan.installments
+      .filter((item) => item.status !== 'paid' && item.amount > item.paidAmount)
+      .map((item) => ({
+        organizationName: patient.organizationName!.trim(),
+        dueDateJalali: toEnglishDigits(item.dueDateJalali),
+        patientKey: String(patient.fileNumber),
+        planId: plan.id,
+        installmentId: item.id,
+        fileNumber: patient.fileNumber,
+        patientName: patient.firstName + ' ' + patient.lastName,
+        patientNationalId: patient.nationalId,
+        patientPhone: patient.mobile || patient.phone || '',
+        installmentIndex: item.installmentIndex,
+        amount: item.amount,
+        paidAmount: item.paidAmount,
+        remaining: Math.max(0, item.amount - item.paidAmount),
+      }));
+  });
+  const grouped = new Map<string, {
+    organizationName: string;
+    dueDateJalali: string;
+    patients: Set<string>;
+    installmentCount: number;
+    totalDue: number;
+    items: typeof rows;
+  }>();
+  rows.forEach((row) => {
+    const key = `${row.organizationName}::${row.dueDateJalali}`;
+    const current = grouped.get(key) || {
+      organizationName: row.organizationName,
+      dueDateJalali: row.dueDateJalali,
+      patients: new Set<string>(),
+      installmentCount: 0,
+      totalDue: 0,
+      items: [] as typeof rows,
+    };
+    current.patients.add(row.patientKey);
+    current.installmentCount += 1;
+    current.totalDue += row.remaining;
+    current.items.push(row);
+    grouped.set(key, current);
+  });
+  return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({
+    ...entry,
+    patientCount: patientSet.size,
+    items: entry.items.sort((a, b) =>
+      a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex
+    ),
+  })).sort((a, b) =>
+    a.dueDateJalali.localeCompare(b.dueDateJalali) ||
+    a.organizationName.localeCompare(b.organizationName, 'fa')
+  );
+}
+
 function isStoredRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -784,28 +851,40 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [setPatients]);
 
   const getPatientByFileNumber = useCallback((fileNumber: number): Patient | null => {
-    if (!Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
+    // The main process intentionally rejects storage IPC during recovery enrollment.
+    // Keep render-time and validation lookups away from that IPC until the gate is open.
+    if (!canExposeClinicData || !Number.isSafeInteger(fileNumber) || fileNumber <= 0) return null;
     const cached = patientCacheRef.current.find(patient => patient.fileNumber === fileNumber);
     if (cached) return cached;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByFileNumberSync) {
-      const patient = window.clinicStorage.getPatientByFileNumberSync(fileNumber);
-      if (patient) cachePatientRecord(patient);
-      return patient;
+      try {
+        const patient = window.clinicStorage.getPatientByFileNumberSync(fileNumber);
+        if (patient) cachePatientRecord(patient);
+        return patient;
+      } catch (error) {
+        console.error('Could not load a patient by file number:', error);
+        return null;
+      }
     }
     return patientCacheRef.current.find(patient => patient.fileNumber === fileNumber) || null;
-  }, [cachePatientRecord]);
+  }, [cachePatientRecord, canExposeClinicData]);
 
   const getPatientById = useCallback((id: string): Patient | null => {
-    if (typeof id !== 'string' || !id.trim()) return null;
+    if (!canExposeClinicData || typeof id !== 'string' || !id.trim()) return null;
     const cached = patientCacheRef.current.find(patient => patient.id === id);
     if (cached) return cached;
     if (isPackagedDesktopRuntime() && window.clinicStorage?.getPatientByIdSync) {
-      const patient = window.clinicStorage.getPatientByIdSync(id);
-      if (patient) cachePatientRecord(patient);
-      return patient;
+      try {
+        const patient = window.clinicStorage.getPatientByIdSync(id);
+        if (patient) cachePatientRecord(patient);
+        return patient;
+      } catch (error) {
+        console.error('Could not load a patient by ID:', error);
+        return null;
+      }
     }
     return patientCacheRef.current.find(patient => patient.id === id) || null;
-  }, [cachePatientRecord]);
+  }, [cachePatientRecord, canExposeClinicData]);
 
   // Appointments
   const [appointments, setAppointmentState] = useState<Appointment[]>(() => loadFromStorage<Appointment[]>('appointments', []));
@@ -1016,43 +1095,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [workDay, setWorkDay] = useState<WorkDay>(() => loadFromStorage<WorkDay>('workday', { dateJalali: getCurrentJalaliDate(), isOpen: true, openedAtJalali: `${getCurrentJalaliDate()} - ${getCurrentTehranTime()}`, snapshot: { appointmentsCount: 0, treatmentsCount: 0, grossRevenue: 0, cashCollected: 0, posCollected: 0, expensesTotal: 0, inventoryChanges: 0 } }));
   const currentDate = getCurrentJalaliDate();
   const isCurrentWorkDayOpen = isWorkDayOpenForDate(workDay, currentDate);
-  const organizationInstallmentDues = (() => {
-    const rows = installmentPlans.flatMap((plan) => {
-      if (plan.status === 'voided') return [];
-      const patient = getPatientByFileNumber(plan.fileNumber);
-      if (!patient?.organizationName?.trim()) return [];
-      return plan.installments.filter((item) => item.status !== 'paid' && item.amount > item.paidAmount).map((item) => ({
-        organizationName: patient.organizationName!.trim(),
-        dueDateJalali: toEnglishDigits(item.dueDateJalali),
-        patientKey: String(patient.fileNumber),
-        planId: plan.id,
-        installmentId: item.id,
-        fileNumber: patient.fileNumber,
-        patientName: patient.firstName + ' ' + patient.lastName,
-        patientNationalId: patient.nationalId,
-        patientPhone: patient.mobile || patient.phone || '',
-        installmentIndex: item.installmentIndex,
-        amount: item.amount,
-        paidAmount: item.paidAmount,
-        remaining: Math.max(0, item.amount - item.paidAmount),
-      }));
-    });
-    const grouped = new Map<string, { organizationName: string; dueDateJalali: string; patients: Set<string>; installmentCount: number; totalDue: number; items: typeof rows }>();
-    rows.forEach((row) => {
-      const key = `${row.organizationName}::${row.dueDateJalali}`;
-      const current = grouped.get(key) || { organizationName: row.organizationName, dueDateJalali: row.dueDateJalali, patients: new Set<string>(), installmentCount: 0, totalDue: 0, items: [] as typeof rows };
-      current.patients.add(row.patientKey);
-      current.installmentCount += 1;
-      current.totalDue += row.remaining;
-      current.items.push(row);
-      grouped.set(key, current);
-    });
-    return [...grouped.values()].map(({ patients: patientSet, ...entry }) => ({
-      ...entry,
-      patientCount: patientSet.size,
-      items: entry.items.sort((a, b) => a.patientName.localeCompare(b.patientName, 'fa') || a.installmentIndex - b.installmentIndex),
-    })).sort((a, b) => a.dueDateJalali.localeCompare(b.dueDateJalali) || a.organizationName.localeCompare(b.organizationName, 'fa'));
-  })();
+  const organizationInstallmentDues = buildOrganizationInstallmentDues(
+    installmentPlans,
+    getPatientByFileNumber,
+    canExposeClinicData && canViewAllInstallments(currentUser),
+  );
 
   // A closed workday must never block operations on a later Jalali date.
   // Reconcile after login, on focus/visibility changes, and periodically while the app stays open.
