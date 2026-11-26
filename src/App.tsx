@@ -135,19 +135,6 @@ const AppContent: React.FC = () => {
     </div>
   ) : null;
 
-  // A storage integrity warning must block every authenticated workflow.
-  // Never allow financial or clinical edits while persisted data may be inconsistent.
-  if (storageWarning) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        <div className="flex-1 overflow-auto">
-          <StorageRecovery />
-        </div>
-      </div>
-    );
-  }
-
   // Section 13.3: Every start begins with Login Screen!
   if (!currentUser) {
     return (
@@ -162,18 +149,6 @@ const AppContent: React.FC = () => {
               : authBootstrapStatus === 'first-run' && !hasExistingUsers
                 ? <FirstRunSetup />
                 : <LoginScreen />}
-        </div>
-      </div>
-    );
-  }
-
-  if (currentUser.mustChangePassword) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        {storageAlert}
-        <div className="flex-1 overflow-auto">
-          <PasswordChangeScreen />
         </div>
       </div>
     );
@@ -203,6 +178,31 @@ const AppContent: React.FC = () => {
                 <p className="text-sm leading-7 text-[#D0CFDA]">برای فعال‌سازی حفاظت بازیابی، مدیر اصلی مطب باید یک‌بار وارد حساب خود شود و کد اختصاصی را در محل امن نگهداری کند.</p>
                 <button type="button" onClick={logout} className="rounded-xl bg-[#8B5CF6] px-6 py-3 font-bold text-white">خروج و ورود با حساب مدیر</button>
               </div></div>}
+        </div>
+      </div>
+    );
+  }
+
+  // Recovery enrollment has priority over storage warnings and password-change gates:
+  // the clinic must save its independent recovery credential before any normal workflow.
+  if (storageWarning) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto">
+          <StorageRecovery />
+        </div>
+      </div>
+    );
+  }
+
+  if (currentUser.mustChangePassword) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-[#171821] text-[#F4F3F8] overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        {storageAlert}
+        <div className="flex-1 overflow-auto">
+          <PasswordChangeScreen />
         </div>
       </div>
     );
