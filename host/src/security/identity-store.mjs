@@ -1,14 +1,23 @@
-import { createHash, createPublicKey, randomUUID } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import {
   createOpaqueToken,
   hashOpaqueToken,
+  hashPassword,
   verifyDeviceChallenge,
+  verifyPassword,
 } from './identity-crypto.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_TTL_MIN_SECONDS = 300;
 const SESSION_TTL_MAX_SECONDS = 86_400;
 const ENROLLMENT_TTL_SECONDS = 300;
+const DEVICE_AUTH_TTL_SECONDS = 90;
+const LOGIN_WINDOW_SECONDS = 900;
+const DEVICE_LOGIN_LIMIT = 12;
+const USER_LOGIN_LIMIT = 8;
+const LOGIN_LOCK_SECONDS = 900;
+const DUMMY_LOGIN_PASSWORD = randomBytes(32).toString('base64url');
+const DUMMY_LOGIN_HASH_PROMISE = hashPassword(DUMMY_LOGIN_PASSWORD);
 
 export class IdentityError extends Error {
   constructor(code, message) {
@@ -27,11 +36,20 @@ function requireUuid(value, name) {
 
 function normalizeDeviceName(value) {
   if (typeof value !== 'string') throw new IdentityError('INVALID_INPUT', 'Device name is required.');
-  const name = value.trim().replace(/\s+/g, ' ');
+  const name = value.trim().replace(/\\s+/g, ' ');
   if (name.length < 1 || name.length > 100) {
     throw new IdentityError('INVALID_INPUT', 'Device name must contain 1 to 100 characters.');
   }
   return name;
+}
+
+function normalizeUsername(value) {
+  if (typeof value !== 'string') throw new IdentityError('INVALID_INPUT', 'Username is required.');
+  const username = value.trim().toLowerCase();
+  if (username.length < 2 || username.length > 80) {
+    throw new IdentityError('INVALID_INPUT', 'Username must contain 2 to 80 characters.');
+  }
+  return username;
 }
 
 function inspectEd25519PublicKey(publicKeyPem) {
@@ -74,6 +92,34 @@ async function requireActiveManager(client, userId) {
   if (result.rowCount !== 1) {
     throw new IdentityError('MANAGER_REQUIRED', 'An active Manager account is required for this operation.');
   }
+}
+
+function validateChallengeAndSignature(challenge, signature) {
+  if (typeof challenge !== 'string' || challenge.length < 40 || challenge.length > 128) {
+    throw new IdentityError('INVALID_CHALLENGE', 'Device challenge is invalid.');
+  }
+  if (typeof signature !== 'string' || signature.length < 80 || signature.length > 256) {
+    throw new IdentityError('INVALID_PROOF', 'Device proof is invalid.');
+  }
+}
+
+async function insertSession(client, user, deviceId, ttlSeconds) {
+  const token = createOpaqueToken();
+  const tokenHash = hashOpaqueToken(token);
+  const sessionId = randomUUID();
+  const inserted = await client.query(
+    "INSERT INTO dr.user_sessions " +
+    "(session_id, access_token_hash, user_id, device_id, auth_version_snapshot, expires_at) " +
+    "VALUES ($1, $2, $3, $4, $5, clock_timestamp() + ($6 * INTERVAL '1 second')) " +
+    'RETURNING issued_at, expires_at',
+    [sessionId, tokenHash, user.user_id, deviceId, user.auth_version, ttlSeconds],
+  );
+  return Object.freeze({
+    sessionId,
+    accessToken: token,
+    issuedAt: new Date(inserted.rows[0].issued_at).toISOString(),
+    expiresAt: new Date(inserted.rows[0].expires_at).toISOString(),
+  });
 }
 
 export async function issueDeviceEnrollmentChallenge(pool, input) {
@@ -122,12 +168,7 @@ export async function issueDeviceEnrollmentChallenge(pool, input) {
 export async function completeDeviceEnrollment(pool, input) {
   const challenge = input?.challenge;
   const signature = input?.signature;
-  if (typeof challenge !== 'string' || challenge.length < 40 || challenge.length > 128) {
-    throw new IdentityError('INVALID_CHALLENGE', 'Enrollment challenge is invalid.');
-  }
-  if (typeof signature !== 'string' || signature.length < 80 || signature.length > 256) {
-    throw new IdentityError('INVALID_PROOF', 'Device proof is invalid.');
-  }
+  validateChallengeAndSignature(challenge, signature);
   const challengeHash = hashOpaqueToken(challenge);
 
   return inTransaction(pool, async (client) => {
@@ -172,10 +213,168 @@ export async function completeDeviceEnrollment(pool, input) {
   });
 }
 
-export async function createUserSession(pool, input) {
-  const userId = requireUuid(input?.userId, 'userId');
+export async function issueDeviceAuthenticationChallenge(pool, input) {
   const deviceId = requireUuid(input?.deviceId, 'deviceId');
-  const ttlSeconds = input?.ttlSeconds ?? 28_800;
+  const challenge = createOpaqueToken();
+  const challengeId = randomUUID();
+  const row = await inTransaction(pool, async (client) => {
+    const device = await client.query(
+      "SELECT device_id FROM dr.devices WHERE device_id = $1 AND status = 'active' FOR UPDATE",
+      [deviceId],
+    );
+    if (device.rowCount !== 1) return null;
+    const inserted = await client.query(
+      "INSERT INTO dr.device_auth_challenges " +
+      "(challenge_id, device_id, challenge_token_hash, expires_at) " +
+      "VALUES ($1, $2, $3, clock_timestamp() + ($4 * INTERVAL '1 second')) " +
+      'RETURNING expires_at',
+      [challengeId, deviceId, hashOpaqueToken(challenge), DEVICE_AUTH_TTL_SECONDS],
+    );
+    return inserted.rows[0];
+  });
+  if (!row) return null;
+  return Object.freeze({
+    challengeId,
+    challenge,
+    expiresAt: new Date(row.expires_at).toISOString(),
+  });
+}
+
+async function prepareLoginAttempt(pool, input, userCandidate) {
+  const challengeHash = hashOpaqueToken(input.challenge);
+  return inTransaction(pool, async (client) => {
+    const device = await client.query(
+      "SELECT device_id, device_public_key_pem FROM dr.devices " +
+      "WHERE device_id = $1 AND status = 'active' FOR UPDATE",
+      [input.deviceId],
+    );
+    if (device.rowCount !== 1) return { allowed: false };
+
+    const challenge = await client.query(
+      "SELECT challenge_id, expires_at, consumed_at, " +
+      "expires_at <= clock_timestamp() AS is_expired " +
+      "FROM dr.device_auth_challenges " +
+      "WHERE challenge_token_hash = $1 AND device_id = $2 FOR UPDATE",
+      [challengeHash, input.deviceId],
+    );
+    if (
+      challenge.rowCount !== 1
+      || challenge.rows[0].consumed_at
+      || challenge.rows[0].is_expired
+    ) return { allowed: false };
+
+    if (!verifyDeviceChallenge(device.rows[0].device_public_key_pem, input.challenge, input.signature)) {
+      await client.query(
+        'UPDATE dr.device_auth_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
+        [challenge.rows[0].challenge_id],
+      );
+      return { allowed: false };
+    }
+
+    await client.query(
+      'UPDATE dr.device_auth_challenges SET consumed_at = clock_timestamp() WHERE challenge_id = $1',
+      [challenge.rows[0].challenge_id],
+    );
+
+    await client.query(
+      'INSERT INTO dr.device_login_rate_limits (device_id) VALUES ($1) ON CONFLICT (device_id) DO NOTHING',
+      [input.deviceId],
+    );
+    if (userCandidate) {
+      await client.query(
+        'INSERT INTO dr.user_login_rate_limits (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+        [userCandidate.user_id],
+      );
+    }
+
+    const deviceLimit = await client.query(
+      'SELECT window_started_at, attempt_count, locked_until FROM dr.device_login_rate_limits WHERE device_id = $1 FOR UPDATE',
+      [input.deviceId],
+    );
+    let userLimit = null;
+    if (userCandidate) {
+      userLimit = await client.query(
+        'SELECT window_started_at, attempt_count, locked_until FROM dr.user_login_rate_limits WHERE user_id = $1 FOR UPDATE',
+        [userCandidate.user_id],
+      );
+    }
+    const deviceExpired = Date.now() - new Date(deviceLimit.rows[0].window_started_at).getTime()
+      >= LOGIN_WINDOW_SECONDS * 1000;
+    const userExpired = userLimit
+      ? Date.now() - new Date(userLimit.rows[0].window_started_at).getTime() >= LOGIN_WINDOW_SECONDS * 1000
+      : false;
+    const deviceLocked = !deviceExpired && deviceLimit.rows[0].locked_until
+      && new Date(deviceLimit.rows[0].locked_until).getTime() > Date.now();
+    const userLocked = userLimit && !userExpired && userLimit.rows[0].locked_until
+      && new Date(userLimit.rows[0].locked_until).getTime() > Date.now();
+    if (deviceLocked || userLocked) return { allowed: false };
+
+    const nextDeviceCount = deviceExpired ? 1 : deviceLimit.rows[0].attempt_count + 1;
+    await client.query(
+      'UPDATE dr.device_login_rate_limits SET window_started_at = CASE WHEN $2 THEN clock_timestamp() ELSE window_started_at END, ' +
+      'attempt_count = $3, locked_until = CASE WHEN $3 >= $4 THEN clock_timestamp() + ($5 * INTERVAL \'1 second\') ELSE locked_until END, ' +
+      'updated_at = clock_timestamp() WHERE device_id = $1',
+      [input.deviceId, deviceExpired, nextDeviceCount, DEVICE_LOGIN_LIMIT, LOGIN_LOCK_SECONDS],
+    );
+    let nextUserCount = null;
+    if (userCandidate) {
+      nextUserCount = userExpired ? 1 : userLimit.rows[0].attempt_count + 1;
+      await client.query(
+        'UPDATE dr.user_login_rate_limits SET window_started_at = CASE WHEN $2 THEN clock_timestamp() ELSE window_started_at END, ' +
+        'attempt_count = $3, locked_until = CASE WHEN $3 >= $4 THEN clock_timestamp() + ($5 * INTERVAL \'1 second\') ELSE locked_until END, ' +
+        'updated_at = clock_timestamp() WHERE user_id = $1',
+        [userCandidate.user_id, userExpired, nextUserCount, USER_LOGIN_LIMIT, LOGIN_LOCK_SECONDS],
+      );
+    }
+
+    return {
+      allowed: true,
+      userAttemptCount: nextUserCount,
+      deviceAttemptCount: nextDeviceCount,
+      challengeId: challenge.rows[0].challenge_id,
+    };
+  });
+}
+
+/**
+ * The only POC path that creates a user session is password login combined
+ * with a fresh Ed25519 proof from the enrolled device. The raw access token
+ * is returned once; only its digest is stored.
+ *
+ * Login failure is deliberately generic (null) for unknown account, bad
+ * password, invalid device proof, expired/replayed challenge and revoked
+ * device. Rate limits are stored centrally in PostgreSQL for all Clients.
+ */
+export async function loginWithPassword(pool, input) {
+  const deviceId = requireUuid(input?.deviceId, 'deviceId');
+  const username = normalizeUsername(input?.username);
+  if (typeof input?.password !== 'string' || input.password.length === 0 || input.password.length > 1024) {
+    throw new IdentityError('INVALID_INPUT', 'Password is required and must be at most 1024 characters.');
+  }
+  validateChallengeAndSignature(input?.challenge, input?.signature);
+
+  const userLookup = await pool.query(
+    'SELECT user_id, password_hash, is_active, auth_version FROM dr.users WHERE username_normalized = $1',
+    [username],
+  );
+  const candidate = userLookup.rowCount === 1 ? userLookup.rows[0] : null;
+  const attempt = await prepareLoginAttempt(pool, {
+    deviceId,
+    challenge: input.challenge,
+    signature: input.signature,
+  }, candidate);
+  if (!attempt.allowed) {
+    // Do a dummy KDF for validly shaped requests to avoid revealing whether
+    // the device/account was rejected before password verification.
+    await verifyPassword(input.password, await DUMMY_LOGIN_HASH_PROMISE);
+    return null;
+  }
+
+  const passwordHash = candidate?.password_hash ?? await DUMMY_LOGIN_HASH_PROMISE;
+  const passwordMatches = await verifyPassword(input.password, passwordHash);
+  if (!candidate || !candidate.is_active || !passwordMatches) return null;
+
+  const ttlSeconds = input.ttlSeconds ?? 28_800;
   if (!Number.isSafeInteger(ttlSeconds)
     || ttlSeconds < SESSION_TTL_MIN_SECONDS
     || ttlSeconds > SESSION_TTL_MAX_SECONDS) {
@@ -185,31 +384,51 @@ export async function createUserSession(pool, input) {
   const token = createOpaqueToken();
   const tokenHash = hashOpaqueToken(token);
   const sessionId = randomUUID();
-
   const row = await inTransaction(pool, async (client) => {
-    const userResult = await client.query(
-      'SELECT user_id, auth_version FROM dr.users WHERE user_id = $1 AND is_active = TRUE FOR UPDATE',
-      [userId],
+    // Lock order is user -> device -> rate limit, matching session validation
+    // and revocation paths and rechecking mutable credentials after scrypt.
+    const user = await client.query(
+      'SELECT user_id, username, display_name, is_manager, is_active, auth_version, password_hash ' +
+      'FROM dr.users WHERE user_id = $1 FOR UPDATE',
+      [candidate.user_id],
     );
-    if (userResult.rowCount !== 1) {
-      throw new IdentityError('ACCOUNT_UNAVAILABLE', 'User account is unavailable.');
-    }
-    const deviceResult = await client.query(
+    if (
+      user.rowCount !== 1
+      || !user.rows[0].is_active
+      || user.rows[0].auth_version !== candidate.auth_version
+      || user.rows[0].password_hash !== candidate.password_hash
+    ) return null;
+
+    const device = await client.query(
       "SELECT device_id FROM dr.devices WHERE device_id = $1 AND status = 'active' FOR UPDATE",
       [deviceId],
     );
-    if (deviceResult.rowCount !== 1) {
-      throw new IdentityError('DEVICE_UNAVAILABLE', 'Device is unavailable or revoked.');
-    }
+    if (device.rowCount !== 1) return null;
+
+    const challengeCheck = await client.query(
+      'SELECT challenge_id, consumed_at FROM dr.device_auth_challenges WHERE challenge_id = $1 AND device_id = $2',
+      [attempt.challengeId, deviceId],
+    );
+    if (challengeCheck.rowCount !== 1 || !challengeCheck.rows[0].consumed_at) return null;
+
     const inserted = await client.query(
-      "INSERT INTO dr.user_sessions " +
-      "(session_id, access_token_hash, user_id, device_id, auth_version_snapshot, expires_at) " +
+      'INSERT INTO dr.user_sessions ' +
+      '(session_id, access_token_hash, user_id, device_id, auth_version_snapshot, expires_at) ' +
       "VALUES ($1, $2, $3, $4, $5, clock_timestamp() + ($6 * INTERVAL '1 second')) " +
       'RETURNING issued_at, expires_at',
-      [sessionId, tokenHash, userId, deviceId, userResult.rows[0].auth_version, ttlSeconds],
+      [sessionId, tokenHash, candidate.user_id, deviceId, user.rows[0].auth_version, ttlSeconds],
+    );
+    await client.query(
+      'UPDATE dr.device_login_rate_limits SET attempt_count = 0, window_started_at = clock_timestamp(), locked_until = NULL, updated_at = clock_timestamp() WHERE device_id = $1',
+      [deviceId],
+    );
+    await client.query(
+      'UPDATE dr.user_login_rate_limits SET attempt_count = 0, window_started_at = clock_timestamp(), locked_until = NULL, updated_at = clock_timestamp() WHERE user_id = $1',
+      [candidate.user_id],
     );
     return inserted.rows[0];
   });
+  if (!row) return null;
 
   return Object.freeze({
     sessionId,
@@ -237,7 +456,7 @@ export async function authenticateUserSession(pool, input) {
 
   return inTransaction(pool, async (client) => {
     // Lock in the same order used by session creation and device revocation:
-    // user -> device -> session. This avoids lock-order inversions.
+    // user -> device -> session.
     const candidate = await client.query(
       'SELECT session_id, user_id FROM dr.user_sessions WHERE access_token_hash = $1 AND device_id = $2',
       [tokenHash, deviceId],
