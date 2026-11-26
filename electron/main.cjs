@@ -48,7 +48,8 @@ const {
   rotateRecoveryEnvelope, readRecoveryEnvelope, writeRecoveryEnvelope,
 } = require('./clinic-recovery.cjs');
 const {
-  createSupportRecoveryRequest, validateSupportRecoveryRequest, getSupportRecoveryChallengeId, verifySupportRecoveryToken,
+  createSupportRecoveryRequest, validateSupportRecoveryRequest, getSupportRecoveryChallengeId,
+  revokePendingSupportRecoveryRequest, verifySupportRecoveryToken,
 } = require('./clinic-recovery-support.cjs');
 const { CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY } = require('./clinic-recovery-support-public-key.cjs');
 const {
@@ -1402,9 +1403,11 @@ ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   if (fs.existsSync(pendingSupportRequestPath)) {
     try {
       const pendingRequest = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(pendingSupportRequestPath)));
-      const pendingChallengeId = getSupportRecoveryChallengeId(pendingRequest);
-      await consumeSupportRecoveryChallenge(pendingChallengeId);
-      await fs.promises.unlink(pendingSupportRequestPath);
+      await revokePendingSupportRecoveryRequest(pendingRequest, {
+        readConsumedChallenges: readConsumedSupportRecoveryChallenges,
+        consumeChallenge: consumeSupportRecoveryChallenge,
+        removePendingRequest: () => fs.promises.unlink(pendingSupportRequestPath),
+      });
     } catch {
       throw new Error('درخواست بازیابی پشتیبانی قبلی با اطمینان قابل ابطال نیست؛ برای جلوگیری از استفاده مجدد، بازنشانی رمز متوقف شد.');
     }

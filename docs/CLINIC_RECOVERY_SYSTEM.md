@@ -37,7 +37,7 @@
 
 ## One-time support challenge backup and revocation
 
-A pending manager-support challenge and its consumed-challenge ledger are authentication state, not clinic records. Device-lock and recovery backups must not include either file, so restoring a snapshot cannot resurrect an unconsumed support challenge. When the manager uses the clinic recovery code directly, the application first records any pending support challenge as consumed and removes the pending request; if that revocation cannot be verified, the password reset stops. Direct-code and signed-support recovery are serialized with recovery-code rotation.
+A pending manager-support challenge and its consumed-challenge ledger are authentication state, not clinic records. Device-lock and recovery backups must not include either file, so restoring a snapshot cannot resurrect an unconsumed support challenge. When the manager uses the clinic recovery code directly, the application first records any pending support challenge as consumed and removes the pending request; if that revocation cannot be verified, the password reset stops. The consumed-ID check is idempotent, so a restart between recording consumption and deleting the pending file can safely finish cleanup. Direct-code and signed-support recovery are serialized with recovery-code rotation.
 
 ## Old offline bundles after a recovery-code rotation
 

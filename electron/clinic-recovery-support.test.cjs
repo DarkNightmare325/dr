@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createSupportRecoveryRequest, getSupportRecoveryChallengeId, canonicalSupportRecoveryPayload, verifySupportRecoveryToken } =
+const { createSupportRecoveryRequest, getSupportRecoveryChallengeId, revokePendingSupportRecoveryRequest, canonicalSupportRecoveryPayload, verifySupportRecoveryToken } =
   require('./clinic-recovery-support.cjs');
 const now = 1_800_000_000_000;
 function signed(request, overrides, privateKey) {
@@ -110,4 +110,30 @@ test('extracts the challenge id for revocation even after its request has expire
   assert.equal(getSupportRecoveryChallengeId(request), request.challengeId);
   assert.throws(() => getSupportRecoveryChallengeId({ ...request, purpose: 'device-unlock' }), /برای ابطال معتبر نیست/);
   assert.throws(() => getSupportRecoveryChallengeId({ ...request, challengeId: '../bad' }), /برای ابطال معتبر نیست/);
+});
+
+test('pending support challenge revocation is idempotent after an interrupted cleanup', async () => {
+  const request = { ...makeRequest(), expiresAt: now - 1 };
+  const consumed = [];
+  let consumeCalls = 0, removeCalls = 0;
+  const dependencies = {
+    readConsumedChallenges: async () => [...consumed],
+    consumeChallenge: async id => { consumeCalls += 1; consumed.push(id); },
+    removePendingRequest: async () => { removeCalls += 1; },
+  };
+  assert.equal(await revokePendingSupportRecoveryRequest(request, dependencies), request.challengeId);
+  assert.equal(await revokePendingSupportRecoveryRequest(request, dependencies), request.challengeId);
+  assert.equal(consumeCalls, 1);
+  assert.equal(removeCalls, 2);
+});
+
+test('pending support challenge remains when consumption fails', async () => {
+  const request = makeRequest();
+  let removed = false;
+  await assert.rejects(() => revokePendingSupportRecoveryRequest(request, {
+    readConsumedChallenges: async () => [],
+    consumeChallenge: async () => { throw new Error('ledger unavailable'); },
+    removePendingRequest: async () => { removed = true; },
+  }), /ledger unavailable/);
+  assert.equal(removed, false);
 });

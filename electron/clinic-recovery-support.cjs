@@ -54,6 +54,25 @@ function getSupportRecoveryChallengeId(request) {
   }
   return request.challengeId;
 }
+async function revokePendingSupportRecoveryRequest(request, {
+  readConsumedChallenges, consumeChallenge, removePendingRequest,
+} = {}) {
+  const challengeId = getSupportRecoveryChallengeId(request);
+  if (typeof readConsumedChallenges !== 'function' ||
+      typeof consumeChallenge !== 'function' ||
+      typeof removePendingRequest !== 'function') {
+    throw new TypeError('عملیات ابطال درخواست بازیابی پشتیبانی کامل نیست.');
+  }
+  const consumed = await readConsumedChallenges();
+  if (!Array.isArray(consumed) ||
+      consumed.some(id => typeof id !== 'string' || !CHALLENGE_ID.test(id))) {
+    throw new Error('فهرست مجوزهای مصرف‌شده برای ابطال درخواست معتبر نیست.');
+  }
+  // Idempotent after a crash between persisting the consumed ID and deleting the pending file.
+  if (!consumed.includes(challengeId)) await consumeChallenge(challengeId);
+  await removePendingRequest();
+  return challengeId;
+}
 function canonicalSupportRecoveryPayload(payload) {
   return JSON.stringify({
     version: payload.version, purpose: payload.purpose, challengeId: payload.challengeId,
@@ -96,5 +115,5 @@ function verifySupportRecoveryToken({ token, request, publicKey, now = Date.now(
 module.exports = {
   SUPPORT_RECOVERY_VERSION, SUPPORT_RECOVERY_PURPOSE, DEFAULT_CHALLENGE_TTL_MS, MAX_TOKEN_TTL_MS,
   createSupportRecoveryRequest, validateSupportRecoveryRequest, getSupportRecoveryChallengeId,
-  canonicalSupportRecoveryPayload, verifySupportRecoveryToken,
+  revokePendingSupportRecoveryRequest, canonicalSupportRecoveryPayload, verifySupportRecoveryToken,
 };
