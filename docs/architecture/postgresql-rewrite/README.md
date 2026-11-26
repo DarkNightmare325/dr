@@ -38,12 +38,15 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [20 — Role workflow and matrix review](20-role-workflow-baseline-and-matrix-review.md) | Owner-stated receptionist workflow, role presets and per-user customization |
 | [21 — Supplemental source-traced command inventory](21-supplemental-source-traced-command-inventory.md) | Additional operations found in Context/Main: insurance, tariffs, settings, user security and data imports |
 | [22 — Canonical permission catalogue v0.1](22-canonical-permission-catalogue-v0.1.md) | Superseded first draft; retained as analysis history |
-| [22 — Canonical permission catalogue v0.2](22-canonical-permission-catalogue-v0.2.md) | Reconciled catalogue: one-grant print/export, role commands, supported reversals and exclusions |
-| [23 — Host command / permission contract matrix](23-canonical-host-command-contract-matrix-v0.1.md) | Maps every permission to a Host command/query, UI surface, scope, validation, atomic writes and tests |
+| [22 — Canonical permission catalogue v0.2](22-canonical-permission-catalogue-v0.2.md) | Superseded source-reconciliation draft; retained as history |
+| [22 — Canonical permission catalogue v0.3](22-canonical-permission-catalogue-v0.3.md) | Current 159-command catalogue with tariff-line commands and one stock-movement action |
+| [23 — Host command / permission contract matrix v0.1](23-canonical-host-command-contract-matrix-v0.1.md) | Superseded first command map; retained as history |
+| [23 — Host command / permission contract matrix v0.2](23-canonical-host-command-contract-matrix-v0.2.md) | Current one-to-one command/scope/validation/transaction/test map |
 | [24 — Role-to-command default presets](24-role-command-preset-baseline-v0.1.md) | Conservative default grants per role, explicit account scopes, and the remaining owner-review boundaries |
 | [25 — Permission/workflow open items and owner review](25-permission-workflow-open-items-and-owner-review.md) | Compact decision register for remaining permission, workflow, PostgreSQL/LAN, backup and migration decisions |
 | [26 — PostgreSQL relational schema and migration design](26-postgresql-relational-schema-and-migration-design-v0.1.md) | Source-grounded relational table proposal, Jalali-date analysis, and staged SQLite-to-PostgreSQL migration/reconciliation plan |
-| [27 — Source-to-command call-site crosswalk](27-source-to-command-callsite-crosswalk-v0.1.md) | Maps current Context/UI operations to canonical Host commands and identifies catalogue and atomicity gaps |
+| [27 — Source-to-command call-site crosswalk v0.1](27-source-to-command-callsite-crosswalk-v0.1.md) | Initial current Context/UI crosswalk; retained as history |
+| [27 — Source-to-command call-site crosswalk v0.2](27-source-to-command-callsite-crosswalk-v0.2.md) | Current audited call-site map with corrections for tariff lines, stock form, settings options and staff creation |
 
 ## Confirmed authorization decisions
 
@@ -53,13 +56,12 @@ The owner requires the analysis to be reviewed and corrected before the final im
 
 ## Remaining analysis before the final checklist
 
-1. Reconcile the catalogue gaps in document 27 (tariff lines, configurable options, staff creation composites and Mode D immutability).
-2. Use document 25 to settle the remaining owner choices without revisiting confirmed decisions.
-3. Complete the full ERD/field dictionary and prove the Jalali date representation under D-003.
-4. Finalize the LAN Host, Windows Host/client installer, discovery, device/session and backup/recovery design.
-5. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
-6. Finalize per-account role/scope defaults and safe permission-schema migration.
-7. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
+1. Use catalogue v0.3, matrix v0.2 and crosswalk v0.2 as the permission design baseline; resolve remaining Mode D and workflow questions from document 25.
+2. Complete the full ERD/field dictionary and prove the Jalali date representation under D-003.
+3. Finalize the LAN Host, Windows Host/client installer, discovery, device/session and backup/recovery design.
+4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
+5. Finalize per-account role/scope defaults and safe permission-schema migration.
+6. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
 
 ## Non-scope
 

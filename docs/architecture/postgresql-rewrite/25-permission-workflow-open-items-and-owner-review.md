@@ -7,8 +7,8 @@ This document consolidates decisions still required before the permission model 
 - Audited application branch: `feature/treatment-picker-per-user-permissions-currentbase-20261125`
 - Audited application commit: `6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50`
 - Analysis branch: `architecture/postgresql-relational-rewrite-20261126`
-- Current permission catalogue: document 22 v0.2 (159 unique permission IDs)
-- Current Host command map: document 23 v0.1 (159 mapped IDs)
+- Current permission catalogue: document 22 v0.3 (159 unique permission IDs)
+- Current Host command map: document 23 v0.2 (159 mapped IDs)
 - Role defaults: document 24 v0.1
 
 No implementation, grant migration, schema migration, installer change, account change or clinic-data mutation has been performed.
@@ -151,7 +151,7 @@ D-013 already confirms later linking while preserving identity, creator, creatio
 
 ### W-04 — Treatment correction/reversal
 
-No general `treatment.archive_or_reverse` permission is exposed in catalogue v0.2. Current source protects some claim-linked treatments from deletion but does not define a complete safe reversal path for submitted claims, financial allocations, commission, referral caps and clinical history.
+No general `treatment.archive_or_reverse` permission is exposed in catalogue v0.3. Current source protects some claim-linked treatments from deletion but does not define a complete safe reversal path for submitted claims, financial allocations, commission, referral caps and clinical history.
 
 Do not enable destructive edit/delete of historic treatment rows. Design a separate correcting event/credit-debit workflow and obtain approval before adding its permission.
 
@@ -248,7 +248,7 @@ These are to be solved by engineering analysis and presented as one recommendati
 
 ## 6. Items intentionally not added as permissions
 
-Do not add permission IDs merely because an old registry entry exists. Current catalogue v0.2 intentionally excludes:
+Do not add permission IDs merely because an old registry entry exists. Current catalogue v0.3 intentionally excludes:
 - patient national-ID view/edit;
 - appointment approval (no distinct workflow);
 - shift approval/delete (no distinct command);
