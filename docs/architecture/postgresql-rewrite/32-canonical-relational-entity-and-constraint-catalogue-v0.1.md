@@ -83,6 +83,7 @@ The graph is logical rather than a literal SQL diagram. The following sections d
 | clinic_instance | UUID PK; clinic display identity; license/setup state; IANA timezone; created/updated UTC | Exactly one row per installed clinic DB. Stable ID survives Host replacement and restore. No automatic re-provisioning when an existing DB is missing. |
 | business_number_counters | PK number_kind; next integer; last allocated value; updated UTC | One counter per number kind. Update-and-return inside the business transaction; unique constraints on each target business number. Never reset on archive or migration retry. |
 | idempotency_records | UUID PK; clinic ID; actor user ID; command ID; client idempotency key; request digest; committed result reference; created UTC | Unique (clinic, actor, command, idempotency key). A repeated key with the same digest returns the original committed result; same key with a different digest returns conflict. Insert/update in the same transaction as the command. |
+| financial_source_events | UUID PK; source kind; actor; effective Jalali date; created UTC; correction/reversal link | Stable relational parent for a financial event. Patient and insurer subledger rows reference this FK instead of storing a polymorphic source type/UUID pair. |
 | audit_events | UUID PK; UTC instant; actor; command ID; target type/UUID; outcome; reason; correlation ID; approved bounded before/after snapshots | Append-only. Successful mutation audit joins the business transaction. Security-denial logging uses a separate append-only path. No clinic-user update/delete. |
 | attachments | UUID PK; content hash; encrypted object/file key; media type; byte length; upload actor/UTC; scan/verification state | Binary bytes live in protected Host attachment storage, not as large DB blobs. The API returns authorized attachment content, never raw Host paths. FK RESTRICT from evidence/document records. |
 | backup_manifests | UUID PK; clinic ID; UTC/Jalali backup time; schema/catalogue/app/Host/calendar/backup-format versions; object hashes/sizes; verification state; protected key-envelope metadata | Successful backup only after integrity and decryptability verification. Daily local copy with 7-day retention is baseline; second physical/off-site encrypted copy remains owner decision. |
@@ -92,7 +93,6 @@ The graph is logical rather than a literal SQL diagram. The following sections d
 | work_days | UUID PK; unique Jalali business date; open/closed state; opened/closed UTC and actors | One row per clinic business date. Host date service and clinic timezone determine the current date. |
 | workday_events | UUID PK; workday FK; open/close/reopen event; actor; UTC; reason | Append-only. Reopen requires reason. |
 | workday_close_totals | workday FK; typed total category; currency; integer Rial amount/count; snapshot version | Structured totals, not one opaque JSON snapshot. Unique workday + category + snapshot version. |
-| appointment_day_locks | resource kind (doctor/patient); resource UUID; Jalali date | Internal lock rows used to serialize overlap checks for that resource/day. Not user-facing business data or a permission. |
 
 The operational PostgreSQL runtime identity must have only required DML/sequence/function permissions. A separate migration identity owns schema changes and is invoked only by the signed Host installer/upgrade path.
 
@@ -109,7 +109,7 @@ The operational PostgreSQL runtime identity must have only required DML/sequence
 | user_permission_grant_events | UUID PK; user FK; permission ID; grant/revoke event; actor; UTC; reason; related batch/audit ID | Append-only history for each permission edit. Batch permission apply/change is atomic. |
 | role_templates | UUID PK; role label; template version; display name; active state | Preset source only. Applying a preset is an explicit action with a before/after grant preview. |
 | role_template_permissions | Template FK; permission FK; template version | Unique template/version/permission. Never checked as a live inherited grant. |
-| user_resource_scopes | User FK; resource family; scope type; optional scoped resource UUID/date range; updated actor/UTC | Add only after R-07 approval. Explicit scope is separate from action grants and role label. |
+| user_resource_scopes | User FK; resource family; scope type; optional Jalali date range; updated actor/UTC | Add only after R-07 approval. Resource-specific child relations (for example user_scope_doctors, user_scope_patients, user_scope_insurers) must use real foreign keys; do not store a polymorphic resource UUID without referential integrity. Explicit scope is separate from action grants and role label. |
 | client_devices | UUID PK; clinic ID; device display name; public key/certificate fingerprint; enrolled/revoked state; enrolled actor/time; expiry/rotation data | Device key is generated and held locally. Never copy Host or PostgreSQL private credentials to a client. Revocation invalidates all its sessions. |
 | user_sessions | UUID/session ID; user FK; device FK; clinic ID; token hash; created/last-seen/expiry/revoked UTC; auth-strength metadata | Store token hashes, not raw reusable tokens. Sessions are bound to user + device + clinic. Token/session checks occur on each request. |
 | account_security_events | UUID PK; account/device FK; event kind; actor; UTC; reason and audit correlation | Append-only security event stream for login, lockout, password reset, account status and session/device revoke. |
@@ -135,19 +135,32 @@ The permission catalogue and current grant rows must be checked against the 159 
 | appointments | UUID PK; nullable patient FK; doctor/staff FK; Jalali date; local start time; duration; status; follow-up; reason; estimate; cancellation/archive fields; creator/time; immutable prospect contact snapshot | A prospect can be created before a patient exists. Link later without changing appointment UUID, creator, created time, original snapshot or schedule. |
 | appointment_events | UUID PK; appointment FK; event kind; prior/new schedule or state; actor/time/reason | Append-only schedule/cancel/archive/link history. Terminal appointment linking is denied by default until W-03 is approved otherwise. |
 
+### Insurer, contract and tariff catalogue
+
+| Table | Core columns and relationships | Integrity / lifecycle |
+|---|---|---|
+| insurers | UUID PK; normalized unique name; notes; active/inactive state; creator/time | Empty on fresh install. No insurer, contract or tariff is seeded by code, installer or migration. |
+| insurance_contracts | UUID PK; insurer FK; contract number; effective-from and expiry Jalali dates; contract state; created actor/time | A renewal is a new/effective-dated contract or term version, not an overwrite of used historical terms. Contract-expiry warning is calculated one Jalali calendar month before expiry by the Host date service. |
+| insurance_contract_term_versions | UUID PK; contract FK; version number; effective dates; terms snapshot; actor/time/reason | Append-only versions preserve the terms used by previous referrals/treatments. No hidden default contract. |
+| tariff_versions | UUID PK; insurer/contract FK; version label; version order; effective-from/to Jalali dates; lifecycle status (draft/active/inactive); created/deactivated actor/time | Multiple named versions may exist. Deactivation is a version-level action that prevents all its lines from new selection. Do not impose one-active-version-only unless an explicit contract rule requires it. |
+| tariff_lines | UUID PK; tariff-version FK; tariff type; service code/name; Rial prices/shares; exact percentage values where applicable | Unique version + tariff type + normalized service code. Add/edit only while draft; activated/used line facts are immutable. No line-level active toggle that could bypass whole-version deactivation. |
+
+The treatment form selects a specific insurer and active tariff version, then a line from that version. The selected line/version and exact Rial values are copied into the treatment tariff snapshot. Deactivating the version changes only future selection; historic snapshots and claims remain readable and unchanged.
+
 ### Patient and appointment query constraints
 
 - Index normalized patient NID, file number, normalized searchable name fields and normalized phone values.
 - Use keyset pagination over a stable (sort_key, id) order; do not hydrate the complete patient collection.
 - Before insert/update, validate normalized NID uniqueness inside the Host transaction and rely on a database unique constraint as the final race-safe guard.
-- Appointment overlap checks lock the doctor/date and (when patient-linked) patient/date lock rows in a deterministic sorted order, then query overlapping active intervals. The lock and appointment insert/edit commit together.
+- Appointment overlap checks acquire transaction-scoped advisory locks for the doctor/date and (when patient-linked) patient/date in a deterministic sorted order, then query overlapping active intervals. The lock and appointment insert/edit commit together. A lock hash collision may serialize unrelated resources but must never allow an overlap.
 - A prospect appointment may have patient_id NULL; it must retain a minimal original contact snapshot for later matching/linking. It is not a fake patient row.
 
 ## 6. Treatments, tariff snapshots and insurance claims
 
 | Table | Core columns and relationships | Integrity / lifecycle |
 |---|---|---|
-| treatment_events | UUID PK; patient/doctor FK; optional assistant FK; performed service code/name snapshot; service Jalali date/local time; treatment mode A/B/C/D; notes; creator/time; status | Represents real performed clinical work once. Do not duplicate a billing-only insurer replacement as a second clinical event. |
+| treatment_events | UUID PK; patient/doctor FK; optional assistant FK; performed service code/name snapshot; service Jalali date/local time; treatment mode A/B/C/D; notes; creator/time; status; current clinical version | Represents real performed clinical work once. Do not duplicate a billing-only insurer replacement as a second clinical event. |
+| treatment_clinical_versions | UUID PK; treatment FK; version number; clinical fields snapshot; changed actor/time/reason; current flag | Append-only clinical revision history. Unique treatment + version and one current version per treatment. A clinical edit creates a new version; it never erases the prior clinical record. This does not authorize financial correction. |
 | treatment_surfaces | Treatment FK; tooth number; surface code | Child rows for multi-tooth/multi-surface procedures; validated tooth/surface values. |
 | treatment_tariff_snapshots | UUID PK; treatment FK; tariff version/line FK where available; exact code/name and applied amounts/rates | Immutable snapshot of the tariff facts used at treatment time. Deactivating a tariff version never changes historic treatments. |
 | treatment_financial_snapshots | UUID PK; treatment FK; gross G; insurer base B; franchise; insurer share before cap; cap/used-before/remaining-before/excess; patient share; discount; net payable; created UTC | Immutable calculation inputs/results in Rial. G/B and Mode A/B/C/D rules from document 02 apply. Corrective events are not ordinary edits. |
@@ -160,7 +173,7 @@ The permission catalogue and current grant rows must be checked against the 159 
 | claim_evidence | UUID PK; claim FK; evidence type; attachment FK; state; actor/time | Preserve required proof and attachment identity. |
 | insurance_receipts | UUID PK; insurer FK; receipt number/reference; receipt date/time; total actual amount; method/tracking; actor/time | Actual money received from insurer, not accepted amount on a claim decision. Multiple/partial receipts supported. |
 | insurance_receipt_allocations | Receipt FK; claim FK; allocated amount; allocation/reversal references | Allocations cannot exceed receipt total or outstanding receivable. Serialize on the claim receivable row. |
-| insurer_ledger_entries | UUID PK; claim FK; source event; signed receivable delta Rial; source idempotency key; UTC | Append-only insurer subledger, separate from patient debt. Rejected Mode D amounts remain insurer receivable and never become patient debt. |
+| insurer_ledger_entries | UUID PK; claim FK; financial_source_event FK; line number; signed receivable delta Rial; UTC | Append-only insurer subledger, separate from patient debt. Unique (financial source event, line number). Rejected Mode D amounts remain insurer receivable and never become patient debt. |
 | insurer_receivable_projections | Claim FK; outstanding amount; accepted/rejected/received summary; version | Transactional/rebuildable projection from claim decision, receipt and ledger events. |
 
 ### Treatment invariants
@@ -177,13 +190,13 @@ The permission catalogue and current grant rows must be checked against the 159 
 | Table | Core columns and relationships | Integrity / lifecycle |
 |---|---|---|
 | payment_receipts | UUID PK; unique receipt number; patient FK; gross, discount, net, cash, card Rial values; method/tracking/note; receipt Jalali date/local time; creator/time; state | Validate gross − discount = net and cash + card = net under the approved receipt type. Ordinary overpayment is allowed. |
-| receipt_discount_lines | UUID PK; receipt FK; discount category/reason; optional doctor/employee FK; amount; employee payroll-eligibility state | Discount fact is separate from whether a salary deduction was actually posted. Prevent duplicate payroll deduction. |
-| receipt_allocations | Receipt FK; patient obligation/treatment/installment target; amount; allocation/reversal reference | Total allocations cannot exceed usable receipt value; partial allocation is allowed only under approved policy. |
-| patient_ledger_entries | UUID PK; patient FK; source event type/UUID; bucket (ordinary/installment/credit or approved typed category); signed debt delta Rial; effective Jalali date; actor/time | Immutable. Unique source-event posting key. Positive delta increases patient debt; negative delta reduces debt or creates credit. |
+| receipt_discount_lines | UUID PK; receipt FK; discount category/reason; optional doctor/employee FK; discount amount Rial | Discount fact is separate from any later salary-deduction decision. Do not store a second mutable payroll-posting state on the receipt line. |
+| receipt_allocations | payment_receipt FK; patient_ledger_entry FK; allocated Rial amount; actor/time; reversal reference | References a concrete patient-ledger row. It does not use a polymorphic target type/UUID. Installment payments use the dedicated installment_payment_allocations relation. |
+| patient_ledger_entries | UUID PK; patient FK; financial_source_event FK; line number; optional treatment FK; optional installment schedule-item FK; bucket; signed debt delta Rial; effective Jalali date; actor/time | Immutable. Unique (financial source event, line number). Treatment/installment references are real nullable FKs, not a polymorphic target. Positive delta increases patient debt; negative delta reduces debt or creates credit. A row cannot reference both a treatment and installment item. |
 | patient_balance_projections | Unique patient FK; signed balance Rial; source ledger version; updated UTC | Positive = debt, negative = patient credit/prepayment. Rebuilt and reconciled from ledger entries. |
 | installment_plans | UUID PK; unique plan number; patient FK; plan total; downpayment; schedule parameters; status; creator/time; notes | All values Rial. Create with optional downpayment is one atomic Host command. |
 | installment_schedule_items | UUID PK; plan FK; installment sequence; Jalali due date; amount Rial; current paid/status projection | Unique plan + sequence. Schedule rows are independently queryable; paid history remains when a plan is voided. |
-| installment_payment_allocations | Receipt FK; schedule-item FK; allocated amount; reversal reference; actor/time | Partial/full payments are supported. Lock plan + schedule row against concurrent overpayment. |
+| installment_payment_allocations | payment_receipt FK; schedule-item FK; patient-ledger-entry FK; allocated amount; reversal reference; actor/time | Partial/full payments are supported. All three links are FKs. Lock plan + schedule row against concurrent overpayment. |
 | installment_balance_projections | Unique patient FK; amount due on installment plans; source version; updated UTC | Sub-balance of patient debt, not extra debt to add twice to total patient balance. |
 | expenses | UUID PK; human expense number if required; category; amount Rial; method; Jalali date/local time; note; creator/time; payroll link nullable | Payroll-linked expense is inserted by the payroll command; do not require a second expense permission for an inseparable internal posting. |
 
@@ -207,7 +220,7 @@ Do not create a full double-entry chart of accounts merely because the target us
 | staff_shifts | UUID PK; assistant/staff FK; Jalali date; local start/end; attendance/overtime facts; creator/time; state | Validate positive duration and overlap rules. |
 | shift_doctor_assignments | Shift FK; doctor/staff FK; assignment order if display requires | Unique shift + doctor. Shift pay units derive from number of assigned doctors; one assistant covering two doctors counts as two units under owner requirement. |
 | payroll_adjustments | UUID PK; employee FK; Jalali payroll period; direction; amount; category/reason; source discount/receipt FK; creator/time | Append-only or correction-event based. No silent duplicate deduction from employee discount. |
-| payroll_deduction_decisions | UUID PK; adjustment/discount FK; eligibility/posted decision; actor/time/reason; resulting payroll adjustment FK | Decision to deduct is not itself a posted payment. At most one posting per eligible source discount unless explicitly reversed. |
+| payroll_deduction_decisions | UUID PK; receipt_discount_line FK; eligibility/posted decision; actor/time/reason; resulting payroll_adjustment FK | Decision to deduct is not itself a posted payment. At most one posting per eligible source discount unless explicitly reversed. |
 | employee_payroll_payments | UUID PK; staff FK; Jalali period; amount Rial; method/reference; payment date; actor/time | Partial/multiple payments only according to approved payroll policy. Linked expense/ledger writes share transaction. |
 | doctor_commission_accruals | UUID PK; doctor FK; bucket; accrual period; basis/source version; calculated amount; rate snapshot; state | Preserve effective rate/basis as used. Cannot be recalculated invisibly after rate change. |
 | doctor_commission_payments | UUID PK; doctor FK; payment date/period; amount Rial; method/reference; actor/time | Legacy one-rate history must be mapped separately until its equivalence to the new bucket model is proven. |
