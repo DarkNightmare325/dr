@@ -39,11 +39,25 @@
 
 A recovery-code rotation replaces the active envelope on the current installation and the previous code no longer opens that active envelope. However, a previously exported USB/portable transfer package is a self-contained offline snapshot and cannot be remotely recalled or changed. After rotating the code, export a new transfer package and securely remove old transfer packages and their old recovery codes from USB drives and other storage. On an installation that already knows a newer active revision, the importer refuses a package with an older recovery-envelope revision; a clean, disconnected computer cannot independently know that a newer package exists.
 
+## Provisioning the dedicated manager-recovery signing key
+
+The device-unlock signing key and the manager-password-recovery signing key are separate. Do not reuse the old device-unlock private key for manager recovery.
+
+On a controlled, offline support machine (never on a clinic installation), run the key-pair utility with `DR_RECOVERY_SIGNING_PASSPHRASE` supplied through the approved secret-management method:
+
+```powershell
+node tools/create-manager-recovery-keypair.cjs <secure-output-directory>
+```
+
+The utility creates `manager-recovery-private.pem` as an encrypted PKCS#8 Ed25519 private key and `manager-recovery-public.pem` as its public key. It refuses to overwrite either file and does not print the private key or its passphrase. Provide only the public key to the release process, replace the public-key pin in `electron/clinic-recovery-support-public-key.cjs`, then verify that the offline private key is accepted by `tools/create-manager-recovery-token.cjs`. Keep the encrypted private key on the controlled offline support machine with a separately protected passphrase and secure backup; never add it to Git, a customer installation, or a clinic data bundle.
+
+The source public-key pin must correspond exactly to the private key held by support before the manager-support recovery flow can issue valid tokens. A failed key match must remain fail-closed.
+ 
 ## Not yet complete — commercial release blockers
 
 1. **Cross-device / Windows-reinstall transfer:** transfer package validation, manager export, first-run/storage-recovery import UI and the staged SQLCipher restore path are wired on this branch. Still run real Windows end-to-end tests for fresh install, license activation, new DPAPI profile, wrong code, tampered package, occupied destination, interrupted replacement/rollback and post-transfer data verification.
 2. **Recovery-code rotation validation:** run Windows interruption/restart tests at every stage, including after the new envelope is committed but before the enrollment marker and staged file cleanup. The Settings UI, backup, offline export/confirmation and active-envelope replacement are wired, but need full Windows verification.
-3. **Full support operations and key custody:** manager recovery now uses a dedicated Ed25519 public key pinned in `electron/clinic-recovery-support-public-key.cjs`; it no longer trusts the device-unlock key. The signing utility verifies that the supplied private key matches this pinned public key before writing a token. Before commercial release, verify that the controlled offline signing machine holds the matching private key, document ownership verification and issuance procedures, test private-key custody/rotation, and establish an auditable support process.
+3. **Full support operations and key custody:** manager recovery now uses a dedicated Ed25519 public key pinned in `electron/clinic-recovery-support-public-key.cjs`; it no longer trusts the device-unlock key. The signing utility verifies that the supplied private key matches this pinned public key before writing a token. A provisioning utility now generates a passphrase-encrypted Ed25519 private key and its matching public key without overwriting existing files. Before release, verify or provision the matching key pair on a controlled offline support machine, pin that public key in the app and ship the matching build, document ownership verification and issuance procedures, test private-key custody/rotation, and establish an auditable support process.
 4. **End-to-end Windows tests:** forgot-password reset, wrong code, interrupted writes, corrupted DPAPI key, device-profile change, reinstall, new-device transfer, rollback, support-token replay, and file corruption. Each test must prove patient, treatment, payment, tariff, user and audit data remain intact.
 5. Run TypeScript, unit, Electron SQLite smoke and Windows NSIS package tests before merging or publishing. Do not promote the PR while these checks have not actually run and passed.
 
