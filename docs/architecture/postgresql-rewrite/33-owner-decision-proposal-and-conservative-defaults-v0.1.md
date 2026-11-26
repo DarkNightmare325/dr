@@ -263,8 +263,9 @@ For PostgreSQL on Windows, use the supported official/EDB Windows distribution o
 
 The recent owner request about the contract end date should be represented independently from the one-month warning:
 
-- When a new insurer contract is registered, prefill its end date as one Jalali calendar month after its registration/start date.
-- Use true Jalali month arithmetic and the approved end-of-month clamp rule, never 30 days.
+- When the Manager enters a new contract effective-from Jalali date, prefill expiry as that date plus one Jalali calendar month.
+- If the existing workflow has no separate effective-from field, use the contract issue/registration Jalali date as the explicit fallback; never use the system created-at UTC timestamp.
+- Use the exact day-preserving/clamp rule in document 36, never 30 days.
 - Treat this as a form default; let the Manager adjust it before saving if the signed contract has a different actual end date.
 - Separately retain the confirmed alert one Jalali calendar month before the saved contract end date.
 
@@ -280,7 +281,7 @@ The engineering recommendation is to proceed with the defaults above. Only these
 4. Approve multiple simultaneous sessions for one account on separately enrolled devices?
 5. Require a second encrypted backup on a separate physical device, in addition to seven local daily copies?
 6. Accept the proposed RPO (≤24 hours) and RTO target (≤4 hours), subject to successful restore rehearsal?
-7. Confirm whether new contract expiry should be a one-Jalali-month prefill that Manager may override, or an immutable one-month term?
+7. Confirm whether new contract expiry is an editable one-Jalali-month default from effective-from/issue date or an enforced fixed one-month term?
 
 All other technical work should proceed using the recommendations unless a test or source trace demonstrates an inconsistency.
 
