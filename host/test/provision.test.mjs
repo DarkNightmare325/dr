@@ -29,7 +29,7 @@ test('provisions separate non-privileged migrator/runtime roles and isolated met
   const result = await provisionDisposableRoles(fake.pool, 'dr_host_poc', passwords);
   assert.deepEqual(result, { roles: ['dr_host_migrator', 'dr_host_runtime'], migrationMetadataSchema: 'dr_meta' });
   assert.equal(fake.statements.filter((item) => item.sql.startsWith('CREATE ROLE')).length, 2);
-  assert.equal(fake.statements.some((item) => item.sql.includes('REVOKE CONNECT, TEMPORARY ON DATABASE \"dr_host_poc\" FROM PUBLIC')), true);
+  assert.equal(fake.statements.some((item) => item.sql.includes('REVOKE CONNECT, TEMPORARY ON DATABASE "dr_host_poc" FROM PUBLIC')), true);
   assert.equal(fake.statements.some((item) => item.sql.includes('CREATE SCHEMA IF NOT EXISTS dr_meta AUTHORIZATION dr_host_migrator')), true);
   assert.equal(fake.statements.some((item) => item.sql.includes('CREATE SCHEMA IF NOT EXISTS dr AUTHORIZATION dr_host_migrator')), true);
 });
@@ -44,10 +44,10 @@ test('updates existing disposable roles without ever elevating their privileges'
 test('quotes passwords as literals and rejects unsafe provisioning inputs', async () => {
   const fake = fakeAdminPool();
   await provisionDisposableRoles(fake.pool, 'dr_host_poc', {
-    migrator: \"it's-a-long-migrator-password-with-quote\",
+    migrator: "it's-a-long-migrator-password-with-quote",
     runtime: 'different-runtime-password-for-poc-only',
   });
-  assert.equal(fake.statements.some((item) => item.sql.includes(\"it''s-a-long-migrator-password-with-quote\")), true);
+  assert.equal(fake.statements.some((item) => item.sql.includes("it''s-a-long-migrator-password-with-quote")), true);
   await assert.rejects(() => provisionDisposableRoles(fake.pool, 'clinic_live', passwords), /must end in _poc or _test/);
   await assert.rejects(() => provisionDisposableRoles(fake.pool, 'dr_host_poc', { migrator: 'weak', runtime: passwords.runtime }), /24 to 256 characters/);
   await assert.rejects(() => provisionDisposableRoles(fake.pool, 'dr_host_poc', { migrator: passwords.runtime, runtime: passwords.runtime }), /must be different/);
