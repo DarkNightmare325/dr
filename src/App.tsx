@@ -135,70 +135,6 @@ const AppContent: React.FC = () => {
     </div>
   ) : null;
 
-  // A rejected/temporary write must stop further edits until the renderer reloads
-  // from the last committed database snapshot, but it must not trigger backup recovery.
-  // While recovery enrollment is pending, show its dedicated safe setup flow instead of a
-  // stale write-rejection screen caused by an early renderer hydration attempt.
-  if (storageOperationError && !storageWarning && recoveryEnrollmentRequired !== true) {
-    return (
-      <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
-        <WindowFrame />
-        <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
-          <section role="alert" aria-live="assertive" className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-rose-100 bg-rose-50 px-6 py-5 sm:px-8">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
-                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-rose-700">خطای ذخیره‌سازی</p>
-                  <h1 className="mt-1 text-xl font-black leading-8 text-slate-900">
-                    {storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}
-                  </h1>
-                </div>
-                </div>
-                <button type="button" onClick={() => window.location.reload()} aria-label="بستن پیام خطا و ادامه کار" title="بستن پیام خطا و ادامه کار" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-white text-2xl font-bold leading-none text-rose-700 transition hover:bg-rose-100 focus:outline-none focus:ring-4 focus:ring-rose-200">×</button>
-              </div>
-            </div>
-
-            <div className="space-y-5 px-6 py-6 sm:px-8 sm:py-8">
-              <p className="text-base leading-8 text-slate-700">
-                تغییر اخیر در پایگاه داده ثبت نشده است. این پیام به‌تنهایی به معنی خراب شدن اطلاعات قبلی نیست. برای جلوگیری از ثبت ناقص اطلاعات، ادامهٔ کار موقتاً متوقف شده است.
-              </p>
-
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-                <h2 className="text-sm font-extrabold text-slate-900">علت گزارش‌شده</h2>
-                <p dir="auto" className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose-200 bg-white px-4 py-4 text-base font-semibold leading-8 text-slate-900 select-text">
-                  {storageOperationError.message || 'جزئیات خطا از سرویس ذخیره‌سازی دریافت نشد.'}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-bold text-slate-700">بخش‌های درگیر:</span>
-                  <span className="rounded-lg bg-slate-200 px-3 py-1.5 font-semibold text-slate-800">
-                    {storageOperationError.keys.map((key) => storageSectionLabels[key] || key).join('، ') || 'ثبت اطلاعات'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
-                <p className="text-sm font-bold text-amber-950">چه کاری انجام بدهی؟</p>
-                <p className="mt-2 text-sm leading-7 text-amber-900">
-                  با دکمهٔ × یا دکمهٔ پایین، فقط صفحهٔ داخلی برنامه بازخوانی می‌شود و خود برنامه بسته نمی‌شود. اطلاعاتی که قبلاً با موفقیت ذخیره شده‌اند دوباره بارگذاری می‌شوند؛ تغییر ناموفق اخیر ثبت نشده است. فعلاً فایل پشتیبان را بازیابی نکن.
-                </p>
-              </div>
-
-              <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-extrabold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-300">
-                بستن پیام و ادامه با آخرین اطلاعات ذخیره‌شده
-              </button>
-            </div>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
   // A storage integrity warning must block every authenticated workflow.
   // Never allow financial or clinical edits while persisted data may be inconsistent.
   if (storageWarning) {
@@ -267,6 +203,70 @@ const AppContent: React.FC = () => {
                 <p className="text-sm leading-7 text-[#D0CFDA]">برای فعال‌سازی حفاظت بازیابی، مدیر اصلی مطب باید یک‌بار وارد حساب خود شود و کد اختصاصی را در محل امن نگهداری کند.</p>
                 <button type="button" onClick={logout} className="rounded-xl bg-[#8B5CF6] px-6 py-3 font-bold text-white">خروج و ورود با حساب مدیر</button>
               </div></div>}
+        </div>
+      </div>
+    );
+  }
+
+  // A rejected/temporary write must stop further edits until the renderer reloads
+  // from the last committed database snapshot, but it must not trigger backup recovery.
+  // While recovery enrollment is pending, show its dedicated safe setup flow instead of a
+  // stale write-rejection screen caused by an early renderer hydration attempt.
+  if (storageOperationError && !storageWarning && recoveryEnrollmentRequired === false) {
+    return (
+      <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
+        <WindowFrame />
+        <div className="flex-1 overflow-auto flex items-center justify-center p-5 sm:p-8">
+          <section role="alert" aria-live="assertive" className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl">
+            <div className="border-b border-rose-100 bg-rose-50 px-6 py-5 sm:px-8">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-rose-700">خطای ذخیره‌سازی</p>
+                  <h1 className="mt-1 text-xl font-black leading-8 text-slate-900">
+                    {storageOperationError.code === 'STORAGE_UNAVAILABLE' ? 'سرویس ذخیره‌سازی در دسترس نیست' : 'درخواست ذخیره اطلاعات رد شد'}
+                  </h1>
+                </div>
+                </div>
+                <button type="button" onClick={() => window.location.reload()} aria-label="بستن پیام خطا و ادامه کار" title="بستن پیام خطا و ادامه کار" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-white text-2xl font-bold leading-none text-rose-700 transition hover:bg-rose-100 focus:outline-none focus:ring-4 focus:ring-rose-200">×</button>
+              </div>
+            </div>
+
+            <div className="space-y-5 px-6 py-6 sm:px-8 sm:py-8">
+              <p className="text-base leading-8 text-slate-700">
+                تغییر اخیر در پایگاه داده ثبت نشده است. این پیام به‌تنهایی به معنی خراب شدن اطلاعات قبلی نیست. برای جلوگیری از ثبت ناقص اطلاعات، ادامهٔ کار موقتاً متوقف شده است.
+              </p>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <h2 className="text-sm font-extrabold text-slate-900">علت گزارش‌شده</h2>
+                <p dir="auto" className="mt-3 whitespace-pre-wrap break-words rounded-xl border border-rose-200 bg-white px-4 py-4 text-base font-semibold leading-8 text-slate-900 select-text">
+                  {storageOperationError.message || 'جزئیات خطا از سرویس ذخیره‌سازی دریافت نشد.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-bold text-slate-700">بخش‌های درگیر:</span>
+                  <span className="rounded-lg bg-slate-200 px-3 py-1.5 font-semibold text-slate-800">
+                    {storageOperationError.keys.map((key) => storageSectionLabels[key] || key).join('، ') || 'ثبت اطلاعات'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
+                <p className="text-sm font-bold text-amber-950">چه کاری انجام بدهی؟</p>
+                <p className="mt-2 text-sm leading-7 text-amber-900">
+                  با دکمهٔ × یا دکمهٔ پایین، فقط صفحهٔ داخلی برنامه بازخوانی می‌شود و خود برنامه بسته نمی‌شود. اطلاعاتی که قبلاً با موفقیت ذخیره شده‌اند دوباره بارگذاری می‌شوند؛ تغییر ناموفق اخیر ثبت نشده است. فعلاً فایل پشتیبان را بازیابی نکن.
+                </p>
+              </div>
+
+              <button type="button" onClick={() => window.location.reload()} className="w-full rounded-xl bg-slate-900 px-5 py-4 text-base font-extrabold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-300">
+                بستن پیام و ادامه با آخرین اطلاعات ذخیره‌شده
+              </button>
+            </div>
+          </section>
         </div>
       </div>
     );
