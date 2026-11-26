@@ -22,8 +22,11 @@ const migrationsDirectory = fileURLToPath(new URL('../migrations/', import.meta.
 
 test('PostgreSQL 18 disposable integration: migrations, constraints, manager guard, audit and numbers', { skip: !enabled }, async () => {
   const config = loadConfig();
-  if (!/(?:_poc|_test)$/.test(config.postgres.database)) {
-    throw new Error('Refusing integration tests: PGDATABASE must end in _poc or _test.');
+  if (process.env.DR_PG_DISPOSABLE_CONFIRM !== 'YES') {
+    throw new Error('Refusing integration tests without DR_PG_DISPOSABLE_CONFIRM=YES.');
+  }
+  if (config.postgres.database !== 'dr_host_integration_poc') {
+    throw new Error('Refusing integration tests: use the dedicated dr_host_integration_poc database only.');
   }
   const { createPostgresPool } = await import('../src/postgres.mjs');
   const pool = createPostgresPool(config.postgres);
@@ -75,6 +78,28 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       "to_regclass('dr.user_login_rate_limits') AS user_limits"
     );
     for (const value of Object.values(identityTables.rows[0])) assert.notEqual(value, null);
+
+    // This test is explicitly confined to dr_host_integration_poc, a disposable DB.
+    // Reset all synthetic rows so the suite is repeatable without touching the separate POC DB.
+    await pool.query(`
+      TRUNCATE TABLE
+        dr.idempotency_records,
+        dr.audit_events,
+        dr.user_permission_grants,
+        dr.user_sessions,
+        dr.device_auth_challenges,
+        dr.device_login_rate_limits,
+        dr.user_login_rate_limits,
+        dr.devices,
+        dr.device_enrollment_challenges,
+        dr.business_number_counters,
+        dr.users,
+        dr.permission_catalogue,
+        dr.clinic_instance,
+        dr.security_guard
+      RESTART IDENTITY CASCADE
+    `);
+    await pool.query('INSERT INTO dr.security_guard (singleton) VALUES (TRUE)');
 
     const emptyCounts = await pool.query(`
       SELECT
@@ -346,6 +371,47 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       signature: renewedProof,
     });
     assert.ok(renewedSession);
+
+    // Eight failed attempts lock the account centrally; a correct password
+    // remains blocked until the lock expires.
+    const operatorPassword = 'integration-only-operator-password';
+    const operatorHash = await hashPassword(operatorPassword);
+    await pool.query(
+      'UPDATE dr.users SET password_hash = $2, auth_version = auth_version + 1 WHERE user_id = $1',
+      [nonManagerId, operatorHash],
+    );
+    for (let attemptNumber = 1; attemptNumber <= 8; attemptNumber += 1) {
+      const rateChallenge = await issueDeviceAuthenticationChallenge(pool, {
+        deviceId: enrolledDevice.deviceId,
+      });
+      const rateProof = signDeviceChallenge(deviceKeyPair.privateKeyPem, rateChallenge.challenge);
+      assert.equal(await loginWithPassword(pool, {
+        deviceId: enrolledDevice.deviceId,
+        username: operatorUsername,
+        password: 'wrong-operator-password',
+        challenge: rateChallenge.challenge,
+        signature: rateProof,
+      }), null);
+    }
+    const rateLimitState = await pool.query(
+      'SELECT attempt_count, locked_until > clock_timestamp() AS is_locked ' +
+      'FROM dr.user_login_rate_limits WHERE user_id = $1',
+      [nonManagerId],
+    );
+    assert.equal(rateLimitState.rows[0].attempt_count, 8);
+    assert.equal(rateLimitState.rows[0].is_locked, true);
+    const blockedCorrectLoginChallenge = await issueDeviceAuthenticationChallenge(pool, {
+      deviceId: enrolledDevice.deviceId,
+    });
+    const blockedCorrectLoginProof = signDeviceChallenge(deviceKeyPair.privateKeyPem, blockedCorrectLoginChallenge.challenge);
+    assert.equal(await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: operatorUsername,
+      password: operatorPassword,
+      challenge: blockedCorrectLoginChallenge.challenge,
+      signature: blockedCorrectLoginProof,
+    }), null);
+
     assert.equal(await revokeDevice(pool, {
       managerUserId: concurrentManagerTwo,
       deviceId: enrolledDevice.deviceId,
