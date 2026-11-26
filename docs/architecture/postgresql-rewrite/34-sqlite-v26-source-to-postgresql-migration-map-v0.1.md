@@ -38,7 +38,7 @@ The legacy registry in electron/sqlite-store.cjs names these 20 primary collecti
 
 | Legacy collection | Normalized target root(s) | Migration rule |
 |---|---|---|
-| users | user_accounts; user_permission_grants; user preferences | Preserve user UUID, normalized username, password hash, active state, role label/title, must-change-password and staff link. Convert permissions array using explicit legacy permission IDs and reviewed mapping, not Persian labels. Persist tooth display preference separately. |
+| users | user_accounts; user_permission_grants; user preferences | Preserve full name, normalized username, password hash, active state, role label/title, must-change-password, optional staff link, tooth-number display preference, permission-schema version evidence and supported avatar representation. Convert permissions array using explicit legacy permission IDs and reviewed mapping, not Persian labels. Account IDs generated as prefixed IDs are mapped through migration_source_map. |
 | patients | patients; patient_medical_profiles; child medical/dental/policy/referral rows; patient balance reconciliation | Preserve patient UUID and file number. National ID is normalized ordinary profile data, validated and unique; no separate NID permission/redaction is migrated. Split profile, medical, dental, insurance, referral and derived summary fields according to source data. Preserve imagingHandedToReception as a current state; do not invent past handover events. Recompute lastVisit/balance/installmentBalance and compare to source projections. |
 | appointments | appointments; appointment_events if source state transitions exist | Resolve patient by stable linked record where possible. Legacy prospect rows with no patient link remain patient_id NULL and retain contact snapshot. Do not create dummy patients. Preserve appointment UUID, doctor, date/time, duration, status, follow-up, creator and created time. |
 | treatments | treatment_events; treatment_surfaces; treatment_financial_snapshots; treatment_tariff_snapshots; insurance_claims | Split serviceRole=performed from serviceRole=insurance_claim billing rows. A billing-only row becomes an insurer claim/service line linked to its performed treatment, not a second clinical treatment. Ambiguous or orphan rows block reconciliation; do not fabricate parent treatments. |
@@ -57,7 +57,7 @@ The legacy registry in electron/sqlite-store.cjs names these 20 primary collecti
 | inventory_tx | inventory_movements | Preserve movement UUID, item FK, direction, positive quantity, date, description/reason and actor. Item names are snapshots only where required for history; resolve current item by UUID. |
 | options | configurable_options | Preserve option UUID, category key, label, sort order and active state. Normalize values for unique active option constraints without changing the displayed label. |
 | features | feature_flags; feature_lock_events | Preserve stable feature key, name/module/description, locked/permanent state and last modifier. Create a history event where source audit contains the transition; do not fabricate historical events if none exist. |
-| audit | audit_events | Preserve audit UUID, actor ID, module, action, target, details/reason, outcome, changed fields and bounded prior/new values. Preserve source Jalali time as legacy event metadata and use source UTC instant where present; never invent a UTC instant from an ambiguous date-only string. |
+| audit | audit_events | Preserve actorId and actorName separately: map actorId to user FK only through the exact account source map; retain actorName as actor_name_snapshot. Preserve module, action, target, details/reason, outcome, changed fields and bounded prior/new values. Preserve source Jalali time as legacy event metadata and use source UTC instant where present; never invent a UTC instant from an ambiguous date-only string. |
 
 ## 3. Nested arrays and copied-field expansion
 
@@ -200,12 +200,12 @@ The raw source copy and any supporting evidence package remain encrypted and acc
 
 ### 6.3 Identifiers and strings
 
-- Preserve valid UUID/source IDs.
-- For nested rows without IDs, assign deterministic UUIDs through migration_source_map; never use current array index alone as the durable key.
+- Preserve a legacy ID directly only if the complete source ID is a valid unprefixed UUID and is unique in its target entity namespace. Current application IDs are generated as `<prefix>_<crypto.randomUUID()>`; do not strip prefixes or treat the full string as a UUID. Map every non-UUID/prefixed source ID deterministically to a UUID using a fixed namespace plus exact source collection and legacy ID; store the full original ID in migration_source_map. Resolve every source FK through that mapping table.
+- For nested rows without IDs, assign deterministic UUIDs through migration_source_map using stable parent source ID + child kind + a stable natural key or canonical source-row digest; never use array index alone as durable identity. Record source ordinal separately for display order.
 - Normalize NID digits and phone search values in dedicated normalized columns. Preserve original display fields if the application needs them.
 - Normalize Persian Yeh/Kaf, whitespace and diacritics only for search keys, not by overwriting original display names.
 - Usernames get one approved case-folding/normalization rule; conflicting normalized usernames block migration.
-- Legacy copied names in appointment/treatment/claim/payment records are snapshots only when their historic meaning is needed. They must not create duplicate staff or patient profiles.
+- Legacy createdBy, submittedBy, paidBy, closedBy, actorName, doctorName, assistantName, patientName and insurerName fields are historical label snapshots unless a source ID explicitly links the row. Preserve exact source labels in *_label_snapshot fields. The source types store only names for many creator/doctor/assistant fields; do not guess an account or staff FK by name matching. Use a real FK only when stable source ID mapping proves the link. These labels must not create duplicate user/staff/patient/insurer profiles.
 
 ## 7. Permission and account migration
 
