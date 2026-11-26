@@ -1424,7 +1424,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   ]);
 
   // Migrate legacy commission settlements without hydrating the complete expense ledger.
+  // This IPC requires an authenticated storage session. Never run it during login or
+  // mandatory recovery enrollment; retry automatically after the manager completes enrollment.
   useEffect(() => {
+    if (!canExposeClinicData || currentUser?.role !== 'manager') return;
     const migrationIds = doctorCommissionPayments.map(payment => `exp_commission_${payment.id}`);
     const signature = migrationIds.join('|');
     if (!signature || signature === commissionExpenseMigrationSignatureRef.current) return;
@@ -1469,7 +1472,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       console.error('Could not verify legacy commission expenses in SQLite:', error);
     });
     return () => { active = false; };
-  }, [doctorCommissionPayments, currentUser?.id]);
+  }, [canExposeClinicData, doctorCommissionPayments, currentUser?.id, currentUser?.role]);
 
   // Helper for audit logging
   const logAuditEvent = (
