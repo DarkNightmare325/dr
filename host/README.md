@@ -26,6 +26,18 @@ Role provisioning also requires `DR_HOST_MIGRATOR_PASSWORD` and `DR_HOST_RUNTIME
 
 `PGHOST` must be `127.0.0.1`, `::1`, or `localhost`; `PGDATABASE` must end in `_poc` or `_test` for migrations/integration tests; `PGSSLMODE` must be `disable` because this POC connects only to loopback PostgreSQL. TLS for client-to-Host traffic is a later, mandatory milestone before any LAN exposure.
 
+## POC-2 identity implementation status
+
+The current POC branch adds internal, not-yet-routed identity primitives:
+- scrypt password-hash creation/verification with fixed versioned parameters;
+- 256-bit opaque token generation, with SHA-256 hashes intended for persistence;
+- Ed25519 device-key generation, fingerprinting and one-time challenge proof;
+- five-minute Manager-issued device enrollment challenges, storing only the challenge hash;
+- device enrollment, active-device/session binding, session expiration and revocation;
+- account `auth_version` checks so incrementing the version invalidates older sessions.
+
+These functions are not a production login or LAN security system yet. There is no HTTP login/enrollment route, no TLS/mTLS listener, no Windows DPAPI key storage adapter, no login throttling/lockout, no refresh-token rotation and no Electron Client integration. The Host must remain loopback-only. A future API must derive the Manager/actor identity from an authenticated server-side session, never accept it as trusted client payload.
+
 ## Commands
 
 From this directory, copy `.env.example` to `.env` and set long, different local disposable passwords. After creating a fresh local database named `dr_host_poc`, run:
