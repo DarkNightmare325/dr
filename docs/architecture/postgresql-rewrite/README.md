@@ -42,6 +42,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [23 — Host command / permission contract matrix](23-canonical-host-command-contract-matrix-v0.1.md) | Maps every permission to a Host command/query, UI surface, scope, validation, atomic writes and tests |
 | [24 — Role-to-command default presets](24-role-command-preset-baseline-v0.1.md) | Conservative default grants per role, explicit account scopes, and the remaining owner-review boundaries |
 | [25 — Permission/workflow open items and owner review](25-permission-workflow-open-items-and-owner-review.md) | Compact decision register for remaining permission, workflow, PostgreSQL/LAN, backup and migration decisions |
+| [26 — PostgreSQL relational schema and migration design](26-postgresql-relational-schema-and-migration-design-v0.1.md) | Source-grounded relational table proposal, Jalali-date analysis, and staged SQLite-to-PostgreSQL migration/reconciliation plan |
 
 ## Confirmed authorization decisions
 
@@ -52,10 +53,11 @@ The owner requires the analysis to be reviewed and corrected before the final im
 ## Remaining analysis before the final checklist
 
 1. Use document 25 to settle the remaining owner choices without revisiting confirmed decisions.
-2. Complete the evidence-based PostgreSQL/Jalali schema, LAN Host, migration and recovery design.
-3. Reconcile every Host command with exact source call sites, typed results, locks, idempotency and tests.
-4. Finalize per-account role/scope defaults and safe permission-schema migration.
-5. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
+2. Complete the full ERD/field dictionary and prove the Jalali date representation under D-003.
+3. Finalize the LAN Host, Windows Host/client installer, discovery, device/session and backup/recovery design.
+4. Reconcile every Host command with exact source call sites, typed results, locks, idempotency and tests.
+5. Finalize per-account role/scope defaults and safe permission-schema migration.
+6. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
 
 ## Non-scope
 
