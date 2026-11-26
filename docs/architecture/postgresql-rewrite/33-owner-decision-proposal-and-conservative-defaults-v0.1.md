@@ -269,7 +269,7 @@ The recent owner request about the contract end date should be represented indep
 - Treat this as a form default; let the Manager adjust it before saving if the signed contract has a different actual end date.
 - Separately retain the confirmed alert one Jalali calendar month before the saved contract end date.
 
-The exact boundary rule for adding/subtracting one month is governed by document 28 and must be pinned before DDL. If the owner intended an immutable fixed one-month contract rather than a prefilled default, that is the only part of this requirement that still needs clarification.
+The exact boundary rule for adding/subtracting one month is specified as an engineering recommendation in document 36; approve it alongside the calendar validator and supported year range before DDL. If the owner intended an immutable fixed one-month contract rather than a prefilled default, that is the only part of this requirement that still needs clarification.
 
 ## 8. Compact owner confirmation set
 
