@@ -52,6 +52,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [30 — LAN Host service and client security architecture](30-lan-host-service-and-client-security-architecture-v0.1.md) | Defines the separate Windows Host service, PostgreSQL network isolation, TLS/device enrollment, session model, outage behavior, backups and client installers |
 | [31 — PostgreSQL transaction boundaries and verification plan](31-postgresql-transaction-boundaries-and-verification-plan-v0.1.md) | Specifies atomic write sets, concurrency locks, failure injection, 159-command permission tests, migration coverage and phased implementation gates |
 | [32 — Canonical relational entity and constraint catalogue](32-canonical-relational-entity-and-constraint-catalogue-v0.1.md) | Consolidates the logical ERD, table ownership, foreign-key relationships, Jalali/Rial types, ledger projections, constraints and SQLite v26 migration requirements |
+| [33 — Owner decision proposal and conservative defaults](33-owner-decision-proposal-and-conservative-defaults-v0.1.md) | Recommends safe starting role scopes, workflow defaults, Host/backup policy and a compact list of owner confirmations needed before final DDL |
 
 ## Confirmed authorization decisions
 
@@ -65,10 +66,11 @@ The owner requires the analysis to be reviewed and corrected before the final im
 2. Confirm the date-format/validator/year-range and one-month boundary policy in document 28; review the relational field dictionary in document 29 and resolve its remaining field-level dependencies.
 3. Review document 30 and finalize the LAN Host service, Windows Host/client installers, discovery, device/session, licensing and backup/recovery policy.
 4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
-5. Review the canonical relational entity/constraint catalogue in document 32 against the field dictionary in document 29; settle the remaining schema dependencies.
-6. Finalize per-account role/scope defaults and the safe permission-schema migration.
-7. Freeze the transaction/write-set and fault-injection contract in document 31 against the approved command catalogue.
-8. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
+5. Review documents 32 and 33; accept or amend the conservative role, scope, financial, Host and backup defaults.
+6. Resolve the remaining schema dependencies in documents 28, 29 and 32, including the Jalali validator and contract-date boundary.
+7. Freeze per-account role/scope defaults and the safe permission-schema migration.
+8. Freeze the transaction/write-set and fault-injection contract in document 31 against the approved command catalogue.
+9. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
 
 ## Non-scope
 
