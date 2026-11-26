@@ -92,6 +92,7 @@ The following child structures must be traversed individually. A parent payload 
 - Missing, duplicate or reused file numbers are blocking migration issues.
 - Normalize Persian and Arabic digits only for comparison/search identifiers. Preserve the user-visible value according to approved profile formatting.
 - Patient NID is normalized to ASCII digits and unique when present. Invalid or duplicate values must be reported; do not redact, erase or silently choose a winner.
+- D-015 overrides the legacy print helper maskIranianNationalId: do not migrate a special patient-NID redaction/reveal permission. Where the authorized patient/document projection includes NID, return the ordinary profile value. Employee HR NID remains a separate restricted data class.
 
 ### 4.2 Treatment and insurer-claim split
 
