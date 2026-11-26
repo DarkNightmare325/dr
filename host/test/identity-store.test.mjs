@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {
   authenticateUserSession,
   completeDeviceEnrollment,
-  createUserSession,
   IdentityError,
+  issueDeviceAuthenticationChallenge,
   issueDeviceEnrollmentChallenge,
+  loginWithPassword,
   revokeDevice,
 } from '../src/security/identity-store.mjs';
 
@@ -51,20 +52,31 @@ test('completion rejects malformed challenges and signatures before touching Pos
   );
 });
 
-test('session creation enforces UUIDs and bounded lifetimes before touching PostgreSQL', async () => {
+test('device authentication challenge rejects malformed identifiers before PostgreSQL', async () => {
   await assert.rejects(
-    () => createUserSession(noDatabase, {
-      userId: 'not-a-uuid',
-      deviceId: '00000000-0000-4000-8000-000000000002',
-    }),
+    () => issueDeviceAuthenticationChallenge(noDatabase, { deviceId: 'not-a-uuid' }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
+  );
+});
+
+test('password login validates device, username, password, challenge and TTL before PostgreSQL', async () => {
+  const goodShape = {
+    deviceId: '00000000-0000-4000-8000-000000000002',
+    username: 'clinic-user',
+    password: 'test-password',
+    challenge: 'A'.repeat(43),
+    signature: 'A'.repeat(86),
+  };
+  await assert.rejects(
+    () => loginWithPassword(noDatabase, { ...goodShape, deviceId: 'bad' }),
     (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
   );
   await assert.rejects(
-    () => createUserSession(noDatabase, {
-      userId: '00000000-0000-4000-8000-000000000001',
-      deviceId: '00000000-0000-4000-8000-000000000002',
-      ttlSeconds: 30,
-    }),
+    () => loginWithPassword(noDatabase, { ...goodShape, username: 'x' }),
+    (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
+  );
+  await assert.rejects(
+    () => loginWithPassword(noDatabase, { ...goodShape, ttlSeconds: 30 }),
     (error) => error instanceof IdentityError && error.code === 'INVALID_INPUT',
   );
 });
