@@ -48,6 +48,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [27 — Source-to-command call-site crosswalk v0.1](27-source-to-command-callsite-crosswalk-v0.1.md) | Initial current Context/UI crosswalk; retained as history |
 | [27 — Source-to-command call-site crosswalk v0.2](27-source-to-command-callsite-crosswalk-v0.2.md) | Current audited call-site map with corrections for tariff lines, stock form, settings options and staff creation |
 | [28 — Jalali business-date storage and calendar review](28-jalali-business-date-storage-and-calendar-review-v0.1.md) | Evaluates canonical Jalali storage, date arithmetic, timezone separation, holiday coverage and migration validation |
+| [29 — Relational field dictionary and legacy type mapping](29-relational-field-dictionary-and-legacy-type-mapping-v0.1.md) | Maps legacy TypeScript fields into normalized target tables, derived projections, constraints and migration transformations |
 
 ## Confirmed authorization decisions
 
@@ -58,7 +59,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 ## Remaining analysis before the final checklist
 
 1. Use catalogue v0.3, matrix v0.2 and crosswalk v0.2 as the permission design baseline; resolve remaining Mode D and workflow questions from document 25.
-2. Confirm the date-format/validator/year-range and one-month boundary policy in document 28, then complete the full ERD/field dictionary under D-003.
+2. Confirm the date-format/validator/year-range and one-month boundary policy in document 28; review the relational field dictionary in document 29 and resolve its remaining field-level dependencies.
 3. Finalize the LAN Host, Windows Host/client installer, discovery, device/session and backup/recovery design.
 4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
 5. Finalize per-account role/scope defaults and safe permission-schema migration.
