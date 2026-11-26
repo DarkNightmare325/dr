@@ -190,6 +190,7 @@ For each domain group:
 - [ ] Add concurrent-write tests for the relevant unique/limit/balance conditions.
 - [ ] Add audit event and reconciliation tests.
 - [ ] Add Mode D / field projection tests wherever those rows can appear.
+- [ ] Do not carry over the legacy patient-NID print mask or add a special reveal permission; ordinary authorized patient/document projections include patient NID under D-015. Keep employee HR NID restricted.
 - [ ] Complete UI/API acceptance for that group before declaring it done.
 
 ## 8. Gate 6 — Replace local SQLite client persistence
@@ -253,7 +254,7 @@ Do not claim old SQLite tests prove PostgreSQL correctness. Tests must be ported
 - Schema: types, constraints, FKs, indexes, migrations, role separation.
 - Calendar: year range, leap years, month clamp, 10-day referral warning, expiry block, timezone boundaries and holiday coverage.
 - Permissions: all 159 command/query IDs, fixed Manager operations, role label independence, explicit scopes and permission revocation.
-- Confidentiality: Mode D never appears in Reception queries, counts, reports, documents, print/export or API; ordinary patient NID remains visible under normal patient profile rules.
+- Confidentiality: Mode D never appears in Reception queries, counts, reports, documents, print/export or API; patient NID has no special redaction/reveal permission in ordinary authorized patient/document projections, while employee HR NID remains restricted.
 - Transactions: rollback every composite command at each write boundary; audit/counter/projection rollback; commit acknowledgement.
 - Concurrency: duplicate NID/file number, appointment overlaps, counters, claim caps, referral caps, installment/receipt allocation and stock.
 - Financial: integer Rial; Mode A/B/C/D; B ≤ G; Mode D zero patient-side effect; normal overpayment credit; zero receipt no cash/card/credit; installment transfer without double debt; correction entries.
