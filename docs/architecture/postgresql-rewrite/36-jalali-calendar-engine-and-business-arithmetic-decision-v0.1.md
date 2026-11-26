@@ -254,3 +254,20 @@ The clinic business timezone remains an explicit IANA setting (default Asia/Tehr
 ### 11.6 Revised implementation gate
 
 The proof of concept must now include a complete official-calendar conformance harness and annual dataset loader/validator before the calendar engine can be accepted. Pinning jalaali-js@2.0.1 is only a candidate experiment, not a final production decision. No production dependency, date schema, PostgreSQL function, live data or SQLite clinic file is changed until the official-year conformance evidence is reviewed.
+
+
+## 11.7 Primary-source retrieval confirmation — 2026-11-27
+
+The official Center of Calendar website was checked directly on 2026-11-27:
+
+- Official homepage: https://calendar.ut.ac.ir/
+- The homepage links directly to the official 1406 calendar PDF: https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1406-Edited.pdf/5544e23e-f7e7-50f7-4cbf-48ece1c607a2?t=1794908705458
+- The homepage links directly to the official 1405 calendar PDF: https://calendar.ut.ac.ir/documents/2139738/7092644/Calendar-1405.pdf/64228cbb-f4de-dc32-4d2b-57db3c8e322f?t=1761972997587
+
+The 1406 PDF itself is labeled the final version of the official national calendar. Its cover attributes extraction and preparation to the Calendar Center Council of the Institute of Geophysics, University of Tehran, and states that occasions are approved by the Public Culture Council. It records the year-transition instant as 23:54:43 Iran official time on Saturday 29 Esfand 1405 (20 March 2027), with 1 Farvardin 1406 on Sunday 21 March 2027. This is primary-source confirmation, not merely secondary reporting.
+
+The direct official 1405 PDF is also listed on the same official homepage. These two PDFs are now the required source artifacts for the immediate 1405/1406 conformance work. The previous section 11.2 must therefore be read as a discovery/metadata warning, not as a statement that the official PDF cannot be located.
+
+**Acquisition integrity remains a release task:** during the controlled data-ingestion step, download each PDF from the exact official links above, archive the original bytes in the repository's restricted calendar-source archive, record byte length, SHA-256, retrieval timestamp and HTTP metadata, then transcribe and independently review every day/holiday/occasion. The present web inspection verified the official homepage links and the 1406 PDF contents, but did not produce a local byte-for-byte archive or SHA-256. Do not mark source archival or full-year conformance VERIFIED until those artifacts exist.
+
+The official calendar PDF is authoritative for the year-specific public dates and holiday/occasion data. It does not, by itself, prove that jalaali-js or any other arithmetic engine matches every official date; the complete year-by-year conformance harness in section 11.3 remains mandatory.
