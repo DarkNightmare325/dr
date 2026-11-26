@@ -12,7 +12,6 @@ const SESSION_TTL_MIN_SECONDS = 300;
 const SESSION_TTL_MAX_SECONDS = 86_400;
 const ENROLLMENT_TTL_SECONDS = 300;
 const DEVICE_AUTH_TTL_SECONDS = 90;
-const LOGIN_WINDOW_SECONDS = 900;
 const DEVICE_LOGIN_LIMIT = 12;
 const USER_LOGIN_LIMIT = 8;
 const LOGIN_LOCK_SECONDS = 900;
@@ -103,24 +102,6 @@ function validateChallengeAndSignature(challenge, signature) {
   }
 }
 
-async function insertSession(client, user, deviceId, ttlSeconds) {
-  const token = createOpaqueToken();
-  const tokenHash = hashOpaqueToken(token);
-  const sessionId = randomUUID();
-  const inserted = await client.query(
-    "INSERT INTO dr.user_sessions " +
-    "(session_id, access_token_hash, user_id, device_id, auth_version_snapshot, expires_at) " +
-    "VALUES ($1, $2, $3, $4, $5, clock_timestamp() + ($6 * INTERVAL '1 second')) " +
-    'RETURNING issued_at, expires_at',
-    [sessionId, tokenHash, user.user_id, deviceId, user.auth_version, ttlSeconds],
-  );
-  return Object.freeze({
-    sessionId,
-    accessToken: token,
-    issuedAt: new Date(inserted.rows[0].issued_at).toISOString(),
-    expiresAt: new Date(inserted.rows[0].expires_at).toISOString(),
-  });
-}
 
 export async function issueDeviceEnrollmentChallenge(pool, input) {
   const managerUserId = requireUuid(input?.managerUserId, 'managerUserId');
