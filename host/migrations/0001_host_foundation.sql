@@ -1,4 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS dr;
 GRANT USAGE ON SCHEMA dr TO dr_host_runtime;
 
 CREATE TABLE dr.clinic_instance (
