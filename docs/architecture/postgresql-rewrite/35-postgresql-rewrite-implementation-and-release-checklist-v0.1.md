@@ -221,6 +221,7 @@ Use document 34 as the migration contract.
 - [ ] Resolve duplicate referrals, treatment/claim parent rows, appointment prospect references and installment allocations.
 - [ ] Keep old insurer cap separate from patient referral cap.
 - [ ] Preserve both legacy commission flows and map them without double counting.
+- [ ] Compare each staff member's current pay/commission fields with dated history; never infer term effective dates from employment start. Obtain Manager-approved prospective effective dates before activating migrated current rates.
 - [ ] Reconcile inventory quantity against movement history; obtain approval for any opening balance adjustment.
 - [ ] Map every permission by stable legacy ID and approved explicit crosswalk; do not auto-grant ambiguous legacy rights.
 - [ ] Validate old password hash compatibility; if unsupported, use controlled password reset without data deletion.
@@ -262,7 +263,7 @@ Do not claim old SQLite tests prove PostgreSQL correctness. Tests must be ported
 - Concurrency: duplicate NID/file number, appointment overlaps, counters, claim caps, referral caps, installment/receipt allocation and stock.
 - Financial: integer Rial; Mode A/B/C/D; B ≤ G; Mode D zero patient-side effect; normal overpayment credit; zero receipt no cash/card/credit; installment transfer without double debt; correction entries.
 - Tariffs: no seeded insurers/tariffs; draft-only line edits; sort order; version activation/deactivation; no historic snapshot mutation; future/effective-date selection.
-- Payroll: shift covering two doctors = two units; employee discount never double-deducts; legacy and new doctor commission paths do not double count; late insurer receipts and closed-period corrections follow approved policy.
+- Payroll: shift covering two doctors = two units; employee discount never double-deducts; legacy and new doctor commission paths do not double count; staff pay/commission terms use approved effective dates; late insurer receipts and closed-period corrections follow approved policy.
 - Migration: all 20 collections, nested records, exact UUID/file numbers, referential integrity, no duplication, count/Rial reconciliation, no loss of Mode D/referrals/audit.
 - Security: device trust/revoke, session invalidation, recovery proof, secret storage, Host-only DB credentials, redacted logs.
 - Backup/restore: service-owned daily backup with UI closed, seven-day retention, external copy (if approved), integrity/decryptability, isolated restore, wrong clinic/key/hash/schema rejection and rollback.
