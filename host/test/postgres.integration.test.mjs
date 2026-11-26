@@ -7,12 +7,13 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.mjs';
 import { runMigrations } from '../src/migrate.mjs';
 import { createHostServer } from '../src/host-server.mjs';
-import { createDeviceKeyPair, signDeviceChallenge, hashOpaqueToken } from '../src/security/identity-crypto.mjs';
+import { createDeviceKeyPair, signDeviceChallenge, hashOpaqueToken, hashPassword } from '../src/security/identity-crypto.mjs';
 import {
   authenticateUserSession,
   completeDeviceEnrollment,
-  createUserSession,
+  issueDeviceAuthenticationChallenge,
   issueDeviceEnrollmentChallenge,
+  loginWithPassword,
   revokeDevice,
 } from '../src/security/identity-store.mjs';
 
@@ -53,10 +54,27 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.ok(identityMigrationRun.applied.length === 0 || (identityMigrationRun.applied.length === 1 && identityMigrationRun.applied[0] === identityMigrationName));
     const identityMigrationRepeat = await runMigrations(pool, [migrationOne, identityMigration]);
     assert.deepEqual(identityMigrationRepeat.applied, []);
-    const identityTables = await pool.query("SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, to_regclass('dr.devices') AS devices, to_regclass('dr.user_sessions') AS sessions");
-    assert.notEqual(identityTables.rows[0].challenges, null);
-    assert.notEqual(identityTables.rows[0].devices, null);
-    assert.notEqual(identityTables.rows[0].sessions, null);
+    const authMigrationName = '0003_device_authentication_and_login_limits.sql';
+    const authMigrationSql = await readFile(path.join(migrationsDirectory, authMigrationName), 'utf8');
+    const authMigration = {
+      version: 3,
+      name: authMigrationName,
+      sql: authMigrationSql,
+      checksum: createHash('sha256').update(authMigrationSql, 'utf8').digest('hex'),
+    };
+    const authMigrationRun = await runMigrations(pool, [migrationOne, identityMigration, authMigration]);
+    assert.deepEqual(authMigrationRun.applied, [authMigrationName]);
+    const authMigrationRepeat = await runMigrations(pool, [migrationOne, identityMigration, authMigration]);
+    assert.deepEqual(authMigrationRepeat.applied, []);
+    const identityTables = await pool.query(
+      "SELECT to_regclass('dr.device_enrollment_challenges') AS challenges, " +
+      "to_regclass('dr.devices') AS devices, " +
+      "to_regclass('dr.user_sessions') AS sessions, " +
+      "to_regclass('dr.device_auth_challenges') AS auth_challenges, " +
+      "to_regclass('dr.device_login_rate_limits') AS device_limits, " +
+      "to_regclass('dr.user_login_rate_limits') AS user_limits"
+    );
+    for (const value of Object.values(identityTables.rows[0])) assert.notEqual(value, null);
 
     const emptyCounts = await pool.query(`
       SELECT
@@ -155,11 +173,14 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     // Two independent transactions attempt to disable the last two active Managers.
     const concurrentManagerOne = randomUUID();
     const concurrentManagerTwo = randomUUID();
+    const raceSuffix = randomUUID().replaceAll('-', '').slice(0, 12);
+    const raceUsernameOne = `race-manager-${raceSuffix}-one`;
+    const raceUsernameTwo = `race-manager-${raceSuffix}-two`;
     await pool.query(
       `INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager)
-       VALUES ($1, 'race-manager-one', 'race-manager-one', 'Race Manager One', 'poc-test-hash-race-one', TRUE),
-              ($2, 'race-manager-two', 'race-manager-two', 'Race Manager Two', 'poc-test-hash-race-two', TRUE)`,
-      [concurrentManagerOne, concurrentManagerTwo],
+       VALUES ($1, $3, $3, 'Race Manager One', 'poc-test-hash-race-one', TRUE),
+              ($2, $4, $4, 'Race Manager Two', 'poc-test-hash-race-two', TRUE)`,
+      [concurrentManagerOne, concurrentManagerTwo, raceUsernameOne, raceUsernameTwo],
     );
     const firstClient = await pool.connect();
     const secondClient = await pool.connect();
@@ -177,8 +198,9 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       await secondClient.query('ROLLBACK');
       const activeAfterRace = await pool.query(
         `SELECT
-           (SELECT count(*) FROM dr.users WHERE is_manager = TRUE AND is_active = TRUE AND username_normalized LIKE 'race-manager-%') AS user_count,
+           (SELECT count(*) FROM dr.users WHERE user_id IN ($1, $2) AND is_manager = TRUE AND is_active = TRUE) AS user_count,
            (SELECT active_manager_count FROM dr.security_guard WHERE singleton = TRUE) AS guard_count`,
+        [concurrentManagerOne, concurrentManagerTwo],
       );
       assert.equal(activeAfterRace.rows[0].user_count, '1');
       assert.equal(activeAfterRace.rows[0].guard_count, '1');
@@ -191,11 +213,11 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
 
     // Device enrollment is Manager-approved, bound to an Ed25519 key, and one-time.
     const nonManagerId = randomUUID();
+    const operatorUsername = `identity-operator-${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     await pool.query(
-      `INSERT INTO dr.users
-        (user_id, username, username_normalized, display_name, password_hash, is_manager)
-       VALUES ($1, 'identity-operator', 'identity-operator', 'Identity Operator', 'poc-test-identity-password', FALSE)`,
-      [nonManagerId],
+      'INSERT INTO dr.users (user_id, username, username_normalized, display_name, password_hash, is_manager) ' +
+      'VALUES ($1, $2, $2, $3, $4, FALSE)',
+      [nonManagerId, operatorUsername, 'Identity Operator', 'poc-test-identity-password'],
     );
     const deviceKeyPair = createDeviceKeyPair();
     const enrollment = await issueDeviceEnrollmentChallenge(pool, {
@@ -237,11 +259,51 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       (error) => error.code === 'CHALLENGE_UNAVAILABLE',
     );
 
-    // Sessions store only token hashes, bind to one device, and honor auth-version/device revocation.
-    const session = await createUserSession(pool, {
-      userId: concurrentManagerTwo,
+    // Login requires both the user password and a fresh signature by the enrolled device.
+    const managerPassword = 'integration-only-manager-password';
+    const managerPasswordHash = await hashPassword(managerPassword);
+    await pool.query(
+      'UPDATE dr.users SET password_hash = $2, auth_version = auth_version + 1 WHERE user_id = $1',
+      [concurrentManagerTwo, managerPasswordHash],
+    );
+
+    const wrongProofChallenge = await issueDeviceAuthenticationChallenge(pool, {
       deviceId: enrolledDevice.deviceId,
     });
+    assert.ok(wrongProofChallenge);
+    const wrongProof = signDeviceChallenge(anotherDeviceKeyPair.privateKeyPem, wrongProofChallenge.challenge);
+    assert.equal(await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: raceUsernameTwo,
+      password: managerPassword,
+      challenge: wrongProofChallenge.challenge,
+      signature: wrongProof,
+    }), null);
+
+    const badPasswordChallenge = await issueDeviceAuthenticationChallenge(pool, {
+      deviceId: enrolledDevice.deviceId,
+    });
+    const badPasswordProof = signDeviceChallenge(deviceKeyPair.privateKeyPem, badPasswordChallenge.challenge);
+    assert.equal(await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: raceUsernameTwo,
+      password: 'incorrect-integration-password',
+      challenge: badPasswordChallenge.challenge,
+      signature: badPasswordProof,
+    }), null);
+
+    const loginChallenge = await issueDeviceAuthenticationChallenge(pool, {
+      deviceId: enrolledDevice.deviceId,
+    });
+    const loginProof = signDeviceChallenge(deviceKeyPair.privateKeyPem, loginChallenge.challenge);
+    const session = await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: raceUsernameTwo.toUpperCase(),
+      password: managerPassword,
+      challenge: loginChallenge.challenge,
+      signature: loginProof,
+    });
+    assert.ok(session);
     const storedSession = await pool.query(
       'SELECT access_token_hash FROM dr.user_sessions WHERE session_id = $1',
       [session.sessionId],
@@ -258,31 +320,44 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       deviceId: randomUUID(),
     }), null);
 
+    // Consumed authentication challenges cannot be replayed to create sessions.
+    assert.equal(await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: raceUsernameTwo,
+      password: managerPassword,
+      challenge: loginChallenge.challenge,
+      signature: loginProof,
+    }), null);
+
     await pool.query('UPDATE dr.users SET auth_version = auth_version + 1 WHERE user_id = $1', [concurrentManagerTwo]);
     assert.equal(await authenticateUserSession(pool, {
       accessToken: session.accessToken,
       deviceId: enrolledDevice.deviceId,
     }), null);
-    const sessionAfterPasswordChange = await createUserSession(pool, {
-      userId: concurrentManagerTwo,
+    const renewedChallenge = await issueDeviceAuthenticationChallenge(pool, {
       deviceId: enrolledDevice.deviceId,
     });
+    const renewedProof = signDeviceChallenge(deviceKeyPair.privateKeyPem, renewedChallenge.challenge);
+    const renewedSession = await loginWithPassword(pool, {
+      deviceId: enrolledDevice.deviceId,
+      username: raceUsernameTwo,
+      password: managerPassword,
+      challenge: renewedChallenge.challenge,
+      signature: renewedProof,
+    });
+    assert.ok(renewedSession);
     assert.equal(await revokeDevice(pool, {
       managerUserId: concurrentManagerTwo,
       deviceId: enrolledDevice.deviceId,
       reason: 'POC revocation test',
     }), true);
     assert.equal(await authenticateUserSession(pool, {
-      accessToken: sessionAfterPasswordChange.accessToken,
+      accessToken: renewedSession.accessToken,
       deviceId: enrolledDevice.deviceId,
     }), null);
-    await assert.rejects(
-      () => createUserSession(pool, {
-        userId: concurrentManagerTwo,
-        deviceId: enrolledDevice.deviceId,
-      }),
-      (error) => error.code === 'DEVICE_UNAVAILABLE',
-    );
+    assert.equal(await issueDeviceAuthenticationChallenge(pool, {
+      deviceId: enrolledDevice.deviceId,
+    }), null);
 
     const counterKey = `poc-${randomUUID()}`;
     await pool.query(
@@ -303,20 +378,20 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     assert.deepEqual(allocated, ['1', '2']);
     await pool.query('DELETE FROM dr.business_number_counters WHERE counter_key = $1', [counterKey]);
 
-    const migrationThreeSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
-    const migrationThree = {
-      version: 3,
-      name: '0003_failure_injection_test.sql',
-      sql: migrationThreeSql,
-      checksum: createHash('sha256').update(migrationThreeSql, 'utf8').digest('hex'),
+    const migrationFourSql = 'CREATE TABLE dr.poc_should_rollback (id INTEGER); SELECT dr.poc_missing_function();';
+    const migrationFour = {
+      version: 4,
+      name: '0004_failure_injection_test.sql',
+      sql: migrationFourSql,
+      checksum: createHash('sha256').update(migrationFourSql, 'utf8').digest('hex'),
     };
-    await assert.rejects(() => runMigrations(pool, [migrationOne, identityMigration, migrationThree]));
+    await assert.rejects(() => runMigrations(pool, [migrationOne, identityMigration, authMigration, migrationFour]));
     const rollbackCheck = await pool.query(`
       SELECT to_regclass('dr.poc_should_rollback') AS table_name,
-             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 3) AS version_three_count
+             (SELECT count(*) FROM dr_meta.dr_schema_migrations WHERE version = 4) AS version_four_count
     `);
     assert.equal(rollbackCheck.rows[0].table_name, null);
-    assert.equal(rollbackCheck.rows[0].version_three_count, '0');
+    assert.equal(rollbackCheck.rows[0].version_four_count, '0');
 
     const runtimeConfig = loadConfig({
       ...process.env,
