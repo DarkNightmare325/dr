@@ -751,11 +751,13 @@ ipcMain.handle('clinic-security:unlock', async (event, token) => {
   return { ok: true };
 });
 ipcMain.on('clinic-auth:session', (event) => {
+  if (clinicTransferInProgress) { event.returnValue = null; return; }
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || storageStartupError || !clinicAuth) { event.returnValue = null; return; }
   try { event.returnValue = clinicAuth.getSessionUser(event.sender.id); }
   catch { event.returnValue = null; }
 });
 ipcMain.handle('clinic-auth:login', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست؛ پس از پایان انتقال دوباره وارد شوید.');
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ورود از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) return null;
   if (storageStartupError || !clinicAuth) throw new Error('ورود به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
@@ -771,6 +773,7 @@ ipcMain.handle('clinic-auth:login', async (event, input) => {
   return user;
 });
 ipcMain.handle('clinic-auth:setup', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   return await clinicAuth.setupFirstManager(input, event.sender.id);
 });
@@ -1079,6 +1082,7 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
 });
 
 ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
       !clinicAuth || !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('تعویض کد بازیابی فقط در ذخیره‌سازی سالم و با مجوز فعال ممکن است.');
@@ -1136,6 +1140,7 @@ ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) 
   }
 });
 ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   const pending = await getVerifiedPendingRecoveryCode();
@@ -1143,6 +1148,7 @@ ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
   return { ok: true, code: pending.code, clinicId: pending.envelope.clinicId, revision: pending.envelope.revision, exported };
 });
 ipcMain.handle('clinic-auth:export-recovery-file', async (event) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('خروجی فایل بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   const pending = await getVerifiedPendingRecoveryCode();
@@ -1182,6 +1188,7 @@ ipcMain.handle('clinic-auth:export-recovery-file', async (event) => {
   }
 });
 ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   if (!clinicRecoveryEnrollmentRequired) return { ok: true };
@@ -1228,6 +1235,7 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   return { ok: true };
 });
 ipcMain.handle('clinic-auth:export-manager-recovery-support-request', async (event) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
       !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('ساخت درخواست پشتیبانی فقط زمانی ممکن است که ویندوز بتواند دیتابیس فعلی را باز کند.');
@@ -1263,6 +1271,7 @@ ipcMain.handle('clinic-auth:export-manager-recovery-support-request', async (eve
   }
 });
 ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
       !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('بازیابی پشتیبانی فقط زمانی ممکن است که کلید ویندوز و دیتابیس فعلی قابل دسترسی باشند.');
@@ -1337,6 +1346,7 @@ ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event
   }
 });
 ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || !clinicAuth || !clinicStore || storageStartupError) {
     throw new Error('بازیابی رمز مدیر به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   }
@@ -1388,14 +1398,17 @@ ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   return { ok: true, backupCreated: true };
 });
 ipcMain.handle('clinic-auth:create-user', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('مدیریت حساب‌ها در دسترس نیست.');
   return await clinicAuth.createUser(event.sender.id, input);
 });
 ipcMain.handle('clinic-auth:reset-user-password', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('بازنشانی رمز در دسترس نیست.');
   return await clinicAuth.resetUserPassword(event.sender.id, input.userId, input.newPassword);
 });
 ipcMain.handle('clinic-auth:change-password', async (event, input) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('تغییر رمز در دسترس نیست.');
   return await clinicAuth.changeOwnPassword(event.sender.id, input);
 });
@@ -2656,6 +2669,7 @@ async function recoverClinicStorageFromSnapshot(values) {
 }
 
 ipcMain.handle('clinic-storage:create-backup', async (event, request) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event)) throw new Error('درخواست تهیه پشتیبان از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است و امکان تهیه پشتیبان ندارد.');
   if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای تهیه پشتیبان، ابتدا مجوز معتبر نرم‌افزار را فعال کنید.');
