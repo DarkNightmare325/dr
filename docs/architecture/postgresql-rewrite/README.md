@@ -1,0 +1,59 @@
+# DR PostgreSQL and Domain Rewrite — Analysis Index
+
+## Current status
+
+- Analysis branch: architecture/postgresql-relational-rewrite-20261126
+- Audited application branch: feature/treatment-picker-per-user-permissions-currentbase-20261125
+- Audited application commit: 6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50
+- Status: source analysis and owner requirement capture; implementation has not started.
+- Application code, clinic database, user accounts and production permissions have not been changed.
+
+The owner requires the analysis to be reviewed and corrected before the final implementation checklist is approved. No application implementation or DB migration is authorized by these documents alone.
+
+## Read in this order
+
+| Document | Focus |
+|---|---|
+| [00 — Architecture charter](00-architecture-charter.md) | Product scope and target PostgreSQL/LAN architecture |
+| [01 — Domain inventory draft](01-domain-inventory-draft.md) | Domain areas and entities |
+| [DECISIONS — Owner decision log](DECISIONS.md) | Decisions D-001 onward confirmed by the owner |
+| [02 — Treatment and insurance finance](02-financial-treatment-insurance-analysis.md) | Treatment modes, claim calculations and patient/insurer balances |
+| [03 — Financial workflow source trace](03-financial-workflow-code-trace.md) | Actual current code paths for finance workflows |
+| [04 — Owner-confirmed treatment and zero receipt rules](04-owner-confirmed-treatment-and-zero-receipt-rules.md) | Confirmed business behavior for insurance-only and zero receipts |
+| [05 — Tariffs and referral expiry](05-tariff-versioning-and-catalogue-analysis.md) | Empty-by-default tariff catalogue, version deactivation, expiry |
+| [06 — Patients and appointments](06-patient-and-appointments-analysis.md) | Patient profile, referral links, appointment behavior |
+| [07 — Existing roles and permissions](07-roles-and-permissions-analysis.md) | Current roles, templates, permission gaps and conflicts |
+| [08 — Authorization redesign requirements](08-authorization-redesign-requirements.md) | Owner's requirements for a clean-slate permission model |
+| [09 — Payroll, shifts and commissions](09-staff-payroll-shifts-and-doctor-commission-analysis.md) | Staff compensation, assistant shifts, doctor commission |
+| [10 — Inventory and stock movements](10-inventory-and-stock-movement-analysis.md) | Catalogue, inbound/outbound stock, inventory transaction history |
+| [11 — Administration, backups and recovery](11-administration-backup-recovery-and-workday-analysis.md) | User administration, backups, recovery and workday close |
+| [12 — Reports, documents and printing](12-reports-documents-printing-and-export-authorization-analysis.md) | Read/report/print/export scopes and patient NID output |
+| [13 — Authorization pipeline and transaction atomicity](13-current-authorization-pipeline-and-command-atomicity-analysis.md) | Current policy layers, generic writes, SQLite atomicity and async UI result |
+| [14 — Composite operations and late denials](14-composite-operations-and-late-denial-traces.md) | Concrete examples of hidden second permissions and multi-record operations |
+| [15 — Current single-PC boundary and LAN Host gap](15-current-single-pc-boundary-and-lan-host-gap.md) | Current Electron/SQLite topology versus target multi-PC Host |
+| [16 — Role data scopes and projections](16-role-data-scopes-and-safe-projections-analysis.md) | Record/field-level data scope separate from action permissions |
+| [17 — Draft business-command inventory](17-draft-business-command-inventory-and-permission-model.md) | Preliminary list of meaningful business operations; not yet approved or assigned to roles |
+| [18 — Existing test coverage audit](18-existing-authorization-and-persistence-test-coverage-audit.md) | 434 tests in six key files; existing guarantees and tests to rewrite |
+| [19 — Dashboard authorization](19-dashboard-and-cross-module-summary-authorization-analysis.md) | Dashboard widgets and independent data-source permissions |
+| [20 — Role workflow and matrix review](20-role-workflow-baseline-and-matrix-review.md) | Owner-stated receptionist workflow, role presets and per-user customization |
+| [21 — Supplemental source-traced command inventory](21-supplemental-source-traced-command-inventory.md) | Additional operations found in Context/Main: insurance, tariffs, settings, user security and data imports |
+| [22 — Canonical permission catalogue v0.1](22-canonical-permission-catalogue-v0.1.md) | First consolidated set of unique permission IDs, Persian labels, scopes and command boundaries |
+
+## Confirmed authorization decisions
+
+- D-014: Replace the permission system end-to-end around explicit business commands. Default to one unique permission ID per user-visible command; if a form combines independent actions, split them or define a named composite command with its own permission. Internal rows/projections/audit are part of that command and require no separate grants. One business operation commits all related changes or rolls back; the client reports success only after Host confirms commit.
+- D-015: Patient national ID is ordinary patient profile data. It has no separate permission for viewing or editing. Keep only format validation and uniqueness. Remove patient-NID-specific redaction and checks across queries, profile, print, reports, exports and Host responses. This does not automatically change staff HR NID protection.
+- D-016: Role templates are starting presets only. The Manager can individually add/remove any assignable business permission for any non-manager account regardless of role label. Role changes do not silently rewrite grants; applying another preset requires an explicit, previewed action.
+
+## Remaining analysis before the final checklist
+
+1. Complete the business-command inventory and reconcile it against every actual page, Context command and Main/Host endpoint.
+2. Define the read/query catalogue and its exact data scopes separately from write commands.
+3. Build the role-to-command matrix for manager, receptionist, doctor, assistant, insurance manager, accountant and technical administrator, based only on approved workflows.
+4. Clarify the remaining composite commands, reversals/archives, approval stages and limited data projections.
+5. Specify safe migration of existing account grants, permission-change/session semantics, audit events, idempotency and test coverage.
+6. Present a consolidated requirements review to the owner, apply corrections, then generate the final implementation checklist.
+
+## Non-scope
+
+This branch is documentation-only. Do not merge it into the production branch as an implementation change. No code, schema, database, account, permission assignment, installer, or production clinic data has been changed.
