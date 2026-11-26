@@ -4,7 +4,7 @@ This is a separate Node.js service project. It does not replace or import the cu
 
 ## Pinned POC baseline
 
-- Node.js 26.13.1 LTS (the CI/runtime target; the code also supports Node 22 locally for fast unit checks)
+- Node.js 26.13.1 LTS (the pinned CI and local runtime target)
 - PostgreSQL 18.7
 - `pg` 8.23.1
 
