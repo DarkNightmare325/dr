@@ -147,7 +147,7 @@ test('direct manager recovery revokes support authorization before backup and se
   const revokeIndex = directHandler.indexOf('revokePendingSupportRecoveryRequest(pendingRequest');
   const backupIndex = directHandler.indexOf("reason: 'manager-password-recovery'");
   assert.ok(revokeIndex >= 0 && backupIndex > revokeIndex);
-  assert.match(directHandler, /supportRecoveryInProgress = true;[\\s\\S]*finally \\{[\\s\\S]*supportRecoveryInProgress = false;/);
-  assert.match(mainSource, /clinic-auth:start-recovery-code-rotation'[\\s\\S]*?if \\(supportRecoveryInProgress\\)/);
-  assert.match(mainSource, /clinic-auth:recover-manager-password-with-support'[\\s\\S]*?if \\(clinicRecoveryRotationInProgress\\)/);
+  assert.match(directHandler, /supportRecoveryInProgress = true;[\s\S]*finally \{[\s\S]*supportRecoveryInProgress = false;/);
+  assert.match(mainSource, /clinic-auth:start-recovery-code-rotation'[\s\S]*?if \(supportRecoveryInProgress\)/);
+  assert.match(mainSource, /clinic-auth:recover-manager-password-with-support'[\s\S]*?if \(clinicRecoveryRotationInProgress\)/);
 });
