@@ -288,26 +288,28 @@ async function prepareLoginAttempt(pool, input, userCandidate) {
     }
 
     const deviceLimit = await client.query(
-      'SELECT window_started_at, attempt_count, locked_until FROM dr.device_login_rate_limits WHERE device_id = $1 FOR UPDATE',
+      "SELECT window_started_at, attempt_count, locked_until, " +
+      "(window_started_at <= clock_timestamp() - INTERVAL '15 minutes') AS window_expired, " +
+      "(locked_until IS NOT NULL AND locked_until > clock_timestamp()) AS is_locked " +
+      "FROM dr.device_login_rate_limits WHERE device_id = $1 FOR UPDATE",
       [input.deviceId],
     );
     let userLimit = null;
     if (userCandidate) {
       userLimit = await client.query(
-        'SELECT window_started_at, attempt_count, locked_until FROM dr.user_login_rate_limits WHERE user_id = $1 FOR UPDATE',
+        "SELECT window_started_at, attempt_count, locked_until, " +
+        "(window_started_at <= clock_timestamp() - INTERVAL '15 minutes') AS window_expired, " +
+        "(locked_until IS NOT NULL AND locked_until > clock_timestamp()) AS is_locked " +
+        "FROM dr.user_login_rate_limits WHERE user_id = $1 FOR UPDATE",
         [userCandidate.user_id],
       );
     }
-    const deviceExpired = Date.now() - new Date(deviceLimit.rows[0].window_started_at).getTime()
-      >= LOGIN_WINDOW_SECONDS * 1000;
-    const userExpired = userLimit
-      ? Date.now() - new Date(userLimit.rows[0].window_started_at).getTime() >= LOGIN_WINDOW_SECONDS * 1000
-      : false;
-    const deviceLocked = !deviceExpired && deviceLimit.rows[0].locked_until
-      && new Date(deviceLimit.rows[0].locked_until).getTime() > Date.now();
-    const userLocked = userLimit && !userExpired && userLimit.rows[0].locked_until
-      && new Date(userLimit.rows[0].locked_until).getTime() > Date.now();
-    if (deviceLocked || userLocked) return { allowed: false };
+    const deviceExpired = deviceLimit.rows[0].window_expired;
+    const userExpired = userLimit ? userLimit.rows[0].window_expired : false;
+    // An active lock must take precedence over the rolling counter window.
+    if (deviceLimit.rows[0].is_locked || (userLimit && userLimit.rows[0].is_locked)) {
+      return { allowed: false };
+    }
 
     const nextDeviceCount = deviceExpired ? 1 : deviceLimit.rows[0].attempt_count + 1;
     await client.query(
@@ -352,6 +354,12 @@ export async function loginWithPassword(pool, input) {
     throw new IdentityError('INVALID_INPUT', 'Password is required and must be at most 1024 characters.');
   }
   validateChallengeAndSignature(input?.challenge, input?.signature);
+  const ttlSeconds = input?.ttlSeconds ?? 28_800;
+  if (!Number.isSafeInteger(ttlSeconds)
+    || ttlSeconds < SESSION_TTL_MIN_SECONDS
+    || ttlSeconds > SESSION_TTL_MAX_SECONDS) {
+    throw new IdentityError('INVALID_INPUT', 'Session TTL must be between five minutes and 24 hours.');
+  }
 
   const userLookup = await pool.query(
     'SELECT user_id, password_hash, is_active, auth_version FROM dr.users WHERE username_normalized = $1',
@@ -370,16 +378,13 @@ export async function loginWithPassword(pool, input) {
     return null;
   }
 
-  const passwordHash = candidate?.password_hash ?? await DUMMY_LOGIN_HASH_PROMISE;
+  const supportedHash = typeof candidate?.password_hash === 'string'
+    && /^scrypt\$1\$32768\$8\$1\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{86}$/.test(candidate.password_hash);
+  const passwordHash = candidate?.is_active && supportedHash
+    ? candidate.password_hash
+    : await DUMMY_LOGIN_HASH_PROMISE;
   const passwordMatches = await verifyPassword(input.password, passwordHash);
-  if (!candidate || !candidate.is_active || !passwordMatches) return null;
-
-  const ttlSeconds = input.ttlSeconds ?? 28_800;
-  if (!Number.isSafeInteger(ttlSeconds)
-    || ttlSeconds < SESSION_TTL_MIN_SECONDS
-    || ttlSeconds > SESSION_TTL_MAX_SECONDS) {
-    throw new IdentityError('INVALID_INPUT', 'Session TTL must be between five minutes and 24 hours.');
-  }
+  if (!candidate || !candidate.is_active || !supportedHash || !passwordMatches) return null;
 
   const token = createOpaqueToken();
   const tokenHash = hashOpaqueToken(token);
