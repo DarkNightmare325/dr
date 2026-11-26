@@ -48,7 +48,7 @@ const {
   rotateRecoveryEnvelope, readRecoveryEnvelope, writeRecoveryEnvelope,
 } = require('./clinic-recovery.cjs');
 const {
-  createSupportRecoveryRequest, validateSupportRecoveryRequest, verifySupportRecoveryToken,
+  createSupportRecoveryRequest, validateSupportRecoveryRequest, getSupportRecoveryChallengeId, verifySupportRecoveryToken,
 } = require('./clinic-recovery-support.cjs');
 const { CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY } = require('./clinic-recovery-support-public-key.cjs');
 const {
@@ -1090,6 +1090,7 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
 
 ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) => {
   if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
+  if (supportRecoveryInProgress) throw new Error('عملیات بازیابی رمز مدیر در حال اجراست؛ تعویض کد متوقف شد.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
       !clinicAuth || !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('تعویض کد بازیابی فقط در ذخیره‌سازی سالم و با مجوز فعال ممکن است.');
@@ -1242,7 +1243,9 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   return { ok: true };
 });
 ipcMain.handle('clinic-auth:export-manager-recovery-support-request', async (event) => {
-  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
+  if (clinicTransferInProgress || supportRecoveryInProgress || clinicRecoveryRotationInProgress) {
+    throw new Error('در زمان انتقال، بازیابی یا تعویض کد، درخواست پشتیبانی جدید ساخته نمی‌شود.');
+  }
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
       !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('ساخت درخواست پشتیبانی فقط زمانی ممکن است که ویندوز بتواند دیتابیس فعلی را باز کند.');
@@ -1279,6 +1282,7 @@ ipcMain.handle('clinic-auth:export-manager-recovery-support-request', async (eve
 });
 ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event, input) => {
   if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
+  if (clinicRecoveryRotationInProgress) throw new Error('تعویض کد بازیابی در حال اجراست؛ بازنشانی رمز متوقف شد.');
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth ||
       !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('بازیابی پشتیبانی فقط زمانی ممکن است که کلید ویندوز و دیتابیس فعلی قابل دسترسی باشند.');
@@ -1354,6 +1358,9 @@ ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event
 });
 ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
+  if (supportRecoveryInProgress || clinicRecoveryRotationInProgress) {
+    throw new Error('عملیات بازیابی یا تعویض کد دیگری در حال اجراست.');
+  }
   if (!isTrustedStorageSender(event) || !clinicAuth || !clinicStore || storageStartupError) {
     throw new Error('بازیابی رمز مدیر به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   }
@@ -1362,6 +1369,8 @@ ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   if (clinicRecoveryEnrollmentRequired || !fs.existsSync(CLINIC_RECOVERY_ENROLLED_FILE())) {
     throw new Error('کد بازیابی هنوز توسط مدیر مطب تأیید نشده است؛ ابتدا راه‌اندازی امن بازیابی را کامل کنید.');
   }
+  supportRecoveryInProgress = true;
+  try {
   const senderId = event.sender.id;
   const now = Date.now();
   const attempt = managerRecoveryAttempts.get(senderId) || { failures: 0, blockedUntil: 0 };
@@ -1387,6 +1396,20 @@ ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
   if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
 
+  // Revoke any pending signed-support authorization before taking the recovery snapshot.
+  // The challenge is ephemeral authentication state and is never copied into clinic backups.
+  const pendingSupportRequestPath = CLINIC_RECOVERY_SUPPORT_REQUEST_FILE();
+  if (fs.existsSync(pendingSupportRequestPath)) {
+    try {
+      const pendingRequest = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(pendingSupportRequestPath)));
+      const pendingChallengeId = getSupportRecoveryChallengeId(pendingRequest);
+      await consumeSupportRecoveryChallenge(pendingChallengeId);
+      await fs.promises.unlink(pendingSupportRequestPath);
+    } catch {
+      throw new Error('درخواست بازیابی پشتیبانی قبلی با اطمینان قابل ابطال نیست؛ برای جلوگیری از استفاده مجدد، بازنشانی رمز متوقف شد.');
+    }
+  }
+
   const backup = createDeviceLockBackup({
     userDataDirectory: app.getPath('userData'),
     backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
@@ -1403,6 +1426,9 @@ ipcMain.handle('clinic-auth:recover-manager-password', async (event, input) => {
   await clinicAuth.recoverManagerPassword(input?.username, input?.newPassword, managerAudit);
   managerRecoveryAttempts.delete(senderId);
   return { ok: true, backupCreated: true };
+  } finally {
+    supportRecoveryInProgress = false;
+  }
 });
 ipcMain.handle('clinic-auth:create-user', async (event, input) => {
   if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');

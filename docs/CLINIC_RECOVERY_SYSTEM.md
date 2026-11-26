@@ -35,6 +35,10 @@
 - The support private key is kept outside the app and outside customer installations. There is no universal master password or shared secret.
 - A token is one-time: the challenge ID is written to a DPAPI-protected consumed ledger before changing the manager credential. If the app crashes after consumption, a new support request is required; clinic data remains intact.
 
+## One-time support challenge backup and revocation
+
+A pending manager-support challenge and its consumed-challenge ledger are authentication state, not clinic records. Device-lock and recovery backups must not include either file, so restoring a snapshot cannot resurrect an unconsumed support challenge. When the manager uses the clinic recovery code directly, the application first records any pending support challenge as consumed and removes the pending request; if that revocation cannot be verified, the password reset stops. Direct-code and signed-support recovery are serialized with recovery-code rotation.
+
 ## Old offline bundles after a recovery-code rotation
 
 A recovery-code rotation replaces the active envelope on the current installation and the previous code no longer opens that active envelope. However, a previously exported USB/portable transfer package is a self-contained offline snapshot and cannot be remotely recalled or changed. After rotating the code, export a new transfer package and securely remove old transfer packages and their old recovery codes from USB drives and other storage. On an installation that already knows a newer active revision, the importer refuses a package with an older recovery-envelope revision; a clean, disconnected computer cannot independently know that a newer package exists.

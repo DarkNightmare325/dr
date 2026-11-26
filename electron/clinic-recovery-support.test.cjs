@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createSupportRecoveryRequest, canonicalSupportRecoveryPayload, verifySupportRecoveryToken } =
+const { createSupportRecoveryRequest, getSupportRecoveryChallengeId, canonicalSupportRecoveryPayload, verifySupportRecoveryToken } =
   require('./clinic-recovery-support.cjs');
 const now = 1_800_000_000_000;
 function signed(request, overrides, privateKey) {
@@ -103,4 +103,11 @@ test('manager-recovery signer rejects private keys that do not match the pinned 
     () => assertManagerRecoverySigningKeyMatches(rsa.privateKey, rsa.publicKey),
     /باید از نوع Ed25519 باشد/
   );
+});
+ 
+test('extracts the challenge id for revocation even after its request has expired', () => {
+  const request = { ...makeRequest(), expiresAt: now - 1 };
+  assert.equal(getSupportRecoveryChallengeId(request), request.challengeId);
+  assert.throws(() => getSupportRecoveryChallengeId({ ...request, purpose: 'device-unlock' }), /برای ابطال معتبر نیست/);
+  assert.throws(() => getSupportRecoveryChallengeId({ ...request, challengeId: '../bad' }), /برای ابطال معتبر نیست/);
 });

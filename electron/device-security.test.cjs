@@ -255,6 +255,8 @@ test('device mismatch backup copies only encrypted storage and verifies every co
   fs.writeFileSync(path.join(userDataDirectory, 'clinic.sqlite'), crypto.randomBytes(128));
   fs.writeFileSync(path.join(userDataDirectory, 'clinic-db-key.enc'), crypto.randomBytes(64));
   fs.writeFileSync(path.join(userDataDirectory, 'clinic-recovery-rotation-pending.enc'), crypto.randomBytes(96));
+  fs.writeFileSync(path.join(userDataDirectory, 'clinic-recovery-support-request.enc'), crypto.randomBytes(96));
+  fs.writeFileSync(path.join(userDataDirectory, 'clinic-recovery-support-consumed.enc'), crypto.randomBytes(96));
   fs.writeFileSync(path.join(userDataDirectory, 'unrelated.txt'), 'must not be copied');
   const result = createDeviceLockBackup({ userDataDirectory, backupDirectory, now: new Date('2026-11-13T08:00:00.000Z') });
   assert.equal(result.created, true);
@@ -262,6 +264,10 @@ test('device mismatch backup copies only encrypted storage and verifies every co
   const copied = fs.readdirSync(result.directory).sort();
   assert.deepEqual(copied, ['clinic-db-key.enc', 'clinic-recovery-rotation-pending.enc', 'clinic.sqlite', 'manifest.json']);
   const manifest = JSON.parse(fs.readFileSync(path.join(result.directory, 'manifest.json'), 'utf8'));
+  assert.equal(copied.includes('clinic-recovery-support-request.enc'), false);
+  assert.equal(copied.includes('clinic-recovery-support-consumed.enc'), false);
+  assert.equal(Object.hasOwn(manifest.files, 'clinic-recovery-support-request.enc'), false);
+  assert.equal(Object.hasOwn(manifest.files, 'clinic-recovery-support-consumed.enc'), false);
   for (const name of ['clinic.sqlite', 'clinic-db-key.enc', 'clinic-recovery-rotation-pending.enc']) {
     const bytes = fs.readFileSync(path.join(result.directory, name));
     assert.equal(manifest.files[name].size, bytes.length);

@@ -46,6 +46,14 @@ function createSupportRecoveryRequest({
     clinicId, envelopeRevision, deviceFingerprint, createdAt: now, expiresAt: now + ttlMs,
   }, now);
 }
+function getSupportRecoveryChallengeId(request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request) ||
+      request.version !== SUPPORT_RECOVERY_VERSION || request.purpose !== SUPPORT_RECOVERY_PURPOSE ||
+      typeof request.challengeId !== 'string' || !CHALLENGE_ID.test(request.challengeId)) {
+    throw new Error('شناسه درخواست بازیابی پشتیبانی برای ابطال معتبر نیست.');
+  }
+  return request.challengeId;
+}
 function canonicalSupportRecoveryPayload(payload) {
   return JSON.stringify({
     version: payload.version, purpose: payload.purpose, challengeId: payload.challengeId,
@@ -87,6 +95,6 @@ function verifySupportRecoveryToken({ token, request, publicKey, now = Date.now(
 }
 module.exports = {
   SUPPORT_RECOVERY_VERSION, SUPPORT_RECOVERY_PURPOSE, DEFAULT_CHALLENGE_TTL_MS, MAX_TOKEN_TTL_MS,
-  createSupportRecoveryRequest, validateSupportRecoveryRequest,
+  createSupportRecoveryRequest, validateSupportRecoveryRequest, getSupportRecoveryChallengeId,
   canonicalSupportRecoveryPayload, verifySupportRecoveryToken,
 };
