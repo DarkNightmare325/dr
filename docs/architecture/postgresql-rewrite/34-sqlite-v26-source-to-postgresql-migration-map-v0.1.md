@@ -173,7 +173,7 @@ These are migration-only or Host-internal structures and do not create user-faci
 | Staging/control table | Key columns | Purpose |
 |---|---|---|
 | migration_batches | batch UUID; source version; source file hash; start/end UTC; status; extractor version | Identifies one immutable extraction and transformation attempt. |
-| migration_source_map | source schema/collection/record/nested path; target table/UUID; batch UUID | Idempotent deterministic source-to-target identity mapping. |
+| migration_source_map | source schema/collection/exact legacy record ID TEXT/nested path; target table/UUID; batch UUID | Idempotent deterministic source-to-target identity mapping. Legacy IDs are opaque strings and may contain a prefix before their UUID suffix; never strip or reinterpret them. |
 | migration_staging_rows | batch UUID; source locator; source payload hash; normalized staging form | Holds validated extraction in protected staging; raw secrets and full medical values must not be copied into ordinary logs. |
 | migration_issues | batch UUID; source locator; issue code/severity; redacted detail; resolution; approval reference | Records all invalid, conflicting, orphaned or unreconciled data. |
 | migration_approvals | issue/batch UUID; approved resolution; approver user ID; UTC; reason; evidence hash | Separates owner-approved decisions from automated normalization. |
