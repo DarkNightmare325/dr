@@ -50,6 +50,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [28 — Jalali business-date storage and calendar review](28-jalali-business-date-storage-and-calendar-review-v0.1.md) | Evaluates canonical Jalali storage, date arithmetic, timezone separation, holiday coverage and migration validation |
 | [29 — Relational field dictionary and legacy type mapping](29-relational-field-dictionary-and-legacy-type-mapping-v0.1.md) | Maps legacy TypeScript fields into normalized target tables, derived projections, constraints and migration transformations |
 | [30 — LAN Host service and client security architecture](30-lan-host-service-and-client-security-architecture-v0.1.md) | Defines the separate Windows Host service, PostgreSQL network isolation, TLS/device enrollment, session model, outage behavior, backups and client installers |
+| [31 — PostgreSQL transaction boundaries and verification plan](31-postgresql-transaction-boundaries-and-verification-plan-v0.1.md) | Specifies atomic write sets, concurrency locks, failure injection, 159-command permission tests, migration coverage and phased implementation gates |
 
 ## Confirmed authorization decisions
 
@@ -63,7 +64,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 2. Confirm the date-format/validator/year-range and one-month boundary policy in document 28; review the relational field dictionary in document 29 and resolve its remaining field-level dependencies.
 3. Review document 30 and finalize the LAN Host service, Windows Host/client installers, discovery, device/session, licensing and backup/recovery policy.
 4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
-5. Finalize per-account role/scope defaults and safe permission-schema migration.
+5. Finalize per-account role/scope defaults and safe permission-schema migration.\n6. Freeze the transaction/write-set and fault-injection contract in document 31 against the final command catalogue.
 6. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
 
 ## Non-scope
