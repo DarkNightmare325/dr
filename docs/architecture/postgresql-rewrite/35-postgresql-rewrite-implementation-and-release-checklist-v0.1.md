@@ -224,10 +224,13 @@ Use document 34 as the migration contract.
 - [ ] Reconcile inventory quantity against movement history; obtain approval for any opening balance adjustment.
 - [ ] Map every permission by stable legacy ID and approved explicit crosswalk; do not auto-grant ambiguous legacy rights.
 - [ ] Validate old password hash compatibility; if unsupported, use controlled password reset without data deletion.
+- [ ] Determine the verified highest-ever allocated patient file, receipt and installment-plan numbers; do not rely on current-row MAX only because source receipt/plan high-water marks are process-local and may omit deleted highest numbers.
+- [ ] Resolve every unknown sequence high-water mark using source/audit/backup evidence or a recorded Manager/owner-approved target starting value.
 - [ ] Generate a source/target issue report by UUID, nested path, count and exact Rial delta.
 - [ ] Resolve every blocking issue and save owner approvals.
 - [ ] Run the same migration twice against disposable targets; prove no duplicate records.
 - [ ] Verify all per-domain totals and projections before any cutover.
+- [ ] Verify each business_number_counters row starts above every verified or explicitly approved historical number and increments only inside the successful insert transaction.
 - [ ] Test abort at each migration stage and ensure original source remains intact.
 - [ ] Verify PostgreSQL backup/restore of the migrated test target including attachments and key recovery.
 
