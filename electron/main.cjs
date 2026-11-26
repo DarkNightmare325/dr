@@ -50,6 +50,12 @@ const {
 const {
   createSupportRecoveryRequest, validateSupportRecoveryRequest, verifySupportRecoveryToken,
 } = require('./clinic-recovery-support.cjs');
+const {
+  writeTransferManifest,
+  verifyTransferPackage,
+  DATABASE_FILE_NAME: TRANSFER_DATABASE_FILE_NAME,
+  RECOVERY_FILE_NAME: TRANSFER_RECOVERY_FILE_NAME,
+} = require('./clinic-transfer-package.cjs');
 const { normalizeLegacyStorageSnapshot } = require('./rial-currency-migration.cjs');
 const { readCompletedMigrationMarker, writeCompletedMigrationMarker, hasPersistedDataMarker, writePersistedDataMarker, assertPersistedDatabasePresent } = require('./legacy-migration.cjs');
 
@@ -70,9 +76,10 @@ let automaticBackupTimer = null;
 let deviceSecurityTimer = null;
 let supportRecoveryInProgress = false;
 let clinicRecoveryRotationInProgress = false;
+let clinicTransferInProgress = false;
 
 function runDailyAutomaticBackup() {
-  if (clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired ||
+  if (clinicTransferInProgress || clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired ||
       storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
   try {
     const result = createAutomaticBackup({
@@ -289,6 +296,9 @@ async function restoreInterruptedStorageRecovery() {
     DATABASE_FILE() + '-wal',
     DATABASE_FILE() + '-shm',
     DATABASE_KEY_FILE(),
+    LEGACY_STORAGE_FILE(),
+    SQLITE_MIGRATION_MARKER(),
+    SQLITE_DATA_MARKER(),
     CLINIC_RECOVERY_ENVELOPE_FILE(),
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
@@ -622,6 +632,7 @@ function isTrustedStorageSender(event) {
 
 function requireStorage(event, options = {}) {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست؛ نوشتن اطلاعات مطب موقتاً متوقف است.');
   if (clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired) {
     throw new Error('تا پایان ثبت یا تعویض کد بازیابی، نوشتن اطلاعات مطب موقتاً متوقف است.');
   }
@@ -763,6 +774,305 @@ ipcMain.handle('clinic-auth:setup', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   return await clinicAuth.setupFirstManager(input, event.sender.id);
 });
+ipcMain.handle('clinic-transfer:export', async (event) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
+      !offlineLicenseService?.getStatus().licensed || !clinicAuth || !clinicStore || storageStartupError) {
+    throw new Error('انتقال دیتابیس فقط با مجوز فعال و ذخیره‌سازی سالم در دسترس است.');
+  }
+  clinicAuth.requireManager(event.sender.id);
+  if (clinicTransferInProgress || supportRecoveryInProgress || clinicRecoveryRotationInProgress ||
+      clinicRecoveryEnrollmentRequired) {
+    throw new Error('پیش از انتقال، ثبت یا تعویض کد بازیابی و سایر عملیات جاری را کامل کنید.');
+  }
+  clinicTransferInProgress = true;
+  let bundleDirectory = null;
+  try {
+    if (!clinicStore.hasStoredData() || !clinicStore.integrityCheck()) {
+      throw new Error('دیتابیس خالی یا ناسالم است؛ بسته انتقال ساخته نشد.');
+    }
+    const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+    const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+    if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال نوشتن است؛ ابتدا عملیات جاری را کامل کنید.');
+
+    const targetWindow = getSenderWindow(event);
+    if (!targetWindow) throw new Error('پنجره اصلی برنامه در دسترس نیست.');
+    const destination = await dialog.showOpenDialog(targetWindow, {
+      title: 'انتخاب پوشه حافظه USB یا محل نگهداری بسته انتقال مطب',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (destination.canceled || !destination.filePaths?.[0]) return { ok: false, canceled: true };
+
+    const bundleName = 'DR-Clinic-Transfer-' +
+      new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
+    bundleDirectory = path.join(destination.filePaths[0], bundleName);
+    await fs.promises.mkdir(bundleDirectory, { recursive: false, mode: 0o700 });
+    await fs.promises.copyFile(
+      DATABASE_FILE(),
+      path.join(bundleDirectory, TRANSFER_DATABASE_FILE_NAME),
+      fs.constants.COPYFILE_EXCL,
+    );
+    await fs.promises.writeFile(
+      path.join(bundleDirectory, TRANSFER_RECOVERY_FILE_NAME),
+      JSON.stringify(envelope, null, 2) + '\n',
+      { flag: 'wx', mode: 0o600 },
+    );
+    const manifest = await writeTransferManifest(bundleDirectory, envelope);
+    const verified = await verifyTransferPackage(bundleDirectory);
+    if (verified.manifest.clinicId !== envelope.clinicId ||
+        verified.manifest.recoveryRevision !== envelope.revision ||
+        !clinicStore.integrityCheck()) {
+      throw new Error('اعتبارسنجی نهایی بسته انتقال موفق نبود.');
+    }
+    return {
+      ok: true,
+      directory: bundleDirectory,
+      clinicId: manifest.clinicId,
+      recoveryRevision: manifest.recoveryRevision,
+      databaseBytes: manifest.files.database.size,
+    };
+  } catch (error) {
+    if (bundleDirectory) {
+      try { await fs.promises.rm(bundleDirectory, { recursive: true, force: true }); } catch {}
+    }
+    throw error;
+  } finally {
+    clinicTransferInProgress = false;
+  }
+});
+
+ipcMain.handle('clinic-transfer:import', async (event, input) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
+      !offlineLicenseService?.getStatus().licensed) {
+    throw new Error('ابتدا مجوز نرم‌افزار را روی این ویندوز فعال کنید و قفل امنیتی را باز کنید.');
+  }
+  if (clinicTransferInProgress || supportRecoveryInProgress || clinicRecoveryRotationInProgress) {
+    throw new Error('عملیات بازیابی دیگری در حال اجراست.');
+  }
+  if (typeof input?.recoveryCode !== 'string' || !input.recoveryCode.trim()) {
+    throw new Error('کد بازیابی اختصاصی مطب را وارد کنید.');
+  }
+  await assertSafeStorageAvailable();
+  clinicTransferInProgress = true;
+
+  const previousStartupError = storageStartupError;
+  const previousRecoveryRequired = clinicRecoveryEnrollmentRequired;
+  const previousStoreWasHealthy = Boolean(clinicStore && !storageStartupError);
+  let stageDatabasePath = null;
+  let stagedStore = null;
+  let markerCreated = false;
+  let completed = false;
+  let databaseKey = null;
+
+  try {
+    const targetWindow = getSenderWindow(event);
+    if (!targetWindow) throw new Error('پنجره اصلی برنامه در دسترس نیست.');
+    const selection = await dialog.showOpenDialog(targetWindow, {
+      title: 'انتخاب پوشه بسته انتقال دیتابیس مطب',
+      properties: ['openDirectory'],
+    });
+    if (selection.canceled || !selection.filePaths?.[0]) return { ok: false, canceled: true };
+
+    const transferPackage = await verifyTransferPackage(selection.filePaths[0]);
+    const importedEnvelope = readRecoveryEnvelope(transferPackage.recoveryPath);
+    if (importedEnvelope.clinicId !== transferPackage.manifest.clinicId ||
+        importedEnvelope.revision !== transferPackage.manifest.recoveryRevision) {
+      throw new Error('پاکت کلید و مانیفست به یک مطب و نسخه کلید تعلق ندارند.');
+    }
+    databaseKey = unwrapDatabaseKey(input.recoveryCode, importedEnvelope);
+
+    const hasLocalDatabase = fs.existsSync(DATABASE_FILE());
+    const hasPersistedMarker = fs.existsSync(SQLITE_DATA_MARKER());
+    const hasLocalRecoveryEnvelope = fs.existsSync(CLINIC_RECOVERY_ENVELOPE_FILE());
+    const localHasData = Boolean(clinicStore && !storageStartupError && clinicStore.hasStoredData());
+
+    if (localHasData) {
+      if (!clinicAuth) throw new Error('برای جایگزینی اطلاعات موجود، نشست مدیر اصلی لازم است.');
+      clinicAuth.requireManager(event.sender.id);
+      if (!hasLocalRecoveryEnvelope) {
+        throw new Error('کلید بازیابی دیتابیس فعلی پیدا نشد؛ اطلاعات محلی بدون بررسی قابل جایگزینی نیست.');
+      }
+      const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+      if (currentEnvelope.clinicId !== importedEnvelope.clinicId) {
+        throw new Error('بسته انتقال متعلق به مطب دیگری است؛ دیتابیس فعلی حفظ شد.');
+      }
+    } else if (storageStartupError && (hasLocalDatabase || hasPersistedMarker)) {
+      if (!hasLocalRecoveryEnvelope) {
+        throw new Error('دیتابیس محلی قبلی هنوز وجود دارد اما هویت آن قابل تأیید نیست؛ هیچ فایلی جایگزین نشد.');
+      }
+      const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+      if (currentEnvelope.clinicId !== importedEnvelope.clinicId) {
+        throw new Error('بسته انتقال متعلق به مطب دیگری است؛ دیتابیس موجود حفظ شد.');
+      }
+    } else if (!storageStartupError && !clinicStore && hasLocalDatabase) {
+      throw new Error('وضعیت دیتابیس محلی مشخص نیست؛ انتقال برای جلوگیری از حذف اطلاعات متوقف شد.');
+    }
+
+    const hasLocalArtifacts = [
+      DATABASE_FILE(), DATABASE_KEY_FILE(), LEGACY_STORAGE_FILE(),
+      SQLITE_MIGRATION_MARKER(), SQLITE_DATA_MARKER(), CLINIC_RECOVERY_ENVELOPE_FILE(),
+    ].some(file => fs.existsSync(file));
+    if (hasLocalArtifacts) {
+      const backup = createDeviceLockBackup({
+        userDataDirectory: app.getPath('userData'),
+        backupDirectory: path.join(app.getPath('userData'), 'clinic-transfer-backups'),
+        reason: 'before-clinic-transfer-import',
+      });
+      if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 1) {
+        throw new Error('تهیه نسخه پشتیبان از فایل‌های محلی ناموفق بود؛ انتقال انجام نشد.');
+      }
+    }
+
+    // Open and validate the incoming SQLCipher DB in a staging file before touching current files.
+    stageDatabasePath = path.join(
+      app.getPath('userData'),
+      '.clinic-transfer-staging-' + crypto.randomUUID() + '.sqlite',
+    );
+    await fs.promises.copyFile(transferPackage.databasePath, stageDatabasePath, fs.constants.COPYFILE_EXCL);
+    stagedStore = new ClinicSqliteStore({
+      Database,
+      databasePath: stageDatabasePath,
+      encryptionKey: databaseKey,
+    });
+    if (!stagedStore.integrityCheck() || !stagedStore.hasStoredData()) {
+      throw new Error('دیتابیس بسته با کد بازیابی باز نشد یا اطلاعات معتبر ندارد.');
+    }
+    let incomingUsers;
+    try { incomingUsers = JSON.parse(stagedStore.getItem('users') || '[]'); }
+    catch { throw new Error('فهرست کاربران دیتابیس انتقالی قابل خواندن نیست.'); }
+    if (!Array.isArray(incomingUsers) ||
+        !incomingUsers.some(user => user && user.role === 'manager' && user.isActive !== false)) {
+      throw new Error('دیتابیس انتقالی حساب مدیر فعال ندارد؛ نصب روی این ویندوز انجام نشد.');
+    }
+    stagedStore.close();
+    stagedStore = null;
+
+    const suffix = '.recovery-' + Date.now() + '-' + crypto.randomUUID() + '.bak';
+    const paths = [
+      DATABASE_FILE(),
+      DATABASE_FILE() + '-wal',
+      DATABASE_FILE() + '-shm',
+      DATABASE_KEY_FILE(),
+      LEGACY_STORAGE_FILE(),
+      SQLITE_MIGRATION_MARKER(),
+      SQLITE_DATA_MARKER(),
+      CLINIC_RECOVERY_ENVELOPE_FILE(),
+      CLINIC_RECOVERY_PENDING_CODE_FILE(),
+      CLINIC_RECOVERY_ENROLLED_FILE(),
+      CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
+      CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
+      CLINIC_RECOVERY_ROTATION_PENDING_FILE(),
+    ];
+    const files = paths.map(original => ({
+      original,
+      backup: fs.existsSync(original) ? original + suffix : null,
+    }));
+    writeRecoveryMarker({ version: 1, complete: false, files });
+    markerCreated = true;
+
+    try { clinicStore?.close(); } catch {}
+    clinicStore = null;
+    clinicAuth = null;
+    for (const file of files) {
+      if (file.backup) await fs.promises.rename(file.original, file.backup);
+    }
+
+    await fs.promises.rename(stageDatabasePath, DATABASE_FILE());
+    stageDatabasePath = null;
+    await writeKeyFile(
+      DATABASE_KEY_FILE(),
+      await encryptWithSafeStorage(JSON.stringify({ version: 1, key: databaseKey.toString('base64') })),
+    );
+    writeRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE(), importedEnvelope);
+    const enrolledMarker = {
+      version: 1,
+      clinicId: importedEnvelope.clinicId,
+      revision: importedEnvelope.revision,
+      confirmedAt: new Date().toISOString(),
+      importedAt: new Date().toISOString(),
+    };
+    await writeKeyFile(CLINIC_RECOVERY_ENROLLED_FILE(), Buffer.from(JSON.stringify(enrolledMarker), 'utf8'));
+    writePersistedDataMarker(SQLITE_DATA_MARKER());
+    writeCompletedMigrationMarker(SQLITE_MIGRATION_MARKER(), { replaceInvalid: true });
+
+    clinicStore = new ClinicSqliteStore({
+      Database,
+      databasePath: DATABASE_FILE(),
+      encryptionKey: databaseKey,
+    });
+    migratePermissionSchema(clinicStore);
+    if (!clinicStore.integrityCheck() || !clinicStore.hasStoredData()) {
+      throw new Error('بررسی سلامت دیتابیس پس از انتقال موفق نبود؛ نسخه قبلی بازگردانده می‌شود.');
+    }
+    const finalUsers = JSON.parse(clinicStore.getItem('users') || '[]');
+    if (!Array.isArray(finalUsers) ||
+        !finalUsers.some(user => user && user.role === 'manager' && user.isActive !== false)) {
+      throw new Error('حساب مدیر پس از انتقال قابل تأیید نبود؛ نسخه قبلی بازگردانده می‌شود.');
+    }
+
+    clinicRecoveryEnrollmentRequired = false;
+    storageStartupError = null;
+    clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
+    clinicAuth.clearAllSessions();
+    writeRecoveryMarker({ version: 1, complete: true, files });
+    completed = true;
+    try { await fs.promises.unlink(RECOVERY_MARKER_FILE()); } catch (cleanupError) {
+      console.warn('Completed transfer marker will be cleaned on next startup:', cleanupError.message);
+    }
+    markerCreated = false;
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+    return { ok: true, clinicId: importedEnvelope.clinicId };
+  } catch (error) {
+    try { stagedStore?.close(); } catch {}
+    if (markerCreated && !completed) {
+      try { clinicStore?.close(); } catch {}
+      try {
+        await restoreInterruptedStorageRecovery();
+      } catch (rollbackError) {
+        storageStartupError = 'بازگردانی خودکار فایل‌های قبلی کامل نشد؛ نسخه‌های .bak حفظ شده‌اند. ' + rollbackError.message;
+        throw new Error(storageStartupError);
+      }
+
+      clinicStore = null;
+      clinicAuth = null;
+      clinicRecoveryEnrollmentRequired = previousRecoveryRequired;
+      storageStartupError = previousStartupError;
+      if (previousStoreWasHealthy) {
+        let previousKey = null;
+        try {
+          previousKey = await loadDatabaseEncryptionKey();
+          clinicStore = new ClinicSqliteStore({
+            Database,
+            databasePath: DATABASE_FILE(),
+            encryptionKey: previousKey,
+          });
+          if (!clinicStore.integrityCheck()) throw new Error('بررسی دیتابیس قبلی ناموفق بود.');
+          migratePermissionSchema(clinicStore);
+          clinicAuth = new ClinicAuthService({ store: clinicStore, security: deviceSecurity });
+          storageStartupError = null;
+        } catch (rollbackOpenError) {
+          try { clinicStore?.close(); } catch {}
+          clinicStore = null;
+          clinicAuth = null;
+          storageStartupError = rollbackOpenError.message;
+        } finally {
+          previousKey?.fill(0);
+        }
+      }
+    }
+    throw new Error('بسته انتقال نصب نشد؛ فایل‌های قبلی حفظ یا بازیابی شدند. ' +
+      (error instanceof Error ? error.message : 'خطای نامشخص در انتقال.'));
+  } finally {
+    try { stagedStore?.close(); } catch {}
+    if (stageDatabasePath) {
+      try { await fs.promises.unlink(stageDatabasePath); } catch {}
+      try { await fs.promises.unlink(stageDatabasePath + '-wal'); } catch {}
+      try { await fs.promises.unlink(stageDatabasePath + '-shm'); } catch {}
+    }
+    databaseKey?.fill(0);
+    clinicTransferInProgress = false;
+  }
+});
+
 ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) => {
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
       !clinicAuth || !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
@@ -2282,6 +2592,9 @@ async function recoverClinicStorageFromSnapshot(values) {
     DATABASE_FILE() + '-wal',
     DATABASE_FILE() + '-shm',
     DATABASE_KEY_FILE(),
+    LEGACY_STORAGE_FILE(),
+    SQLITE_MIGRATION_MARKER(),
+    SQLITE_DATA_MARKER(),
     CLINIC_RECOVERY_ENVELOPE_FILE(),
     CLINIC_RECOVERY_PENDING_CODE_FILE(),
     CLINIC_RECOVERY_ENROLLED_FILE(),
@@ -2405,6 +2718,7 @@ ipcMain.handle('clinic-storage:create-backup', async (event, request) => {
 });
 
 ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
   if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ ابتدا مجوز بازگشایی پشتیبان را دریافت کنید.');
   if (!offlineLicenseService?.getStatus().licensed) throw new Error('برای بازیابی اطلاعات، ابتدا مجوز معتبر نرم‌افزار را فعال کنید.');
@@ -2421,6 +2735,7 @@ ipcMain.handle('clinic-storage:restore-backup', async (event, request) => {
 });
 
 ipcMain.handle('clinic-storage:replace-all', async (event, values) => {
+  if (clinicTransferInProgress) throw new Error('انتقال دیتابیس در حال اجراست.');
   if (!isTrustedStorageSender(event)) throw new Error('درخواست بازیابی از مبدأ نامعتبر رد شد.');
   if (!clinicAuth) throw new Error('سرویس احراز هویت آماده نیست.');
   clinicAuth.requireManager(event.sender.id);

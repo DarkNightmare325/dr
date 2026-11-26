@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ClinicTransferImport } from './ClinicTransferImport';
 import { AlertTriangle, DatabaseBackup, ShieldCheck } from 'lucide-react';
 import { useClinic } from '../../context/ClinicContext';
 
@@ -70,6 +71,7 @@ export const StorageRecovery: React.FC = () => {
         </div>
         {error && <p role="alert" className="rounded-xl border border-[#EF5B6B]/40 bg-[#EF5B6B]/10 p-3 text-xs text-[#EF8B96]">{error}</p>}
       </div>
+      <ClinicTransferImport />
     </div>
   );
 };

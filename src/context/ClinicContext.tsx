@@ -106,6 +106,8 @@ interface ClinicContextType {
   exportRecoveryFile: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
   startClinicRecoveryCodeRotation: (currentCode: string) => Promise<{ success: boolean; message: string }>;
+  exportClinicTransferPackage: () => Promise<{ success: boolean; canceled?: boolean; message?: string }>;
+  importClinicTransferPackage: (recoveryCode: string) => Promise<{ success: boolean; canceled?: boolean; message?: string }>;
   recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   exportManagerRecoverySupportRequest: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   recoverManagerPasswordWithSupport: (input: { username: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
@@ -1578,6 +1580,36 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: true, message: 'کد جدید ساخته شد؛ کد قبلی تا ذخیره فایل آفلاین جدید و تأیید آن معتبر می‌ماند.' };
     } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : 'تعویض کد بازیابی شروع نشد؛ کد قبلی حفظ شد.' };
+    }
+  };
+
+  const exportClinicTransferPackage = async (): Promise<{ success: boolean; canceled?: boolean; message?: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') {
+      return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند بسته انتقال بسازد.' };
+    }
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'انتقال دیتابیس فقط در نسخه دسکتاپ امن در دسترس است.' };
+    try {
+      const result = await (window as any).clinicAuth.exportClinicTransferPackage();
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok) return { success: false, message: 'ساخت بسته انتقال تأیید نشد.' };
+      return { success: true, message: 'بسته انتقال رمزگذاری‌شده ساخته و هش تمام فایل‌های آن بررسی شد. کد بازیابی را جداگانه نگهداری کنید.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'ساخت بسته انتقال ناموفق بود.' };
+    }
+  };
+
+  const importClinicTransferPackage = async (recoveryCode: string): Promise<{ success: boolean; canceled?: boolean; message?: string }> => {
+    if (!isPackagedDesktopRuntime()) return { success: false, message: 'انتقال دیتابیس فقط در نسخه دسکتاپ امن در دسترس است.' };
+    if (typeof recoveryCode !== 'string' || !recoveryCode.trim()) {
+      return { success: false, message: 'کد بازیابی اختصاصی مطب را وارد کنید.' };
+    }
+    try {
+      const result = await (window as any).clinicAuth.importClinicTransferPackage({ recoveryCode });
+      if (result?.canceled) return { success: false, canceled: true };
+      if (!result?.ok) return { success: false, message: 'انتقال دیتابیس تأیید نشد.' };
+      return { success: true, message: 'اطلاعات مطب با کلید اصلی بازیابی و روی این ویندوز نصب شد؛ برنامه دوباره راه‌اندازی می‌شود.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'انتقال اطلاعات مطب ناموفق بود؛ فایل‌های قبلی حفظ شدند.' };
     }
   };
 
@@ -5603,6 +5635,8 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         exportRecoveryFile,
         confirmRecoveryCode,
         startClinicRecoveryCodeRotation,
+        exportClinicTransferPackage,
+        importClinicTransferPackage,
         recoverManagerPassword,
         exportManagerRecoverySupportRequest,
         recoverManagerPasswordWithSupport,
