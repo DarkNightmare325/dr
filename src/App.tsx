@@ -33,6 +33,59 @@ const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((module) =
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 import { ClinicSetupWizard } from './components/auth/ClinicSetupWizard';
 
+interface RendererErrorBoundaryState {
+  error: Error | null;
+  componentStack: string;
+}
+
+class RendererErrorBoundary extends React.Component<{ children: React.ReactNode }, RendererErrorBoundaryState> {
+  state: RendererErrorBoundaryState = { error: null, componentStack: '' };
+
+  static getDerivedStateFromError(error: unknown): RendererErrorBoundaryState {
+    return {
+      error: error instanceof Error ? error : new Error(String(error)),
+      componentStack: '',
+    };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    this.setState({ componentStack: info.componentStack || '' });
+    console.error('Clinic renderer crashed while rendering:', error, info.componentStack);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="min-h-screen w-screen overflow-auto bg-[#171821] p-6 text-[#F4F3F8]" dir="rtl">
+        <main className="mx-auto mt-10 w-full max-w-3xl rounded-2xl border border-[#EF5B6B]/40 bg-[#242631] p-6 shadow-2xl">
+          <h1 className="text-lg font-bold text-[#F4B3BA]">خطا در نمایش نرم‌افزار</h1>
+          <p className="mt-3 text-sm leading-7 text-[#D7D6E0]">
+            نمایش یکی از بخش‌های برنامه با خطا متوقف شد. این پیام به‌خودی‌خود به معنی حذف یا تغییر اطلاعات مطب نیست.
+          </p>
+          <pre dir="auto" className="mt-4 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[#3D4050] bg-[#171821] p-4 text-left text-xs leading-6 text-[#F4B3BA] select-text">
+            {this.state.error.message}
+          </pre>
+          {this.state.componentStack && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-xs text-[#B9B8C8]">جزئیات فنی خطا</summary>
+              <pre dir="ltr" className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[#171821] p-3 text-left text-[11px] leading-5 text-[#B9B8C8] select-text">
+                {this.state.componentStack}
+              </pre>
+            </details>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-xl bg-[#367DC3] px-5 py-3 text-sm font-bold text-white hover:bg-[#4B96E2]"
+          >
+            بارگذاری دوباره برنامه
+          </button>
+        </main>
+      </div>
+    );
+  }
+}
+
 const AppContent: React.FC = () => {
   useLayoutEffect(() => {
     const applyTheme = () => {
@@ -323,10 +376,12 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <LicenseActivation>
-      <ClinicProvider>
-        <AppContent />
-      </ClinicProvider>
-    </LicenseActivation>
+    <RendererErrorBoundary>
+      <LicenseActivation>
+        <ClinicProvider>
+          <AppContent />
+        </ClinicProvider>
+      </LicenseActivation>
+    </RendererErrorBoundary>
   );
 }
