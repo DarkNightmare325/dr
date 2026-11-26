@@ -86,8 +86,8 @@ Deferral is explicit, not permission to invent a permanent business rule. The co
 
 ## 4. Current technology candidates — all require POC evidence
 
-- **PostgreSQL:** use PostgreSQL 18.x as the first candidate. The official Windows download page currently offers an EDB interactive installer for supported versions and a binary ZIP intended for application bundling. EDB lists PostgreSQL 18 installer tests on Windows Server 2025/2022; Windows 11 is the product target and must be separately proven on a clean Windows 11 machine. Compare silent installer versus ZIP packaging, service lifecycle, upgrade and uninstall preservation before selecting the production package.
-- **Host runtime:** Node.js 26 LTS is the preferred first candidate because the existing application/domain is TypeScript/JavaScript. Pin a currently patched LTS patch release in the POC; never use an Alpha/Current runtime for clinic production. Prove a standalone Windows service lifecycle before selecting the service supervisor.
+- **PostgreSQL:** pin PostgreSQL 18.7 for the first POC. PostgreSQL 19.0 was released on 2026-11-19, but is only eight days old at this analysis date; 18.7 was released on 2026-11-12 and is the current patched 18.x minor. Choosing 18.7 for the first POC avoids introducing a just-released major-version change while retaining a supported, security-updated branch. Re-evaluate PostgreSQL 19 before production release after compatibility and installer evidence. The official Windows download page offers an EDB installer and a binary ZIP intended for application bundling. EDB lists PostgreSQL 18 installer tests on Windows Server 2025/2022; Windows 11 is the product target and must be separately proven on a clean Windows 11 machine. Compare silent installer versus ZIP packaging, service lifecycle, upgrade and uninstall preservation before selecting the production package.
+- **Host runtime:** pin Node.js 26.13.1 LTS for the first POC because the existing application/domain is TypeScript/JavaScript. It is the published LTS security release dated 2026-11-11. Re-evaluate the latest supported security patch before each release; never use an Alpha/Current runtime for clinic production. Prove a standalone Windows service lifecycle before selecting the service supervisor.
 - **Calendar engine:** jalaali-js 2.0.1 / Borkowski is a candidate only. It is not accepted for production until all supported dates, leap boundaries and month arithmetic match the official annual calendars. No mixed Intl/custom algorithm fallback.
 - **Official calendar data:** the official Center of Calendar homepage directly links the 1405 and final 1406 PDFs. See document 36 section 11.7. Archive exact source bytes, SHA-256 and retrieval metadata before the dataset is marked verified. The annual dataset must be signed/versioned/offline-capable and independent of clinic workday settings.
 - **Service supervision:** WinSW stable 2.x is a candidate only. The POC must test crash recovery, clean shutdown, logs, ACLs, upgrade and uninstall before adoption.
@@ -183,3 +183,10 @@ The POC passes only with reproducible artifacts and test logs proving:
 8. Obtain separate explicit approval before any live SQLite extraction or clinic cutover.
 
 No production branch, live data, installer or account was changed in preparing this analysis closure.
+
+
+## 9. POC dependency pin update — 2026-11-27
+
+The first Host POC package should pin the PostgreSQL client library to the exact `pg@8.23.1` version recorded in the 2026-11-27 npm registry review; no range selector is allowed. The PostgreSQL driver must use one checked-out client for the full duration of every multi-statement transaction, never independent `pool.query` calls for transaction steps. Its TLS and pool configuration must be explicit, with the database still restricted to Host loopback.
+
+The chosen POC runtime/database pins are therefore Node.js 26.13.1 LTS + PostgreSQL 18.7 + `pg@8.23.1`. These are POC pins, not a promise that production release versions will remain unchanged; all dependency/security updates require lockfile review and regression tests.
