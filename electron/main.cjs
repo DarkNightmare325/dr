@@ -897,12 +897,14 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   };
   await writeKeyFile(CLINIC_RECOVERY_ENROLLED_FILE(), Buffer.from(JSON.stringify(marker), 'utf8'));
 
+  // Remove the export receipt first. If cleanup is interrupted, the protected staged code
+  // remains and can be exported/confirmed again; it is never discarded before the receipt.
+  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
+  if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
   const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
   if (pending.rotation && fs.existsSync(rotationPath)) await fs.promises.unlink(rotationPath);
   const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
   if (!pending.rotation && fs.existsSync(pendingPath)) await fs.promises.unlink(pendingPath);
-  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
-  if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
   clinicRecoveryEnrollmentRequired = false;
   return { ok: true };
 });
