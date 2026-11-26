@@ -40,6 +40,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [22 — Canonical permission catalogue v0.1](22-canonical-permission-catalogue-v0.1.md) | Superseded first draft; retained as analysis history |
 | [22 — Canonical permission catalogue v0.2](22-canonical-permission-catalogue-v0.2.md) | Reconciled catalogue: one-grant print/export, role commands, supported reversals and exclusions |
 | [23 — Host command / permission contract matrix](23-canonical-host-command-contract-matrix-v0.1.md) | Maps every permission to a Host command/query, UI surface, scope, validation, atomic writes and tests |
+| [24 — Role-to-command default presets](24-role-command-preset-baseline-v0.1.md) | Conservative default grants per role, explicit account scopes, and the remaining owner-review boundaries |
 
 ## Confirmed authorization decisions
 
@@ -49,7 +50,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 
 ## Remaining analysis before the final checklist
 
-1. Finish the role-to-command baseline for manager, receptionist, doctor, assistant, insurance manager, accountant and technical administrator, then allow per-account customization under D-016.
+1. Confirm the remaining role/scope boundaries in document 24 without re-reviewing every command row.
 2. Resolve the specific open workflows in document 23 (especially employee-discount salary flag, claim review/receipt split, and historic appointment linking).
 3. Reconcile every Host command with exact source call sites and define PostgreSQL constraints, locking, idempotency and typed results.
 4. Specify safe migration of current account grants and the permission-schema version without touching clinic business data.
