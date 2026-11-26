@@ -37,6 +37,30 @@ ipcMain.on('clinic-window:close', (event) => {
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const RENDERER_DIAGNOSTICS_FILE = () => path.join(app.getPath('userData'), 'renderer-diagnostics.log');
+
+function writeRendererDiagnostic(eventName, detail) {
+  try {
+    const file = RENDERER_DIAGNOSTICS_FILE();
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) {
+        fs.writeFileSync(file, '[diagnostics rotated]\\n', 'utf8');
+      }
+    } catch { /* Continue with append; diagnostics must never block the clinic UI. */ }
+    let serialized = '';
+    try {
+      serialized = typeof detail === 'string' ? detail : JSON.stringify(detail);
+    } catch {
+      serialized = String(detail);
+    }
+    fs.appendFileSync(file,
+      '[' + new Date().toISOString() + '] ' + eventName + ' ' + String(serialized || '').slice(0, 6000) + '\\n',
+      'utf8');
+  } catch (error) {
+    console.error('Could not write renderer diagnostics:', error?.message || error);
+  }
+}
+
 const Database = require('better-sqlite3-multiple-ciphers');
 const { ClinicSqliteStore, STORAGE_KEYS } = require('./sqlite-store.cjs');
 const { createAutomaticBackup } = require('./automatic-backups.cjs');
@@ -2960,7 +2984,59 @@ function createWindow() {
     if (mainWindow === win) mainWindow = null;
   });
 
-  win.loadFile(TRUSTED_RENDERER_PATH);
+
+  writeRendererDiagnostic('window-created', {
+    appVersion: app.getVersion(),
+    packaged: app.isPackaged,
+    rendererPath: TRUSTED_RENDERER_PATH,
+    rendererFileExists: fs.existsSync(TRUSTED_RENDERER_PATH),
+  });
+  win.webContents.on('preload-error', (_event, preloadPath, error) => {
+    writeRendererDiagnostic('preload-error', {
+      preloadPath,
+      message: error?.message || String(error),
+      stack: error?.stack || '',
+    });
+  });
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    writeRendererDiagnostic('did-fail-load', { errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+  win.webContents.on('render-process-gone', (_event, details) => {
+    writeRendererDiagnostic('render-process-gone', details);
+  });
+  win.webContents.on('unresponsive', () => {
+    writeRendererDiagnostic('renderer-unresponsive', { url: win.webContents.getURL() });
+  });
+  win.webContents.on('dom-ready', () => {
+    writeRendererDiagnostic('dom-ready', { url: win.webContents.getURL() });
+  });
+  win.webContents.on('did-finish-load', () => {
+    writeRendererDiagnostic('did-finish-load', { url: win.webContents.getURL() });
+  });
+  win.webContents.on('console-message', (...args) => {
+    const values = args.slice(1);
+    const first = values[0];
+    const details = first && typeof first === 'object'
+      ? first
+      : { level: first, message: values[1], line: values[2], sourceId: values[3] };
+    const level = Number(details.level);
+    const message = String(details.message || details.text || '');
+    if (level >= 2 || /Uncaught|TypeError|ReferenceError|SyntaxError|Failed to load|Loading chunk/i.test(message)) {
+      writeRendererDiagnostic('renderer-console-error', {
+        level: Number.isFinite(level) ? level : null,
+        message,
+        line: details.lineNumber ?? details.line ?? null,
+        source: details.sourceId ?? null,
+      });
+    }
+  });
+
+  win.loadFile(TRUSTED_RENDERER_PATH).catch((error) => {
+    writeRendererDiagnostic('load-file-error', {
+      message: error?.message || String(error),
+      stack: error?.stack || '',
+    });
+  });
 
   const openTrustedExternalUrl = (targetUrl) => {
     try {
