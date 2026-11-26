@@ -640,8 +640,10 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [storageRecoveryMessage, setStorageRecoveryMessage] = useState<string | null>(null);
   const [storageOperationError, setStorageOperationError] = useState<StorageOperationIssue | null>(null);
   const dismissStorageWarning = () => setStorageWarning(null);
-  // Keep clinical and financial records out of the renderer until login and mandatory recovery steps are complete.
-  const canExposeClinicData = Boolean(currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
+  // Do not hydrate workflows, run background reconciliation, or persist state until the main process
+  // has explicitly confirmed that mandatory recovery enrollment is complete. A renderer session can
+  // already exist while the async bootstrap status is still pending.
+  const canExposeClinicData = Boolean(recoveryEnrollmentRequired === false && currentUser && currentUser.role !== 'software_support' && !currentUser.mustChangePassword && !storageWarning && !hasStorageReadFailure && !hasStorageWriteFailure);
   useEffect(() => {
     if (initialStorageReadError) {
       setStorageWarning(initialStorageReadError);
@@ -1558,6 +1560,9 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       await (window as any).clinicAuth.confirmRecoveryCode({ code });
       setRecoveryEnrollmentRequired(false);
+      // A save rejected solely because enrollment was pending must not mask the enrollment
+      // screen or remain as a stale blocker after the main process confirms completion.
+      setStorageOperationError(null);
       return { success: true, message: 'کد بازیابی تأیید شد؛ راه‌اندازی امن کامل است.' };
     } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : 'تأیید کد بازیابی ناموفق بود.' };

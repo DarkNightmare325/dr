@@ -137,7 +137,9 @@ const AppContent: React.FC = () => {
 
   // A rejected/temporary write must stop further edits until the renderer reloads
   // from the last committed database snapshot, but it must not trigger backup recovery.
-  if (storageOperationError && !storageWarning) {
+  // While recovery enrollment is pending, show its dedicated safe setup flow instead of a
+  // stale write-rejection screen caused by an early renderer hydration attempt.
+  if (storageOperationError && !storageWarning && recoveryEnrollmentRequired !== true) {
     return (
       <div className="app-shell w-screen h-screen flex flex-col bg-slate-100 text-slate-900 select-none overflow-hidden font-['Vazirmatn_Variable',system-ui,sans-serif]" dir="rtl">
         <WindowFrame />
