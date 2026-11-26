@@ -69,9 +69,11 @@ const CLINIC_RECOVERY_SUPPORT_CONSUMED_FILE = () => path.join(app.getPath('userD
 let automaticBackupTimer = null;
 let deviceSecurityTimer = null;
 let supportRecoveryInProgress = false;
+let clinicRecoveryRotationInProgress = false;
 
 function runDailyAutomaticBackup() {
-  if (storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
+  if (clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired ||
+      storageStartupError || !clinicStore || !clinicStore.hasStoredData()) return;
   try {
     const result = createAutomaticBackup({
       store: clinicStore,
@@ -620,6 +622,9 @@ function isTrustedStorageSender(event) {
 
 function requireStorage(event, options = {}) {
   if (!isTrustedStorageSender(event)) throw new Error('درخواست ذخیره‌سازی از مبدأ نامعتبر رد شد.');
+  if (clinicRecoveryRotationInProgress || clinicRecoveryEnrollmentRequired) {
+    throw new Error('تا پایان ثبت یا تعویض کد بازیابی، نوشتن اطلاعات مطب موقتاً متوقف است.');
+  }
   if (deviceSecurity?.isLocked()) throw new Error('نرم‌افزار قفل امنیتی است؛ با پشتیبان نرم‌افزار تماس بگیرید.');
   if (storageStartupError || !clinicStore || !clinicAuth) throw new Error(storageStartupError || 'ذخیره‌سازی دیتابیس آماده نیست.');
   const session = clinicAuth.requireSession(event.sender.id);
@@ -763,6 +768,7 @@ ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) 
       !clinicAuth || !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
     throw new Error('تعویض کد بازیابی فقط در ذخیره‌سازی سالم و با مجوز فعال ممکن است.');
   }
+  if (clinicRecoveryRotationInProgress) throw new Error('عملیات تعویض کد دیگری در حال اجراست.');
   const manager = clinicAuth.requireManager(event.sender.id);
   if (clinicRecoveryEnrollmentRequired) throw new Error('ابتدا راه‌اندازی یا تعویض فعلی کد بازیابی را کامل کنید.');
   const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
@@ -770,40 +776,45 @@ ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) 
   if (typeof input?.currentCode !== 'string' || !input.currentCode.trim()) {
     throw new Error('کد بازیابی فعلی را وارد کنید.');
   }
-  if (!clinicStore.integrityCheck()) throw new Error('سلامت دیتابیس تأیید نشد؛ تعویض کد متوقف شد.');
-  const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
-  if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
 
-  const databaseKey = await loadDatabaseEncryptionKey();
-  const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
-  const currentKey = unwrapDatabaseKey(input.currentCode, currentEnvelope);
-  if (!databaseKeysMatch(currentKey, databaseKey)) throw new Error('کد بازیابی فعلی معتبر نیست؛ هیچ تغییری اعمال نشد.');
+  clinicRecoveryRotationInProgress = true;
+  try {
+    if (!clinicStore.integrityCheck()) throw new Error('سلامت دیتابیس تأیید نشد؛ تعویض کد متوقف شد.');
+    const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+    if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
 
-  const backup = createDeviceLockBackup({
-    userDataDirectory: app.getPath('userData'),
-    backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
-    reason: 'before-clinic-recovery-code-rotation',
-  });
-  if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 3) {
-    throw new Error('تهیه و اعتبارسنجی نسخه پشتیبان قبل از تعویض کد ناموفق بود؛ کد قبلی فعال ماند.');
+    const databaseKey = await loadDatabaseEncryptionKey();
+    const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+    const currentKey = unwrapDatabaseKey(input.currentCode, currentEnvelope);
+    if (!databaseKeysMatch(currentKey, databaseKey)) throw new Error('کد بازیابی فعلی معتبر نیست؛ هیچ تغییری اعمال نشد.');
+
+    const backup = createDeviceLockBackup({
+      userDataDirectory: app.getPath('userData'),
+      backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
+      reason: 'before-clinic-recovery-code-rotation',
+    });
+    if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 3) {
+      throw new Error('تهیه و اعتبارسنجی نسخه پشتیبان قبل از تعویض کد ناموفق بود؛ کد قبلی فعال ماند.');
+    }
+
+    const generated = rotateRecoveryEnvelope(databaseKey, currentEnvelope);
+    const staged = {
+      version: 1,
+      code: generated.code,
+      envelope: generated.envelope,
+      previousRevision: currentEnvelope.revision,
+      createdAt: new Date().toISOString(),
+      requestedBy: manager.userId,
+    };
+    await writeKeyFile(rotationPath, await encryptWithSafeStorage(JSON.stringify(staged)));
+    const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
+    if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
+
+    clinicRecoveryEnrollmentRequired = true;
+    return { ok: true, revision: generated.envelope.revision, backupDirectory: backup.directory };
+  } finally {
+    clinicRecoveryRotationInProgress = false;
   }
-
-  const generated = rotateRecoveryEnvelope(databaseKey, currentEnvelope);
-  const staged = {
-    version: 1,
-    code: generated.code,
-    envelope: generated.envelope,
-    previousRevision: currentEnvelope.revision,
-    createdAt: new Date().toISOString(),
-    requestedBy: manager.userId,
-  };
-  await writeKeyFile(rotationPath, await encryptWithSafeStorage(JSON.stringify(staged)));
-  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
-  if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
-
-  // The active envelope is not replaced until export and owner confirmation succeed.
-  clinicRecoveryEnrollmentRequired = true;
-  return { ok: true, revision: generated.envelope.revision, backupDirectory: backup.directory };
 });
 ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
