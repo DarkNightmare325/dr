@@ -5,7 +5,7 @@
 - Analysis branch: architecture/postgresql-relational-rewrite-20261126
 - Audited application branch: feature/treatment-picker-per-user-permissions-currentbase-20261125
 - Audited application commit: 6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50
-- Status: source analysis and owner requirement capture; implementation has not started.
+- Status: analysis CLOSED FOR A DISPOSABLE TECHNICAL POC; production rewrite and live-clinic migration are not authorized by the analysis documents.
 - Application code, clinic database, user accounts and production permissions have not been changed.
 
 The owner requires the analysis to be reviewed and corrected before the final implementation checklist is approved. No application implementation or DB migration is authorized by these documents alone.
@@ -55,7 +55,8 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [33 — Owner decision proposal and conservative defaults](33-owner-decision-proposal-and-conservative-defaults-v0.1.md) | Recommends safe starting role scopes, workflow defaults, Host/backup policy and a compact list of owner confirmations needed before final DDL |
 | [34 — SQLite v26 source-to-PostgreSQL migration map](34-sqlite-v26-source-to-postgresql-migration-map-v0.1.md) | Maps all 20 legacy collections and nested arrays to relational targets, with duplicate/orphan handling, Rial/date transforms, reconciliation gates and rollback rules |
 | [35 — PostgreSQL rewrite implementation and release checklist](35-postgresql-rewrite-implementation-and-release-checklist-v0.1.md) | Orders approval, schema, Host, command, client, migration, verification and release gates; defines evidence-based status and a no-repeat test strategy |
-| [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic and cross-engine tests |
+| [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic, cross-engine tests and links to the primary official 1405/1406 calendar PDFs |
+| [37 — Analysis closure and disposable POC contract](37-analysis-closure-and-poc-execution-contract-v0.1.md) | Freezes the correct source baseline, records confirmed/deferred requirements, defines technical risks and the bounded PostgreSQL/Host POC exit criteria |
 
 ## Confirmed authorization decisions
 
@@ -63,19 +64,11 @@ The owner requires the analysis to be reviewed and corrected before the final im
 - D-015: Patient national ID is ordinary patient profile data. It has no separate permission for viewing or editing. Keep only format validation and uniqueness. Remove patient-NID-specific redaction and checks across queries, profile, print, reports, exports and Host responses. This does not automatically change staff HR NID protection.
 - D-016: Role templates are starting presets only. The Manager can individually add/remove any assignable business permission for any non-manager account regardless of role label. Role changes do not silently rewrite grants; applying another preset requires an explicit, previewed action.
 
-## Remaining analysis before the final checklist
+## Analysis disposition
 
-1. Use catalogue v0.3, matrix v0.2 and crosswalk v0.2 as the permission design baseline; resolve remaining Mode D and workflow questions from document 25.
-2. Confirm the date-format/validator/year-range and one-month boundary policy in document 28; review the relational field dictionary in document 29 and resolve its remaining field-level dependencies.
-3. Review document 30 and finalize the LAN Host service, Windows Host/client installers, discovery, device/session, licensing and backup/recovery policy.
-4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
-5. Review documents 32 and 33; accept or amend the conservative role, scope, financial, Host and backup defaults.
-6. Review document 34 against a read-only source snapshot; validate every source mapping and nested-child path.
-7. Reconcile document 28 with the pinned calendar-engine proposal in document 36; approve validator/range/clamp and contract effective-date semantics, then align documents 29 and 32.
-8. Freeze per-account role/scope defaults and the safe permission-schema migration.
-9. Freeze the transaction/write-set and fault-injection contract in document 31 against the approved command catalogue.
-10. Review the staged release gates in document 35 and obtain approval for disposable PostgreSQL/Host proof-of-concept only.
-11. Obtain separate approval before application rewrite or live clinic-data cutover.
+Document 37 closes the analysis phase for a disposable PostgreSQL/Host proof-of-concept. The remaining work is execution and evidence collection, not another broad discovery pass. Owner-dependent workflow policies remain explicitly deferred with conservative defaults; they must be resolved before final production DDL or live-data cutover.
+
+See document 37 for the canonical baseline, POC milestones, non-negotiable constraints and exit criteria.
 
 ## Non-scope
 
