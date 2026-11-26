@@ -16,7 +16,15 @@ No package was installed, no lockfile or application code was changed, and no da
 
 ## 1. Why this engine is the current recommendation
 
-Compared with using Intl as the business calendar authority, jalaali-js provides explicit Jalali manipulation/validation APIs based on one versioned algorithm. Compared with maintaining the current home-grown leap-year check plus ICU conversion, it removes the two-authority design.
+Compared with using Intl as the business calendar authority, jalaali-js provides explicit Jalali manipulation/validation APIs based on one versioned algorithm. Compared with maintaining the current home-grown leap-year check plus ICU conversion, it removes the multi-authority design.
+
+The audited current utility has more than two calendar paths:
+- `isJalaliLeapYear` uses a Borkowski break-year table inside its range and a separate 2820-cycle fallback outside it.
+- `jalaliToGregorian` scans dates using ICU `Intl.DateTimeFormat` with the Persian calendar.
+- `gregorianToJalali` uses a separate 2820-cycle arithmetic conversion.
+- `getCurrentJalaliDate` uses ICU Persian-calendar formatting with Asia/Tehran.
+
+These functions must be replaced or wrapped consistently as one Host-owned business calendar authority. Fixing only the leap-year function would leave the conversion and current-date paths governed by different algorithms. The existing unit tests check a useful set of 1405 examples, but do not prove multi-decade leap boundaries, month clamping, broad round-trip properties or PostgreSQL parity; the golden-vector/property suite in this document is therefore a release requirement.
 
 The current npm release is suitable for a Host proof-of-concept because it:
 
