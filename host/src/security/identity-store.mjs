@@ -304,7 +304,7 @@ async function prepareLoginAttempt(pool, input, userCandidate) {
     const nextDeviceCount = deviceExpired ? 1 : deviceLimit.rows[0].attempt_count + 1;
     await client.query(
       'UPDATE dr.device_login_rate_limits SET window_started_at = CASE WHEN $2 THEN clock_timestamp() ELSE window_started_at END, ' +
-      'attempt_count = $3, locked_until = CASE WHEN $3 >= $4 THEN clock_timestamp() + ($5 * INTERVAL \'1 second\') ELSE locked_until END, ' +
+      'attempt_count = $3::integer, locked_until = CASE WHEN $3::integer >= $4::integer THEN clock_timestamp() + ($5::integer * INTERVAL \'1 second\') ELSE locked_until END, ' +
       'updated_at = clock_timestamp() WHERE device_id = $1',
       [input.deviceId, deviceExpired, nextDeviceCount, DEVICE_LOGIN_LIMIT, LOGIN_LOCK_SECONDS],
     );
