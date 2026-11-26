@@ -296,13 +296,13 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
       deviceId: enrolledDevice.deviceId,
     });
     assert.ok(wrongProofChallenge);
-    const wrongProof = signDeviceChallenge(anotherDeviceKeyPair.privateKeyPem, wrongProofChallenge.challenge);
+    const wrongLoginProof = signDeviceChallenge(anotherDeviceKeyPair.privateKeyPem, wrongProofChallenge.challenge);
     assert.equal(await loginWithPassword(pool, {
       deviceId: enrolledDevice.deviceId,
       username: raceUsernameTwo,
       password: managerPassword,
       challenge: wrongProofChallenge.challenge,
-      signature: wrongProof,
+      signature: wrongLoginProof,
     }), null);
 
     const badPasswordChallenge = await issueDeviceAuthenticationChallenge(pool, {
