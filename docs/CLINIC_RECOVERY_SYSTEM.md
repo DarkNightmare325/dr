@@ -35,11 +35,15 @@
 - The support private key is kept outside the app and outside customer installations. There is no universal master password or shared secret.
 - A token is one-time: the challenge ID is written to a DPAPI-protected consumed ledger before changing the manager credential. If the app crashes after consumption, a new support request is required; clinic data remains intact.
 
+## Old offline bundles after a recovery-code rotation
+
+A recovery-code rotation replaces the active envelope on the current installation and the previous code no longer opens that active envelope. However, a previously exported USB/portable transfer package is a self-contained offline snapshot and cannot be remotely recalled or changed. After rotating the code, export a new transfer package and securely remove old transfer packages and their old recovery codes from USB drives and other storage. On an installation that already knows a newer active revision, the importer refuses a package with an older recovery-envelope revision; a clean, disconnected computer cannot independently know that a newer package exists.
+
 ## Not yet complete — commercial release blockers
 
 1. **Cross-device / Windows-reinstall transfer:** transfer package validation, manager export, first-run/storage-recovery import UI and the staged SQLCipher restore path are wired on this branch. Still run real Windows end-to-end tests for fresh install, license activation, new DPAPI profile, wrong code, tampered package, occupied destination, interrupted replacement/rollback and post-transfer data verification.
-2. **Recovery-code rotation validation:** Windows interruption/restart tests at every stage, including after the new envelope is written but before the enrollment marker and staged file are finalized. The UI, backup, offline export/confirmation and old-code revocation path are wired. Cryptographic rotation helper exists but is not yet wired into settings.
-3. **Full support operations:** support ownership verification and issuance procedures, private-key custody/rotation, customer communication and service audit. The application token verifier and signer utility exist, but the organization-side operating procedure must be finalized.
+2. **Recovery-code rotation validation:** run Windows interruption/restart tests at every stage, including after the new envelope is committed but before the enrollment marker and staged file cleanup. The Settings UI, backup, offline export/confirmation and active-envelope replacement are wired, but need full Windows verification.
+3. **Full support operations and key separation:** the manager-recovery token currently uses the public key exported by the device-security module. Before commercial release, create a separate Ed25519 manager-recovery key pair, pin only its public key in the customer app, and keep the private key offline/on a controlled support machine. Ownership verification, issuance procedures, private-key custody/rotation and service audit must also be finalized.
 4. **End-to-end Windows tests:** forgot-password reset, wrong code, interrupted writes, corrupted DPAPI key, device-profile change, reinstall, new-device transfer, rollback, support-token replay, and file corruption. Each test must prove patient, treatment, payment, tariff, user and audit data remain intact.
 5. Run TypeScript, unit, Electron SQLite smoke and Windows NSIS package tests before merging or publishing. Do not promote the PR while these checks have not actually run and passed.
 

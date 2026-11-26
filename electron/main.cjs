@@ -898,6 +898,9 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
       if (currentEnvelope.clinicId !== importedEnvelope.clinicId) {
         throw new Error('بسته انتقال متعلق به مطب دیگری است؛ دیتابیس فعلی حفظ شد.');
       }
+      if (importedEnvelope.revision < currentEnvelope.revision) {
+        throw new Error('بسته انتقال قدیمی‌تر از کد بازیابی فعال این مطب است؛ برای جلوگیری از بازگردانی ناخواسته، نسخه جدیدتر را انتخاب کنید.');
+      }
     } else if (storageStartupError && (hasLocalDatabase || hasPersistedMarker)) {
       if (!hasLocalRecoveryEnvelope) {
         throw new Error('دیتابیس محلی قبلی هنوز وجود دارد اما هویت آن قابل تأیید نیست؛ هیچ فایلی جایگزین نشد.');
@@ -905,6 +908,9 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
       const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
       if (currentEnvelope.clinicId !== importedEnvelope.clinicId) {
         throw new Error('بسته انتقال متعلق به مطب دیگری است؛ دیتابیس موجود حفظ شد.');
+      }
+      if (importedEnvelope.revision < currentEnvelope.revision) {
+        throw new Error('بسته انتقال قدیمی‌تر از کلید بازیابی ثبت‌شده روی این ویندوز است؛ اطلاعات محلی حفظ شد.');
       }
     } else if (!storageStartupError && !clinicStore && hasLocalDatabase) {
       throw new Error('وضعیت دیتابیس محلی مشخص نیست؛ انتقال برای جلوگیری از حذف اطلاعات متوقف شد.');
