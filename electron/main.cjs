@@ -44,7 +44,7 @@ function writeRendererDiagnostic(eventName, detail) {
     const file = RENDERER_DIAGNOSTICS_FILE();
     try {
       if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) {
-        fs.writeFileSync(file, '[diagnostics rotated]\\n', 'utf8');
+        fs.writeFileSync(file, '[diagnostics rotated]\n', 'utf8');
       }
     } catch { /* Continue with append; diagnostics must never block the clinic UI. */ }
     let serialized = '';
@@ -54,7 +54,7 @@ function writeRendererDiagnostic(eventName, detail) {
       serialized = String(detail);
     }
     fs.appendFileSync(file,
-      '[' + new Date().toISOString() + '] ' + eventName + ' ' + String(serialized || '').slice(0, 6000) + '\\n',
+      '[' + new Date().toISOString() + '] ' + eventName + ' ' + String(serialized || '').slice(0, 6000) + '\n',
       'utf8');
   } catch (error) {
     console.error('Could not write renderer diagnostics:', error?.message || error);
@@ -3099,7 +3099,11 @@ if (!hasSingleInstanceLock) {
         clinicAuth.prepareLicensedFirstRun();
       }
     }
-    catch (error) { storageStartupError = error.message; console.error('Clinic startup security/storage initialization failed:', error); }
+    catch (error) {
+      storageStartupError = error.message;
+      writeRendererDiagnostic('startup-security-storage-failure', { message: error?.message || String(error), stack: error?.stack || '' });
+      console.error('Clinic startup security/storage initialization failed:', error);
+    }
     createWindow();
     runDailyAutomaticBackup();
     automaticBackupTimer = setInterval(runDailyAutomaticBackup, 15 * 60 * 1000);
