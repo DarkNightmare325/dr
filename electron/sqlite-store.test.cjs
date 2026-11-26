@@ -59,7 +59,16 @@ test('schema v16 migrates patient search keys in bounded batches without mutatin
   const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
   try {
     assert.equal(migrated.db.prepare('SELECT COUNT(*) AS count FROM patients WHERE first_name_search IS NOT NULL').get().count, 1205);
-    assert.deepEqual(migrated.searchPatients('نام1204', { limit: 2 }).rows.map(row => row.id), ['patient-1204']);
+    const lastPatient = migrated.db.prepare(
+      'SELECT first_name_search, last_name_search, full_name_search, mobile_search, phone_search FROM patients WHERE record_id = ?'
+    ).get('patient-1204');
+    assert.deepEqual(lastPatient, {
+      first_name_search: 'نام1204',
+      last_name_search: 'خانواده1204',
+      full_name_search: 'نام1204 خانواده1204',
+      mobile_search: '09000001204',
+      phone_search: '',
+    });
     assert.equal(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 26);
     assert.equal(migrated.integrityCheck(), true);
   } finally {
