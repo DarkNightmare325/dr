@@ -8,6 +8,7 @@ export const ClinicTransferImport: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [completed, setCompleted] = useState(false);
 
   const handleImport = async () => {
     setError('');
@@ -19,7 +20,10 @@ export const ClinicTransferImport: React.FC = () => {
     setBusy(true);
     try {
       const result = await importClinicTransferPackage(code);
-      if (result.success) setMessage(result.message || 'انتقال اطلاعات مطب انجام شد.');
+      if (result.success) {
+        setMessage(result.message || 'انتقال اطلاعات مطب انجام شد.');
+        setCompleted(true);
+      }
       else if (!result.canceled) setError(result.message || 'انتقال دیتابیس انجام نشد.');
     } finally {
       setBusy(false);
@@ -43,10 +47,17 @@ export const ClinicTransferImport: React.FC = () => {
       <input value={code} onChange={event => setCode(event.target.value)}
         autoComplete="off" spellCheck={false} dir="ltr" placeholder="DR-...."
         className="h-11 w-full rounded-xl border border-[#3D5552] bg-[#121A1C] px-3 text-center font-mono text-sm tracking-wider text-white"/>
-      <button type="button" onClick={handleImport} disabled={busy || !code.trim()}
-        className="h-11 w-full rounded-xl bg-[#218A79] text-sm font-bold text-white disabled:opacity-50">
-        {busy ? 'در حال بررسی هش و بازیابی دیتابیس…' : 'انتخاب پوشه بسته انتقال و بازیابی مطب'}
-      </button>
+      {!completed ? (
+        <button type="button" onClick={handleImport} disabled={busy || !code.trim()}
+          className="h-11 w-full rounded-xl bg-[#218A79] text-sm font-bold text-white disabled:opacity-50">
+          {busy ? 'در حال بررسی هش و بازیابی دیتابیس…' : 'انتخاب پوشه بسته انتقال و بازیابی مطب'}
+        </button>
+      ) : (
+        <button type="button" onClick={() => window.location.reload()}
+          className="h-11 w-full rounded-xl bg-[#218A79] text-sm font-bold text-white">
+          راه‌اندازی دوباره و ورود به مطب
+        </button>
+      )}
       {error && <p role="alert" className="text-xs leading-6 text-[#F28D98]">{error}</p>}
       {message && <p role="status" className="text-xs leading-6 text-[#75D6BF]">{message}</p>}
     </section>

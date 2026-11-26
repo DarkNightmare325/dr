@@ -911,6 +911,12 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
       DATABASE_FILE(), DATABASE_KEY_FILE(), LEGACY_STORAGE_FILE(),
       SQLITE_MIGRATION_MARKER(), SQLITE_DATA_MARKER(), CLINIC_RECOVERY_ENVELOPE_FILE(),
     ].some(file => fs.existsSync(file));
+    if (clinicStore && !storageStartupError) {
+      const localCheckpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+      if (localCheckpoint && localCheckpoint.busy) {
+        throw new Error('دیتابیس محلی در حال نوشتن است؛ تهیه نسخه پشتیبان امن تا آزاد شدن دیتابیس به تعویق افتاد.');
+      }
+    }
     if (hasLocalArtifacts) {
       const backup = createDeviceLockBackup({
         userDataDirectory: app.getPath('userData'),
@@ -1019,7 +1025,6 @@ ipcMain.handle('clinic-transfer:import', async (event, input) => {
       console.warn('Completed transfer marker will be cleaned on next startup:', cleanupError.message);
     }
     markerCreated = false;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
     return { ok: true, clinicId: importedEnvelope.clinicId };
   } catch (error) {
     try { stagedStore?.close(); } catch {}

@@ -1206,6 +1206,7 @@ export const SettingsPage: React.FC = () => {
             {recoveryRotationError && <p role="alert" className="text-xs leading-6 text-[#EF8B96]">{recoveryRotationError}</p>}
           </div>
 
+          {currentUser?.role === 'manager' && (
           <div className="rounded-xl border border-[#2EC4A6]/25 bg-[#1B302D] p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm font-bold text-white">
               <Database size={17} className="text-[#2EC4A6]" />
@@ -1223,6 +1224,7 @@ export const SettingsPage: React.FC = () => {
               ساخت بسته انتقال روی حافظه جداگانه
             </button>
           </div>
+          )}
 
           <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-2">
             <h4 className="font-bold text-[#2EC4A6]">پشتیبان‌گیری خودکار محلی</h4>
