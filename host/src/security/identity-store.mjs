@@ -35,7 +35,7 @@ function requireUuid(value, name) {
 
 function normalizeDeviceName(value) {
   if (typeof value !== 'string') throw new IdentityError('INVALID_INPUT', 'Device name is required.');
-  const name = value.trim().replace(/\\s+/g, ' ');
+  const name = value.trim().replace(/\s+/g, ' ');
   if (name.length < 1 || name.length > 100) {
     throw new IdentityError('INVALID_INPUT', 'Device name must contain 1 to 100 characters.');
   }
