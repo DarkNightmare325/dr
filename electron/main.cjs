@@ -778,14 +778,16 @@ ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) 
   }
 
   clinicRecoveryRotationInProgress = true;
+  let databaseKey = null;
+  let currentKey = null;
   try {
     if (!clinicStore.integrityCheck()) throw new Error('سلامت دیتابیس تأیید نشد؛ تعویض کد متوقف شد.');
     const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
     if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
 
-    const databaseKey = await loadDatabaseEncryptionKey();
+    databaseKey = await loadDatabaseEncryptionKey();
     const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
-    const currentKey = unwrapDatabaseKey(input.currentCode, currentEnvelope);
+    currentKey = unwrapDatabaseKey(input.currentCode, currentEnvelope);
     if (!databaseKeysMatch(currentKey, databaseKey)) throw new Error('کد بازیابی فعلی معتبر نیست؛ هیچ تغییری اعمال نشد.');
 
     const backup = createDeviceLockBackup({
@@ -813,6 +815,8 @@ ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) 
     clinicRecoveryEnrollmentRequired = true;
     return { ok: true, revision: generated.envelope.revision, backupDirectory: backup.directory };
   } finally {
+    currentKey?.fill(0);
+    databaseKey?.fill(0);
     clinicRecoveryRotationInProgress = false;
   }
 });
