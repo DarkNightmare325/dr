@@ -1,0 +1,56 @@
+# DR Clinic Host — disposable POC
+
+This is a separate Node.js service project. It does not replace or import the current Electron/SQLite storage path.
+
+## Pinned POC baseline
+
+- Node.js 26.13.1 LTS (the CI/runtime target; the code also supports Node 22 locally for fast unit checks)
+- PostgreSQL 18.7
+- `pg` 8.23.1
+
+These are POC pins and must be reviewed before a production release.
+
+## Safety boundary
+
+- HTTP binds to `127.0.0.1` only. The config rejects LAN/wildcard binding until HTTPS, certificate trust and device enrollment are implemented.
+- PostgreSQL is also restricted to a loopback endpoint. No database credentials are exposed to Electron or a client.
+- The service currently exposes only `/health/live` and `/health/ready`. There are no patient endpoints, business commands, login endpoints or production data paths.
+- Database migrations are a separate explicit command; the server never runs DDL at startup.
+- Use only disposable databases and synthetic data. Never point this POC at a clinic database.
+
+## Environment
+
+Required variables: `PGDATABASE`, `PGUSER`, and `PGPASSWORD`. Use separate PostgreSQL identities: `dr_host_migrator` for schema migrations and `dr_host_runtime` for the Host process.
+
+Role provisioning also requires `DR_HOST_MIGRATOR_PASSWORD` and `DR_HOST_RUNTIME_PASSWORD`. Optional variables: `PGHOST` (default `127.0.0.1`), `PGPORT` (default `5432`), `DR_HOST_BIND_ADDRESS` (default `127.0.0.1`), `DR_HOST_PORT` (default `48321`), `DR_PG_POOL_MAX` (default `10`), `DR_PG_CONNECT_TIMEOUT_MS` (default `3000`), `DR_PG_STATEMENT_TIMEOUT_MS` (default `5000`).
+
+`PGHOST` must be `127.0.0.1`, `::1`, or `localhost`; `PGDATABASE` must end in `_poc` or `_test` for migrations/integration tests; `PGSSLMODE` must be `disable` because this POC connects only to loopback PostgreSQL. TLS for client-to-Host traffic is a later, mandatory milestone before any LAN exposure.
+
+## Commands
+
+From this directory, copy `.env.example` to `.env` and set long, different local disposable passwords. After creating a fresh local database named `dr_host_poc`, run:
+
+```powershell
+npm install
+npm run check
+npm test
+$env:DR_PG_DISPOSABLE_CONFIRM='YES'
+# Provision with a local PostgreSQL administrator connection.
+$env:PGUSER='postgres'
+$env:PGPASSWORD='your-local-postgres-admin-password'
+npm run provision:poc
+# Apply schema using the limited migration identity.
+$env:PGUSER='dr_host_migrator'
+$env:PGPASSWORD=$env:DR_HOST_MIGRATOR_PASSWORD
+npm run migrate
+# Run the service with the limited runtime identity.
+$env:PGUSER='dr_host_runtime'
+$env:PGPASSWORD=$env:DR_HOST_RUNTIME_PASSWORD
+npm start
+```
+
+The migration command requires an explicit disposable-database confirmation and a database name ending in `_poc` or `_test`; this is an intentional guard against accidentally migrating live clinic data. The runtime role receives database CONNECT and schema USAGE only; it cannot create tables or read business tables until a later command-specific privilege migration grants the minimum required access. The migration metadata is stored in the separate `dr_meta` schema owned by the migration role. Migrations are checksummed and applied in one transaction while holding a PostgreSQL advisory lock. Editing an already-applied migration causes the runner to stop rather than rewriting history.
+
+## CI and validation boundary
+
+The `PostgreSQL Host POC` workflow runs the unit suite and a real PostgreSQL 18.7 integration suite against a disposable GitHub Actions service. It does not publish an installer or touch any clinic environment. The package pins the direct `pg` dependency exactly. CI creates a lockfile, verifies the install with `npm ci`, and publishes the generated lockfile as a short-lived artifact for source review; that lockfile must still be committed and reviewed before this Host dependency set is considered reproducible or ready for production.

@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHostServer } from '../src/host-server.mjs';
+
+async function withServer(pool, run, options = {}) {
+  const server = createHostServer({ pool, ...options });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+}
+
+test('live health is independent of PostgreSQL availability and leaks no infrastructure details', async () => {
+  let queryCalls = 0;
+  await withServer({ query: async () => { queryCalls += 1; throw new Error('db secret'); } }, async (base) => {
+    const response = await fetch(`${base}/health/live`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      status: 'ok', service: 'dr-clinic-host-poc', apiVersion: 1,
+    });
+    assert.equal(response.headers.get('cache-control'), 'no-store, max-age=0');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(queryCalls, 0);
+  });
+});
+
+test('ready health returns 200 only after a successful database probe', async () => {
+  let sql;
+  await withServer({ query: async (text) => { sql = text; return { rows: [{ ready: 1 }] }; } }, async (base) => {
+    const response = await fetch(`${base}/health/ready`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ready' });
+    assert.equal(sql, 'SELECT 1 AS ready');
+  });
+});
+
+test('ready health returns generic 503 on database failure and does not expose the error', async () => {
+  let diagnosticCount = 0;
+  await withServer(
+    { query: async () => { throw new Error('password=must-not-leak'); } },
+    async (base) => {
+      const response = await fetch(`${base}/health/ready`);
+      const body = await response.text();
+      assert.equal(response.status, 503);
+      assert.equal(body, '{"status":"not_ready"}');
+      assert.equal(body.includes('must-not-leak'), false);
+    },
+    { onReadinessFailure: () => { diagnosticCount += 1; } },
+  );
+  assert.equal(diagnosticCount, 1);
+});
+
+test('unknown routes and unsupported methods fail closed', async () => {
+  await withServer({ query: async () => ({ rows: [{ ready: 1 }] }) }, async (base) => {
+    const missing = await fetch(`${base}/patients`);
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { error: 'NOT_FOUND' });
+
+    const method = await fetch(`${base}/health/live`, { method: 'POST' });
+    assert.equal(method.status, 405);
+    assert.equal(method.headers.get('allow'), 'GET, HEAD');
+    assert.deepEqual(await method.json(), { error: 'METHOD_NOT_ALLOWED' });
+  });
+});
+
+test('refuses a missing PostgreSQL pool and invalid readiness timeouts', () => {
+  assert.throws(() => createHostServer(), /pool with query/);
+  assert.throws(() => createHostServer({ pool: { query() {} }, readinessTimeoutMs: 10 }), /between 100 and 10000/);
+});
+
+
+test('HEAD health requests return headers without a response body', async () => {
+  await withServer({ query: async () => ({ rows: [{ ready: 1 }] }) }, async (base) => {
+    const response = await fetch(`${base}/health/live`, { method: 'HEAD' });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-length'), String(Buffer.byteLength(JSON.stringify({
+      status: 'ok', service: 'dr-clinic-host-poc', apiVersion: 1,
+    }))));
+    assert.equal(await response.text(), '');
+  });
+});

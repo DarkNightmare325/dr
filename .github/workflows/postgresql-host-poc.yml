@@ -1,0 +1,91 @@
+name: PostgreSQL Host POC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgresql-host-poc-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches:
+      - implementation/postgresql-host-poc-20261127
+    paths:
+      - 'host/**'
+      - '.github/workflows/postgresql-host-poc.yml'
+  pull_request:
+    branches:
+      - implementation/postgresql-host-poc-20261127
+    paths:
+      - 'host/**'
+      - '.github/workflows/postgresql-host-poc.yml'
+  workflow_dispatch:
+
+jobs:
+  host-poc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_DB: dr_host_poc
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres-admin-poc-password-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dr_host_poc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up pinned Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+      - name: Install Host dependencies
+        working-directory: host
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Syntax and configuration checks
+        working-directory: host
+        run: npm run check
+      - name: Unit tests
+        working-directory: host
+        run: npm test
+      - name: Provision separate database roles (disposable service)
+        working-directory: host
+        env:
+          DR_PG_DISPOSABLE_CONFIRM: 'YES'
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: dr_host_poc
+          PGUSER: postgres
+          PGPASSWORD: postgres-admin-poc-password-only
+          DR_HOST_MIGRATOR_PASSWORD: disposable-migrator-password-with-enough-length
+          DR_HOST_RUNTIME_PASSWORD: disposable-runtime-password-with-enough-length
+        run: npm run provision:poc
+      - name: Upload generated dependency lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-poc-package-lock
+          path: host/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: PostgreSQL 18.7 integration tests (disposable service)
+        working-directory: host
+        env:
+          DR_RUN_POSTGRES_TESTS: '1'
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: dr_host_poc
+          PGUSER: dr_host_migrator
+          PGPASSWORD: disposable-migrator-password-with-enough-length
+          DR_HOST_RUNTIME_PASSWORD: disposable-runtime-password-with-enough-length
+          PGSSLMODE: disable
+        run: npm run test:postgres

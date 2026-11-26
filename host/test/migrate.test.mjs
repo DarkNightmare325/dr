@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runMigrations } from '../src/migrate.mjs';
+
+function fakePool({ initialRows = [], failOnSql = '' } = {}) {
+  const statements = [];
+  const storedRows = [...initialRows];
+  let released = false;
+  const client = {
+    async query(sql, params = []) {
+      const normalized = String(sql).trim();
+      statements.push({ sql: normalized, params });
+      if (failOnSql && normalized.includes(failOnSql)) throw new Error('simulated migration failure');
+      if (normalized.startsWith('SELECT version, name, checksum')) return { rows: [...storedRows] };
+      if (normalized.startsWith('INSERT INTO dr_meta.dr_schema_migrations')) {
+        storedRows.push({ version: params[0], name: params[1], checksum: params[2] });
+      }
+      return { rows: [] };
+    },
+    release() { released = true; },
+  };
+  return {
+    pool: { connect: async () => client },
+    statements,
+    storedRows,
+    isReleased: () => released,
+  };
+}
+
+const migrations = [
+  { version: 1, name: '0001_first.sql', checksum: 'a'.repeat(64), sql: 'CREATE TABLE dr.first_table(id INT);' },
+  { version: 2, name: '0002_second.sql', checksum: 'b'.repeat(64), sql: 'CREATE TABLE dr.second_table(id INT);' },
+];
+
+test('applies ordered migrations in one transaction and records their checksums', async () => {
+  const fake = fakePool();
+  const result = await runMigrations(fake.pool, migrations);
+  assert.deepEqual(result, { applied: ['0001_first.sql', '0002_second.sql'] });
+  assert.deepEqual(fake.storedRows.map((row) => row.version), [1, 2]);
+  assert.equal(fake.statements[0].sql, 'BEGIN');
+  assert.equal(fake.statements.at(-1).sql, 'COMMIT');
+  assert.equal(fake.isReleased(), true);
+});
+
+test('does not re-run an already-applied migration with the same checksum', async () => {
+  const fake = fakePool({ initialRows: [{ version: 1, name: migrations[0].name, checksum: migrations[0].checksum }] });
+  const result = await runMigrations(fake.pool, [migrations[0]]);
+  assert.deepEqual(result, { applied: [] });
+  assert.equal(fake.statements.some((item) => item.sql === migrations[0].sql), false);
+  assert.equal(fake.statements.at(-1).sql, 'COMMIT');
+});
+
+test('refuses to rewrite an applied migration and rolls back', async () => {
+  const fake = fakePool({ initialRows: [{ version: 1, name: migrations[0].name, checksum: 'c'.repeat(64) }] });
+  await assert.rejects(() => runMigrations(fake.pool, [migrations[0]]), /missing or has changed locally/);
+  assert.equal(fake.statements.at(-1).sql, 'ROLLBACK');
+  assert.equal(fake.isReleased(), true);
+});
+
+test('refuses gaps in the local migration sequence', async () => {
+  const fake = fakePool();
+  await assert.rejects(() => runMigrations(fake.pool, [migrations[1]]), /contiguous and start at version 1/);
+  assert.equal(fake.statements.at(-1).sql, 'ROLLBACK');
+});
+
+test('rolls back failed SQL and preserves the original error', async () => {
+  const fake = fakePool({ failOnSql: 'CREATE TABLE dr.first_table' });
+  await assert.rejects(() => runMigrations(fake.pool, [migrations[0]]), /simulated migration failure/);
+  assert.equal(fake.statements.at(-1).sql, 'ROLLBACK');
+  assert.equal(fake.storedRows.length, 0);
+  assert.equal(fake.isReleased(), true);
+});
+
+
+test('refuses non-contiguous already-applied migration history', async () => {
+  const fake = fakePool({ initialRows: [{
+    version: 2, name: migrations[1].name, checksum: migrations[1].checksum,
+  }] });
+  await assert.rejects(() => runMigrations(fake.pool, migrations), /Applied migration history is not contiguous/);
+  assert.equal(fake.statements.at(-1).sql, 'ROLLBACK');
+});
