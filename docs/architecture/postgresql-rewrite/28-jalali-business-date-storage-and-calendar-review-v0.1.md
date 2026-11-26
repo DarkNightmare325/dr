@@ -116,13 +116,13 @@ Examples from confirmed business rules:
 - payroll periods and monthly/quarterly schedules must use Jalali month/year keys;
 - workday close/reopen uses the clinic's current Jalali business date.
 
-One-month subtraction has a boundary policy when the prior month does not contain the same day number. Recommended rule: clamp to the last day of the target Jalali month. This exact clamp rule is an engineering proposal and should be confirmed once, then tested consistently. Do not approximate a month as 30 days.
+One-month arithmetic uses the exact clamp rule specified in document 36: preserve the day number where valid; if the target month is shorter, clamp only to its last valid day. Do not preserve an abstract “end-of-month” status when the original day number still exists, and never approximate a month as 30 days. This is the technical recommendation for owner review.
 
 ## 4. Calendar implementation and test requirements
 
 ### 4.1 One pinned calendar authority
 
-- Choose and pin one vetted Jalali calendar algorithm/package/version for Host business calculations.
+- Recommended proof-of-concept engine: jalaali-js@2.0.1 using the Borkowski algorithm; see document 36 for range, exact package controls, limitation and validation requirements. Do not add it to production until golden-vector tests pass.
 - The Host returns canonical Jalali values and all authoritative computed expiry/warning states.
 - Renderer calculations are display previews only.
 - Do not let PostgreSQL, Node/ICU, browser ICU and an independent JS helper each make separate leap-year decisions.
@@ -182,4 +182,4 @@ Recommended direction:
 
 This is preferable to storing only Gregorian DATE and silently converting the owner's business semantics. It avoids maintaining two independently editable dates and supports indexed Jalali ranges directly.
 
-Before implementation, freeze the canonical date format and validator version, the one-month clamp policy, supported Jalali year range, clinic timezone setting and annual holiday dataset update policy. No live schema or data migration is authorized by this document.
+Before implementation, approve document 36's canonical date format/range, pinned engine, clamp policy and contract effective-date semantics; verify the Host/PostgreSQL golden vectors; confirm clinic timezone and annual holiday dataset update policy. No live schema or data migration is authorized by this document.
