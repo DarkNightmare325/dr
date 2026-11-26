@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOrganizationInstallmentDues, normalizeAndValidateStaffRecord } from './ClinicContext';
+import { buildOrganizationInstallmentDues, canSafelyApplyVisiblePatientBalanceDelta, isVisiblePatientBalanceAvailable, normalizeAndValidateStaffRecord, resolveReferralInsuranceUsage, settleTreatmentPersistenceWaiters } from './ClinicContext';
 
 test('insurance_manager is accepted by staff registration validation', () => {
   const result = normalizeAndValidateStaffRecord({
@@ -97,4 +97,50 @@ test('organization installment dues query patients after the clinic recovery gat
   assert.equal(result.length, 1);
   assert.equal(result[0].totalDue, 1000);
   assert.equal(result[0].patientCount, 1);
+});
+
+test('SQLite-derived referral usage takes precedence over the truncated renderer cache', () => {
+  assert.equal(resolveReferralInsuranceUsage(125000, 450000), 125000);
+  assert.equal(resolveReferralInsuranceUsage(0, 450000), 0);
+  assert.equal(resolveReferralInsuranceUsage(undefined, 450000), 450000);
+  assert.equal(resolveReferralInsuranceUsage(-1, 450000), 450000);
+  assert.equal(resolveReferralInsuranceUsage(Number.MAX_SAFE_INTEGER + 1, 450000), 450000);
+});
+
+test('treatment persistence waiters wait for the last queued update', () => {
+  const waiters = new Map<string, Array<(persisted: boolean) => void>>();
+  let resolved: boolean | null = null;
+  waiters.set('treatment-1', [value => { resolved = value; }]);
+  settleTreatmentPersistenceWaiters(waiters, ['treatment-1'], true, new Set(['treatment-1']));
+  assert.equal(resolved, null);
+  assert.equal(waiters.has('treatment-1'), true);
+  settleTreatmentPersistenceWaiters(waiters, ['treatment-1'], true);
+  assert.equal(resolved, true);
+  assert.equal(waiters.has('treatment-1'), false);
+});
+
+test('treatment persistence waiters report rejected storage writes', () => {
+  const waiters = new Map<string, Array<(persisted: boolean) => void>>();
+  let resolved: boolean | null = null;
+  waiters.set('treatment-2', [value => { resolved = value; }]);
+  settleTreatmentPersistenceWaiters(waiters, ['treatment-2'], false);
+  assert.equal(resolved, false);
+  assert.equal(waiters.has('treatment-2'), false);
+});
+
+test('treatment creation can continue when the patient projection intentionally omits the balance', () => {
+  assert.equal(isVisiblePatientBalanceAvailable(undefined), false);
+  assert.equal(isVisiblePatientBalanceAvailable(null), false);
+  assert.equal(isVisiblePatientBalanceAvailable(Number.NaN), false);
+  assert.equal(isVisiblePatientBalanceAvailable(-1), true);
+  assert.equal(isVisiblePatientBalanceAvailable(0), true);
+  assert.equal(isVisiblePatientBalanceAvailable(125000), true);
+});
+
+test('redacted balances never block treatment creation but visible balances retain overflow checks', () => {
+  assert.equal(canSafelyApplyVisiblePatientBalanceDelta(undefined, 1000), true);
+  assert.equal(canSafelyApplyVisiblePatientBalanceDelta(null, 1000), true);
+  assert.equal(canSafelyApplyVisiblePatientBalanceDelta(500, 1000), true);
+  assert.equal(canSafelyApplyVisiblePatientBalanceDelta(-500, 1000), true);
+  assert.equal(canSafelyApplyVisiblePatientBalanceDelta(Number.MAX_SAFE_INTEGER, 1), false);
 });

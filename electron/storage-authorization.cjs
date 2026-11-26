@@ -1209,6 +1209,15 @@ function sanitizeAppointmentList(raw, session) {
   })));
 }
 
+function canReadTreatmentHistory(session) {
+  const permissions = new Set(session?.permissions || []);
+  return session?.role === 'manager' ||
+    permissions.has('view_treatments') ||
+    permissions.has('edit_treatments') ||
+    permissions.has('delete_treatments') ||
+    (permissions.has('edit_treatment_financials') && permissions.has('view_financial_balance'));
+}
+
 function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran()) {
   const treatments = parseRecordArray(raw, 'فهرست درمان‌های ذخیره‌شده');
   const permissions = new Set(session?.permissions || []);
@@ -1219,7 +1228,7 @@ function sanitizeTreatmentList(raw, session, today = getCurrentJalaliDateTehran(
   const canViewAll = manager || (canViewStandard && permissions.has('view_all_treatments'));
   const canViewHidden = manager || (canViewStandard && permissions.has('view_hidden_treatments'));
   const canViewInsuranceOnly = manager || (canViewStandard && permissions.has('view_insurance_only_treatments'));
-  const canReadTreatmentRows = canViewStandard || canOperateStandard;
+  const canReadTreatmentRows = canReadTreatmentHistory(session);
   if (!canReadTreatmentRows) return JSON.stringify([]);
   const operationOnly = !canViewStandard && canOperateStandard;
   const visibleByDate = canViewAll ? treatments : treatments.filter(treatment => normalizeJalaliDate(treatment.dateJalali) === today);
@@ -4196,4 +4205,4 @@ function mergeInventoryUpdates(existingItemsRaw, incomingItemsRaw, existingTrans
   };
 }
 
-module.exports = { appendSafeAuditUpdates, createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };
+module.exports = { appendSafeAuditUpdates, createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, canReadTreatmentHistory, sanitizeAppointmentList, sanitizeInsuranceReceiptList, sanitizePatientList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeDoctorPayrollPayments, mergeInventoryUpdates };

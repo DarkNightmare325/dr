@@ -175,6 +175,7 @@ interface ClinicContextType {
   }>;
 
   addTreatment: (treatment: Omit<TreatmentRecord, 'id' | 'createdAtJalali' | 'createdBy'>) => TreatmentRecord | null;
+  waitForTreatmentPersistence: (treatmentId: string) => Promise<boolean>;
   updateTreatment: (treatmentId: string, updates: Partial<Pick<TreatmentRecord, 'doctorId' | 'assistantId' | 'serviceCode' | 'serviceName' | 'toothNumber' | 'dateJalali' | 'time' | 'grossAmount' | 'discount' | 'discountReason' | 'notes' | 'isHiddenFromReception' | 'isInsuranceOnly'>>) => boolean;
   deleteTreatment: (treatmentId: string) => boolean;
 
@@ -568,6 +569,36 @@ export function buildOrganizationInstallmentDues(
     a.dueDateJalali.localeCompare(b.dueDateJalali) ||
     a.organizationName.localeCompare(b.organizationName, 'fa')
   );
+}
+
+export function settleTreatmentPersistenceWaiters(
+  waiters: Map<string, Array<(persisted: boolean) => void>>,
+  treatmentIds: readonly string[],
+  persisted: boolean,
+  stillPendingIds: ReadonlySet<string> = new Set(),
+): void {
+  for (const treatmentId of new Set(treatmentIds)) {
+    if (persisted && stillPendingIds.has(treatmentId)) continue;
+    const callbacks = waiters.get(treatmentId);
+    if (!callbacks) continue;
+    waiters.delete(treatmentId);
+    callbacks.forEach((resolve) => resolve(persisted));
+  }
+}
+
+export function isVisiblePatientBalanceAvailable(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+export function canSafelyApplyVisiblePatientBalanceDelta(balance: unknown, delta: number): boolean {
+  if (!isVisiblePatientBalanceAvailable(balance)) return true;
+  return Number.isSafeInteger(balance + delta);
+}
+
+export function resolveReferralInsuranceUsage(suppliedUsage: unknown, cachedUsage: number | null): number | null {
+  return Number.isSafeInteger(suppliedUsage) && (suppliedUsage as number) >= 0
+    ? suppliedUsage as number
+    : cachedUsage;
 }
 
 function isStoredRecord(value: unknown): value is Record<string, unknown> {
@@ -1129,6 +1160,15 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const pendingAuditChangesRef = useRef<AuditLog[]>([]);
   const pendingInventoryTransactionChangesRef = useRef<InventoryTransaction[]>([]);
   const pendingInventorySnapshotRef = useRef<InventoryItem[] | null>(null);
+  const treatmentPersistenceWaitersRef = useRef(new Map<string, Array<(persisted: boolean) => void>>());
+  const waitForTreatmentPersistence = (treatmentId: string): Promise<boolean> => {
+    if (typeof treatmentId !== 'string' || !treatmentId.trim()) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const callbacks = treatmentPersistenceWaitersRef.current.get(treatmentId) || [];
+      callbacks.push(resolve);
+      treatmentPersistenceWaitersRef.current.set(treatmentId, callbacks);
+    });
+  };
   useEffect(() => {
     const snapshot: Record<string, unknown> = {
       users,
@@ -1389,7 +1429,21 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       orderedChanges.activity_changes = outgoing;
       pendingActivityChangesRef.current = emptyActivityChanges();
       pendingAppointmentChangesRef.current = [];
+      const outgoingTreatmentIds = [
+        ...outgoing.treatments.upsert.map(record => record.id),
+        ...outgoing.treatments.deleteIds,
+      ];
       saveManyToStorage(orderedChanges, success => {
+        const stillPendingTreatmentIds = new Set([
+          ...pendingActivityChangesRef.current.treatments.upsert.map(record => record.id),
+          ...pendingActivityChangesRef.current.treatments.deleteIds,
+        ]);
+        settleTreatmentPersistenceWaiters(
+          treatmentPersistenceWaitersRef.current,
+          outgoingTreatmentIds,
+          success,
+          stillPendingTreatmentIds,
+        );
         if (success) {
           if (pendingExpenseChangesRef.current.length > 0) setExpenses(previous => [...previous]);
           if (pendingAuditChangesRef.current.length > 0) setAuditLogs(previous => [...previous]);
@@ -2629,6 +2683,11 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return null;
     }
     const patient = getPatientByFileNumber(tData.fileNumber);
+    // A treatment-creation projection intentionally omits the patient's balance unless
+    // the user has a balance permission. SQLite recalculates this ledger delta atomically.
+    const hasVisiblePatientBalance = isVisiblePatientBalanceAvailable(patient?.balance);
+    const canViewPatientLedgerBalance = hasPermission(currentUser, 'view_financial_balance') ||
+      hasPermission(currentUser, 'view_patient_payment_balance');
     const performingDoctor = staffList.find((member) =>
       member.id === tData.doctorId && member.role === 'doctor' && member.status === 'active'
     );
@@ -2657,8 +2716,13 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const insuranceSettlement = tData.insurerId && Number.isFinite(tData.franchisePercent)
       ? calculateInsuranceSettlement(tData.grossAmount, tData.insuranceClaimBaseAmount || 0, tData.franchisePercent as number)
       : null;
-    const referralInsuranceUsed = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
+    const cachedReferralInsuranceUsage = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
       ? getReferralInsuranceUsage(claims, getCachedTreatments(), latestReferralLetter, tData.fileNumber)
+      : null;
+    // Prefer the full SQLite-derived usage snapshot passed by the page. Main
+    // independently verifies it against the complete database in the write transaction.
+    const referralInsuranceUsed = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null
+      ? resolveReferralInsuranceUsage(tData.referralInsuranceUsedBefore, cachedReferralInsuranceUsage)
       : null;
     const referralCapAdjustment = tData.insurerId && latestReferralLetter?.insuranceCapAmount != null &&
         referralInsuranceUsed !== null && insuranceSettlement
@@ -2722,7 +2786,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!patient || !performingDoctor ||
         (tData.assistantId && !assistant) ||
         (tData.insurerId && (!selectedInsurer || !referralLetterIsCurrent)) || invalidInsuranceMetadata || invalidFreeByZeroFranchise ||
-        (!validationError && !Number.isSafeInteger(patient.balance + tData.netPayable))) {
+        (!validationError && !canSafelyApplyVisiblePatientBalanceDelta(patient.balance, tData.netPayable))) {
       logAuditEvent('ثبت درمان', 'رد ثبت درمان', 'پرونده، پزشک، دستیار، بیمه یا مانده حساب معتبر نیست.', undefined, 'failure');
       return null;
     }
@@ -2792,18 +2856,16 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Main derives the authoritative patient-ledger delta from this treatment.
     // Never do arithmetic with a balance that IPC deliberately redacted.
     const treatmentDate = getCurrentJalaliDate();
-    const canViewPatientLedgerBalance = hasPermission(currentUser, 'view_financial_balance') ||
-      hasPermission(currentUser, 'view_patient_payment_balance');
     setPatients((prev) => prev.map((item) => item.id === patient.id ? {
       ...item,
-      ...(canViewPatientLedgerBalance
+      ...(canViewPatientLedgerBalance && hasVisiblePatientBalance
         ? { balance: (item.balance ?? 0) + tData.netPayable }
         : {}),
       lastVisitJalali: treatmentDate,
     } : item));
     setActivePatient((prev) => prev?.id === patient.id ? {
       ...prev,
-      ...(canViewPatientLedgerBalance
+      ...(canViewPatientLedgerBalance && hasVisiblePatientBalance
         ? { balance: (prev.balance ?? 0) + tData.netPayable }
         : {}),
       lastVisitJalali: treatmentDate,
@@ -5759,6 +5821,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getPatientTreatments,
         getPatientTreatmentOverview,
         addTreatment,
+        waitForTreatmentPersistence,
         updateTreatment,
         deleteTreatment,
         payments: exposeRecordsToClient(

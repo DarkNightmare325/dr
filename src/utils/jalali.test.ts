@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateJalaliMonthDays, getOfficialHoliday, getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, toEnglishDigits } from './jalali';
+import { formatRialInputPreservingInvalid, generateJalaliMonthDays, getOfficialHoliday, getJalaliDayOfWeek, jalaliToGregorian, maskIranianNationalId, parseRialInput, toEnglishDigits } from './jalali';
 
 test('20 Aban 1405 is Wednesday and maps to 11 November 2026', () => {
   assert.deepEqual(jalaliToGregorian(1405, 8, 20), [2026, 11, 11]);
@@ -68,4 +68,13 @@ test('adjacent days are checked against the actual Jalali weekday, not hard-code
     assert.equal(day.isHoliday, isFriday || Boolean(officialHoliday));
     assert.equal(day.hasOccasion, Boolean(officialHoliday));
   }
+});
+
+test('Rial input formatting preserves signs and decimals for strict validation', () => {
+  assert.equal(formatRialInputPreservingInvalid('1234567'), '۱,۲۳۴,۵۶۷');
+  assert.equal(parseRialInput(formatRialInputPreservingInvalid('1234567')), 1234567);
+  assert.equal(formatRialInputPreservingInvalid('-1234'), '-1234');
+  assert.ok(Number.isNaN(parseRialInput(formatRialInputPreservingInvalid('-1234'))));
+  assert.equal(formatRialInputPreservingInvalid('123.5'), '123.5');
+  assert.ok(Number.isNaN(parseRialInput(formatRialInputPreservingInvalid('123.5'))));
 });

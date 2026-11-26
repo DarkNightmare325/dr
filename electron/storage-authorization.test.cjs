@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const permissionRegistry = require('../shared/permission-registry.json');
-const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, appendSafeAuditUpdates, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
+const { createWorkDaySnapshotFromRecords, authorizeWorkDayUpdate, getDeletedInstallmentReceiptDeltas, getPatientInstallmentAccess, sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeInsurerList, sanitizeRestrictedInstallmentPlans, mergeInstallmentPlanUpdates, getInstallmentBalanceDeltas, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, calculatePatientBalanceDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, appendSafeAuditUpdates, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeTariffList, mergePatientUpdates, mergeAppointments, mergePayments, mergeStaffUpdates, getCurrentJalaliDateTehran, canReadTreatmentHistory, mergeClaims, validateInsuranceClaimReceipts, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, mergeInventoryUpdates } = require('./storage-authorization.cjs');
 test('workday closure snapshot is computed from persisted records, not renderer-supplied totals', () => {
   const today = '1405/08/29';
   const snapshot = createWorkDaySnapshotFromRecords({
@@ -4985,4 +4985,14 @@ test('medical history updates are allowed with edit-only grant', () => {
   assert.equal(saved.chronicDiseases, 'New condition');
   assert.equal(saved.currentMedications, 'New medication');
   assert.equal(saved.imagingHandedToReception, true);
+});
+
+test('treatment creators do not receive historical treatment counts without a history-view or operation grant', () => {
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['create_treatments'] }), false);
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['view_treatments'] }), true);
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['edit_treatments'] }), true);
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['delete_treatments'] }), true);
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['edit_treatment_financials'] }), false);
+  assert.equal(canReadTreatmentHistory({ role: 'doctor', permissions: ['edit_treatment_financials', 'view_financial_balance'] }), true);
+  assert.equal(canReadTreatmentHistory({ role: 'manager', permissions: [] }), true);
 });

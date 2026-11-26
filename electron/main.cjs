@@ -6,7 +6,7 @@ const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission, canReadTreatmentTariffCatalog, hasScopedStaffSelectionPermission } = require('./storage-permissions.cjs');
 const { createClinicStorageSetManyIpcHandler, assertActivityCollectionUsesPatch } = require('./storage-write-handler.cjs');
-const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate, createWorkDaySnapshotFromRecords } = require('./storage-authorization.cjs');
+const { sanitizePatientList, sanitizeAppointmentList, sanitizeTreatmentList, canReadTreatmentHistory, sanitizePaymentList, sanitizeInsuranceReceiptList, sanitizeInstallmentPlanList, sanitizeRestrictedInstallmentPlans, getPatientInstallmentAccess, mergeRestrictedInstallmentPlanUpdates, getRestrictedInstallmentBalanceDeltas, getRestrictedInstallmentPaymentDeltas, validateRestrictedInstallmentReceipts, assertSingleInstallmentWriteAllowed, getCurrentJalaliDateTehran, createTreatmentFinancialAuditEvents, createFinancialAuditEvents, prepareTreatmentUpdateWithAudit, mergeSafeAuditUpdates, sanitizeStaffList, sanitizeShiftList, sanitizeClaimList, sanitizeInsurerList, sanitizeTariffList, mergePatientUpdates, calculatePatientBalanceDeltas, validateInsuranceClaimReceipts, mergeAppointments, mergeTreatments, validateReferralInsuranceCapTreatmentUpdates, mergePayments, mergeStaffUpdates, mergeClaims, mergeInsuranceReceipts, mergeExpenses, mergeInsurers, mergeTariffs, mergeDoctorCommissionPayments, authorizeWorkDayUpdate, createWorkDaySnapshotFromRecords } = require('./storage-authorization.cjs');
 
 let mainWindow = null;
 const TRUSTED_RENDERER_PATH = path.resolve(__dirname, '..', 'dist', 'index.html');
@@ -1697,7 +1697,10 @@ ipcMain.handle('clinic-patient:get-treatments', (event, request = {}) => {
       (permissions.has('access_patients_page') && permissions.has('view_patients') && permissions.has('open_patient_record'));
     const canAccessTreatmentPage = manager || (permissions.has('access_treatments_page') &&
       ['view_treatments', 'create_treatments', 'edit_treatments', 'delete_treatments'].some(permission => permissions.has(permission)));
-    if (!hasKeyPermission(session, 'treatments', 'read') || (!canOpenPatientRecord && !canAccessTreatmentPage)) {
+    if (!hasKeyPermission(session, 'treatments', 'read') || (!canOpenPatientRecord && !canAccessTreatmentPage) ||
+        !canReadTreatmentHistory(session)) {
+      // A creation-only user may create a treatment, but must not learn the
+      // number of historical treatment rows they are not allowed to view.
       return { ok: true, value: '[]', total: 0, hasMore: false };
     }
     const fileNumber = request.fileNumber;
