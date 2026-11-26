@@ -19,9 +19,18 @@ test('creates and verifies a manifest for transfer files',async()=>{
     assert.equal(p.manifest.files.database.size,f.bytes.length);assert.equal(p.databasePath,f.database);
   }finally{await fs.promises.rm(f.root,{recursive:true,force:true});}
 });
-test('rejects changed database bytes',async()=>{
-  const f=await fixture();try{await fs.promises.appendFile(f.database,Buffer.from('changed'));
+test('rejects changed database bytes with an unchanged file size',async()=>{
+  const f=await fixture();try{
+    const changed=Buffer.from(f.bytes);
+    changed[0]^=0xff;
+    await fs.promises.writeFile(f.database,changed);
     await assert.rejects(()=>verifyTransferPackage(f.root),/هش فایل‌های بسته انتقال/);
+  }finally{await fs.promises.rm(f.root,{recursive:true,force:true});}
+});
+test('rejects a database whose file size changed',async()=>{
+  const f=await fixture();try{
+    await fs.promises.appendFile(f.database,Buffer.from('changed'));
+    await assert.rejects(()=>verifyTransferPackage(f.root),/حذف شده یا اندازه آن تغییر کرده است/);
   }finally{await fs.promises.rm(f.root,{recursive:true,force:true});}
 });
 test('rejects recovery envelope identity mismatch',async()=>{
