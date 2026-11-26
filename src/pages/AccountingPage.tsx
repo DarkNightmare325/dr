@@ -91,6 +91,8 @@ export const AccountingPage: React.FC = () => {
   const [commissionMonth, setCommissionMonth] = useState(() => getCurrentJalaliDate().replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).slice(0, 7));
   const [selectedPayrollStaffId, setSelectedPayrollStaffId] = useState<string | null>(null);
   const [payrollSubTab, setPayrollSubTab] = useState<'calculation' | 'slips'>('calculation');
+  const [accountingReceiptPage, setAccountingReceiptPage] = useState(1);
+  const [expensePage, setExpensePage] = useState(1);
 
   useEffect(() => {
     if (!canViewExpenses) {
@@ -220,7 +222,7 @@ export const AccountingPage: React.FC = () => {
   const [expenseSummaryLoading, setExpenseSummaryLoading] = useState(false);
   const [expenseSummaryError, setExpenseSummaryError] = useState('');
   const [expenseRows, setExpenseRows] = useState<import('../types').ExpenseRecord[]>([]);
-  const [expensePage, setExpensePage] = useState(1);
+
   const [expenseTotal, setExpenseTotal] = useState(0);
   const [expenseHasMore, setExpenseHasMore] = useState(false);
   const [expenseLoading, setExpenseLoading] = useState(false);
@@ -252,7 +254,7 @@ export const AccountingPage: React.FC = () => {
   const [insuranceAccountingSummaryLoading, setInsuranceAccountingSummaryLoading] = useState(false);
   const [insuranceAccountingSummaryError, setInsuranceAccountingSummaryError] = useState('');
   const [accountingReceiptRows, setAccountingReceiptRows] = useState<import('../types').InsuranceReceiptRecord[]>([]);
-  const [accountingReceiptPage, setAccountingReceiptPage] = useState(1);
+
   const [accountingReceiptTotal, setAccountingReceiptTotal] = useState(0);
   const [accountingReceiptHasMore, setAccountingReceiptHasMore] = useState(false);
   const [accountingReceiptLoading, setAccountingReceiptLoading] = useState(false);

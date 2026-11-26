@@ -821,7 +821,7 @@ export const AppointmentsPage: React.FC = () => {
                     />
                     <button
                       type="button"
-                      onClick={handlePatientLookup}
+                      onClick={() => { void handlePatientLookup(); }}
                       className="h-10 px-4 rounded-xl bg-[#343644] hover:bg-[#3D4050] border border-[#3D4050] text-[#F4F3F8] font-semibold"
                     >
                       جستجو

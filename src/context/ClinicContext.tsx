@@ -45,7 +45,7 @@ import { normalizeJalaliDateKey, validateExpenseAmounts, validateInstallmentPlan
 import { filterInventoryTransactions, hasDuplicateInventoryName } from '../utils/inventoryManagement';
 import { validatePatientRequiredFields } from '../utils/patientValidation';
 import { canAccessPatientRecords, hasPermission, canAssignPermission, normalizePermissionTreeSelection, hasCompletePermissionTreeSelection, canViewHiddenTreatments, canManageHiddenTreatments, canManageInstallments, canRecordInstallmentPayment, canViewAllInstallments, redactInstallmentPlanForRestrictedPayment, filterPatientUpdatesByPermission, filterPatientCreationFieldsByPermission, canManageClinicBackup, sanitizeUserForClient, redactPatientForPermission, exposeRecordsToClient, redactTreatmentForPermission, redactStaffForPermission, canReadStaffCollection, filterStaffListForPermission, canReadPayrollShiftData, redactShiftForPayroll, projectPaymentRecordsForPermission, projectAppointmentsForPermission, canViewInsuranceWorklist, canViewInsuranceReceipts, filterClinicActivityForUser } from '../utils/authorization';
-import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
+import { applyReferralInsuranceCap, calculateCommissionAccrual, calculateInsuranceSettlement, DEFAULT_DOCTOR_COMMISSION_RATE, getClaimInsuranceOutstanding, getInsuranceCommissionBase, getPatientCommissionBase, getReferralInsuranceUsage, sumSafeIntegerAmounts } from '../utils/financialCalculations';
 import { applyBaseDataPackage, createBaseDataPackage, parseBaseDataPackage, type BaseDataImportMode } from '../utils/baseDataPackage';
 
 const ROLE_RESTRICTED_PERMISSION_IDS = (permissionPolicy as { roleRestricted?: Record<string, string[]> }).roleRestricted || {};
@@ -183,6 +183,7 @@ interface ClinicContextType {
   getLatestPayments: () => Promise<PaymentRecord[]>;
   getPaymentSummary: () => Promise<{ recordCount: number; netRevenue: number }>;
   getEmployeeDiscountTotals: (request: { monthStart: string; monthEnd: string }) => Promise<Array<{ employeeId: string; month: string; recordCount: number; discountTotal: number; salaryDeductionTotal: number }>>;
+  getDoctorPayrollMonthlyTotals: (doctorId: string, request: { dateStart: string; dateEnd: string }) => Promise<Array<{ month: string; freeBase: number; freeDiscount: number; franchiseBase: number; franchiseDiscount: number; insuranceServiceBase: number; insuranceServiceDiscount: number; insuranceReceiptBase: number; insuranceWriteOff: number }>>;
   getDoctorReportSummary: (request: { doctorId: string; dateStart: string; dateEnd: string }) => Promise<{
     recordCount: number; grossTotal: number; discountTotal: number; insuranceShareTotal: number;
     patientShareTotal: number; commissionBase: number; doctorPaymentDiscount: number;
@@ -195,8 +196,8 @@ interface ClinicContextType {
     total: number;
     hasMore: boolean;
   }>;
-  queryReportAppointments: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
-  queryReportExpenses: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
+  queryReportAppointments: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: Appointment[]; total: number; hasMore: boolean }>;
+  queryReportExpenses: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
   queryExpenses: (options?: { dateStart?: string; dateEnd?: string; category?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ records: ExpenseRecord[]; total: number; hasMore: boolean }>;
   getExpenseAccountingSummary: () => Promise<{ recordCount: number; totalAmount: number }>;
   queryInsuranceReceipts: (options?: { dateStart?: string; dateEnd?: string; claimId?: string; insurerId?: string; limit?: number; offset?: number; sort?: 'asc' | 'desc' }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
@@ -208,7 +209,7 @@ interface ClinicContextType {
     receiptTotalsByClaim: Array<{ claimId: string; received: number }>;
   }>;
   getInsuranceReceiptTotalByClaim: (claimId: string) => number | null;
-  queryReportInsuranceReceipts: (options?: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
+  queryReportInsuranceReceipts: (options: { dateStart: string; dateEnd: string; limit?: number; offset?: number }) => Promise<{ records: InsuranceReceiptRecord[]; total: number; hasMore: boolean }>;
   getReportRangeSummary: (request: { rangeStart: string; rangeEnd: string }) => Promise<{
     appointmentCount: number;
     treatmentCount: number;

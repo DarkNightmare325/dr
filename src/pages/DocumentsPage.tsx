@@ -66,6 +66,7 @@ export const DocumentsPage: React.FC = () => {
 
   // Appointment cards query only the selected patient's future appointments, never the full clinic schedule.
   const appointmentQueryStartDate = toEnglishDigits(getCurrentJalaliDate());
+  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card' | null>(null);
   useEffect(() => {
     const fileNumber = activePatient?.fileNumber;
     if (!fileNumber || selectedTemplate !== 'appointment_card' || !canViewAppointment) {
@@ -91,7 +92,7 @@ export const DocumentsPage: React.FC = () => {
   const canViewAnyPatientDocument = canViewTreatmentSheet || canViewOfficialInsurance || canViewAppointment;
   const canViewAnyDocument = canViewAnyPatientDocument || canViewInsuranceReport;
   const canViewFullNationalId = hasPermission(currentUser, 'view_national_id');
-  const [selectedTemplate, setSelectedTemplate] = useState<'treatment_sheet' | 'insurance_service_sheet' | 'insurance_report_form' | 'insurance_list' | 'appointment_card' | null>(null);
+
   const [selectedInsurerId, setSelectedInsurerId] = useState('');
   const latestReferralLetter = activePatient?.referralLetters?.[(activePatient.referralLetters?.length ?? 0) - 1];
   const selectedReferralLetter = activePatient?.referralLetters?.find((letter) => letter.id === activeReferralLetterId) || latestReferralLetter;

@@ -38,6 +38,7 @@ import {
 export const DashboardPage: React.FC = () => {
   const {
     queryAppointments,
+    queryTreatments,
     getAppointmentCountsByDate,
     getDashboardFinancialSummary,
     inventory,
@@ -61,6 +62,7 @@ export const DashboardPage: React.FC = () => {
   const [appointmentsByDate, setAppointmentsByDate] = useState<Record<string, number>>({});
   const [todayAppointments, setTodayAppointments] = useState<import('../types').Appointment[]>([]);
   const [todayAppointmentsTotal, setTodayAppointmentsTotal] = useState(0);
+  const [todayTreatmentsTotal, setTodayTreatmentsTotal] = useState(0);
   const [selectedDayAppointments, setSelectedDayAppointments] = useState<import('../types').Appointment[]>([]);
   const [appointmentRefresh, setAppointmentRefresh] = useState(0);
   const [financialYear, setFinancialYear] = useState(todayParts[0]);
@@ -151,6 +153,17 @@ export const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    queryTreatments({ dateStart: todayKey, dateEnd: todayKey, limit: 1, offset: 0 })
+      .then(page => { if (active) setTodayTreatmentsTotal(page.total); })
+      .catch(error => {
+        console.error('Could not load dashboard today treatment count:', error);
+        if (active) setTodayTreatmentsTotal(0);
+      });
+    return () => { active = false; };
+  }, [todayKey, queryTreatments]);
+
+  useEffect(() => {
+    let active = true;
     queryAppointments({ dateStart: selectedDateKey, dateEnd: selectedDateKey, limit: 100, offset: 0 })
       .then(page => { if (active) setSelectedDayAppointments(page.records); })
       .catch(error => {
@@ -235,7 +248,7 @@ export const DashboardPage: React.FC = () => {
           <div>
             <span className="text-xs text-[#B9B8C8] font-medium">درمان‌های امروز</span>
             <div className="text-xl font-bold text-[#F4F3F8] mt-0.5 tabular-nums">
-              {toPersianDigits(todayTreatments.length)} مورد
+              {toPersianDigits(todayTreatmentsTotal)} مورد
             </div>
           </div>
         </div>

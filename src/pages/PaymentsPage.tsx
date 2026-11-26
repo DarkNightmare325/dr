@@ -640,7 +640,7 @@ export const PaymentsPage: React.FC = () => {
               className="w-full sm:w-[240px] h-10 bg-[#343644] border border-[#3D4050] rounded-xl px-3 text-xs text-[#F4F3F8]"
             />
             <button
-              onClick={handleLookup}
+              onClick={() => { void handleLookup(); }}
               className="h-10 px-4 bg-[#59A7F5] hover:bg-[#4B96E2] text-white text-xs font-semibold rounded-xl shrink-0 cursor-pointer"
             >
               بارگذاری مالی
