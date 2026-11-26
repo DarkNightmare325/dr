@@ -236,34 +236,57 @@ export async function authenticateUserSession(pool, input) {
   const tokenHash = hashOpaqueToken(accessToken);
 
   return inTransaction(pool, async (client) => {
-    const result = await client.query(
-      "SELECT s.session_id, s.user_id, s.device_id, u.username, u.display_name, u.is_manager, u.auth_version " +
-      "FROM dr.user_sessions s " +
-      "JOIN dr.users u ON u.user_id = s.user_id " +
-      "JOIN dr.devices d ON d.device_id = s.device_id " +
-      "WHERE s.access_token_hash = $1 AND s.device_id = $2 " +
-      "AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() " +
-      "AND s.auth_version_snapshot = u.auth_version " +
-      "AND u.is_active = TRUE AND d.status = 'active' " +
-      'FOR UPDATE OF s, u, d',
+    // Lock in the same order used by session creation and device revocation:
+    // user -> device -> session. This avoids lock-order inversions.
+    const candidate = await client.query(
+      'SELECT session_id, user_id FROM dr.user_sessions WHERE access_token_hash = $1 AND device_id = $2',
       [tokenHash, deviceId],
     );
-    if (result.rowCount !== 1) return null;
+    if (candidate.rowCount !== 1) return null;
+
+    const user = await client.query(
+      'SELECT user_id, username, display_name, is_manager, auth_version ' +
+      'FROM dr.users WHERE user_id = $1 AND is_active = TRUE FOR UPDATE',
+      [candidate.rows[0].user_id],
+    );
+    if (user.rowCount !== 1) return null;
+
+    const device = await client.query(
+      "SELECT device_id FROM dr.devices WHERE device_id = $1 AND status = 'active' FOR UPDATE",
+      [deviceId],
+    );
+    if (device.rowCount !== 1) return null;
+
+    const session = await client.query(
+      'SELECT session_id, user_id, device_id, auth_version_snapshot ' +
+      'FROM dr.user_sessions ' +
+      'WHERE session_id = $1 AND access_token_hash = $2 ' +
+      'AND revoked_at IS NULL AND expires_at > clock_timestamp() ' +
+      'FOR UPDATE',
+      [candidate.rows[0].session_id, tokenHash],
+    );
+    if (
+      session.rowCount !== 1
+      || session.rows[0].user_id !== user.rows[0].user_id
+      || session.rows[0].device_id !== deviceId
+      || session.rows[0].auth_version_snapshot !== user.rows[0].auth_version
+    ) return null;
+
     await client.query(
       'UPDATE dr.user_sessions SET last_seen_at = clock_timestamp() WHERE session_id = $1',
-      [result.rows[0].session_id],
+      [session.rows[0].session_id],
     );
     await client.query(
       'UPDATE dr.devices SET last_seen_at = clock_timestamp() WHERE device_id = $1',
       [deviceId],
     );
     return Object.freeze({
-      sessionId: result.rows[0].session_id,
-      userId: result.rows[0].user_id,
-      deviceId: result.rows[0].device_id,
-      username: result.rows[0].username,
-      displayName: result.rows[0].display_name,
-      isManager: result.rows[0].is_manager,
+      sessionId: session.rows[0].session_id,
+      userId: user.rows[0].user_id,
+      deviceId,
+      username: user.rows[0].username,
+      displayName: user.rows[0].display_name,
+      isManager: user.rows[0].is_manager,
     });
   });
 }
