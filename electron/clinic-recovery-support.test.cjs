@@ -71,3 +71,36 @@ test('rejects tampered signatures and tokens signed by another key', () => {
     token: signed(request, {}, other.privateKey), request, publicKey: pair.publicKey, now: now + 2000,
   }), /امضای/);
 });
+
+const {
+  CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY,
+  assertManagerRecoverySigningKeyMatches,
+} = require('./clinic-recovery-support-public-key.cjs');
+const { SUPPORT_PUBLIC_KEY: DEVICE_UNLOCK_PUBLIC_KEY } = require('./device-security.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('manager-password recovery uses a dedicated public key, separate from device unlock', () => {
+  const managerDer = CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY.export({ type: 'spki', format: 'der' });
+  const deviceDer = crypto.createPublicKey(DEVICE_UNLOCK_PUBLIC_KEY).export({ type: 'spki', format: 'der' });
+  assert.notDeepEqual(managerDer, deviceDer);
+
+  const mainSource = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
+  assert.match(mainSource, /publicKey:\s*CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY/);
+  assert.doesNotMatch(mainSource, /publicKey:\s*SUPPORT_PUBLIC_KEY/);
+});
+
+test('manager-recovery signer rejects private keys that do not match the pinned public key', () => {
+  const matching = crypto.generateKeyPairSync('ed25519');
+  const different = crypto.generateKeyPairSync('ed25519');
+  assert.equal(assertManagerRecoverySigningKeyMatches(matching.privateKey, matching.publicKey), true);
+  assert.throws(
+    () => assertManagerRecoverySigningKeyMatches(matching.privateKey, different.publicKey),
+    /با کلید عمومی مورداعتماد نسخه برنامه مطابقت ندارد/
+  );
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  assert.throws(
+    () => assertManagerRecoverySigningKeyMatches(rsa.privateKey, rsa.publicKey),
+    /باید از نوع Ed25519 باشد/
+  );
+});

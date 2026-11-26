@@ -1,7 +1,7 @@
 const { app, BrowserWindow, shell, ipcMain, safeStorage, session, dialog } = require('electron');
 const path = require('node:path');
 const { isTrustedRendererUrl } = require('./trust.cjs');
-const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall, SUPPORT_PUBLIC_KEY } = require('./device-security.cjs');
+const { DeviceSecurityService, getRuntimeDeviceFingerprint, createDeviceLockBackup, assertDeviceStatePresentForExistingInstall } = require('./device-security.cjs');
 const { OfflineLicenseService } = require('./license-service.cjs');
 const { mergeSafeUserUpdates, updateOwnToothNumberDisplay } = require('./user-management.cjs');
 const { hasKeyPermission, canReadTreatmentTariffCatalog, hasScopedStaffSelectionPermission } = require('./storage-permissions.cjs');
@@ -50,6 +50,7 @@ const {
 const {
   createSupportRecoveryRequest, validateSupportRecoveryRequest, verifySupportRecoveryToken,
 } = require('./clinic-recovery-support.cjs');
+const { CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY } = require('./clinic-recovery-support-public-key.cjs');
 const {
   writeTransferManifest,
   verifyTransferPackage,
@@ -1317,7 +1318,7 @@ ipcMain.handle('clinic-auth:recover-manager-password-with-support', async (event
         throw new Error('حجم فایل مجوز پشتیبانی معتبر نیست.');
       }
       token = JSON.parse(fs.readFileSync(tokenPath, 'utf8'));
-      verifySupportRecoveryToken({ token, request, publicKey: SUPPORT_PUBLIC_KEY, now });
+      verifySupportRecoveryToken({ token, request, publicKey: CLINIC_RECOVERY_SUPPORT_PUBLIC_KEY, now });
     } catch (error) {
       attempt.failures += 1;
       if (attempt.failures >= 5) {

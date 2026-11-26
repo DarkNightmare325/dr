@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { validateSupportRecoveryRequest, canonicalSupportRecoveryPayload } =
   require('../electron/clinic-recovery-support.cjs');
+const { assertManagerRecoverySigningKeyMatches } =
+  require('../electron/clinic-recovery-support-public-key.cjs');
 function fail(message) { process.stderr.write(message + '\n'); process.exitCode = 1; }
 function main() {
   const [requestPath, privateKeyPath, outputPath] = process.argv.slice(2);
@@ -20,6 +22,8 @@ function main() {
     passphrase,
   });
   if (privateKey.asymmetricKeyType !== 'ed25519') return fail('The recovery authorization key must be Ed25519.');
+  try { assertManagerRecoverySigningKeyMatches(privateKey); }
+  catch (error) { return fail(error instanceof Error ? error.message : 'Manager-recovery signing key does not match this app build.'); }
   const issuedAt = Date.now();
   const expiresAt = Math.min(issuedAt + 30 * 60 * 1000, request.expiresAt);
   if (expiresAt <= issuedAt) return fail('The clinic support request has expired.');
