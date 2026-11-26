@@ -37,7 +37,6 @@ Fixed safeguards:
 
 ### Receptionist
 
-<badge-placeholder />
 
 **Default grants**
 
@@ -61,7 +60,7 @@ treatment.create
 - Patient directory and ordinary profile: clinic-wide.
 - Referral view/create: referrals belonging to the selected patient; only the minimal insurer selector fields required to create a referral are included in the command's supporting projection.
 - Appointment schedule and operations: clinic-wide schedule, with patient/doctor conflict validation in the Host.
-- Treatment creation: ordinary supported modes A/B/C, without discount and without Mode D insurance-only mode.
+- Treatment creation: ordinary treatment registration without discount. The separate Mode D insurance-only creation permission is not included in the default until its Reception workflow is explicitly confirmed; this is not the same as the confirmed rule that Reception cannot set the hidden-from-Reception flag.
 - No treatment history or hidden treatment visibility by default.
 
 **Explicitly not granted by default**
@@ -72,6 +71,7 @@ treatment.create
 - medical history, dental chart edit, patient balance, patient receipt history, receipt/discount creation, installment management, accounting, payroll, insurance claim review/receipt, user administration or backups.
 
 **Owner-review items**
+- Whether Reception may create Mode D insurance-only treatments (`treatment.insurance_only.create`) while remaining unable to view those records later. This is separate from the confirmed prohibition on changing the hidden-from-Reception flag.
 - Whether Reception may view current patient debt/credit (`patient.balance.view`).
 - Whether Reception may register ordinary/discounted/zero receipts (`payment.receipt.create`, `payment.receipt.create_with_discount`, `payment.zero_receipt.create`).
 - Whether Reception may create/pay installment plans.
