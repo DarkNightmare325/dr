@@ -5,10 +5,10 @@
 - Analysis branch: architecture/postgresql-relational-rewrite-20261126
 - Audited application branch: feature/treatment-picker-per-user-permissions-currentbase-20261125
 - Audited application commit: 6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50
-- Status: analysis CLOSED FOR A DISPOSABLE TECHNICAL POC; production rewrite and live-clinic migration are not authorized by the analysis documents.
+- Status: analysis CLOSED FOR A DISPOSABLE TECHNICAL POC; the disposable Host foundation now has local PostgreSQL 18.7 execution evidence (see document 38). Production rewrite and live-clinic migration remain unauthorized.
 - Application code, clinic database, user accounts and production permissions have not been changed.
 
-The owner requires the analysis to be reviewed and corrected before the final implementation checklist is approved. No application implementation or DB migration is authorized by these documents alone.
+Implementation evidence is recorded only against the dedicated POC branch and disposable environment. Owner-dependent policies, full domain implementation, installers, clean-machine Windows service lifecycle, and live migration remain open.
 
 ## Read in this order
 
@@ -58,6 +58,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic, cross-engine tests and links to the primary official 1405/1406 calendar PDFs |
 | [37 — Analysis closure and disposable POC contract](37-analysis-closure-and-poc-execution-contract-v0.1.md) | Freezes the correct source baseline, records confirmed/deferred requirements, defines technical risks and the bounded PostgreSQL/Host POC exit criteria |
 | [38 — PostgreSQL Host POC foundation execution log](38-poc-host-foundation-execution-log-v0.1.md) | Records the committed Host foundation, local test evidence, blocked Actions runner attempt and remaining PostgreSQL verification gates |
+| [39 — Three deployment profiles and installer contract](39-three-deployment-profiles-and-installer-contract-v0.1.md) | Formalizes Standalone, Host + Client on the primary laptop, and Dedicated Host + remote Clients, including profile transitions and install acceptance tests |
 
 ## Confirmed authorization decisions
 
@@ -73,4 +74,4 @@ See document 37 for the canonical baseline, POC milestones, non-negotiable const
 
 ## Non-scope
 
-This branch is documentation-only. Do not merge it into the production branch as an implementation change. No code, schema, database, account, permission assignment, installer, or production clinic data has been changed.
+This index and the architecture documents are specification/history. The dedicated implementation branch also contains an isolated disposable POC under `host/`; that POC is not production application code and must not be merged into a release branch as a completed rewrite. The current app branch, production installer, live clinic database, accounts and production permissions remain untouched.
