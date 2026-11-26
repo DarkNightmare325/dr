@@ -204,6 +204,15 @@ export async function issueDeviceAuthenticationChallenge(pool, input) {
       [deviceId],
     );
     if (device.rowCount !== 1) return null;
+    // Keep only one outstanding proof challenge per device and prune expired history.
+    await client.query(
+      'UPDATE dr.device_auth_challenges SET consumed_at = clock_timestamp() ' +
+      'WHERE device_id = $1 AND consumed_at IS NULL',
+      [deviceId],
+    );
+    await client.query(
+      "DELETE FROM dr.device_auth_challenges WHERE created_at < clock_timestamp() - INTERVAL '1 day'",
+    );
     const inserted = await client.query(
       "INSERT INTO dr.device_auth_challenges " +
       "(challenge_id, device_id, challenge_token_hash, expires_at) " +
