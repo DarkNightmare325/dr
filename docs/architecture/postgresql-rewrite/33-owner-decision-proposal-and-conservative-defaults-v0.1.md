@@ -46,7 +46,7 @@ These defaults are intentionally conservative. They do not change D-016: any ass
 | Mode D creation | Off by default | This is separate from ordinary treatment creation and must be explicitly assigned if the owner authorizes it. |
 | Patient balance and full receipt history | Off by default | A treatment form may receive only the minimal scoped support data it needs. |
 | Ordinary/discount/zero receipt creation | Off by default | These are separate permissions; do not expose a broad “financial access” switch. |
-| Installment payment recording | Allow only the explicit installment-payment command when assigned | Return only the selected due item's amount and the minimum confirmation needed to record payment. Do not reveal all plan details, future schedule, paid history or general installment register. |
+| Installment payment recording | Off by default; may be assigned separately | When explicitly granted, return only the selected due item's amount and the minimum confirmation needed to record payment. Do not reveal all plan details, future schedule, paid history or general installment register. |
 | Installment plan creation/edit/void | Off by default | Separate from the ability to record a payment against an existing due item. |
 | Insurance claim decision/insurer receipt | Off | Claim review and actual insurer cash receipt belong to separately authorized workflows. |
 | Hidden-from-Reception marker | Never assign | Reception is prohibited from changing it regardless of role label. |
@@ -57,7 +57,7 @@ This preserves the user's previously described reception workflow without granti
 
 - Default resource scope: patients and appointments assigned to the doctor, with the Manager able to grant broader explicit scope where required.
 - Allow clinical treatment creation, clinical treatment history, dental chart view/edit and medical history view.
-- Recommend allowing Mode D creation for a doctor acting as the treating clinician. Mode D remains visible to doctors and Managers only.
+- Keep Mode D creation off in the initial Doctor preset until the owner confirms it. Doctors are allowed to view Mode D clinical rows; creation is a separate command and must not be inferred from that viewing right.
 - Do not grant insurer receipt/reconciliation or clinic-wide accounting permissions by implication.
 - Own commission summary may be a separate view limited to that doctor's own records; no access to other doctors' payroll.
 - Appointment write access and medical-history edit remain off until separately approved.
