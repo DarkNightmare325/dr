@@ -54,6 +54,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [32 — Canonical relational entity and constraint catalogue](32-canonical-relational-entity-and-constraint-catalogue-v0.1.md) | Consolidates the logical ERD, table ownership, foreign-key relationships, Jalali/Rial types, ledger projections, constraints and SQLite v26 migration requirements |
 | [33 — Owner decision proposal and conservative defaults](33-owner-decision-proposal-and-conservative-defaults-v0.1.md) | Recommends safe starting role scopes, workflow defaults, Host/backup policy and a compact list of owner confirmations needed before final DDL |
 | [34 — SQLite v26 source-to-PostgreSQL migration map](34-sqlite-v26-source-to-postgresql-migration-map-v0.1.md) | Maps all 20 legacy collections and nested arrays to relational targets, with duplicate/orphan handling, Rial/date transforms, reconciliation gates and rollback rules |
+| [35 — PostgreSQL rewrite implementation and release checklist](35-postgresql-rewrite-implementation-and-release-checklist-v0.1.md) | Orders approval, schema, Host, command, client, migration, verification and release gates; defines evidence-based status and a no-repeat test strategy |
 
 ## Confirmed authorization decisions
 
@@ -72,7 +73,8 @@ The owner requires the analysis to be reviewed and corrected before the final im
 7. Resolve the remaining schema dependencies in documents 28, 29 and 32, including the Jalali validator and contract-date boundary.
 8. Freeze per-account role/scope defaults and the safe permission-schema migration.
 9. Freeze the transaction/write-set and fault-injection contract in document 31 against the approved command catalogue.
-10. Produce the final implementation checklist and wait for explicit approval before changing application code or clinic data.
+10. Review the staged release gates in document 35 and obtain approval for disposable PostgreSQL/Host proof-of-concept only.
+11. Obtain separate approval before application rewrite or live clinic-data cutover.
 
 ## Non-scope
 
