@@ -48,6 +48,7 @@ export const SettingsPage: React.FC = () => {
     exportBaseDataPackage,
     importBaseDataPackage,
     currentUser,
+    startClinicRecoveryCodeRotation,
   } = useClinic();
 
   const [activeTab, setActiveTab] = useState<'identity' | 'options' | 'features' | 'calendar' | 'users' | 'backup' | 'baseData' | 'audit' | 'appearance'>('features');
@@ -133,6 +134,9 @@ export const SettingsPage: React.FC = () => {
   const [recoveryManagerPassword, setRecoveryManagerPassword] = useState('');
   const [pendingBackupContent, setPendingBackupContent] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [currentRecoveryCode, setCurrentRecoveryCode] = useState('');
+  const [recoveryRotationBusy, setRecoveryRotationBusy] = useState(false);
+  const [recoveryRotationError, setRecoveryRotationError] = useState('');
 
   const [baseDataMode, setBaseDataMode] = useState<'merge' | 'replace'>('merge');
   const [baseDataBusy, setBaseDataBusy] = useState(false);
@@ -1159,6 +1163,47 @@ export const SettingsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-[#F4F3F8] pb-3 border-b border-[#30323E]">
             پشتیبان‌گیری محلی و بازیابی دیتابیس (Offline-First Backup & Restore)
           </h3>
+
+          <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#302943]/50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#F4F3F8]">
+              <Shield size={17} className="text-[#A78BFA]" />
+              <span>تعویض امن کد بازیابی اختصاصی مطب</span>
+            </div>
+            <p className="text-[#C9C3D8] leading-6">
+              پیش از ساخت کد جدید، از دیتابیس و کلید فعلی نسخه پشتیبان اعتبارسنجی‌شده تهیه می‌شود.
+              کد قبلی تا زمانی که فایل آفلاین جدید ذخیره و کد تازه تأیید نشود معتبر می‌ماند.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={currentRecoveryCode}
+                onChange={event => setCurrentRecoveryCode(event.target.value)}
+                dir="ltr"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="کد بازیابی فعلی مطب"
+                className="h-11 flex-1 min-w-0 rounded-xl border border-[#51466B] bg-[#24202F] px-3 text-center font-mono text-sm tracking-wider text-white"
+              />
+              <button
+                type="button"
+                disabled={recoveryRotationBusy || !currentRecoveryCode.trim()}
+                onClick={async () => {
+                  setRecoveryRotationError('');
+                  setRecoveryRotationBusy(true);
+                  try {
+                    const result = await startClinicRecoveryCodeRotation(currentRecoveryCode);
+                    if (result.success) setCurrentRecoveryCode('');
+                    else setRecoveryRotationError(result.message);
+                  } finally {
+                    setRecoveryRotationBusy(false);
+                  }
+                }}
+                className="h-11 shrink-0 rounded-xl bg-[#8B5CF6] px-5 font-bold text-white disabled:opacity-50"
+              >
+                {recoveryRotationBusy ? 'در حال تهیه پشتیبان و ساخت کد…' : 'ساخت و تعویض کد بازیابی'}
+              </button>
+            </div>
+            {recoveryRotationError && <p role="alert" className="text-xs leading-6 text-[#EF8B96]">{recoveryRotationError}</p>}
+          </div>
 
           <div className="rounded-xl border border-[#3D4050] bg-[#2B2D39] p-4 space-y-2">
             <h4 className="font-bold text-[#2EC4A6]">پشتیبان‌گیری خودکار محلی</h4>

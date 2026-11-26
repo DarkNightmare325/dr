@@ -105,6 +105,7 @@ interface ClinicContextType {
   getPendingRecoveryCode: () => Promise<{ code: string; exported: boolean }>;
   exportRecoveryFile: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   confirmRecoveryCode: (code: string) => Promise<{ success: boolean; message: string }>;
+  startClinicRecoveryCodeRotation: (currentCode: string) => Promise<{ success: boolean; message: string }>;
   recoverManagerPassword: (input: { username: string; recoveryCode: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
   exportManagerRecoverySupportRequest: () => Promise<{ success: boolean; canceled?: boolean; path?: string; message?: string }>;
   recoverManagerPasswordWithSupport: (input: { username: string; newPassword: string; confirmPassword: string }) => Promise<{ success: boolean; message: string }>;
@@ -1557,6 +1558,26 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return { success: true, message: 'کد بازیابی تأیید شد؛ راه‌اندازی امن کامل است.' };
     } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : 'تأیید کد بازیابی ناموفق بود.' };
+    }
+  };
+
+  const startClinicRecoveryCodeRotation = async (currentCode: string): Promise<{ success: boolean; message: string }> => {
+    if (!currentUser || currentUser.role !== 'manager') {
+      return { success: false, message: 'فقط مدیر اصلی مطب می‌تواند کد بازیابی را تعویض کند.' };
+    }
+    if (!isPackagedDesktopRuntime()) {
+      return { success: false, message: 'تعویض کد بازیابی فقط در نسخه دسکتاپ امن در دسترس است.' };
+    }
+    if (typeof currentCode !== 'string' || !currentCode.trim()) {
+      return { success: false, message: 'کد بازیابی فعلی را وارد کنید.' };
+    }
+    try {
+      const result = await (window as any).clinicAuth.startRecoveryCodeRotation({ currentCode });
+      if (!result?.ok) return { success: false, message: 'شروع تعویض کد بازیابی تأیید نشد.' };
+      setRecoveryEnrollmentRequired(true);
+      return { success: true, message: 'کد جدید ساخته شد؛ کد قبلی تا ذخیره فایل آفلاین جدید و تأیید آن معتبر می‌ماند.' };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : 'تعویض کد بازیابی شروع نشد؛ کد قبلی حفظ شد.' };
     }
   };
 
@@ -5581,6 +5602,7 @@ export const ClinicProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getPendingRecoveryCode,
         exportRecoveryFile,
         confirmRecoveryCode,
+        startClinicRecoveryCodeRotation,
         recoverManagerPassword,
         exportManagerRecoverySupportRequest,
         recoverManagerPasswordWithSupport,

@@ -83,12 +83,12 @@ export const ClinicRecoveryEnrollment: React.FC = () => {
           <div className="h-12 w-12 rounded-2xl bg-[#2EC4A6]/10 text-[#2EC4A6] flex items-center justify-center"><ShieldCheck size={24}/></div>
           <div>
             <p className="text-xs text-[#A78BFA] font-bold">Clinic Recovery System</p>
-            <h1 className="text-xl font-black text-[#F4F3F8]">ثبت کد بازیابی اختصاصی مطب</h1>
+            <h1 className="text-xl font-black text-[#F4F3F8]">ثبت یا تعویض کد بازیابی اختصاصی مطب</h1>
           </div>
         </div>
         <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm leading-7 text-amber-100 flex gap-3">
           <AlertTriangle size={20} className="shrink-0 mt-1"/>
-          <p>این کد برای بازیابی رمز مدیر استفاده می‌شود. آن را خارج از رایانه مطب، در محل امن نگهداری کنید. کد در دیتابیس به‌صورت متن ساده ذخیره نمی‌شود و پس از تأیید، دیگر قابل نمایش مجدد نیست.</p>
+          <p>این کد برای بازیابی رمز مدیر استفاده می‌شود. آن را خارج از رایانه مطب، در محل امن نگهداری کنید. کد در دیتابیس به‌صورت متن ساده ذخیره نمی‌شود. هنگام تعویض، کد قبلی تا تأیید فایل آفلاین و کد جدید معتبر می‌ماند و پس از تأیید، کد قبلی باطل می‌شود.</p>
         </div>
         {loading && <p className="text-sm text-[#B9B8C8]">در حال دریافت کد محافظت‌شده…</p>}
         {code && <>

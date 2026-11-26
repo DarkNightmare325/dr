@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('clinicAuth', {
   getPendingRecoveryCode: () => ipcRenderer.invoke('clinic-auth:get-pending-recovery-code'),
   exportRecoveryFile: () => ipcRenderer.invoke('clinic-auth:export-recovery-file'),
   confirmRecoveryCode: (input) => ipcRenderer.invoke('clinic-auth:confirm-recovery-code', input),
+  startRecoveryCodeRotation: (input) => ipcRenderer.invoke('clinic-auth:start-recovery-code-rotation', input),
   recoverManagerPassword: (input) => ipcRenderer.invoke('clinic-auth:recover-manager-password', input),
   exportManagerRecoverySupportRequest: () => ipcRenderer.invoke('clinic-auth:export-manager-recovery-support-request'),
   recoverManagerPasswordWithSupport: (input) => ipcRenderer.invoke('clinic-auth:recover-manager-password-with-support', input),

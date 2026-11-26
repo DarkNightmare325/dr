@@ -63,6 +63,7 @@ const CLINIC_RECOVERY_ENVELOPE_FILE = () => path.join(app.getPath('userData'), '
 const CLINIC_RECOVERY_PENDING_CODE_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-code-pending.enc');
 const CLINIC_RECOVERY_ENROLLED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-enrolled.json');
 const CLINIC_RECOVERY_EXPORT_RECEIPT_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-export-receipt.enc');
+const CLINIC_RECOVERY_ROTATION_PENDING_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-rotation-pending.enc');
 const CLINIC_RECOVERY_SUPPORT_REQUEST_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-support-request.enc');
 const CLINIC_RECOVERY_SUPPORT_CONSUMED_FILE = () => path.join(app.getPath('userData'), 'clinic-recovery-support-consumed.enc');
 let automaticBackupTimer = null;
@@ -291,6 +292,7 @@ async function restoreInterruptedStorageRecovery() {
     CLINIC_RECOVERY_ENROLLED_FILE(),
     CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
     CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
+    CLINIC_RECOVERY_ROTATION_PENDING_FILE(),
   ]);
   for (const entry of [...marker.files].reverse()) {
     if (!entry || !allowed.has(entry.original) ||
@@ -383,6 +385,25 @@ async function initializeClinicRecoverySystem(databaseKey) {
   const hasEnvelope = fs.existsSync(envelopePath);
   const hasPending = fs.existsSync(pendingPath);
   const hasEnrolledMarker = fs.existsSync(enrolledPath);
+  const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
+
+  if (fs.existsSync(rotationPath) && hasEnvelope) {
+    try {
+      const staged = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(rotationPath)));
+      const activeEnvelope = readRecoveryEnvelope(envelopePath);
+      const candidate = staged?.envelope;
+      if (staged && staged.version === 1 && typeof staged.code === 'string' &&
+          candidate && candidate.clinicId === activeEnvelope.clinicId &&
+          (candidate.revision === activeEnvelope.revision + 1 || candidate.revision === activeEnvelope.revision) &&
+          databaseKeysMatch(unwrapDatabaseKey(staged.code, candidate), databaseKey)) {
+        clinicRecoveryEnrollmentRequired = true;
+        return;
+      }
+    } catch {
+      // A malformed staged rotation never replaces the active envelope; keep it for inspection.
+    }
+    await archiveClinicRecoveryFile(rotationPath);
+  }
 
   if (hasEnrolledMarker && hasEnvelope) {
     try {
@@ -437,14 +458,33 @@ async function getVerifiedPendingRecoveryCode() {
   if (!clinicRecoveryEnrollmentRequired || !clinicStore || storageStartupError) {
     throw new Error('کد بازیابی در وضعیت انتظار تأیید نیست.');
   }
+  const databaseKey = await loadDatabaseEncryptionKey();
+  const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
+  if (fs.existsSync(rotationPath)) {
+    let staged;
+    try { staged = JSON.parse(await decryptWithSafeStorage(fs.readFileSync(rotationPath))); }
+    catch { throw new Error('اطلاعات تعویض کد بازیابی قابل خواندن نیست؛ کد قبلی همچنان فعال است.'); }
+    const activeEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+    const candidate = staged?.envelope;
+    if (!staged || staged.version !== 1 || typeof staged.code !== 'string' ||
+        !candidate || candidate.clinicId !== activeEnvelope.clinicId ||
+        (candidate.revision !== activeEnvelope.revision + 1 && candidate.revision !== activeEnvelope.revision)) {
+      throw new Error('نسخه کد بازیابی جدید با دیتابیس فعلی مطابقت ندارد؛ کد قبلی حفظ شده است.');
+    }
+    const recoveredKey = unwrapDatabaseKey(staged.code, candidate);
+    if (!databaseKeysMatch(recoveredKey, databaseKey)) {
+      throw new Error('کد جدید با کلید دیتابیس فعلی مطابقت ندارد؛ کد قبلی همچنان فعال است.');
+    }
+    return { code: staged.code, envelope: candidate, rotation: true };
+  }
+
   const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
   if (!fs.existsSync(pendingPath)) throw new Error('کد بازیابی موقت پیدا نشد؛ اطلاعات مطب تغییر نکرد.');
   const code = await decryptWithSafeStorage(fs.readFileSync(pendingPath));
   const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
-  const databaseKey = await loadDatabaseEncryptionKey();
   const recoveredKey = unwrapDatabaseKey(code, envelope);
   if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد بازیابی با کلید دیتابیس فعلی مطابقت ندارد.');
-  return { code, envelope };
+  return { code, envelope, rotation: false };
 }
 
 async function readConsumedSupportRecoveryChallenges() {
@@ -718,6 +758,53 @@ ipcMain.handle('clinic-auth:setup', async (event, input) => {
   if (!isTrustedStorageSender(event) || storageStartupError || !clinicAuth) throw new Error('راه‌اندازی به‌دلیل آماده نبودن ذخیره‌سازی ممکن نیست.');
   return await clinicAuth.setupFirstManager(input, event.sender.id);
 });
+ipcMain.handle('clinic-auth:start-recovery-code-rotation', async (event, input) => {
+  if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() ||
+      !clinicAuth || !clinicStore || storageStartupError || !offlineLicenseService?.getStatus().licensed) {
+    throw new Error('تعویض کد بازیابی فقط در ذخیره‌سازی سالم و با مجوز فعال ممکن است.');
+  }
+  const manager = clinicAuth.requireManager(event.sender.id);
+  if (clinicRecoveryEnrollmentRequired) throw new Error('ابتدا راه‌اندازی یا تعویض فعلی کد بازیابی را کامل کنید.');
+  const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
+  if (fs.existsSync(rotationPath)) throw new Error('یک تعویض کد بازیابی در انتظار تأیید است؛ ابتدا آن را تکمیل کنید.');
+  if (typeof input?.currentCode !== 'string' || !input.currentCode.trim()) {
+    throw new Error('کد بازیابی فعلی را وارد کنید.');
+  }
+  if (!clinicStore.integrityCheck()) throw new Error('سلامت دیتابیس تأیید نشد؛ تعویض کد متوقف شد.');
+  const checkpoint = clinicStore.db.pragma('wal_checkpoint(TRUNCATE)')[0];
+  if (checkpoint && checkpoint.busy) throw new Error('دیتابیس در حال استفاده است؛ ابتدا عملیات جاری را کامل کنید.');
+
+  const databaseKey = await loadDatabaseEncryptionKey();
+  const currentEnvelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
+  const currentKey = unwrapDatabaseKey(input.currentCode, currentEnvelope);
+  if (!databaseKeysMatch(currentKey, databaseKey)) throw new Error('کد بازیابی فعلی معتبر نیست؛ هیچ تغییری اعمال نشد.');
+
+  const backup = createDeviceLockBackup({
+    userDataDirectory: app.getPath('userData'),
+    backupDirectory: path.join(app.getPath('userData'), 'clinic-recovery-backups'),
+    reason: 'before-clinic-recovery-code-rotation',
+  });
+  if (!backup.created || !Number.isSafeInteger(backup.fileCount) || backup.fileCount < 3) {
+    throw new Error('تهیه و اعتبارسنجی نسخه پشتیبان قبل از تعویض کد ناموفق بود؛ کد قبلی فعال ماند.');
+  }
+
+  const generated = rotateRecoveryEnvelope(databaseKey, currentEnvelope);
+  const staged = {
+    version: 1,
+    code: generated.code,
+    envelope: generated.envelope,
+    previousRevision: currentEnvelope.revision,
+    createdAt: new Date().toISOString(),
+    requestedBy: manager.userId,
+  };
+  await writeKeyFile(rotationPath, await encryptWithSafeStorage(JSON.stringify(staged)));
+  const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
+  if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
+
+  // The active envelope is not replaced until export and owner confirmation succeed.
+  clinicRecoveryEnrollmentRequired = true;
+  return { ok: true, revision: generated.envelope.revision, backupDirectory: backup.directory };
+});
 ipcMain.handle('clinic-auth:get-pending-recovery-code', async (event) => {
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError) throw new Error('دریافت کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
@@ -768,34 +855,41 @@ ipcMain.handle('clinic-auth:confirm-recovery-code', async (event, input) => {
   if (!isTrustedStorageSender(event) || deviceSecurity?.isLocked() || !clinicAuth || storageStartupError || !clinicStore) throw new Error('تأیید کد بازیابی در دسترس نیست.');
   clinicAuth.requireManager(event.sender.id);
   if (!clinicRecoveryEnrollmentRequired) return { ok: true };
-  const envelope = readRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE());
-  if (!await verifyClinicRecoveryExportReceipt(envelope)) {
+  const pending = await getVerifiedPendingRecoveryCode();
+  if (!await verifyClinicRecoveryExportReceipt(pending.envelope)) {
     throw new Error('ابتدا فایل بازیابی رمزگذاری‌شده را در یک حافظه یا محل امن خارج از این رایانه ذخیره و اعتبارسنجی کنید.');
   }
   const databaseKey = await loadDatabaseEncryptionKey();
-  const recoveredKey = unwrapDatabaseKey(input?.code, envelope);
+  const recoveredKey = unwrapDatabaseKey(input?.code, pending.envelope);
   if (!databaseKeysMatch(recoveredKey, databaseKey)) throw new Error('کد واردشده برای این مطب معتبر نیست؛ وضعیت اطلاعات تغییر نکرد.');
-  const auditRaw = clinicStore.getItem('audit');
-  let audit;
-  try { audit = auditRaw ? JSON.parse(auditRaw) : []; }
-  catch { throw new Error('سوابق ممیزی قابل خواندن نیست؛ تأیید بازیابی متوقف شد.'); }
-  if (!Array.isArray(audit)) throw new Error('ساختار سوابق ممیزی معتبر نیست؛ تأیید بازیابی متوقف شد.');
+
+  const manager = clinicAuth.requireManager(event.sender.id);
   const eventRecord = createClinicRecoveryAuditEvent(
-    'تأیید کد بازیابی مطب',
-    'مالک مطب کد بازیابی اختصاصی را دریافت و تأیید کرد.',
-    clinicAuth.requireManager(event.sender.id).userId,
+    pending.rotation ? 'تعویض کد بازیابی مطب' : 'تأیید کد بازیابی مطب',
+    pending.rotation
+      ? 'کد بازیابی جدید پس از ذخیره و تأیید فایل آفلاین فعال شد؛ نسخه قبلی باطل شد. نسخه جدید: ' + pending.envelope.revision
+      : 'مالک مطب کد بازیابی اختصاصی را دریافت و تأیید کرد.',
+    manager.userId,
     'مدیر مطب',
   );
-  clinicStore.setMany({ audit: JSON.stringify([eventRecord, ...audit]) });
+  eventRecord.id = 'log_recovery_' + pending.envelope.clinicId + '_v' + pending.envelope.revision;
+
+  // Commit the new envelope only after the owner has exported and confirmed the new code.
+  // The staged file remains available for retry after an interrupted file update.
+  if (pending.rotation) writeRecoveryEnvelope(CLINIC_RECOVERY_ENVELOPE_FILE(), pending.envelope);
+  clinicStore.setMany({ audit_changes: { upsert: [eventRecord] } });
   const marker = {
     version: 1,
-    clinicId: envelope.clinicId,
-    revision: envelope.revision,
+    clinicId: pending.envelope.clinicId,
+    revision: pending.envelope.revision,
     confirmedAt: new Date().toISOString(),
   };
   await writeKeyFile(CLINIC_RECOVERY_ENROLLED_FILE(), Buffer.from(JSON.stringify(marker), 'utf8'));
+
+  const rotationPath = CLINIC_RECOVERY_ROTATION_PENDING_FILE();
+  if (pending.rotation && fs.existsSync(rotationPath)) await fs.promises.unlink(rotationPath);
   const pendingPath = CLINIC_RECOVERY_PENDING_CODE_FILE();
-  if (fs.existsSync(pendingPath)) await fs.promises.unlink(pendingPath);
+  if (!pending.rotation && fs.existsSync(pendingPath)) await fs.promises.unlink(pendingPath);
   const receiptPath = CLINIC_RECOVERY_EXPORT_RECEIPT_FILE();
   if (fs.existsSync(receiptPath)) await fs.promises.unlink(receiptPath);
   clinicRecoveryEnrollmentRequired = false;
@@ -2176,6 +2270,7 @@ async function recoverClinicStorageFromSnapshot(values) {
     CLINIC_RECOVERY_ENROLLED_FILE(),
     CLINIC_RECOVERY_EXPORT_RECEIPT_FILE(),
     CLINIC_RECOVERY_SUPPORT_REQUEST_FILE(),
+    CLINIC_RECOVERY_ROTATION_PENDING_FILE(),
   ];
   const files = paths.map(original => ({
     original,

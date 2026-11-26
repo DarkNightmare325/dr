@@ -53,3 +53,27 @@ test('rejects invalid key sizes and malformed envelope versions',()=>{
   const {envelope}=createRecoveryEnvelope(crypto.randomBytes(32));
   assert.throws(()=>unwrapDatabaseKey('not-a-code',{...envelope,version:99}),/ساختار فایل بازیابی/);
 });
+
+test('staged rotation keeps the old code active until the new offline envelope is committed',()=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'dr-recovery-rotation-'));
+  const activePath=path.join(directory,'active-recovery.json');
+  try {
+    const databaseKey=crypto.randomBytes(32);
+    const first=createRecoveryEnvelope(databaseKey);
+    writeRecoveryEnvelope(activePath,first.envelope);
+
+    const staged=rotateRecoveryEnvelope(databaseKey,first.envelope);
+    const stillActive=readRecoveryEnvelope(activePath);
+    assert.equal(stillActive.revision,first.envelope.revision);
+    assert.equal(databaseKeysMatch(unwrapDatabaseKey(first.code,stillActive),databaseKey),true);
+    assert.throws(()=>unwrapDatabaseKey(staged.code,stillActive),/کد بازیابی نادرست/);
+
+    writeRecoveryEnvelope(activePath,staged.envelope);
+    const committed=readRecoveryEnvelope(activePath);
+    assert.equal(committed.revision,first.envelope.revision+1);
+    assert.equal(databaseKeysMatch(unwrapDatabaseKey(staged.code,committed),databaseKey),true);
+    assert.throws(()=>unwrapDatabaseKey(first.code,committed),/کد بازیابی نادرست/);
+  } finally {
+    fs.rmSync(directory,{recursive:true,force:true});
+  }
+});

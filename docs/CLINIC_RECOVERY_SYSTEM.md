@@ -19,7 +19,7 @@
 
 ## Implemented in the current development branch
 
-1. Cryptographic envelope module with key round-trip, wrong-code and tamper rejection, strict format checks, atomic file persistence and rotation primitives.
+1. Cryptographic envelope module with key round-trip, wrong-code and tamper rejection, strict format checks, atomic file persistence and two-phase recovery-code rotation. The new envelope is staged under DPAPI and becomes active only after offline export and owner confirmation.
 2. First-run enrollment gate: manager must view and re-enter the generated code, export the encrypted offline recovery envelope, and confirm that it was saved before clinic modules unlock.
 3. Same-device manager-password recovery: validates the recovery code against the exact key opening the current SQLCipher database; checks SQLite integrity and WAL checkpoint; creates a verified encrypted backup; then changes only the manager password hash and appends an audit event in one SQLite transaction.
 4. Recovery audit insertion uses the database's incremental audit API rather than reading and rewriting the full audit ledger.
@@ -38,7 +38,7 @@
 ## Not yet complete — commercial release blockers
 
 1. **Cross-device / Windows-reinstall transfer:** package the encrypted SQLCipher database with its recovery envelope and manifest; restore on a new Windows DPAPI identity by unwrapping the same database key with the owner code, validating hashes and SQLite integrity, and wrapping that same key under the destination DPAPI. The current offline envelope export alone is not a complete database transfer.
-2. **Recovery-code rotation workflow:** manager UI, verified backup, atomic new-envelope export/confirmation and audit/revocation lifecycle. Cryptographic rotation helper exists but is not yet wired into settings.
+2. **Recovery-code rotation validation:** Windows interruption/restart tests at every stage, including after the new envelope is written but before the enrollment marker and staged file are finalized. The UI, backup, offline export/confirmation and old-code revocation path are wired. Cryptographic rotation helper exists but is not yet wired into settings.
 3. **Full support operations:** support ownership verification and issuance procedures, private-key custody/rotation, customer communication and service audit. The application token verifier and signer utility exist, but the organization-side operating procedure must be finalized.
 4. **End-to-end Windows tests:** forgot-password reset, wrong code, interrupted writes, corrupted DPAPI key, device-profile change, reinstall, new-device transfer, rollback, support-token replay, and file corruption. Each test must prove patient, treatment, payment, tariff, user and audit data remain intact.
 5. Run TypeScript, unit, Electron SQLite smoke and Windows NSIS package tests before merging or publishing. Do not promote the PR while these checks have not actually run and passed.
