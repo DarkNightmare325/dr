@@ -37,7 +37,9 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [19 — Dashboard authorization](19-dashboard-and-cross-module-summary-authorization-analysis.md) | Dashboard widgets and independent data-source permissions |
 | [20 — Role workflow and matrix review](20-role-workflow-baseline-and-matrix-review.md) | Owner-stated receptionist workflow, role presets and per-user customization |
 | [21 — Supplemental source-traced command inventory](21-supplemental-source-traced-command-inventory.md) | Additional operations found in Context/Main: insurance, tariffs, settings, user security and data imports |
-| [22 — Canonical permission catalogue v0.1](22-canonical-permission-catalogue-v0.1.md) | First consolidated set of unique permission IDs, Persian labels, scopes and command boundaries |
+| [22 — Canonical permission catalogue v0.1](22-canonical-permission-catalogue-v0.1.md) | Superseded first draft; retained as analysis history |
+| [22 — Canonical permission catalogue v0.2](22-canonical-permission-catalogue-v0.2.md) | Reconciled catalogue: one-grant print/export, role commands, supported reversals and exclusions |
+| [23 — Host command / permission contract matrix](23-canonical-host-command-contract-matrix-v0.1.md) | Maps every permission to a Host command/query, UI surface, scope, validation, atomic writes and tests |
 
 ## Confirmed authorization decisions
 
@@ -47,12 +49,11 @@ The owner requires the analysis to be reviewed and corrected before the final im
 
 ## Remaining analysis before the final checklist
 
-1. Complete the business-command inventory and reconcile it against every actual page, Context command and Main/Host endpoint.
-2. Define the read/query catalogue and its exact data scopes separately from write commands.
-3. Build the role-to-command matrix for manager, receptionist, doctor, assistant, insurance manager, accountant and technical administrator, based only on approved workflows.
-4. Clarify the remaining composite commands, reversals/archives, approval stages and limited data projections.
-5. Specify safe migration of existing account grants, permission-change/session semantics, audit events, idempotency and test coverage.
-6. Present a consolidated requirements review to the owner, apply corrections, then generate the final implementation checklist.
+1. Finish the role-to-command baseline for manager, receptionist, doctor, assistant, insurance manager, accountant and technical administrator, then allow per-account customization under D-016.
+2. Resolve the specific open workflows in document 23 (especially employee-discount salary flag, claim review/receipt split, and historic appointment linking).
+3. Reconcile every Host command with exact source call sites and define PostgreSQL constraints, locking, idempotency and typed results.
+4. Specify safe migration of current account grants and the permission-schema version without touching clinic business data.
+5. Produce the consolidated owner review and final implementation checklist; only then begin the approved implementation.
 
 ## Non-scope
 
