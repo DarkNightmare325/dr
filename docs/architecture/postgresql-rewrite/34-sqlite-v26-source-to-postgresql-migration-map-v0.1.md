@@ -1,0 +1,283 @@
+# 34 — SQLite v26 Source-to-PostgreSQL Migration Map v0.1
+
+## Status and evidence
+
+This mapping is based on the audited application source:
+
+- Branch: feature/treatment-picker-per-user-permissions-currentbase-20261125
+- Commit: 6b0d00ab303bf1d6dd79fdd41510ea0b91cb7b50
+- TypeScript domain interfaces: src/types/index.ts
+- SQLite storage registry/schema: electron/sqlite-store.cjs
+- SQLite schema version: 26
+- Legacy primary collections: 20, plus settings, counters, referral table and migration metadata
+
+This is a source-to-target migration contract for review. It is not a running migration, a PostgreSQL DDL file or permission to connect to the clinic's live database.
+
+The goal is to migrate actual data, including nested child arrays and history, without re-importing copied display fields as new entities, silently losing malformed records, changing financial amounts, or inventing business history.
+
+No application code, SQLite database, PostgreSQL database, account, installer, permission grant or clinic data has been changed.
+
+## 1. Non-negotiable migration invariants
+
+1. The original encrypted SQLite database, its key/recovery material and a verified backup remain untouched and recoverable.
+2. Extraction runs only from a frozen, verified, read-only copy; never from a live writable database.
+3. Only supported source schema v26 and a proven contiguous migration history are accepted. A newer/unknown schema blocks the process.
+4. Currency metadata must explicitly prove Rial. Do not multiply/divide historical amounts by ten.
+5. A source record maps to exactly one target record or to an explicitly approved split into parent/child business entities. No silent drops.
+6. Nested rows receive stable target UUIDs recorded in migration_source_map. Re-running the same batch must not duplicate them.
+7. Foreign keys resolve from stable IDs wherever available. Human file numbers are lookup/migration keys only; target relationships use UUID foreign keys.
+8. Patient balance, installment due, insurer receivable, payroll due and stock quantity are recomputed from approved authoritative source events and reconciled against stored source projections.
+9. Every conflict, invalid value, duplicate identity, missing reference or unexplained amount difference becomes a migration issue with a source locator.
+10. No unresolved blocking issue passes cutover. An owner/Manager-approved correction is recorded as an explicit migration decision, never as an unlogged transform.
+11. No insurer, contract, tariff, patient, user, role, permission grant, clinic identity or default dropdown business row is invented merely because the new schema requires one. Only static permission catalogue/system metadata may be inserted from the versioned product definition.
+12. The migration job is repeatable and idempotent, but production cutover is a single controlled operation. There is no dual-write mode.
+
+## 2. Source collection map
+
+The legacy registry in electron/sqlite-store.cjs names these 20 primary collections. The target destination below is the normalized business root; child arrays are expanded according to section 3.
+
+| Legacy collection | Normalized target root(s) | Migration rule |
+|---|---|---|
+| users | user_accounts; user_permission_grants; user preferences | Preserve user UUID, normalized username, password hash, active state, role label/title, must-change-password and staff link. Convert permissions array using explicit legacy permission IDs and reviewed mapping, not Persian labels. Persist tooth display preference separately. |
+| patients | patients; patient_medical_profiles; child medical/dental/policy/referral rows; patient balance reconciliation | Preserve patient UUID and file number. National ID is normalized ordinary profile data, validated and unique; no separate NID permission/redaction is migrated. Split profile, medical, dental, insurance, referral and derived summary fields according to source data. |
+| appointments | appointments; appointment_events if source state transitions exist | Resolve patient by stable linked record where possible. Legacy prospect rows with no patient link remain patient_id NULL and retain contact snapshot. Do not create dummy patients. Preserve appointment UUID, doctor, date/time, duration, status, follow-up, creator and created time. |
+| treatments | treatment_events; treatment_surfaces; treatment_financial_snapshots; treatment_tariff_snapshots; insurance_claims | Split serviceRole=performed from serviceRole=insurance_claim billing rows. A billing-only row becomes an insurer claim/service line linked to its performed treatment, not a second clinical treatment. Ambiguous or orphan rows block reconciliation; do not fabricate parent treatments. |
+| payments | payment_receipts; receipt_discount_lines; receipt_allocations; patient_ledger_entries | Preserve receipt UUID/number, amounts, date/time, method, tracking, note, discount attribution, creator and installment references. Resolve patient via source ID/file number and preserve overpayment/credit. No cash is inferred for zero receipts. |
+| installment_plans | installment_plans; installment_schedule_items; installment_payment_allocations; patient ledger transfers | Expand installments array to independent rows. Preserve plan UUID/number, amount, downpayment, count, date, status, creator and notes. Resolve patient from stable ID if available, otherwise unique file number. |
+| insurers | insurers; legacy insurance_contracts | Preserve insurer UUID/name/status/notes and convert the single legacy contract number/validity fields to one contract row. Do not seed any missing insurers or add terms not present in source. |
+| tariffs | tariff_versions; tariff_lines | Group rows by exact insurer identity, tariff type and legacy version key. Preserve tariff UUID, code/name/prices/static share fields, valid-from date and active status. Keep legacy static split fields as marked legacy facts; never use them to recalculate old treatment snapshots. |
+| claims | insurance_claims; claim batches/items; insurance_claim_decisions; submission snapshots | Preserve claim UUID, treatment/referral/insurer links, claimed/accepted/rejected amounts, submission state/batch, decisions, close state and dates. Keep submitted patient identity fields only in the immutable submission snapshot where they reflect what was sent externally. |
+| insurance_receipts | insurance_receipts; insurance_receipt_allocations; insurer_ledger_entries | Preserve receipt UUID, claim/treatment/insurer links, amount, date, method, tracking and creator. Resolve treatment/patient/doctor by claim/treatment FK; do not create duplicate identities from copied name fields. |
+| expenses | expenses | Preserve expense UUID, Jalali date, category, Rial amount, method, description and creator. If payroll-linked, preserve the explicit source relationship; do not double-post as an unrelated expense. |
+| staff | staff_members; staff_compensation_terms; doctor commission history; payroll adjustments/payments | Preserve staff UUID, identity, HR NID, position, status, start date, notes and payment details under restricted access. Expand nested payroll and commission history. Do not create a login for every staff row. |
+| shifts | staff_shifts; shift_doctor_assignments | Preserve shift UUID, staff link, Jalali date, start/end, attendance/presence, overtime, notes and creator. Expand doctorIds array into assignment rows; recompute shift units from assignments and report source mismatch. |
+| doctor_commission_payments | legacy doctor commission payments | Keep legacy periodType, periodKey, amount, paid date/actor, method and notes separate from the newer bucket/allocation model until a reconciled equivalence is approved. |
+| doctor_payroll_payments | doctor commission payments; doctor commission payment allocations | Preserve each bucket allocation as a child row, not a JSON array. Do not merge with legacy commission payments or count the same payout twice. |
+| inventory | inventory_items; inventory balance projection | Preserve item UUID, name/category, unit, threshold, active flag and source current quantity for reconciliation. Current quantity is not a free-standing target truth. |
+| inventory_tx | inventory_movements | Preserve movement UUID, item FK, direction, positive quantity, date, description/reason and actor. Item names are snapshots only where required for history; resolve current item by UUID. |
+| options | configurable_options | Preserve option UUID, category key, label, sort order and active state. Normalize values for unique active option constraints without changing the displayed label. |
+| features | feature_flags; feature_lock_events | Preserve stable feature key, name/module/description, locked/permanent state and last modifier. Create a history event where source audit contains the transition; do not fabricate historical events if none exist. |
+| audit | audit_events | Preserve audit UUID, actor ID, module, action, target, details/reason, outcome, changed fields and bounded prior/new values. Preserve source Jalali time as legacy event metadata and use source UTC instant where present; never invent a UTC instant from an ambiguous date-only string. |
+
+## 3. Nested arrays and copied-field expansion
+
+The following child structures must be traversed individually. A parent payload is not considered fully migrated until every child path is mapped or explicitly reported.
+
+| Source path | Target rows | Deterministic identity / rule |
+|---|---|---|
+| users[].permissions[] | user_permission_grants | Resolve by exact legacy permission ID and approved mapping version. Duplicate IDs collapse only when identical; unknown/ambiguous IDs are issues, not auto-grants. |
+| patients[].dentalChart[] / surfaces[] | patient_dental_chart_surfaces | Key by patient UUID + validated tooth number + surface code. Persian/Latin display settings do not change canonical tooth identity. |
+| patients[].referralLetters[] | patient_referral_letters; referral_evidence | Preserve referral UUID, insurer, number, issue date, franchise, cap and received evidence flags. Reconcile against separate patient_referrals source table before insertion. |
+| patients[].medical fields | patient_medical_profiles and typed child rows | Map drugAllergies, chronicDiseases and currentMedications without inventing coded clinical concepts absent from the source. |
+| installment_plans[].installments[] | installment_schedule_items | Preserve installment UUID, index, due Jalali date, amount, paid amount/status and paid date. Validate sum and paid total; do not regenerate schedule silently. |
+| staff[].payrollAdjustments[] | payroll_adjustments; payroll_deduction_decisions | Preserve adjustment UUID, category/direction/date/amount/reason/actor/source payment and salary-deduction decision. Do not auto-create a second adjustment from a discount flag. |
+| staff[].payrollPayments[] | employee_payroll_payments | Preserve payment UUID, period, amount, paid date/actor, method and note. Link to expense only when an actual source relationship is proven. |
+| staff[].doctorCommissionRateHistory[] | doctor_commission_rate_history | Preserve effective-from Jalali date and exact free/franchise/insurance rates, insurance basis and schedules. Validate effective-date ordering and overlaps. |
+| shifts[].doctorIds[] / doctorNames[] | shift_doctor_assignments | Use doctor IDs as references; display names are snapshots only if needed. Derive shift units as assignment count and flag any stored shiftUnits mismatch. |
+| doctor_payroll_payments[].allocations[] | doctor commission payment allocations | One row per free/franchise/insurance bucket allocation. Sum must equal payment amount where source semantics require full allocation; report unexplained residuals. |
+| treatments[].surfaces[] | treatment_surfaces | Expand only from the performed clinical treatment. An insurance-claim child must not duplicate clinical tooth/surface rows. |
+| audit[].previousValues / newValues | bounded audit JSONB snapshots | Preserve only supported primitive values and approved size limits. They are audit evidence, not operational business entities. |
+| identity.logoDataUrl | attachment object + clinic_brand_assets reference | Validate MIME, decoded size and content hash; store binary in protected Host attachment storage. Never replicate a large data URL into clinic_settings updates. |
+| workday.snapshot | workday_close_totals typed rows | Preserve snapshot version and each available numeric total/count. Unknown or missing categories remain migration issues or documented legacy metadata; do not infer cash/card/insurance amounts from gross totals. |
+
+## 4. Important legacy relationship resolution
+
+### 4.1 Patient identity and file numbers
+
+- Preserve the legacy patient UUID as patients.id when valid and unique.
+- fileNumber remains a unique human business identifier; it is not a target FK.
+- Resolve any legacy appointment/treatment/payment/claim/plan record using a patient UUID when present. If only fileNumber exists, resolve only when exactly one patient has that file number.
+- Missing, duplicate or reused file numbers are blocking migration issues.
+- Normalize Persian and Arabic digits only for comparison/search identifiers. Preserve the user-visible value according to approved profile formatting.
+- Patient NID is normalized to ASCII digits and unique when present. Invalid or duplicate values must be reported; do not redact, erase or silently choose a winner.
+
+### 4.2 Treatment and insurer-claim split
+
+- serviceRole=performed is the performed clinical event source.
+- serviceRole=insurance_claim is the insurer billing-only child source; use parentTreatmentId to resolve its parent.
+- The separate claims collection is mapped to claim workflow/decision and batch records, not another performed treatment.
+- A parent treatment may have zero or more insurer lines according to source data and valid treatment mode.
+- Do not infer Mode D from patientShare=0, a name, or a claim status. Preserve the explicit isInsuranceOnly value; missing/contradictory mode is an issue.
+- Preserve isHiddenFromReception separately from Mode D. Reception filtering is enforced after migration by Host query contracts, not by deleting rows.
+
+### 4.3 Referrals
+
+The source has both Patient.referralLetters[] and a separate patient_referrals table introduced in SQLite schema v18.
+
+- Extract both streams into separate staging sources.
+- Compare using referral UUID first; then compare parent patient, insurer, referral number, issue date and terms.
+- Exact duplicate representations are one logical referral and are imported once with both source locators recorded.
+- Same UUID with conflicting values, or plausible duplicate records without reliable identity, block cutover for owner review.
+- Evidence flags are migrated to the corresponding evidence records without manufacturing missing attachment files.
+
+### 4.4 Payments and installment links
+
+- Preserve receipt number and UUID independently.
+- Resolve installmentPlanId and installmentId to target plan/schedule UUIDs; never use array index as a durable FK.
+- Validate that a receipt's installment linkage is consistent with its source payment kind (installment/downpayment).
+- Reconcile gross, discount, net, cash and card arithmetic; any historical exception must be documented and approved, not normalized by changing the amount.
+- Ordinary receipt overpayment stays patient credit. A full-discount zero receipt has zero net/cash/card collection and cannot produce credit.
+- Build allocations and patient ledger rows from source facts only; do not replay the same receipt both from payments and an embedded plan array.
+
+### 4.5 Insurance catalogue and claim links
+
+- The old insurer row's contract number and validity become one historical/current contract row linked to that insurer; missing contract values stay null where allowed, not fabricated.
+- Tariff version keys are strings in the legacy source. Preserve the exact label and assign a stable ordering value deterministically only when a source ordering is present; otherwise use an explicit reviewed ordering rule and retain label as the tie-breaker.
+- Legacy tariff lines may lack a true contract FK. Attach them to a contract only if one unambiguous insurer contract is evidenced; otherwise retain an explicitly marked legacy-contract association pending Manager review.
+- Tariff deactivation at target version level must preserve all tariff line history. Do not re-seed built-in INITIAL_INSURERS or INITIAL_TARIFFS.
+- Keep legacy static tariff share fields as history. Do not use them to recalculate saved treatment calculations.
+- Insurance receipt copied names are not new patient/doctor/insurer rows; resolve source FKs and keep an immutable external receipt snapshot only where legally/operationally required.
+
+### 4.6 Staff and commission
+
+- A staff record does not imply a user login. Create user_accounts only for actual source users.
+- Staff.nationalId remains HR data and is not affected by patient NID's ordinary-profile decision.
+- doctorCommissionRate (legacy single percentage/payment model) remains distinct from doctorCommissionRates/RateHistory and doctor_payroll_payments allocations.
+- Never merge legacy doctor_commission_payments and newer doctor_payroll_payments solely because doctor and Jalali period match.
+- Bank information is migrated to restricted staff_payment_details and must not leak into a directory projection.
+- StaffAdvance exists as a TypeScript interface but is not in the audited 20-collection registry; do not create or import imaginary advance rows. If the actual SQLite file contains a separate unregistered table/key, report it and add a source-traced revision.
+
+### 4.7 Inventory opening reconciliation
+
+The source inventory item holds a current quantity while inventory_tx records movements. The source may have items whose initial quantity was entered without a corresponding opening movement.
+
+- Import all actual inventory_tx rows as historical movements.
+- Compare the sum of those movements with each stored source current quantity.
+- If they reconcile, rebuild inventory_balance_projections from movements.
+- If they do not reconcile, stop and report the exact item UUID, source quantity, movement-derived quantity and difference.
+- Do not quietly invent an inbound movement or overwrite the projection. The owner may approve an explicit legacy_opening_balance event dated at the migration opening boundary, with source snapshot reference and a clear label that it is an opening reconciliation—not a historical purchase.
+- A missing/inactive item reference or negative source quantity is a blocking issue.
+
+## 5. Required staging and control tables
+
+These are migration-only or Host-internal structures and do not create user-facing business permissions.
+
+| Staging/control table | Key columns | Purpose |
+|---|---|---|
+| migration_batches | batch UUID; source version; source file hash; start/end UTC; status; extractor version | Identifies one immutable extraction and transformation attempt. |
+| migration_source_map | source schema/collection/record/nested path; target table/UUID; batch UUID | Idempotent deterministic source-to-target identity mapping. |
+| migration_staging_rows | batch UUID; source locator; source payload hash; normalized staging form | Holds validated extraction in protected staging; raw secrets and full medical values must not be copied into ordinary logs. |
+| migration_issues | batch UUID; source locator; issue code/severity; redacted detail; resolution; approval reference | Records all invalid, conflicting, orphaned or unreconciled data. |
+| migration_approvals | issue/batch UUID; approved resolution; approver user ID; UTC; reason; evidence hash | Separates owner-approved decisions from automated normalization. |
+| migration_reconciliation_totals | batch UUID; domain/table; source count/amount; target count/amount; delta; status | Provides count, Rial and projection checks with a signed/hashed report. |
+
+The raw source copy and any supporting evidence package remain encrypted and access-restricted. Do not store the complete source JSON payload as the target operational record or make it available to client queries.
+
+## 6. Transformation rules
+
+### 6.1 Dates and times
+
+- Normalize Persian/Arabic digits and slash/hyphen variants only in staging.
+- Parse each field according to its known semantic type. A date-only Jalali field must not be treated as a UTC timestamp.
+- Convert valid dates to canonical Jalali YYYY-MM-DD ASCII only after document 28's calendar validator/year range are frozen.
+- Keep date and time separate where source fields are separate. Do not infer timezone for a time-only field unless the clinic timezone and semantic meaning are known.
+- Parse occurredAtUtc only when the source has a valid absolute UTC instant. Keep timestampJalali as a legacy display value for audit comparison; never manufacture an instant from it.
+- Invalid dates, impossible month/day and ambiguous timestamp strings block cutover until resolved.
+
+### 6.2 Numeric values and currency
+
+- Validate stored amount fields as safe integers in Rial according to the source currency marker.
+- Preserve signed patient balances only as derived reconciliation comparison values; target balance is rebuilt from the approved ledger.
+- Percentages convert to exact decimal precision without binary-float rounding; validate range and retain source raw value in protected migration evidence.
+- Never rescale values based on field names like price, amount or old UI labels.
+- Overflow, fractional Rial values, NaN/Infinity, negative values in nonnegative amount fields and arithmetic inconsistencies become explicit issues.
+
+### 6.3 Identifiers and strings
+
+- Preserve valid UUID/source IDs.
+- For nested rows without IDs, assign deterministic UUIDs through migration_source_map; never use current array index alone as the durable key.
+- Normalize NID digits and phone search values in dedicated normalized columns. Preserve original display fields if the application needs them.
+- Normalize Persian Yeh/Kaf, whitespace and diacritics only for search keys, not by overwriting original display names.
+- Usernames get one approved case-folding/normalization rule; conflicting normalized usernames block migration.
+- Legacy copied names in appointment/treatment/claim/payment records are snapshots only when their historic meaning is needed. They must not create duplicate staff or patient profiles.
+
+## 7. Permission and account migration
+
+1. Read the exact legacy permission registry and every account's saved permissions.
+2. Map only by stable legacy permission IDs to the canonical 159 command/query IDs and approved aliases.
+3. Do not map by Persian label, role label, module page or string similarity.
+4. Do not infer missing permissions from a user's role name.
+5. Legacy parent/page/tree permissions do not automatically turn into multiple grants. Each mapping requires an explicit reviewed rule.
+6. Fixed Manager-only commands remain non-assignable. A legacy role labelled Manager does not bypass the active Manager invariant or account security migration.
+7. Unknown, removed, duplicate or ambiguous grants are not silently carried. Report them for Manager review and leave them unassigned until approved.
+8. Password hashes may be retained only when their algorithm/parameters are supported and tested by the Host; otherwise require a controlled password reset without deleting account history or clinic data.
+9. Session tokens and per-renderer in-memory sessions are not migrated; all clients re-authenticate and re-enroll under the Host/device model.
+10. Audit every applied mapping and permission-schema version. Preserve an export of the before/after grant matrix for sign-off.
+
+## 8. Reconciliation gates
+
+| Domain | Required comparison | Cutover rule |
+|---|---|---|
+| Source integrity | SQLite integrity_check, foreign_key_check, schema migration chain and source hash | Must pass before extraction. |
+| Collection coverage | Each of the 20 registry collections + settings + counters + separate referrals | Source rows = mapped target root/child rows, after explicit split/dedup rules. Every excluded row has an issue disposition. |
+| Patient identity | UUID, file number, NID, active/archive, demographics | Exact ID/file-number preservation; normalized NID unique; no unresolved duplicate/missing references. |
+| Medical/dental | Medical field counts, allergy/disease/medication values, dental tooth/surface cardinality | All source values present; no invented clinical fields; every tooth/surface passes validator. |
+| Referrals | Embedded array vs patient_referrals rows; term/evidence counts | Deduplicated once by verified identity; no conflicting same-UUID terms. |
+| Appointments | Counts by status, date, doctor, patient/prospect and archived/deleted state | Creator, schedule, UUID and original contact snapshots preserved. |
+| Treatments | Performed count, insurance-only child count, Mode A/B/C/D count, surfaces and tariff/referral snapshots | No duplicate clinical work; all parent references resolved; Mode D remains excluded from patient ledger. |
+| Patient finance | Receipt count/number, gross/discount/net/cash/card, debt and credit per patient, ledger source totals | Exact Rial reconciliation. Ordinary overpay/credit and zero receipt invariants pass. |
+| Installments | Plan count, item count, due/paid totals, receipt allocations, transferred debt | Each receipt linked once; no double-counted plan debt/downpayment; per-patient balance reconciles. |
+| Insurance | Insurer/contracts/tariffs, claim count, claim batch/decision totals, actual receipts and outstanding receivables | No seeded data; submitted snapshots preserved; Mode D rejection remains insurer receivable only. |
+| Staff/payroll | Staff count, compensation terms, adjustments, payments, commission rate history, legacy/new payout totals | No double counting between two commission models; confidential fields protected. |
+| Shifts | Shift count, doctor assignment count, overtime/presence and shift-unit formula | Recomputed assignment count matches approved source units or has explicit discrepancy decision. |
+| Inventory | Item count, movement count, source quantity vs movement-derived quantity | Every difference is resolved by approved opening balance reconciliation; no hidden stock adjustment. |
+| Expenses | Count, categories, Rial totals, payroll links | No duplicate payroll-expense posting; exact sums. |
+| Options/features | Active option values, sort order, feature locks/permanent status | No duplicate active category/value and no accidental unlock/lock changes. |
+| Audit | Count, actor, event kind/outcome, absolute UTC when available, source Jalali metadata | No lost events or fabricated timestamps; sensitive log fields remain protected. |
+| Security | Users, staff links, grants, Manager count, device/session reset | At least one active Manager; mapping reviewed; all clients re-enroll/re-authenticate. |
+| Workday | Open/closed state, close/reopen actors and every snapshot total | Typed totals reconcile; no invented cash/card/insurance values. |
+| Counters | Next file/receipt/plan/batch values vs maximum committed numbers and archived reservations | Next value is safely above every historical value and never reuses a number. |
+
+A reconciliation report must show source value, target value, delta and resolution for each total. Do not display only a global “migration successful” result.
+
+## 9. Cutover, abort and rollback
+
+1. Create and verify an independent encrypted source backup and record its cryptographic hash.
+2. Freeze writes and create the immutable SQLite source copy.
+3. Run extraction, transformation and dry-run migration to a disposable PostgreSQL database.
+4. Produce a full issue/reconciliation report and get approval for every blocking issue.
+5. Re-run against the frozen source into a new empty PostgreSQL target; migration_source_map and batch identity prevent duplicates on restart.
+6. Verify DDL version, permission catalogue version, clinic identity, counters, key constraints and all domain reconciliation totals.
+7. Run smoke workflows against the migrated copy: login, patient search/profile, appointments, treatments A/B/C/D, receipt/zero receipt, installments, claim review/receipt, payroll, inventory and reports.
+8. Verify backup and restore of the migrated PostgreSQL target and all attachments.
+9. Obtain separate production cutover approval.
+10. Stop all old desktop processes; freeze SQLite source; execute the approved final migration and repeat reconciliation.
+11. Switch Host clients to PostgreSQL-only API. No local SQLite fallback and no dual-write.
+12. Retain source SQLite, key/recovery envelope and signed migration evidence read-only for the agreed rollback period.
+13. If any gate fails, stop Host writes and return to the original untouched SQLite installation. Never clear or overwrite the source while attempting rollback.
+
+A successful data-copy is not sufficient for cutover. The application/Host, permission grants, device trust, backup/restore and UI command path must also pass acceptance.
+
+## 10. Blocking questions that engineering must not guess
+
+These items should be surfaced in the final migration report and resolved before DDL/cutover when present in actual data:
+
+- Does a legacy appointment fileNumber refer to an existing patient or only an original contact snapshot?
+- Are duplicate referrals in patient payload and patient_referrals exact duplicates or amended versions?
+- Is a billing-only treatment child missing its performed parent, or does it represent a separately performed service?
+- Do any source treatments have contradictory Mode D, hidden marker, serviceRole or financial fields?
+- Do stored receipt totals violate gross minus discount equals net or cash plus card equals net?
+- Do installment receipt links disagree with plan/schedule parent IDs?
+- Does an insurer tariff version refer to a known historic contract?
+- Are insurer-level capAmount and referral-level insuranceCapAmount being used for distinct policies?
+- Do the old doctor commission paths overlap or represent distinct payment history?
+- Are stored inventory quantities fully represented by inventory_tx?
+- Are source audit timestamps absolute UTC or only Jalali wall-clock strings?
+- Are old user password hashes supported by the new Host authentication implementation?
+- Do any source tables/keys exist that are not in the audited collection registry?
+
+Do not answer these by silently choosing a value. Each discovered conflict becomes a source-specific migration issue and is resolved under the owner-approved policy.
+
+## 11. Approval boundary
+
+This mapping prepares a safe migration implementation. It does not authorize:
+
+- reading or altering the live clinic SQLite database;
+- installing or initializing PostgreSQL on the clinic Host;
+- generating a production migration file;
+- changing the current app storage path;
+- creating or changing accounts and permissions;
+- deleting, replacing or reseeding any insurer/tariff/clinic data;
+- switching a clinic to the new Host.
+
+Only a separately approved disposable-database migration rehearsal may begin next.
