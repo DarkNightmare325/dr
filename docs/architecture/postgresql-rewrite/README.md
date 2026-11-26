@@ -55,6 +55,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 | [33 — Owner decision proposal and conservative defaults](33-owner-decision-proposal-and-conservative-defaults-v0.1.md) | Recommends safe starting role scopes, workflow defaults, Host/backup policy and a compact list of owner confirmations needed before final DDL |
 | [34 — SQLite v26 source-to-PostgreSQL migration map](34-sqlite-v26-source-to-postgresql-migration-map-v0.1.md) | Maps all 20 legacy collections and nested arrays to relational targets, with duplicate/orphan handling, Rial/date transforms, reconciliation gates and rollback rules |
 | [35 — PostgreSQL rewrite implementation and release checklist](35-postgresql-rewrite-implementation-and-release-checklist-v0.1.md) | Orders approval, schema, Host, command, client, migration, verification and release gates; defines evidence-based status and a no-repeat test strategy |
+| [36 — Jalali calendar engine and business arithmetic decision](36-jalali-calendar-engine-and-business-arithmetic-decision-v0.1.md) | Recommends one pinned Borkowski engine, canonical Jalali storage, exact month clamping, contract/referral arithmetic and cross-engine tests |
 
 ## Confirmed authorization decisions
 
@@ -70,7 +71,7 @@ The owner requires the analysis to be reviewed and corrected before the final im
 4. Complete command-level validation/locking/idempotency/test specifications from every audited source call-site.
 5. Review documents 32 and 33; accept or amend the conservative role, scope, financial, Host and backup defaults.
 6. Review document 34 against a read-only source snapshot; validate every source mapping and nested-child path.
-7. Resolve the remaining schema dependencies in documents 28, 29 and 32, including the Jalali validator and contract-date boundary.
+7. Reconcile document 28 with the pinned calendar-engine proposal in document 36; approve validator/range/clamp and contract effective-date semantics, then align documents 29 and 32.
 8. Freeze per-account role/scope defaults and the safe permission-schema migration.
 9. Freeze the transaction/write-set and fault-injection contract in document 31 against the approved command catalogue.
 10. Review the staged release gates in document 35 and obtain approval for disposable PostgreSQL/Host proof-of-concept only.
