@@ -466,20 +466,30 @@ function applySchemaV16(db) {
     'ALTER TABLE patients ADD COLUMN mobile_search TEXT',
     'ALTER TABLE patients ADD COLUMN phone_search TEXT',
   ].join(';'));
-  const rows = db.prepare('SELECT record_id, payload_json FROM patients ORDER BY ordinal').iterate();
+  const selectBatch = db.prepare(
+    'SELECT rowid AS row_id, record_id, payload_json FROM patients WHERE rowid > ? ORDER BY rowid ASC LIMIT 500'
+  );
   const update = db.prepare(
     'UPDATE patients SET first_name_search = ?, last_name_search = ?, full_name_search = ?, mobile_search = ?, phone_search = ? WHERE record_id = ?'
   );
-  for (const row of rows) {
-    const patient = JSON.parse(row.payload_json);
-    update.run(
-      normalizePatientSearchText(patient.firstName),
-      normalizePatientSearchText(patient.lastName),
-      normalizePatientSearchText(String(patient.firstName || '') + ' ' + String(patient.lastName || '')),
-      normalizePatientPhone(patient.mobile),
-      normalizePatientPhone(patient.phone),
-      row.record_id,
-    );
+  // Do not write through an active SELECT cursor on the same table. Keyset batches
+  // keep the migration bounded in memory and avoid SQLITE_BUSY on better-sqlite3.
+  let lastRowId = 0;
+  while (true) {
+    const rows = selectBatch.all(lastRowId);
+    if (!rows.length) break;
+    for (const row of rows) {
+      const patient = JSON.parse(row.payload_json);
+      update.run(
+        normalizePatientSearchText(patient.firstName),
+        normalizePatientSearchText(patient.lastName),
+        normalizePatientSearchText(String(patient.firstName || '') + ' ' + String(patient.lastName || '')),
+        normalizePatientPhone(patient.mobile),
+        normalizePatientPhone(patient.phone),
+        row.record_id,
+      );
+    }
+    lastRowId = rows[rows.length - 1].row_id;
   }
   db.exec([
     'CREATE INDEX IF NOT EXISTS idx_patients_first_name_search ON patients(first_name_search, ordinal)',
@@ -503,19 +513,27 @@ function applySchemaV18(db) {
     'CREATE INDEX IF NOT EXISTS idx_patient_referrals_insurer_patient ON patient_referrals(insurer_id, patient_record_id, ordinal)',
     'CREATE INDEX IF NOT EXISTS idx_patient_referrals_patient ON patient_referrals(patient_record_id, ordinal)',
   ].join(';'));
-  const rows = db.prepare('SELECT record_id, payload_json FROM patients ORDER BY ordinal').iterate();
+  const selectBatch = db.prepare(
+    'SELECT rowid AS row_id, record_id, payload_json FROM patients WHERE rowid > ? ORDER BY rowid ASC LIMIT 500'
+  );
   const insert = db.prepare(
     'INSERT OR IGNORE INTO patient_referrals(referral_id, patient_record_id, insurer_id, ordinal, payload_json) VALUES (?, ?, ?, ?, ?)'
   );
-  for (const row of rows) {
-    const patient = JSON.parse(row.payload_json);
-    const letters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
-    letters.forEach((letter, ordinal) => {
-      if (!letter || typeof letter !== 'object' || Array.isArray(letter) ||
-          typeof letter.id !== 'string' || !letter.id.trim() ||
-          typeof letter.insurerId !== 'string' || !letter.insurerId.trim()) return;
-      insert.run(letter.id, row.record_id, letter.insurerId, ordinal, JSON.stringify(letter));
-    });
+  let lastRowId = 0;
+  while (true) {
+    const rows = selectBatch.all(lastRowId);
+    if (!rows.length) break;
+    for (const row of rows) {
+      const patient = JSON.parse(row.payload_json);
+      const letters = Array.isArray(patient.referralLetters) ? patient.referralLetters : [];
+      letters.forEach((letter, ordinal) => {
+        if (!letter || typeof letter !== 'object' || Array.isArray(letter) ||
+            typeof letter.id !== 'string' || !letter.id.trim() ||
+            typeof letter.insurerId !== 'string' || !letter.insurerId.trim()) return;
+        insert.run(letter.id, row.record_id, letter.insurerId, ordinal, JSON.stringify(letter));
+      });
+    }
+    lastRowId = rows[rows.length - 1].row_id;
   }
 }
 

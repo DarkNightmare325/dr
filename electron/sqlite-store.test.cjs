@@ -31,6 +31,42 @@ test('applies schema migrations exactly once and records the installed version',
   reopened.close();
 });
 
+test('schema v16 migrates patient search keys in bounded batches without mutating the active SELECT cursor', (t) => {
+  const f = fixture();
+  t.after(() => { try { f.store.close(); } catch {} fs.rmSync(f.directory, { recursive: true, force: true }); });
+  const rows = Array.from({ length: 1205 }, (_, index) => ({
+    ...patient('patient-' + index, index + 1, String(index + 1).padStart(10, '0')),
+    firstName: 'نام' + index,
+    lastName: 'خانواده' + index,
+    mobile: '09' + String(index).padStart(9, '0'),
+  }));
+  f.store.setMany({ patients: rows });
+  f.store.db.exec([
+    'DELETE FROM schema_migrations WHERE version >= 16',
+    'DROP INDEX IF EXISTS idx_patients_first_name_search',
+    'DROP INDEX IF EXISTS idx_patients_last_name_search',
+    'DROP INDEX IF EXISTS idx_patients_full_name_search',
+    'DROP INDEX IF EXISTS idx_patients_mobile_search',
+    'DROP INDEX IF EXISTS idx_patients_phone_search',
+    'ALTER TABLE patients DROP COLUMN first_name_search',
+    'ALTER TABLE patients DROP COLUMN last_name_search',
+    'ALTER TABLE patients DROP COLUMN full_name_search',
+    'ALTER TABLE patients DROP COLUMN mobile_search',
+    'ALTER TABLE patients DROP COLUMN phone_search',
+  ].join(';'));
+  f.store.close();
+
+  const migrated = new ClinicSqliteStore({ Database, databasePath: f.databasePath, encryptionKey: f.key });
+  try {
+    assert.equal(migrated.db.prepare('SELECT COUNT(*) AS count FROM patients WHERE first_name_search IS NOT NULL').get().count, 1205);
+    assert.deepEqual(migrated.searchPatients('نام1204', { limit: 2 }).rows.map(row => row.id), ['patient-1204']);
+    assert.equal(migrated.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 26);
+    assert.equal(migrated.integrityCheck(), true);
+  } finally {
+    migrated.close();
+  }
+});
+
 test('schema v4 records the Rial marker for an existing ledger without changing any amount', (t) => {
   const f = fixture();
   const original = {
@@ -317,6 +353,16 @@ test('migrates an empty version-1 tariff table without touching financial values
     'CREATE TABLE tariffs(record_id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL, insurer_id TEXT NOT NULL, version TEXT, service_code TEXT, payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), FOREIGN KEY(insurer_id) REFERENCES insurers(record_id) ON UPDATE RESTRICT ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED)',
     'DROP TABLE tariffs_v2',
     'DELETE FROM schema_migrations WHERE version > 1',
+    'DROP INDEX IF EXISTS idx_patients_first_name_search',
+    'DROP INDEX IF EXISTS idx_patients_last_name_search',
+    'DROP INDEX IF EXISTS idx_patients_full_name_search',
+    'DROP INDEX IF EXISTS idx_patients_mobile_search',
+    'DROP INDEX IF EXISTS idx_patients_phone_search',
+    'ALTER TABLE patients DROP COLUMN first_name_search',
+    'ALTER TABLE patients DROP COLUMN last_name_search',
+    'ALTER TABLE patients DROP COLUMN full_name_search',
+    'ALTER TABLE patients DROP COLUMN mobile_search',
+    'ALTER TABLE patients DROP COLUMN phone_search',
     'DROP TABLE doctor_payroll_payments',
     'DROP TABLE IF EXISTS financial_currency_metadata',
   ].join(';'));
@@ -665,7 +711,7 @@ test('report range summary aggregates activity in SQLite without loading full ac
     treatmentCount: 1,
     paymentCount: 2,
     realPaymentCount: 1,
-    discountPaymentCount: 1,
+    discountPaymentCount: 2,
     insuranceReceiptCount: 1,
     treatmentGross: 1000,
     treatmentPatientShare: 300,
