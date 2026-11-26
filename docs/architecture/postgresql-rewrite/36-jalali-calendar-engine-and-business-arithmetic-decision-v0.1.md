@@ -1,0 +1,200 @@
+# 36 — Jalali Calendar Engine and Business Arithmetic Decision v0.1
+
+## Status and decision
+
+This document resolves the technical calendar-engine choice proposed in document 28. It recommends pinning one pure calculation engine in the Host and forbids mixed calendar authorities.
+
+**Recommended proof-of-concept dependency:** npm package jalaali-js, exact version 2.0.1, MIT, with lockfile integrity pinned. This is a technical recommendation for a disposable proof-of-concept; it does not authorize changing the production application or adding the dependency to its package manifest yet.
+
+Evidence reviewed on 2026-11-27:
+
+- npm lists jalaali-js 2.0.1 as the latest release, published 9 August 2026, with TypeScript declarations, ESM/CommonJS exports and zero runtime dependencies: https://www.npmjs.com/package/jalaali-js
+- The project documents the Borkowski algorithm, year range -61 through 3177, and an exact agreement with ECMAScript Intl Persian calendar inside Gregorian 1800–2256; it warns of divergence after Gregorian 2256 / Jalali 1634: https://github.com/jalaali/jalaali-js
+- The source exports strict date validation, leap-year and month-length functions, Gregorian/Jalali conversion and Julian Day number helpers: https://github.com/jalaali/jalaali-js/blob/master/src/index.ts
+
+No package was installed, no lockfile or application code was changed, and no database function was executed.
+
+## 1. Why this engine is the current recommendation
+
+Compared with using Intl as the business calendar authority, jalaali-js provides explicit Jalali manipulation/validation APIs based on one versioned algorithm. Compared with maintaining the current home-grown leap-year check plus ICU conversion, it removes the two-authority design.
+
+The current npm release is suitable for a Host proof-of-concept because it:
+
+- is implemented in TypeScript and ships types;
+- supports ESM and CommonJS;
+- requires Node 20 or newer, compatible with the selected Node 26 LTS Host direction;
+- has zero runtime dependencies;
+- is MIT-licensed;
+- provides isValidJalaaliDate, isLeapJalaaliYear, jalaaliMonthLength, toJalaali, toGregorian, j2d and d2j;
+- declares a finite supported Jalali year range, rather than silently relying on whatever ICU data happens to be installed.
+
+This is not a claim that the library is the legal publisher of Iranian annual official holidays. Calendar arithmetic and official holiday data are separate concerns.
+
+## 2. Authority boundaries
+
+### 2.1 Host is the only calendar authority
+
+- The Host owns calendar arithmetic and validation for every business command.
+- The renderer may format and preview a date, but it cannot decide whether a date is valid, whether a referral is expired, or whether a contract warning has started.
+- The database enforces canonical format/range and a tested validator implementing the same pinned algorithm.
+- PostgreSQL must not use a different leap-year rule from Host.
+- Intl Persian-calendar output must not be used as a second business calculation engine.
+
+For the current clinic's business date, the Host first obtains Gregorian year/month/day components for the configured IANA timezone (Asia/Tehran by default), then converts those components through the pinned jalaali-js engine. It must not ask a client PC for its local timezone or use the Host machine's unrelated default locale.
+
+### 2.2 Exact dependency and supply-chain controls
+
+Proof-of-concept requirements:
+
+- Install exact version jalaali-js@2.0.1; do not use a caret/range selector.
+- Commit the lockfile and package integrity hash.
+- Verify the npm tarball, repository tag/source and MIT license before use.
+- Include the library in the signed Host bundle; the clinic must not need internet access to calculate dates.
+- Record the engine name, exact version, algorithm and supported range in Host/schema release metadata.
+- Do not upgrade major/minor/patch version as a routine dependency refresh. Re-run the full golden-vector suite and migration compatibility checks first.
+- Keep a small application-owned wrapper around the package. Domain code must not call low-level helpers inconsistently across modules.
+
+## 3. Canonical persisted date range and format
+
+Use canonical four-digit positive Jalali years from 0001 through 3177 inclusive, stored as fixed-width ASCII:
+
+    YYYY-MM-DD
+
+Requirements:
+
+- Year is exactly four ASCII digits; month/day are exactly two ASCII digits.
+- Year 0000 and negative years are not accepted in clinic business data.
+- Month is 01–12; day must be valid for the exact Jalali month/year under the pinned engine.
+- Store no Persian/Arabic-Indic digits or slash separators in PostgreSQL.
+- Use VARCHAR(10) with C collation and a reusable jalali_date domain.
+- Use B-tree range/equality indexes against the canonical value.
+- The lower storage limit of year 0001 is a product data constraint; it does not change the upstream algorithm's internal -61 through 3177 computational range.
+
+The Host parser must check that the year, month and day are integers before calling library validation. The library's month-length helper is a low-level function and trusts month input; the wrapper must reject month values outside 1–12 itself.
+
+## 4. Application-owned arithmetic wrapper
+
+The Host wrapper exposes a deliberately small typed API:
+
+| Operation | Implementation contract |
+|---|---|
+| parse/format | Strictly parse accepted Persian, Arabic-Indic or Latin input digits; validate integer components; format canonical ASCII YYYY-MM-DD. |
+| isValid | Wrapper range/integer checks followed by pinned library isValidJalaaliDate. |
+| compare/sort | Compare validated canonical fixed-width values or their Julian Day numbers. |
+| addDays | Validate input, convert to JDN with j2d, add an integer number of days, then convert through d2j. |
+| subtractDays | Same operation with a negative integer day delta; no millisecond arithmetic. |
+| addMonths | Convert to a linear Jalali month index, add the integer month count, derive target year/month, and clamp the day only if the target month is shorter. |
+| subtractMonths | addMonths with a negative month count and the same clamp policy. |
+| addYears | Preserve month/day where possible; clamp Esfand 30 to Esfand 29 in a non-leap target year. |
+| currentClinicDate | Resolve the current Gregorian date in the clinic IANA timezone, then convert its Gregorian components using the pinned library. |
+| toGregorian | Convert only at an integration/platform boundary; do not persist a second editable Gregorian business date. |
+
+Do not use JavaScript Date millisecond addition/subtraction to implement Jalali days or months. Do not use Intl Persian calendar leap-year output in arithmetic.
+
+## 5. One-month arithmetic — exact clamp rule
+
+Use this rule for adding or subtracting Jalali calendar months:
+
+1. Preserve the same day number when the target month contains that day.
+2. If the target month is shorter, clamp to its last valid day.
+3. Do not translate the source date's “last day of month” status into the target month when its original day number is still valid.
+4. Perform all operations using the Jalali calendar engine, not 30 days or 31 Gregorian days.
+
+Examples:
+- 1403-06-31 plus one month becomes 1403-07-30, because the target month has 30 days.
+- 1403-12-29 plus one month becomes 1404-01-29; the day number remains valid in Farvardin.
+- 1403-01-31 minus one month is clamped to the last valid day of the previous Esfand.
+- A contract expiry default is effective-from Jalali date plus one month under this rule.
+- A contract warning begins when the clinic's current Jalali date reaches expiry minus one Jalali calendar month under this rule.
+
+This clamp rule is an engineering recommendation to be approved once and then applied consistently across contract warnings, contract defaults, payroll schedule boundaries and any other “one month” business rule.
+
+## 6. Specific clinic business rules
+
+### Referrals
+
+- Warning date = referral expiry minus 10 Jalali calendar days.
+- The referral remains valid through the entire expiry day.
+- New treatment using the referral is blocked beginning the next Jalali date.
+- Referral is not automatically archived/closed at expiry.
+- Cap consumption is based on committed insurer-side treatment/claim events and must be serialized under the Host transaction.
+
+### Insurance contracts
+
+- Keep the contract's effective-from/start Jalali date separate from its system created-at UTC instant.
+- Recommended form default: when the Manager enters the contract effective-from date, prefill expiry as effective-from plus one Jalali calendar month.
+- The Manager may override the suggested expiry before save to match the signed contract.
+- The warning is calculated independently as saved expiry minus one Jalali month.
+- Do not derive a contract term from the PC's UTC creation timestamp.
+- If there is no effective-from field in the actual workflow, the business registration/issue Jalali date is the explicit fallback date; do not silently use created_at_utc.
+
+The owner's exact request still needs one confirmation: should the one-month value be an editable default or an enforced fixed one-month contract term?
+
+### Payroll and workday
+
+- Month/quarter boundaries use Jalali year/month, not Gregorian calendar quarter or elapsed milliseconds.
+- Workday open/close is based on current Host-local Jalali date.
+- Any backdated treatment/receipt keeps its explicitly selected business date separate from the current Host timestamp.
+
+## 7. PostgreSQL consistency
+
+The DDL implementation should:
+
+- retain jalali_date as canonical ASCII VARCHAR(10) COLLATE C;
+- validate syntax and the 0001–3177 stored year range;
+- implement jalali_date_is_valid as an immutable, version-controlled PostgreSQL function port of the same pinned Borkowski algorithm, or keep calendar validity solely in Host only if direct SQL write paths are technically impossible and that exception is explicitly approved;
+- ensure the migration role and runtime role cannot bypass date checks;
+- add cross-engine golden tests that feed the exact same year/month/day values to Host and PostgreSQL and compare validity, leap status, month length and day arithmetic;
+- version the PostgreSQL calendar function in schema_migrations. Never modify it in place in a way that reinterprets saved dates.
+
+A format-only regex is insufficient to reject invalid dates such as Esfand 30 in a non-leap year. Conversely, a PostgreSQL function copied from a different leap-year algorithm would create a second authority and is not acceptable.
+
+## 8. Required golden-vector and property tests
+
+### Fixed vectors
+
+- known Nowruz conversions over multiple decades;
+- all 12 month lengths across leap and non-leap years;
+- Esfand 29/30 validity and next-day rollover;
+- Gregorian-to-Jalali and Jalali-to-Gregorian round trips;
+- Persian, Arabic-Indic and Latin digits normalize to the same canonical value;
+- invalid integer components, zero values, decimal values and out-of-range years;
+- one-month add/subtract at every target-month boundary;
+- 10-day warning and next-day expiry blocking across year rollover;
+- contract one-month default and warning calculations.
+
+### Property and cross-platform tests
+
+- Every valid date's next day followed by previous day returns the original date.
+- Adding N days then subtracting N days returns the original date within supported bounds.
+- Compare/sort results equal JDN order.
+- Host and PostgreSQL validity/arithmetic outputs match across the entire clinic-supported year range, with dense tests around every leap boundary.
+- Run the same vector suite on every supported Windows Host build.
+- Test the chosen Asia/Tehran timezone across local midnight, Nowruz and daylight/timezone database updates.
+- A UI machine in another timezone cannot change the Host's computed clinic date.
+
+## 9. Calendar engine versus official holidays
+
+Do not embed annual holidays in jalaali-js or infer that a date is non-holiday just because no row exists.
+
+Use a versioned offline dataset with:
+- exact covered Jalali years;
+- source and publication/approval date;
+- dataset version and hash;
+- official holiday flag separate from occasion/description;
+- update/rollback path independent of the Host calendar algorithm.
+
+The currently audited source dictionary covers 1405 only. The application must include verified coverage for the upcoming Jalali year(s) before those years are used in production. A missing year must show “calendar dataset needs update,” not an empty holiday list.
+
+## 10. Decision and implementation gate
+
+Recommended decision:
+
+1. Use jalaali-js@2.0.1 as the single Host proof-of-concept engine.
+2. Keep business dates as canonical Jalali YYYY-MM-DD ASCII.
+3. Implement application-owned addMonths/addYears wrappers with the explicit clamp rule above.
+4. Port the same algorithm into a versioned PostgreSQL immutable validator and test Host/DB equivalence.
+5. Keep official holiday datasets separate and update them annually.
+6. Do not use Intl Persian calendar for business validation/arithmetic or mix results with Borkowski.
+
+Before adding the dependency to production, pass the golden-vector suite against current source tests and known official calendar boundaries, review the package source/license and approve the fixed contract default semantics. This document does not authorize code changes, DDL execution or clinic migration.
