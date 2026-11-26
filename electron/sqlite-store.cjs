@@ -39,7 +39,7 @@ const COLLECTION_DELETE_ORDER = Object.freeze([
   'doctor_payroll_payments', 'inventory_tx', 'patients', 'insurers', 'staff',
   'inventory', 'users', 'expenses', 'options', 'features', 'audit',
 ]);
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 26;
 
 function intOrNull(value) {
   if (value === undefined || value === null || value === '') return null;
@@ -212,6 +212,8 @@ function parseActivityChanges(value) {
     if (!['appointments', 'treatments', 'payments'].includes(key) || !patch || typeof patch !== 'object' || Array.isArray(patch) ||
         !Array.isArray(patch.upsert) || !Array.isArray(patch.deleteIds) ||
         patch.upsert.length > 500 || patch.deleteIds.length > 500 ||
+        (!patch.upsert.length && !patch.deleteIds.length) ||
+        Object.keys(patch).some(field => field !== 'upsert' && field !== 'deleteIds') ||
         (key === 'appointments' && patch.deleteIds.length > 0)) {
       throw new Error('فهرست تغییرات محدود درمان یا پرداخت معتبر نیست.');
     }
@@ -565,6 +567,12 @@ function applySchemaV25(db) {
   ].join(';'));
 }
 
+function applySchemaV26(db) {
+  // Insurance receipt dates live in immutable JSON payloads; index the expression
+  // used by bounded date filters and daily/range summaries.
+  db.exec("CREATE INDEX IF NOT EXISTS idx_insurance_receipts_date ON insurance_receipts(json_extract(payload_json, '$.dateJalali'))");
+}
+
 const MIGRATIONS = Object.freeze([
   { version: 1, up: applySchemaV1 },
   { version: 2, up: applySchemaV2 },
@@ -591,6 +599,7 @@ const MIGRATIONS = Object.freeze([
   { version: 23, up: applySchemaV23 },
   { version: 24, up: applySchemaV24 },
   { version: 25, up: applySchemaV25 },
+  { version: 26, up: applySchemaV26 },
 ]);
 
 function createSchema(db) {
@@ -1299,7 +1308,8 @@ class ClinicSqliteStore {
       " AND COALESCE(json_extract(payload_json, '$.isDeleted'), 0) <> 1"
     ).get(...dates);
     const insurance = this.db.prepare(
-      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total FROM insurance_receipts WHERE " + where
+      "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total " +
+      "FROM insurance_receipts WHERE json_extract(payload_json, '$.dateJalali') IN (" + dates.map(() => '?').join(', ') + ')'
     ).get(...dates);
     const expenses = this.db.prepare(
       "SELECT COALESCE(SUM(CAST(COALESCE(json_extract(payload_json, '$.amount'), 0) AS INTEGER)), 0) AS total FROM expenses WHERE " + where

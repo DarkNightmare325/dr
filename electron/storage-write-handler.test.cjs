@@ -51,6 +51,16 @@ function createFakeStore(initial = {}, options = {}) {
       });
     },
     getReferralInsuranceCapContext() { return { claims: [], treatments: [] }; },
+    getInsuranceClaimAccountingSummary() {
+      const receipts = values.has('insurance_receipts') ? JSON.parse(values.get('insurance_receipts')) : [];
+      const totals = new Map();
+      for (const receipt of receipts) {
+        const next = (totals.get(receipt.claimId) || 0) + receipt.amount;
+        if (!Number.isSafeInteger(next) || next < 0) throw new Error('مجموع وصول بیمه از محدوده عددی امن خارج شده است.');
+        totals.set(receipt.claimId, next);
+      }
+      return { receiptTotalsByClaim: [...totals].map(([claimId, received]) => ({ claimId, received })) };
+    },
     setMany(nextValues) {
       const snapshot = new Map(values);
       try {

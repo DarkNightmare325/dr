@@ -845,17 +845,24 @@ function createClinicStorageSetManyHandler({
         .filter(([, plan]) => Boolean(plan)).map(([id, plan]) => [id, plan])).values()]);
   const nextPlanRows = Object.prototype.hasOwnProperty.call(values, 'installment_plans')
     ? values.installment_plans : oldPlanRows;
-  const patientBalanceDeltas = calculatePatientBalanceDeltas(
-    activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.before) : store.getItem('treatments'),
-    activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.after) : values.treatments ?? store.getItem('treatments'),
-    activityPatchWrite ? JSON.stringify(activityRowChanges.payments.before) : store.getItem('payments'),
-    activityPatchWrite ? JSON.stringify(activityRowChanges.payments.after) : values.payments ?? store.getItem('payments'),
-    changedClaimOldRows,
-    changedClaimNextRows,
-    oldPlanRows,
-    nextPlanRows,
-    session, getCurrentJalaliDateTehran(),
-  );
+  const hasBalanceAffectingChanges =
+    ['treatments', 'payments', 'claims', 'installment_plans'].some(key =>
+      Object.prototype.hasOwnProperty.call(values, key)) ||
+    ['treatments', 'payments'].some(key =>
+      activityRowChanges[key].before.length > 0 || activityRowChanges[key].after.length > 0);
+  const patientBalanceDeltas = hasBalanceAffectingChanges
+    ? calculatePatientBalanceDeltas(
+        activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.before) : store.getItem('treatments'),
+        activityPatchWrite ? JSON.stringify(activityRowChanges.treatments.after) : values.treatments ?? store.getItem('treatments'),
+        activityPatchWrite ? JSON.stringify(activityRowChanges.payments.before) : store.getItem('payments'),
+        activityPatchWrite ? JSON.stringify(activityRowChanges.payments.after) : values.payments ?? store.getItem('payments'),
+        changedClaimOldRows,
+        changedClaimNextRows,
+        oldPlanRows,
+        nextPlanRows,
+        session, getCurrentJalaliDateTehran(),
+      )
+    : new Map();
   if (patientBalanceDeltas.size && !Object.prototype.hasOwnProperty.call(values, 'patients') && !patientPatchWrite) {
     throw new Error('تغییر مانده بدهی باید همراه با سند مالی و پرونده بیمار در یک تراکنش ذخیره شود.');
   }
