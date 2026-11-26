@@ -206,3 +206,51 @@ Recommended decision:
 6. Do not use Intl Persian calendar for business validation/arithmetic or mix results with Borkowski.
 
 Before adding the dependency to production, pass the golden-vector suite against current source tests and known official calendar boundaries, review the package source/license and approve the fixed contract default semantics. This document does not authorize code changes, DDL execution or clinic migration.
+
+
+## 11. Owner clarification and official-calendar alignment addendum — 2026-11-27
+
+This section supersedes any implication in section 9 that the next-year official calendar is not yet published, and adds a stricter owner requirement: DR's visible and business dates must match the current official Iranian Solar Hijri calendar used by the public and administrative institutions. A mathematically consistent library alone is not sufficient evidence of that match.
+
+### 11.1 Separate three independently versioned concerns
+
+1. **Calendar arithmetic engine:** conversion, leap-year/month-length rules, validation, day/month arithmetic. This is bundled locally with the Host; it must work offline and must not require an annual package download.
+2. **Official annual calendar dataset:** year boundaries, official holidays and approved occasions. This is maintained separately from the arithmetic package and updated when the competent Iranian calendar authority publishes a new annual calendar or an amendment.
+3. **Clinic business policy:** working days/hours, clinic-specific closures and appointment availability. These are clinic settings and must never be confused with national official holidays.
+
+### 11.2 Official source and 1406 publication correction
+
+The primary authority to use is the Calendar Center of the Institute of Geophysics, University of Tehran, with occasions/holidays as approved by the Public Culture Council. Secondary reporting dated 2026-11-11/12 states that the final official 1406 calendar has already been published. It reports the 1406 year transition at 23:54:43 Iran time on 2027-03-20 and 1 Farvardin 1406 on 2027-03-21. References reviewed:
+- https://negaheiraniannews.ir/انتشار-نسخه-رسمی-و-نهایی-تقویم-سال-۱۴۰۶-همراه-با-جزئیات-کامل-مناسبت‌ها-و-تعطیلات-رسمی
+- https://www.persianweekly.com/2026/11/11/the-calendar-of-events-of-1406-was-published/
+
+These reports are discovery evidence, not a substitute for archiving and verifying the actual official annual calendar document. Before production, obtain the original 1406 publication from the Calendar Center / University of Tehran or an authenticated official distribution, record its publication metadata and SHA-256, and independently transcribe/reconcile its dates. Do not rely on a commercial calendar site as the source of truth.
+
+### 11.3 Mandatory year-by-year conformance gate
+
+For every supported Jalali year, before shipping its calendar dataset:
+- archive the original official calendar publication and its source URL, publication date, retrieval date and SHA-256;
+- capture official year-start/Nowruz boundary and every Gregorian-to-Jalali day mapping for the complete year;
+- compare the selected arithmetic engine against the official annual calendar for every day, not only a handful of Nowruz examples;
+- compare weekday placement, month boundaries, leap-year/Esfand length, official holiday flags and occasion text;
+- investigate and resolve every mismatch; no silent fallback to Intl, OS locale or a different library is allowed;
+- store a machine-readable conformance report and test vectors in the repository.
+
+If Borkowski/jalaali-js does not match the official published year for any supported date, do not ship that engine as the sole authority for that range. Reassess the engine or use a deliberately designed, versioned official-year boundary data model with fully tested date arithmetic. Never silently patch a single displayed date in the UI.
+
+### 11.4 Annual update and offline operation
+
+- Bundle verified official calendar datasets for the current year and at least the next published year in each signed Host release. At this point, 1405 and 1406 are the immediate required coverage targets; 1406 must not be treated as “not yet published.”
+- Monitor the official publisher for each next annual publication and amendments. Prepare a signed dataset update independently of the main application release when practical; do not require a full app reinstall solely to update holidays.
+- Dataset updates must be authenticated, signed, hash-checked, schema-validated, year-coverage-validated and rollback-capable. Never fetch and trust arbitrary holiday JSON at runtime.
+- If the clinic is offline, all bundled supported-year calendar functions and holidays continue to work. If a future year has no verified dataset, show a clear “official calendar data for this year is not installed/verified” state; do not display an empty holiday list or claim that all dates are ordinary workdays.
+- A calendar dataset update must not rewrite saved patient, appointment, referral, contract, receipt or payroll dates. It may update holiday/occasion metadata only. Any change to arithmetic semantics requires a separately versioned engine/schema migration and an explicit compatibility review.
+- Keep a visible dataset version, covered years, source publication date and verification status in diagnostics/about information for supportability.
+
+### 11.5 Host timezone and public display
+
+The clinic business timezone remains an explicit IANA setting (default Asia/Tehran), not the Windows PC's arbitrary locale/timezone. All clients receive the same canonical clinic date from Host. The UI may localize Persian digits and names, but formatting must not alter the underlying date. The official calendar's date and weekday are the source for public-facing calendar presentation; clinic working-day overrides remain a separate overlay.
+
+### 11.6 Revised implementation gate
+
+The proof of concept must now include a complete official-calendar conformance harness and annual dataset loader/validator before the calendar engine can be accepted. Pinning jalaali-js@2.0.1 is only a candidate experiment, not a final production decision. No production dependency, date schema, PostgreSQL function, live data or SQLite clinic file is changed until the official-year conformance evidence is reviewed.
