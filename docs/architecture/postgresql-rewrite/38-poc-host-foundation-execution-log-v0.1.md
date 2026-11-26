@@ -61,3 +61,65 @@ POC-2 (device enrollment, authentication, session revocation, Host authorization
 ## 7. Safety statement
 
 The only modified ref is the dedicated POC implementation branch and documentation branch. The default branch, current clinic application branch, encrypted SQLite v26 files, clinic records, installed software and installer were not modified. No production migration or cutover was run.
+
+
+## 8. Windows local execution update — 2026-11-27
+
+The following results were supplied from the owner's isolated local POC worktree on Windows PowerShell. These results supersede the earlier "PostgreSQL execution is NOT VERIFIED" status above for the checks explicitly listed here.
+
+### 8.1 Environment observed
+
+- Node.js: `v26.13.1`
+- npm: `11.20.0`
+- Docker client/server: `29.7.2`
+- Docker Compose: `5.4.0`
+- PostgreSQL image: `postgres:18.7`
+- PostgreSQL server reported: `18.7 (Debian 18.7-1.pgdg13+5)`
+- Container: `dr-host-poc-postgres18`; observed state: `running / healthy`
+- PostgreSQL port is published only as `127.0.0.1:5432`.
+- Persistent Docker named volume: `dr-host-poc-pg18-data`, mounted at `/var/lib/postgresql` for the PostgreSQL 18 image layout.
+
+### 8.2 Verified commands and results
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm install --ignore-scripts --no-audit --no-fund` | PASS | 14 packages added |
+| `npm run check` | PASS | All listed Node source files passed `node --check` |
+| `npm test` after syntax correction | PASS | 21 tests: 20 passed, 0 failed, 1 expected PostgreSQL integration skip |
+| `npm ci --ignore-scripts --no-audit --no-fund` | PASS | 14 packages installed from the local lockfile |
+| `npm run provision:poc` on `dr_host_poc` | PASS | Separate migrator/runtime roles and `dr_meta` schema prepared |
+| `npm run migrate` on `dr_host_poc` | PASS | Applied `0001_host_foundation.sql` |
+| `npm run provision:poc` on `dr_host_integration_poc` | PASS | Separate migrator/runtime roles prepared for the fresh integration DB |
+| `npm run test:postgres` on `dr_host_integration_poc` | PASS | 1 integration test passed, 0 failed, 0 skipped |
+
+The PostgreSQL integration test exercised:
+- migration application and repeat-run behavior;
+- empty initial domain tables;
+- last-active-Manager guard, including two competing transactions;
+- permission grant foreign keys;
+- append-only audit enforcement;
+- idempotency uniqueness;
+- concurrent business-number allocation;
+- failed migration rollback and absence of its partial table/history row;
+- runtime-role connection/readiness and denial of DDL and business-table reads.
+
+### 8.3 Corrections discovered by real execution
+
+1. Commit `c87ce6dfe39b5b57ef9cb4991adad63dfd8f8b32` repaired invalid escaping in `host/test/provision.test.mjs`. The rerun changed the unit suite from 17 pass / 1 fail / 1 skip to 20 pass / 0 fail / 1 skip.
+2. The first real migration attempt exposed a redundant `CREATE SCHEMA IF NOT EXISTS dr` inside migration 0001. The schema had already been created and assigned to the migrator during provisioning; the redundant statement required database CREATE permission that the migrator intentionally did not have. Commit `8d7f6f4fe730047726ebcd0b36f7300d034c91e6` removed that statement. The migration then applied successfully without granting the migrator unnecessary database CREATE privilege.
+3. The first integration attempt correctly failed because it was run against `dr_host_poc`, where migration 0001 had already been applied. A separate empty database `dr_host_integration_poc` was provisioned and used for the successful integration run. The original POC database was not dropped or reset.
+
+### 8.4 Lockfile and local-only secrets
+
+- A local `host/package-lock.json` was generated (5,872 bytes) and `npm ci` succeeded against it.
+- The lockfile has not yet been committed to the implementation branch and must be reviewed/committed before dependency reproducibility is marked complete.
+- Local `.env`, administrator password and generated migrator/runtime passwords remain local and must never be committed or pasted into issue logs.
+- The successful commands used disposable synthetic databases only. No clinic SQLite database, clinic data, production installer or production branch was accessed.
+
+### 8.5 Updated POC gate status
+
+**Verified for the current disposable environment:** Node/npm dependency installation, syntax checks, the 20-test unit suite, PostgreSQL 18.7 provisioning, migration 0001, and the real PostgreSQL integration test.
+
+**Still not verified:** committed lockfile, clean-machine PostgreSQL installation, Windows service supervision/restart after logout, HTTPS, LAN listener, device enrollment/revocation, user login/session lifecycle, typed business API, Electron Client integration, backup/restore, three-profile installation and live SQLite migration.
+
+POC-1 database/Host foundation behavior has meaningful local execution evidence, but the complete POC-1 Windows lifecycle and installer gate remains open. POC-2 has not started. The Host must remain loopback-only until its HTTPS, device trust and authorization gates pass.
