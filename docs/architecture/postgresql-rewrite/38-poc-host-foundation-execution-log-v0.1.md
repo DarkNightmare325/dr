@@ -123,3 +123,42 @@ The PostgreSQL integration test exercised:
 **Still not verified:** committed lockfile, clean-machine PostgreSQL installation, Windows service supervision/restart after logout, HTTPS, LAN listener, device enrollment/revocation, user login/session lifecycle, typed business API, Electron Client integration, backup/restore, three-profile installation and live SQLite migration.
 
 POC-1 database/Host foundation behavior has meaningful local execution evidence, but the complete POC-1 Windows lifecycle and installer gate remains open. POC-2 has not started. The Host must remain loopback-only until its HTTPS, device trust and authorization gates pass.
+
+
+## 9. POC-2 identity primitives — Windows local execution update 2026-11-27
+
+The implementation branch adds an initial identity-storage and enrollment increment. The owner ran the updated checks from the local Windows worktree.
+
+### 9.1 Added artifacts
+
+- `host/src/security/identity-crypto.mjs`: opaque 256-bit token creation, SHA-256 token hashing, scrypt password hash/verification with fixed versioned parameters, Ed25519 device key generation/fingerprint and challenge signing/verification.
+- `host/src/security/identity-store.mjs`: Manager-approved short-lived device enrollment challenge issue/consume, Ed25519 proof verification, device record creation, device-bound session creation/authentication, auth-version invalidation and Manager-driven device/session revocation.
+- `host/migrations/0002_device_enrollment_and_sessions.sql`: challenge, enrolled-device and user-session tables with constraints and indexes.
+- Unit tests for crypto primitives and input guards.
+- Expanded PostgreSQL integration test for the second migration and identity lifecycle.
+
+### 9.2 Latest local verification
+
+- `npm run check`: PASS.
+- `npm test`: 32 tests; 31 passed, 0 failed, 1 PostgreSQL integration test skipped as expected in the unit-only invocation.
+- `npm run test:postgres` against the existing disposable `dr_host_poc` database: 1 integration test passed, 0 failed, 0 skipped.
+- The integration run applied migration `0002_device_enrollment_and_sessions.sql` to the disposable POC database and confirmed a repeat migration is a no-op.
+- Enrollment checks: an active Manager may issue the challenge; a non-Manager is rejected; a wrong Ed25519 signer is rejected; the correct proof enrolls the device; replaying the consumed challenge is rejected.
+- Session checks: only the token digest is persisted; a session is bound to its device; a mismatched device fails authentication; incrementing the user's `auth_version` invalidates an earlier session; revoking a device revokes its sessions and prevents new session creation for that device.
+- The original PostgreSQL foundation integration assertions continue to pass: manager guard under concurrency, append-only audit, idempotency uniqueness, concurrent counter allocation, migration rollback and runtime least privilege.
+
+### 9.3 Important implementation boundary
+
+This increment is **not yet a complete login/authentication or LAN security system**:
+- There is not yet an HTTP login, enrollment or revocation API route.
+- Password verification is implemented as a primitive but is not yet wired into an end-to-end credential login flow.
+- The device private-key storage adapter using Windows DPAPI / protected OS storage is not implemented. The key-generation helper returns PEM material for POC tests only; do not persist it in plaintext or use it in a production Client.
+- There is no TLS/mTLS listener, Host-certificate provisioning, request-level device proof middleware, centralized login throttling/lockout, refresh-token rotation, or Electron Client integration.
+- The current Host listener remains loopback-only. Do not enable LAN binding by configuration change alone.
+
+### 9.4 Current phase status
+
+- **POC-1 database/schema and local Node foundation:** verified for the exercised disposable environment, except clean-machine Windows service installation/supervision, installer lifecycle and backup/restore.
+- **POC-2 identity primitives and persistence:** initial slice implemented and verified by the local unit/integration commands above.
+- **POC-2 end-to-end security boundary:** still in progress; API, protected private-key storage, TLS/device proof middleware, credential login, throttling, session lifecycle integration and negative network tests remain.
+- **Three deployment profiles:** requirements captured in document 39; none of the final installers/profiles is yet verified.
