@@ -84,7 +84,20 @@ The following child structures must be traversed individually. A parent payload 
 
 ## 4. Important legacy relationship resolution
 
-### 4.1 Patient identity and file numbers
+### 4.1 Business-number high-water marks — critical migration gate
+
+The audited source does not have one durable counter table for patient file numbers, receipts and installment plans:
+
+- Patient creation currently asks SQLite for `MAX(patients.file_number) + 1` (or the equivalent maximum from the loaded list). The source has no separate patient-number high-water counter.
+- Receipt creation asks SQLite for `MAX(payments.receipt_number)` with a baseline of 5000, then compares it with `lastReceiptNumber`, which is only a process-local variable initialized to 5000. That process-local value is not a durable counter.
+- Installment plan creation compares against the maximum planNumber in the loaded plans and `lastInstallmentPlanNumber`, a process-local variable initialized to 200. There is no dedicated durable plan-number counter in the SQLite schema.
+- `collection_counters` stores record counts for collections such as audit and inventory_tx; it is not a business-number sequence table.
+
+Consequently, deleted highest-number records or numbers reserved only in a previous running process may not be represented by the current maximum stored row. Do not seed the new business_number_counters from a simple `MAX + 1` and claim that number reuse is impossible.
+
+Migration must calculate a candidate high-water mark from all surviving patient/receipt/plan rows and inspect available audit/backup evidence for prior issued/deleted numbers. Free-text audit parsing is supporting evidence only, never authoritative by itself. If the highest ever issued/reserved value cannot be proven, create a blocking `sequence_high_water_unknown` migration issue and obtain an explicit Manager/owner-approved starting number for that sequence. Record the evidence and approval in migration_approvals. The target Host then owns a durable counter that advances atomically with each insert and never decreases/recycles on delete, archive, void or correction.
+
+### 4.2 Patient identity and file numbers
 
 - Preserve the legacy patient UUID as patients.id when valid and unique.
 - fileNumber remains a unique human business identifier; it is not a target FK.
@@ -94,7 +107,7 @@ The following child structures must be traversed individually. A parent payload 
 - Patient NID is normalized to ASCII digits and unique when present. Invalid or duplicate values must be reported; do not redact, erase or silently choose a winner.
 - D-015 overrides the legacy print helper maskIranianNationalId: do not migrate a special patient-NID redaction/reveal permission. Where the authorized patient/document projection includes NID, return the ordinary profile value. Employee HR NID remains a separate restricted data class.
 
-### 4.2 Treatment and insurer-claim split
+### 4.3 Treatment and insurer-claim split
 
 - serviceRole=performed is the performed clinical event source.
 - serviceRole=insurance_claim is the insurer billing-only child source; use parentTreatmentId to resolve its parent.
@@ -103,7 +116,7 @@ The following child structures must be traversed individually. A parent payload 
 - Do not infer Mode D from patientShare=0, a name, or a claim status. Preserve the explicit isInsuranceOnly value; missing/contradictory mode is an issue.
 - Preserve isHiddenFromReception separately from Mode D. Reception filtering is enforced after migration by Host query contracts, not by deleting rows.
 
-### 4.3 Referrals
+### 4.4 Referrals
 
 The source has both Patient.referralLetters[] and a separate patient_referrals table introduced in SQLite schema v18.
 
@@ -113,7 +126,7 @@ The source has both Patient.referralLetters[] and a separate patient_referrals t
 - Same UUID with conflicting values, or plausible duplicate records without reliable identity, block cutover for owner review.
 - Evidence flags are migrated to the corresponding evidence records without manufacturing missing attachment files.
 
-### 4.4 Payments and installment links
+### 4.5 Payments and installment links
 
 - Preserve receipt number and UUID independently.
 - Resolve installmentPlanId and installmentId to target plan/schedule UUIDs; never use array index as a durable FK.
@@ -122,7 +135,7 @@ The source has both Patient.referralLetters[] and a separate patient_referrals t
 - Ordinary receipt overpayment stays patient credit. A full-discount zero receipt has zero net/cash/card collection and cannot produce credit.
 - Build allocations and patient ledger rows from source facts only; do not replay the same receipt both from payments and an embedded plan array.
 
-### 4.5 Insurance catalogue and claim links
+### 4.6 Insurance catalogue and claim links
 
 - The old insurer row's contract number and validity become one historical/current contract row linked to that insurer; missing contract values stay null where allowed, not fabricated.
 - Tariff version keys are strings in the legacy source. Preserve the exact label and assign a stable ordering value deterministically only when a source ordering is present; otherwise use an explicit reviewed ordering rule and retain label as the tie-breaker.
@@ -131,7 +144,7 @@ The source has both Patient.referralLetters[] and a separate patient_referrals t
 - Keep legacy static tariff share fields as history. Do not use them to recalculate saved treatment calculations.
 - Insurance receipt copied names are not new patient/doctor/insurer rows; resolve source FKs and keep an immutable external receipt snapshot only where legally/operationally required.
 
-### 4.6 Staff and commission
+### 4.7 Staff and commission
 
 - A staff record does not imply a user login. Create user_accounts only for actual source users.
 - Staff.nationalId remains HR data and is not affected by patient NID's ordinary-profile decision.
@@ -140,7 +153,7 @@ The source has both Patient.referralLetters[] and a separate patient_referrals t
 - Bank information is migrated to restricted staff_payment_details and must not leak into a directory projection.
 - StaffAdvance exists as a TypeScript interface but is not in the audited 20-collection registry; do not create or import imaginary advance rows. If the actual SQLite file contains a separate unregistered table/key, report it and add a source-traced revision.
 
-### 4.7 Inventory opening reconciliation
+### 4.8 Inventory opening reconciliation
 
 The source inventory item holds a current quantity while inventory_tx records movements. The source may have items whose initial quantity was entered without a corresponding opening movement.
 
@@ -256,6 +269,8 @@ A reconciliation report must show source value, target value, delta and resoluti
 A successful data-copy is not sufficient for cutover. The application/Host, permission grants, device trust, backup/restore and UI command path must also pass acceptance.
 
 ## 10. Blocking questions that engineering must not guess
+
+- Can the highest-ever issued patient file, receipt and installment-plan numbers be proven despite deletions/process-local counters? If not, obtain an approved target starting high-water mark for each sequence.
 
 These items should be surfaced in the final migration report and resolved before DDL/cutover when present in actual data:
 
