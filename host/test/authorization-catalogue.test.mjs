@@ -147,3 +147,25 @@ test('dashboard aggregate widgets are individually registered with canonical ope
     'dashboard.inventory_summary.view',
   ]) assert.equal(queries.get(id)?.permissionId, id);
 });
+
+test('insurance contract and tariff operation families are individually registered', () => {
+  const commands=createCoreCommandRegistry();
+  for(const id of [
+    'insurance.contract.create','insurance.contract.edit','insurance.contract.activate','insurance.contract.deactivate',
+    'insurance.tariff_version.create','insurance.tariff_line.create','insurance.tariff_line.edit',
+    'insurance.tariff_version.activate','insurance.tariff_version.deactivate',
+  ]) assert.equal(commands.get(id)?.permissionId,id);
+  const queries=createCoreQueryRegistry();
+  assert.equal(queries.get('insurance.tariff.view')?.permissionId,'insurance.tariff.view');
+});
+
+test('insurance contract terms are append-only and tariff edit SQL privileges are column-limited', async()=>{
+  const migrationUrl=new URL('../migrations/0064_insurance_contract_and_tariff_edit_privileges.sql',import.meta.url);
+  const migration=await readFile(migrationUrl,'utf8');
+  assert.match(migration,/CREATE TRIGGER insurance_contract_term_versions_append_only/);
+  assert.match(migration,/GRANT UPDATE \([\s\S]*contract_number[\s\S]*status[\s\S]*updated_at_utc/);
+  assert.match(migration,/GRANT UPDATE \([\s\S]*tariff_type[\s\S]*service_code[\s\S]*line_metadata[\s\S]*updated_at_utc/);
+  assert.match(migration,/CREATE TRIGGER tariff_lines_edit_only_unused_draft/);
+  assert.match(migration,/FROM dr\.treatment_events WHERE tariff_line_id = OLD\.id/);
+  assert.match(migration,/FOR UPDATE/);
+});

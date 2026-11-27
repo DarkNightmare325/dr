@@ -117,3 +117,15 @@ The Host now has an executable first slice for independent per-account resource 
 - Dashboard appointment counts filter raw appointment rows by the actor's explicit doctor or patient scope before aggregation. Supplying a doctor filter requires that exact doctor scope.
 - Dashboard treatment counts apply the row predicate before aggregation; all non-Manager output excludes Mode D and `hidden_from_reception` rows pending final product policy. Manager can view the full aggregate.
 - Inventory dashboard summary is a count-only projection. It cannot be used to infer individual item quantities or movement details.
+
+
+## Insurance contract and tariff protection (2026-11-28)
+
+- Contract edit locks the contract row, evaluates the exact insurer scope in the same SELECT, compares the client-supplied expected `updated_at_utc`, and appends a complete contract terms snapshot. Stale edits are rejected; prior snapshots cannot be updated or deleted.
+- Contract status changes are versioned. Deactivation is blocked while a linked tariff version remains active. Activation is blocked when the insurer is inactive.
+- The insurer directory query is intentionally limited to insurer/contract fields. Tariff prices and shares are returned only by the separately authorized, insurer-scoped `insurance.tariff.view` query.
+- Tariff-line update locks the line and parent version and rejects non-draft versions and any line referenced by a treatment. The migration adds a database trigger that repeats these invariants while locking the parent tariff-version row; treatment creation already takes shared locks on the insurer, version and line.
+- Tariff create/edit/deactivate operations are independently registered and apply insurer scope inside target-row SQL. Historical treatment snapshots remain unchanged.
+- Claim workflows and insurer receipt reconciliation remain separate unimplemented operation families; no claim or receivable state is inferred from tariff management.
+
+- Tariff state lock order is contract (shared) → insurer (shared) → tariff version (exclusive) for activation. Contract state changes take an exclusive contract lock and inspect active linked versions; treatment creation takes shared locks on insurer/version/line. The database draft-line trigger takes an exclusive version lock before checking treatment usage, so activation, line edit and treatment snapshot creation serialize instead of observing stale catalogue state.

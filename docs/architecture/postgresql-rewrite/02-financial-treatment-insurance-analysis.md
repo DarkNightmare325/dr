@@ -252,3 +252,10 @@ Current `Staff` also includes legacy single commission rate and nested payroll a
 - Ledger posting and audit event requirements for every mutation.
 
 **Next analysis step:** trace the actual calculation and mutation functions (not just TypeScript interfaces) and present the current equations/workflows to the owner. No final checklist items should be marked complete until those rules are confirmed.
+
+
+## Host implementation status — contract and tariff administration (2026-11-28)
+
+The current Host branch now implements initial contract terms versioning, optimistic-version contract edits, contract activation/deactivation, dedicated insurer-scoped tariff view, draft-only unused tariff-line edits and tariff-version deactivation. Term versions are append-only; historical treatments retain the tariff snapshots captured when they were created. A database trigger independently blocks tariff-line updates once a version is active or a treatment references the line.
+
+This is not claim workflow completion. Claim creation/worklists, batch submission, evidence state, review decisions (including transfer-to-patient/discount/receivable), insurer receipt allocations and insurer receivable projection/ledger are still separate work. They must be implemented from the clinic's approved current workflow; they must not duplicate the existing insurer-settlement financial ledger.

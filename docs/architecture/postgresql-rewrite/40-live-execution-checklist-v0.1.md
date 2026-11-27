@@ -285,3 +285,11 @@ Payroll period safety: migration 0062 adds the missing canonical `payroll.period
 - Appointment and treatment aggregates apply per-row patient/doctor scope in SQL before counting; appointment counts exclude archived rows. Ordinary-user treatment counts exclude Mode D and hidden-from-reception rows until the wider clinical policy is resolved.
 - Inventory summary returns only aggregate counts from the balance projection, never movement detail.
 - Focused unit tests were authored/updated; no tests, checks or migrations were run. No checklist item was closed.
+
+
+2026-11-28 — Insurance contract and tariff administration:
+- Contracts now create an initial immutable terms snapshot and versioned edits guarded by expected `updated_at_utc` and a required reason. Activation/deactivation append a new terms snapshot; contract deactivation is blocked while its linked active tariff version remains active.
+- Contract and tariff mutations apply insurer scope in their target-row queries. Tariff view is a dedicated `insurance.tariff.view` Query; insurer directory no longer exposes tariff prices/share fields.
+- Draft tariff-line edit rejects lines already used by treatment. Migration 0064 gives only column-scoped UPDATE privileges and a PostgreSQL trigger independently rejects edits of non-draft or already-used lines. Treatment tariff selection already holds shared locks on insurer/version/line, serializing with this guard.
+- Tariff version deactivation is separate; activation requires an active insurer and (when linked) active contract.
+- Focused tests and migration assertions were authored/updated. No tests, syntax checks or migrations were executed. Claims, claim batches, claim decisions/evidence and insurance receipt allocation remain open. No checklist item was closed; totals remain 23 complete, 11 in progress, 26 not started.

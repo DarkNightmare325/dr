@@ -5,6 +5,7 @@ import { registerPatientMedicalHistoryQuery } from './patient-medical-history.mj
 import { registerPatientDentalChartQuery } from './patient-dental-chart.mjs';
 import { registerTreatmentPatientHistoryQuery } from './treatment-patient-history.mjs';
 import { registerInsuranceDirectoryQuery, registerPatientInsuranceReferralQuery } from './insurance-catalog.mjs';
+import { registerInsuranceTariffQuery } from './insurance-tariff.mjs';
 import { registerPatientFinanceQuery, registerInsurerReceivablesQuery } from './patient-finance.mjs';
 import { registerClinicServiceDirectoryQuery } from './clinic-service-catalogue.mjs';
 import { registerCalendarEventsQuery } from './calendar-events.mjs';
@@ -123,6 +124,7 @@ export function createCoreQueryRegistry() {
   registerPatientDentalChartQuery(registry);
   registerTreatmentPatientHistoryQuery(registry);
   registerInsuranceDirectoryQuery(registry);
+  registerInsuranceTariffQuery(registry);
   registerPatientInsuranceReferralQuery(registry);
   registerPatientFinanceQuery(registry);
   registerInsurerReceivablesQuery(registry);

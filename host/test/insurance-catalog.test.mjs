@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerInsuranceCatalogCommands } from '../src/commands/insurance-catalog.mjs';
 import { registerInsuranceDirectoryQuery, registerPatientInsuranceReferralQuery } from '../src/queries/insurance-catalog.mjs';
+import { registerInsuranceTariffQuery } from '../src/queries/insurance-tariff.mjs';
 
 const insurerId = '123e4567-e89b-12d3-a456-426614174000';
 const actorId = '223e4567-e89b-12d3-a456-426614174000';
@@ -9,7 +10,7 @@ const versionId = '323e4567-e89b-12d3-a456-426614174000';
 
 test('insurance catalog registers exact independent permissions', async () => {
   const registry = registerInsuranceCatalogCommands(new Map());
-  for (const id of ['insurance.insurer.create', 'insurance.contract.create', 'insurance.tariff_version.create', 'insurance.tariff_line.create', 'insurance.tariff_version.activate']) {
+  for (const id of ['insurance.insurer.create','insurance.contract.create','insurance.contract.edit','insurance.contract.activate','insurance.contract.deactivate','insurance.tariff_version.create','insurance.tariff_line.create','insurance.tariff_line.edit','insurance.tariff_version.activate','insurance.tariff_version.deactivate']) {
     assert.equal(registry.get(id).permissionId, id);
     assert.equal(await registry.get(id).assertScope({ actor: { isManager: false } }), true);
   }
@@ -36,7 +37,7 @@ test('tariff line accepts only integer Rial amounts and draft versions', async (
   const result = await registry.get('insurance.tariff_line.create').operation({
     actor: { userId: actorId, isManager: true },
     payload: { tariffVersionId: versionId, tariffType: 'عمومی', serviceCode: 'S-01', serviceName: 'ترمیم', freePriceRial: '1000000', insurerSharePercent: '70', patientSharePercent: '30' },
-    client: { query: async (_sql, values) => { params = values; return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000' }] }; } },
+    client: { query: async (_sql, values) => { params = values; return { rowCount: 1, rows: [{ id: '423e4567-e89b-12d3-a456-426614174000', insurer_id: insurerId, status: 'draft' }] }; } },
   });
   assert.equal(params[5], '1000000');
   assert.equal(result.tariffVersionId, versionId);
@@ -46,28 +47,38 @@ test('tariff line accepts only integer Rial amounts and draft versions', async (
   }), (e) => e.code === 'INVALID_FREE_PRICE');
 });
 
-test('tariff activation rejects empty versions and replaces active version transactionally', async () => {
+test('tariff activation rejects empty versions after locking active insurer and contract state', async () => {
   const registry = registerInsuranceCatalogCommands(new Map());
-  let calls = 0;
+  const calls=[];
   await assert.rejects(() => registry.get('insurance.tariff_version.activate').operation({
     actor: { userId: actorId, isManager: true }, payload: { tariffVersionId: versionId },
-    client: { query: async (sql) => { calls++; if (sql.includes('SELECT id, insurer_id')) return { rowCount: 1, rows: [{ id: versionId, insurer_id: insurerId }] }; return { rowCount: 1, rows: [{ line_count: 0 }] }; } },
+    client: { query: async (sql,params) => {
+      calls.push({sql:String(sql),params});
+      if(String(sql).includes('SELECT v.insurer_id::text'))return{rowCount:1,rows:[{insurer_id:insurerId,contract_id:null}]};
+      if(String(sql).includes('FROM dr.insurers WHERE'))return{rowCount:1,rows:[{id:insurerId}]};
+      if(String(sql).includes('FROM dr.tariff_versions WHERE'))return{rowCount:1,rows:[{id:versionId,insurer_id:insurerId}]};
+      return{rowCount:1,rows:[{line_count:0}]};
+    }},
   }), (e) => e.code === 'EMPTY_TARIFF_VERSION');
-  assert.equal(calls, 2);
+  assert.equal(calls.length,4);
+  assert.ok(calls[1].sql.endsWith('FOR SHARE'));
+  assert.ok(calls[2].sql.endsWith('FOR UPDATE'));
 });
 
-test('insurance directory query returns structured insurer, contract, tariff and Rial fields', async () => {
+test('insurance directory query returns only insurer and contract fields, not tariff details', async () => {
   const query = registerInsuranceDirectoryQuery(new Map()).get('insurance.directory.view');
-  let params;
+  let params,sql;
   const result = await query.query({
-    client: { query: async (_sql, values) => { params = values; return { rows: [{
-      insurer_id: insurerId, name: 'بیمه نمونه', status: 'active', contract_id: null, tariff_version_id: null, tariff_line_id: null,
+    client: { query: async (statement, values) => { sql=String(statement);params = values; return { rows: [{
+      insurer_id: insurerId,name: 'بیمه نمونه',status: 'active',contract_id: null,
     }] }; } },
     criteria: { includeInactive: false }, actor: { userId: actorId, isManager: true },
   });
   assert.deepEqual(params, [null, false, true, actorId]);
   assert.equal(result.items[0].name, 'بیمه نمونه');
   assert.equal(result.items[0].contract, null);
+  assert.equal(Object.hasOwn(result.items[0],'tariffVersion'),false);
+  assert.equal(sql.includes('dr.tariff_lines'),false);
 });
 
 test('patient referral insert binds patient, insurer, contract, referral, policy and dates in the correct order', async () => {
@@ -121,4 +132,154 @@ test('referral status updates append an audit event and block terminal reactivat
     actor: { userId: actorId, isManager: true }, payload: { referralId: versionId, status: 'active', reason: 'بازگشت' },
     client: { query: async () => ({ rowCount: 1, rows: [{ id: versionId, status: 'cancelled', patient_id: insurerId, insurer_id: insurerId }] }) },
   }), (e) => e.code === 'REFERRAL_STATUS_TERMINAL');
+});
+
+test('contract creation writes an initial append-only terms version',async()=>{
+ const calls=[];
+ const result=await registerInsuranceCatalogCommands(new Map()).get('insurance.contract.create').operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{insurerId,contractNumber:'C-1405',effectiveFromJalali:'1405-01-01',expiryDateJalali:'1405-12-29',notes:'قرارداد پایه'},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).startsWith('INSERT INTO dr.insurance_contracts'))return{rowCount:1,rows:[{id:versionId}]};
+   if(String(sql).includes('MAX(version_number)'))return{rowCount:1,rows:[{version_number:1}]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.termsVersion,1);
+ const snapshot=calls.find(x=>x.sql.includes('INSERT INTO dr.insurance_contract_term_versions'));
+ assert.equal(JSON.parse(snapshot.params[5]).contractNumber,'C-1405');
+ assert.equal(snapshot.params[7],'ایجاد قرارداد');
+});
+
+test('contract edit uses optimistic concurrency and appends the new terms snapshot',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.contract.edit');
+ const expected='2026-11-28 01:00:00+00';const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{contractId:versionId,expectedUpdatedAt:expected,contractNumber:'C-2',
+   effectiveFromJalali:'1405-02-01',expiryDateJalali:'1405-12-29',notes:'تمدید',reason:'اصلاح شرایط قرارداد'},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.insurance_contracts c'))return{rowCount:1,rows:[{
+    id:versionId,insurer_id:insurerId,contract_number:'C-1',effective_from_jalali:'1405-01-01',
+    expiry_date_jalali:'1405-12-29',notes:'قبلی',status:'active',updated_at_utc:expected,
+   }]};
+   if(String(sql).startsWith('UPDATE dr.insurance_contracts'))return{rowCount:1,rows:[{
+    id:versionId,insurer_id:insurerId,contract_number:'C-2',effective_from_jalali:'1405-02-01',
+    expiry_date_jalali:'1405-12-29',notes:'تمدید',status:'active',
+   }]};
+   if(String(sql).includes('MAX(version_number)'))return{rowCount:1,rows:[{version_number:2}]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.termsVersion,2);
+ assert.ok(calls.some(x=>x.sql.startsWith('UPDATE dr.insurance_contracts')));
+ assert.ok(calls.some(x=>x.sql.includes('INSERT INTO dr.insurance_contract_term_versions')));
+ await assert.rejects(command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{contractId:versionId,expectedUpdatedAt:'stale',contractNumber:'C-3',
+   effectiveFromJalali:'1405-02-01',expiryDateJalali:'1405-12-29',notes:'تمدید',reason:'تغییر'},
+  client:{query:async()=>({rowCount:1,rows:[{id:versionId,insurer_id:insurerId,contract_number:'C-2',
+   effective_from_jalali:'1405-02-01',expiry_date_jalali:'1405-12-29',notes:'تمدید',
+   status:'active',updated_at_utc:expected}]})},
+ }),{code:'INSURANCE_CONTRACT_VERSION_CONFLICT',status:409});
+});
+
+test('contract deactivation is blocked while a linked tariff version remains active',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.contract.deactivate');
+ const calls=[];
+ await assert.rejects(command.operation({
+  actor:{userId:actorId,isManager:true},payload:{contractId:versionId,reason:'پایان قرارداد'},
+  client:{query:async(sql)=>{calls.push(String(sql));
+   if(String(sql).includes('FROM dr.insurance_contracts c'))return{rowCount:1,rows:[{
+    id:versionId,insurer_id:insurerId,contract_number:'C-1',effective_from_jalali:'1405-01-01',
+    expiry_date_jalali:'1405-12-29',notes:null,status:'active',insurer_status:'active',
+   }]};
+   return{rowCount:1,rows:[{id:versionId}]};
+  }},
+ }),{code:'ACTIVE_TARIFF_VERSION_REQUIRES_DEACTIVATION',status:409});
+ assert.equal(calls.some(s=>s.includes('UPDATE dr.insurance_contracts SET status')),false);
+});
+
+test('tariff line edit permits only unused draft tariff rows',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.tariff_line.edit');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{tariffLineId:versionId,tariffType:'عمومی',serviceCode:'S-02',serviceName:'جرم‌گیری',
+   freePriceRial:'1000000',insurerSharePercent:'70',patientSharePercent:'30',reason:'اصلاح کد خدمت'},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.tariff_lines l'))return{rowCount:1,rows:[{
+    id:versionId,tariff_version_id:actorId,insurer_id:insurerId,version_status:'draft',
+   }]};
+   if(String(sql).includes('FROM dr.treatment_events'))return{rowCount:0,rows:[]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.status,'updated');
+ assert.ok(calls.some(x=>x.sql.startsWith('UPDATE dr.tariff_lines')));
+ await assert.rejects(command.operation({
+  actor:{userId:actorId,isManager:true},
+  payload:{tariffLineId:versionId,tariffType:'x',serviceCode:'x',serviceName:'x',freePriceRial:'1',reason:'اصلاح'},
+  client:{query:async(sql)=>String(sql).includes('FROM dr.tariff_lines l')
+   ?{rowCount:1,rows:[{id:versionId,tariff_version_id:actorId,insurer_id:insurerId,version_status:'draft'}]}
+   :{rowCount:1,rows:[{id:versionId}]}},
+ }),{code:'TARIFF_LINE_ALREADY_USED',status:409});
+});
+
+test('tariff version deactivate changes only the selected active version',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.tariff_version.deactivate');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},payload:{tariffVersionId:versionId,reason:'اتمام اعتبار تعرفه'},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.tariff_versions'))return{rowCount:1,rows:[{id:versionId,insurer_id:insurerId,status:'active'}]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.status,'inactive');
+ assert.ok(calls.some(x=>x.sql.includes("status='inactive'")));
+});
+
+test('tariff view has independent insurer scope and returns Rial snapshots',async()=>{
+ const entry=registerInsuranceTariffQuery(new Map()).get('insurance.tariff.view');
+ assert.equal(entry.permissionId,'insurance.tariff.view');
+ assert.equal(await entry.assertScope({actor:{isManager:true},criteria:{insurerId}}),true);
+ assert.equal(await entry.assertScope({client:{query:async()=>({rows:[{allowed:false}]})},
+  actor:{userId:actorId,isManager:false},criteria:{insurerId}}),false);
+ let sql,params;
+ const result=await entry.query({
+  client:{query:async(statement,values)=>{sql=String(statement);params=values;return{rows:[{
+   insurer_id:insurerId,insurer_name:'بیمه نمونه',contract_id:actorId,contract_number:'C-1',
+   tariff_version_id:versionId,version_label:'1405',version_order:2,version_status:'active',
+   effective_from_jalali:'1405-01-01',effective_to_jalali:null,
+   tariff_line_id:'423e4567-e89b-12d3-a456-426614174000',tariff_type:'عمومی',
+   service_code:'S-01',service_name:'ترمیم',free_price_rial:'1000000',
+   contract_price_rial:'900000',insurer_share_rial:'630000',insurer_share_percent:'70.00',
+   patient_share_rial:'270000',patient_share_percent:'30.00',line_metadata:null,
+  }]};}},
+  actor:{userId:actorId,isManager:false},criteria:{insurerId},page:{cursor:null,limit:20},
+ });
+ assert.match(sql,/user_insurer_scope_grants/);
+ assert.deepEqual(params.slice(0,5),[insurerId,null,null,false,actorId]);
+ assert.equal(result.items[0].tariffLine.insurerShareRial,'630000');
+});
+
+test('contract activation is insurer-scoped and appends a versioned status snapshot',async()=>{
+ const command=registerInsuranceCatalogCommands(new Map()).get('insurance.contract.activate');
+ const calls=[];
+ const result=await command.operation({
+  actor:{userId:actorId,isManager:true},payload:{contractId:versionId,reason:'شروع قرارداد تمدیدشده'},
+  client:{query:async(sql,params)=>{calls.push({sql:String(sql),params});
+   if(String(sql).includes('FROM dr.insurance_contracts c'))return{rowCount:1,rows:[{
+    id:versionId,insurer_id:insurerId,contract_number:'C-1',effective_from_jalali:'1405-01-01',
+    expiry_date_jalali:'1405-12-29',notes:null,status:'inactive',insurer_status:'active',
+   }]};
+   if(String(sql).includes('MAX(version_number)'))return{rowCount:1,rows:[{version_number:3}]};
+   return{rowCount:1,rows:[]};
+  }},
+ });
+ assert.equal(result.previousStatus,'inactive');
+ assert.equal(result.status,'active');
+ assert.equal(result.termsVersion,3);
+ assert.ok(calls.some(x=>x.sql.includes('INSERT INTO dr.insurance_contract_term_versions')));
 });
