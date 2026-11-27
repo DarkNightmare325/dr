@@ -85,3 +85,11 @@ footer { text-align: center; margin: 30px 0 18px; color: #9aa2ac; font-size: 11p
   .section-heading { flex-direction: column; }
   .form-grid { grid-template-columns: 1fr; }
 }
+
+.device-setup { margin: 20px auto; max-width: 1180px; }
+.device-setup h2, .device-setup h3 { margin-top: 0; }
+.setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.setup-grid > div { min-width: 0; border: 1px solid #e0e4e9; border-radius: 10px; padding: 16px; background: #fafbfc; }
+.setup-grid textarea { width: 100%; margin: 10px 0; direction: ltr; text-align: left; font-family: Consolas, monospace; font-size: 12px; }
+.setup-grid button { margin: 6px 0; }
+@media (max-width: 900px) { .setup-grid { grid-template-columns: 1fr; } }

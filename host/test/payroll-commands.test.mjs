@@ -165,6 +165,17 @@ test('payroll issuance fails closed for missing compensation or commission-based
   });
 });
 
+test('payroll issuance rejects malformed period keys before database access', async () => {
+  const command = registry().get('payroll.period.manage');
+  const client = { query: async () => { throw new Error('unexpected SQL'); } };
+  await assert.rejects(command.operation({
+    client, actor, payload: { periodKey: '1405-1' },
+  }), { code: 'INVALID_PAYROLL_PERIOD_KEY' });
+  await assert.rejects(command.operation({
+    client, actor, payload: { periodKey: '1405-13' },
+  }), { code: 'INVALID_PAYROLL_PERIOD_KEY' });
+});
+
 test('payroll period issuance is manager-only and is registered under its own permission', async () => {
   const command = registry().get('payroll.period.manage');
   assert.equal(command.permissionId, 'payroll.period.manage');

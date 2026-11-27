@@ -11,6 +11,19 @@ byId('calendar-year').value = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-lat
 const ERROR_MESSAGES = {
   HOST_DEVICE_NOT_CONFIGURED: 'کلید این دستگاه آماده نیست. راه‌اندازی اولیه را بررسی کنید.',
   HOST_TRUST_NOT_CONFIGURED: 'گواهی اعتماد Host در پروفایل این کاربر ویندوز پیدا نشد.',
+  HOST_TRUST_INVALID: 'فایل اعتماد Host معتبر نیست یا برای آدرس همین Host صادر نشده است.',
+  HOST_TRUST_ALREADY_CONFIGURED: 'Trust قبلاً پیکربندی شده؛ برای جلوگیری از جایگزینی ناخواسته، واردکردن مجدد مسدود شد.',
+  DEVICE_ALREADY_CONFIGURED: 'این دستگاه قبلاً ثبت شده است.',
+  INVALID_DEVICE_NAME: 'نام دستگاه معتبر نیست.',
+  PENDING_ENROLLMENT_CORRUPT: 'اطلاعات ثبت نیمه‌تمام آسیب دیده است؛ با پشتیبانی بررسی شود.',
+  INVALID_ENROLLMENT_REQUEST: 'درخواست ثبت دستگاه معتبر نیست.',
+  INVALID_ENROLLMENT_CHALLENGE: 'Challenge معتبر نیست یا مهلت آن تمام شده است.',
+  ENROLLMENT_FINGERPRINT_MISMATCH: 'اثر انگشت کلید با درخواست ثبت مطابقت ندارد.',
+  DEVICE_KEY_ALREADY_REGISTERED: 'این کلید قبلاً ثبت شده است.',
+  INVALID_CHALLENGE: 'Challenge ثبت دستگاه معتبر نیست.',
+  CHALLENGE_UNAVAILABLE: 'Challenge منقضی شده یا قبلاً مصرف شده است.',
+  INVALID_PROOF: 'اثبات رمزنگاری دستگاه جدید تأیید نشد.',
+  PENDING_ENROLLMENT_NOT_READY: 'ابتدا روی این دستگاه درخواست ثبت بسازید.',
   HOST_UNAVAILABLE: 'ارتباط امن با Host برقرار نشد. سرویس و PostgreSQL را بررسی کنید.',
   AUTHENTICATION_REQUIRED: 'نشست منقضی شده است؛ دوباره وارد شوید.',
   AUTHENTICATION_FAILED: 'نام کاربری یا رمز عبور صحیح نیست.',
@@ -65,8 +78,13 @@ async function refreshStatus() {
   const ready = result.value.deviceConfigured && result.value.trustConfigured;
   setConnection(ready, ready ? 'Host محلی پیکربندی شده' : 'راه‌اندازی دستگاه یا trust ناقص است');
   byId('login-button').disabled = !ready;
+  byId('trust-status').textContent = result.value.trustConfigured
+    ? 'Trust نصب و بررسی شده است.' : 'ابتدا فایل Trust معتبر Host را وارد کنید.';
+  byId('import-trust-button').disabled = result.value.trustConfigured;
+  byId('prepare-enrollment-button').disabled = result.value.deviceConfigured;
+  byId('complete-enrollment-button').disabled = result.value.deviceConfigured || !result.value.pendingEnrollmentConfigured;
   message(byId('login-message'),
-    ready ? 'آمادهٔ ورود امن به Host.' : 'کلید و trust باید در پروفایل همین کاربر ویندوز نصب شده باشند.',
+    ready ? 'آمادهٔ ورود امن به Host.' : 'ابتدا Trust و ثبت دستگاه را در بخش راه‌اندازی تکمیل کنید.',
     ready ? 'success' : 'error');
 }
 
@@ -259,5 +277,86 @@ byId('logout-button').addEventListener('click', async () => {
   message(byId('login-message'), result.ok ? 'از حساب خارج شدید.' : errorText(result.error),
     result.ok ? 'success' : 'error');
 });
+
+
+byId('import-trust-button').addEventListener('click', async () => {
+  const button = byId('import-trust-button');
+  button.disabled = true;
+  message(byId('trust-message'), 'در حال بررسی فایل گواهی و اثر انگشت…');
+  const result = await api.importTrustBundle();
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('trust-message'), errorText(result.error), 'error');
+    return;
+  }
+  if (result.value.cancelled) {
+    message(byId('trust-message'), 'انتخاب فایل لغو شد.');
+    return;
+  }
+  message(byId('trust-message'), 'Trust معتبر برای ' + result.value.serverName + ' نصب شد.', 'success');
+  await refreshStatus();
+});
+
+byId('prepare-enrollment-button').addEventListener('click', async () => {
+  const button = byId('prepare-enrollment-button');
+  button.disabled = true;
+  message(byId('prepare-message'), 'در حال ساخت کلید Ed25519 و محافظت DPAPI…');
+  const result = await api.prepareEnrollment(byId('device-name').value);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('prepare-message'), errorText(result.error), 'error');
+    return;
+  }
+  byId('enrollment-request').value = JSON.stringify(result.value, null, 2);
+  message(byId('prepare-message'), 'درخواست آماده شد. فقط همین JSON عمومی را برای مدیر ارسال کنید؛ کلید خصوصی ارسال نمی‌شود.', 'success');
+  await refreshStatus();
+});
+
+byId('copy-request-button').addEventListener('click', async () => {
+  const result = await api.copyText(byId('enrollment-request').value);
+  message(byId('prepare-message'), result.ok ? 'درخواست کپی شد.' : errorText(result.error), result.ok ? 'success' : 'error');
+});
+
+byId('manager-challenge-button').addEventListener('click', async () => {
+  let request;
+  try { request = JSON.parse(byId('manager-enrollment-request').value); }
+  catch { message(byId('manager-enrollment-message'), 'JSON درخواست قابل خواندن نیست.', 'error'); return; }
+  const button = byId('manager-challenge-button');
+  button.disabled = true;
+  message(byId('manager-enrollment-message'), 'در حال ثبت تأیید مدیر روی Host…');
+  const result = await api.createEnrollmentChallenge(request);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('manager-enrollment-message'), errorText(result.error), 'error');
+    if (result.error === 'AUTHENTICATION_REQUIRED') showLogin();
+    return;
+  }
+  byId('enrollment-challenge').value = JSON.stringify(result.value, null, 2);
+  message(byId('manager-enrollment-message'), 'Challenge ایجاد شد؛ تا پایان مهلت به دستگاه جدید منتقل کنید.', 'success');
+});
+
+byId('copy-challenge-button').addEventListener('click', async () => {
+  const result = await api.copyText(byId('enrollment-challenge').value);
+  message(byId('manager-enrollment-message'), result.ok ? 'Challenge کپی شد.' : errorText(result.error), result.ok ? 'success' : 'error');
+});
+
+byId('complete-enrollment-button').addEventListener('click', async () => {
+  let challenge;
+  try { challenge = JSON.parse(byId('candidate-enrollment-challenge').value); }
+  catch { message(byId('complete-enrollment-message'), 'JSON Challenge قابل خواندن نیست.', 'error'); return; }
+  const button = byId('complete-enrollment-button');
+  button.disabled = true;
+  message(byId('complete-enrollment-message'), 'در حال اثبات مالکیت کلید و تکمیل ثبت یک‌بارمصرف…');
+  const result = await api.completeEnrollment(challenge);
+  button.disabled = false;
+  if (!result.ok) {
+    message(byId('complete-enrollment-message'), errorText(result.error), 'error');
+    return;
+  }
+  message(byId('complete-enrollment-message'), 'دستگاه ثبت شد: ' + result.value.deviceName + ' · اکنون می‌توانید وارد شوید.', 'success');
+  byId('candidate-enrollment-challenge').value = '';
+  await refreshStatus();
+});
+
 
 void refreshStatus();

@@ -1,14 +1,17 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, clipboard } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { normalizeSearch, validateCreateRequest } = require('./host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge } = require('./host-preview-contract.cjs');
 
 const HOST_URL = 'https://127.0.0.1:48321';
 let mainWindow = null;
 let hostClient = null;
 let activeSession = null;
 let identityModule = null;
+let deviceKeyModule = null;
+let trustModule = null;
 
 app.setName('DR Clinic Host Preview');
 app.setAppUserModelId('ir.saadat.drclinic.hostpreview');
@@ -43,6 +46,70 @@ async function getIdentityModule() {
     : path.join(__dirname, '..', 'src', 'client', 'identity-client.mjs');
   identityModule = await import(pathToFileURL(modulePath).href);
   return identityModule;
+}
+
+async function getDeviceKeyModule() {
+  if (deviceKeyModule) return deviceKeyModule;
+  const modulePath = app.isPackaged
+    ? path.join(process.resourcesPath, 'host-client-src', 'security', 'device-key-store.mjs')
+    : path.join(__dirname, '..', 'src', 'security', 'device-key-store.mjs');
+  deviceKeyModule = await import(pathToFileURL(modulePath).href);
+  return deviceKeyModule;
+}
+
+async function getTrustModule() {
+  if (trustModule) return trustModule;
+  const modulePath = app.isPackaged
+    ? path.join(process.resourcesPath, 'host-client-src', 'security', 'host-trust.mjs')
+    : path.join(__dirname, '..', 'src', 'security', 'host-trust.mjs');
+  trustModule = await import(pathToFileURL(modulePath).href);
+  return trustModule;
+}
+
+function enrollmentPaths(deviceKeyPath) {
+  const directory = path.dirname(deviceKeyPath);
+  return {
+    trustPath: path.join(directory, 'host-trust.json'),
+    pendingKeyPath: path.join(directory, 'device-identity.pending.json'),
+    pendingRequestPath: path.join(directory, 'device-enrollment-request.json'),
+  };
+}
+
+async function readTrustBundle(trustPath) {
+  if (!fs.existsSync(trustPath)) {
+    const error = new Error('HOST_TRUST_NOT_CONFIGURED');
+    error.code = 'HOST_TRUST_NOT_CONFIGURED';
+    throw error;
+  }
+  const stat = await fs.promises.stat(trustPath);
+  if (!stat.isFile() || stat.size < 1 || stat.size > 96 * 1024) {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
+  let bundle;
+  try { bundle = JSON.parse(await fs.promises.readFile(trustPath, 'utf8')); }
+  catch {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
+  const trust = await getTrustModule();
+  trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
+  return bundle;
+}
+
+async function writeNewJsonFile(filePath, value) {
+  const temporary = filePath + '.tmp-' + randomUUID();
+  await fs.promises.writeFile(temporary, JSON.stringify(value) + '\n', {
+    encoding: 'utf8', flag: 'wx', mode: 0o600,
+  });
+  try {
+    await fs.promises.rename(temporary, filePath);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 async function getClient() {
@@ -95,12 +162,194 @@ ipcMain.handle('dr-host-preview:status', reply(async () => {
   const identity = await getIdentityModule();
   const deviceKeyPath = identity.defaultDeviceKeyFilePath();
   const trustPath = path.join(path.dirname(deviceKeyPath), 'host-trust.json');
+  const paths = enrollmentPaths(deviceKeyPath);
   return {
     hostUrl: HOST_URL,
     deviceConfigured: fs.existsSync(deviceKeyPath),
     trustConfigured: fs.existsSync(trustPath),
+    pendingEnrollmentConfigured: fs.existsSync(paths.pendingKeyPath) && fs.existsSync(paths.pendingRequestPath),
     authenticated: Boolean(activeSession),
   };
+}));
+
+ipcMain.handle('dr-host-preview:import-trust', reply(async () => {
+  const identity = await getIdentityModule();
+  const deviceKeyPath = identity.defaultDeviceKeyFilePath();
+  const { trustPath } = enrollmentPaths(deviceKeyPath);
+  if (fs.existsSync(trustPath)) {
+    const error = new Error('HOST_TRUST_ALREADY_CONFIGURED');
+    error.code = 'HOST_TRUST_ALREADY_CONFIGURED';
+    throw error;
+  }
+  const selected = await dialog.showOpenDialog(mainWindow, {
+    title: 'انتخاب فایل اعتماد Host',
+    properties: ['openFile'],
+    filters: [{ name: 'Host trust bundle', extensions: ['json'] }],
+  });
+  if (selected.canceled || !selected.filePaths?.[0]) return { cancelled: true };
+  const source = selected.filePaths[0];
+  const stat = await fs.promises.stat(source);
+  if (!stat.isFile() || stat.size < 1 || stat.size > 96 * 1024) {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
+  let bundle;
+  try { bundle = JSON.parse(await fs.promises.readFile(source, 'utf8')); }
+  catch {
+    const error = new Error('HOST_TRUST_INVALID');
+    error.code = 'HOST_TRUST_INVALID';
+    throw error;
+  }
+  const trust = await getTrustModule();
+  trust.validateHostTrustBundle(bundle, { expectedServerName: '127.0.0.1' });
+  await writeNewJsonFile(trustPath, bundle);
+  return { imported: true, serverName: bundle.serverName, certificateSha256: bundle.certificateSha256 };
+}));
+
+ipcMain.handle('dr-host-preview:prepare-enrollment', reply(async (deviceName) => {
+  const identity = await getIdentityModule();
+  const deviceKeyPath = identity.defaultDeviceKeyFilePath();
+  const paths = enrollmentPaths(deviceKeyPath);
+  await readTrustBundle(paths.trustPath);
+  if (fs.existsSync(deviceKeyPath)) {
+    const error = new Error('DEVICE_ALREADY_CONFIGURED');
+    error.code = 'DEVICE_ALREADY_CONFIGURED';
+    throw error;
+  }
+  if (fs.existsSync(paths.pendingKeyPath) || fs.existsSync(paths.pendingRequestPath)) {
+    if (fs.existsSync(paths.pendingKeyPath) && fs.existsSync(paths.pendingRequestPath)) {
+      const request = validateEnrollmentRequest(JSON.parse(await fs.promises.readFile(paths.pendingRequestPath, 'utf8')));
+      const keyStore = await getDeviceKeyModule();
+      const pending = await keyStore.loadDeviceKeyPair({ filePath: paths.pendingKeyPath });
+      if (pending.fingerprintSha256 !== request.fingerprintSha256) {
+        const error = new Error('PENDING_DEVICE_KEY_MISMATCH');
+        error.code = 'PENDING_DEVICE_KEY_MISMATCH';
+        throw error;
+      }
+      return request;
+    }
+    const error = new Error('PENDING_ENROLLMENT_CORRUPT');
+    error.code = 'PENDING_ENROLLMENT_CORRUPT';
+    throw error;
+  }
+  if (typeof deviceName !== 'string' || deviceName.trim().length < 2 || deviceName.trim().length > 120
+    || /[\u0000-\u001f\u007f]/.test(deviceName)) {
+    const error = new Error('INVALID_DEVICE_NAME');
+    error.code = 'INVALID_DEVICE_NAME';
+    throw error;
+  }
+  const cryptoModulePath = app.isPackaged
+    ? path.join(process.resourcesPath, 'host-client-src', 'security', 'identity-crypto.mjs')
+    : path.join(__dirname, '..', 'src', 'security', 'identity-crypto.mjs');
+  const cryptoModule = await import(pathToFileURL(cryptoModulePath).href);
+  const keyPair = cryptoModule.createDeviceKeyPair();
+  const keyStore = await getDeviceKeyModule();
+  await keyStore.saveDeviceKeyPair({
+    filePath: paths.pendingKeyPath,
+    deviceId: randomUUID(),
+    keyPair,
+  });
+  const request = Object.freeze({
+    version: 1,
+    deviceName: deviceName.trim(),
+    publicKeyPem: keyPair.publicKeyPem,
+    fingerprintSha256: keyPair.fingerprintSha256,
+  });
+  await writeNewJsonFile(paths.pendingRequestPath, request);
+  return request;
+}));
+
+ipcMain.handle('dr-host-preview:create-enrollment-challenge', reply(async (rawRequest) => {
+  const request = validateEnrollmentRequest(rawRequest);
+  const client = await requireSession();
+  if (activeSession?.isManager !== true) {
+    const error = new Error('MANAGER_REQUIRED');
+    error.code = 'MANAGER_REQUIRED';
+    throw error;
+  }
+  const issued = await client.createEnrollmentChallenge({
+    deviceName: request.deviceName,
+    publicKeyPem: request.publicKeyPem,
+  });
+  if (issued.devicePublicKeyFingerprint !== request.fingerprintSha256) {
+    const error = new Error('ENROLLMENT_FINGERPRINT_MISMATCH');
+    error.code = 'ENROLLMENT_FINGERPRINT_MISMATCH';
+    throw error;
+  }
+  return {
+    version: 1,
+    challengeId: issued.challengeId,
+    challenge: issued.challenge,
+    deviceName: issued.deviceName,
+    devicePublicKeyFingerprint: issued.devicePublicKeyFingerprint,
+    expiresAt: issued.expiresAt,
+  };
+}));
+
+ipcMain.handle('dr-host-preview:complete-enrollment', reply(async (rawChallenge) => {
+  const challenge = validateEnrollmentChallenge(rawChallenge);
+  const identity = await getIdentityModule();
+  const deviceKeyPath = identity.defaultDeviceKeyFilePath();
+  const paths = enrollmentPaths(deviceKeyPath);
+  const trustBundle = await readTrustBundle(paths.trustPath);
+  if (fs.existsSync(deviceKeyPath) || !fs.existsSync(paths.pendingKeyPath) || !fs.existsSync(paths.pendingRequestPath)) {
+    const error = new Error('PENDING_ENROLLMENT_NOT_READY');
+    error.code = 'PENDING_ENROLLMENT_NOT_READY';
+    throw error;
+  }
+  const request = validateEnrollmentRequest(JSON.parse(await fs.promises.readFile(paths.pendingRequestPath, 'utf8')));
+  if (request.fingerprintSha256 !== challenge.devicePublicKeyFingerprint) {
+    const error = new Error('ENROLLMENT_FINGERPRINT_MISMATCH');
+    error.code = 'ENROLLMENT_FINGERPRINT_MISMATCH';
+    throw error;
+  }
+  const keyStore = await getDeviceKeyModule();
+  const pendingIdentity = await keyStore.loadDeviceKeyPair({ filePath: paths.pendingKeyPath });
+  if (pendingIdentity.fingerprintSha256 !== request.fingerprintSha256) {
+    const error = new Error('PENDING_DEVICE_KEY_MISMATCH');
+    error.code = 'PENDING_DEVICE_KEY_MISMATCH';
+    throw error;
+  }
+  const enrollment = await identity.completeDeviceEnrollment({
+    baseUrl: HOST_URL,
+    trustBundle,
+    challenge: challenge.challenge,
+    candidatePrivateKeyPem: pendingIdentity.privateKeyPem,
+    timeoutMs: 7000,
+  });
+  if (!enrollment.deviceId || enrollment.devicePublicKeyFingerprint !== request.fingerprintSha256) {
+    const error = new Error('INVALID_ENROLLMENT_RESPONSE');
+    error.code = 'INVALID_ENROLLMENT_RESPONSE';
+    throw error;
+  }
+  await keyStore.saveDeviceKeyPair({
+    filePath: deviceKeyPath,
+    deviceId: enrollment.deviceId,
+    keyPair: {
+      publicKeyPem: request.publicKeyPem,
+      privateKeyPem: pendingIdentity.privateKeyPem,
+      fingerprintSha256: request.fingerprintSha256,
+    },
+  });
+  await fs.promises.rm(paths.pendingKeyPath, { force: true });
+  await fs.promises.rm(paths.pendingRequestPath, { force: true });
+  return {
+    deviceId: enrollment.deviceId,
+    deviceName: enrollment.deviceName,
+    fingerprintSha256: enrollment.devicePublicKeyFingerprint,
+    enrolledAt: enrollment.enrolledAt,
+  };
+}));
+
+ipcMain.handle('dr-host-preview:copy-text', reply(async (value) => {
+  if (typeof value !== 'string' || value.length > 24 * 1024) {
+    const error = new Error('INVALID_COPY_TEXT');
+    error.code = 'INVALID_COPY_TEXT';
+    throw error;
+  }
+  clipboard.writeText(value);
+  return { copied: true };
 }));
 
 ipcMain.handle('dr-host-preview:login', reply(async (credentials) => {

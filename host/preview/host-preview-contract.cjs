@@ -1,3 +1,4 @@
+const { createHash, createPublicKey } = require('node:crypto');
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_CREATE_FIELDS = new Set([
   'firstName', 'lastName', 'nationalId', 'fatherName', 'birthDateJalali',
@@ -59,4 +60,43 @@ function validateCreateRequest(idempotencyKey, payload) {
   });
 }
 
-module.exports = { normalizeSearch, validateCreateRequest };
+
+function validateEnrollmentRequest(value) {
+  const expected = ['deviceName','fingerprintSha256','publicKeyPem','version'];
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.getPrototypeOf(value) !== Object.prototype
+    || Object.keys(value).sort().join(',') !== expected.join(',')
+    || value.version !== 1
+    || typeof value.deviceName !== 'string'
+    || value.deviceName.trim().length < 2 || value.deviceName.trim().length > 120
+    || /[\u0000-\u001f\u007f]/.test(value.deviceName)
+    || typeof value.publicKeyPem !== 'string' || value.publicKeyPem.length < 80 || value.publicKeyPem.length > 16_384
+    || typeof value.fingerprintSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(value.fingerprintSha256)) {
+    throw errorWithCode('INVALID_ENROLLMENT_REQUEST');
+  }
+  let key;
+  try { key = createPublicKey(value.publicKeyPem); } catch { throw errorWithCode('INVALID_ENROLLMENT_REQUEST'); }
+  if (key.asymmetricKeyType !== 'ed25519') throw errorWithCode('INVALID_ENROLLMENT_REQUEST');
+  const fingerprint = createHash('sha256').update(key.export({ type: 'spki', format: 'der' })).digest('hex');
+  if (fingerprint !== value.fingerprintSha256) throw errorWithCode('ENROLLMENT_FINGERPRINT_MISMATCH');
+  return Object.freeze({ ...value, deviceName: value.deviceName.trim() });
+}
+
+function validateEnrollmentChallenge(value) {
+  const expected = ['challenge','challengeId','deviceName','devicePublicKeyFingerprint','expiresAt','version'];
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.getPrototypeOf(value) !== Object.prototype
+    || Object.keys(value).sort().join(',') !== expected.join(',')
+    || value.version !== 1
+    || typeof value.challengeId !== 'string' || !UUID_PATTERN.test(value.challengeId)
+    || typeof value.challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value.challenge)
+    || typeof value.deviceName !== 'string' || value.deviceName.trim().length < 2 || value.deviceName.length > 120
+    || typeof value.devicePublicKeyFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.devicePublicKeyFingerprint)
+    || typeof value.expiresAt !== 'string' || !Number.isFinite(Date.parse(value.expiresAt))
+    || Date.parse(value.expiresAt) <= Date.now()) {
+    throw errorWithCode('INVALID_ENROLLMENT_CHALLENGE');
+  }
+  return Object.freeze({ ...value });
+}
+
+module.exports = { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge };

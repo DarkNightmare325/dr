@@ -106,7 +106,7 @@ async function recordEmployeePayment({ client, actor, payload }) {
 async function issuePeriod({ client, actor, payload }) {
   object(payload);
   if (Object.keys(payload).some((key) => key !== 'periodKey')) fail('UNEXPECTED_PAYROLL_ISSUE_FIELD');
-  if (typeof payload.periodKey !== 'string' || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) {
+  if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) {
     fail('INVALID_PAYROLL_PERIOD_KEY');
   }
   const periodResult = await client.query(

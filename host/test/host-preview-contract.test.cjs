@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSearch, validateCreateRequest } = require('../preview/host-preview-contract.cjs');
+const { normalizeSearch, validateCreateRequest, validateEnrollmentRequest, validateEnrollmentChallenge } = require('../preview/host-preview-contract.cjs');
+const { createHash, generateKeyPairSync } = require('node:crypto');
+function testDeviceKeyPair() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' });
+  const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const fingerprintSha256 = createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('hex');
+  return { publicKeyPem, privateKeyPem, fingerprintSha256 };
+}
 
 const KEY = '10000000-0000-4000-8000-000000000099';
 const PAYLOAD = Object.freeze({
@@ -10,6 +18,43 @@ const PAYLOAD = Object.freeze({
   birthDateJalali: '۱۴۰۵/۰۱/۰۲',
   gender: 'زن',
   mobile: '۰۹۱۲۱۲۳۴۵۶۷',
+});
+
+
+test('Host Preview enrollment request validates Ed25519 public-key fingerprint', () => {
+  const keyPair = testDeviceKeyPair();
+  const request = validateEnrollmentRequest({
+    version: 1,
+    deviceName: 'پذیرش ۲',
+    publicKeyPem: keyPair.publicKeyPem,
+    fingerprintSha256: keyPair.fingerprintSha256,
+  });
+  assert.equal(request.deviceName, 'پذیرش ۲');
+  assert.throws(() => validateEnrollmentRequest({
+    version: 1,
+    deviceName: 'پذیرش ۲',
+    publicKeyPem: keyPair.publicKeyPem,
+    fingerprintSha256: '0'.repeat(64),
+  }), (error) => error.code === 'ENROLLMENT_FINGERPRINT_MISMATCH');
+  assert.throws(() => validateEnrollmentRequest({
+    version: 1, deviceName: 'bad\nname', publicKeyPem: keyPair.publicKeyPem,
+    fingerprintSha256: keyPair.fingerprintSha256,
+  }), (error) => error.code === 'INVALID_ENROLLMENT_REQUEST');
+});
+
+test('Host Preview enrollment challenge requires an unexpired, well-shaped one-time token', () => {
+  const challenge = validateEnrollmentChallenge({
+    version: 1,
+    challengeId: '10000000-0000-4000-8000-000000000099',
+    challenge: 'A'.repeat(43),
+    deviceName: 'پذیرش ۲',
+    devicePublicKeyFingerprint: 'a'.repeat(64),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  assert.equal(challenge.version, 1);
+  assert.throws(() => validateEnrollmentChallenge({
+    ...challenge, expiresAt: new Date(Date.now() - 1000).toISOString(),
+  }), (error) => error.code === 'INVALID_ENROLLMENT_CHALLENGE');
 });
 
 test('Host Preview trims search terms and permits an empty directory search', () => {

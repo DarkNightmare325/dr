@@ -25,6 +25,47 @@
       <span>این برنامه فقط به Host محلی و دیتابیس POC متصل می‌شود. به نرم‌افزار SQLite فعلی دسترسی ندارد.</span>
     </div>
 
+    <section id="device-setup" class="panel device-setup">
+      <div class="section-heading">
+        <div>
+          <h2>راه‌اندازی امن دستگاه و اتصال Host</h2>
+          <p>کلید خصوصی فقط روی همین ویندوز و با DPAPI نگهداری می‌شود. درخواست ثبت دستگاه را به مدیر موجود بدهید؛ فایل درخواست شامل کلید خصوصی نیست.</p>
+        </div>
+      </div>
+      <div class="setup-grid">
+        <div>
+          <h3>۱. اعتماد به Host</h3>
+          <p id="trust-status" class="hint">فایل trust باید از نصاب یا مدیر مطب و از مسیر امن دریافت شود.</p>
+          <button id="import-trust-button" class="secondary" type="button">واردکردن فایل Trust</button>
+          <div id="trust-message" class="message" role="status"></div>
+        </div>
+        <div>
+          <h3>۲. ساخت درخواست ثبت این دستگاه</h3>
+          <label>نام این دستگاه<input id="device-name" maxlength="120" value="پذیرش"></label>
+          <button id="prepare-enrollment-button" class="primary" type="button">ساخت درخواست ثبت</button>
+          <textarea id="enrollment-request" rows="5" placeholder="درخواست ثبت دستگاه اینجا نمایش داده می‌شود"></textarea>
+          <button id="copy-request-button" class="secondary" type="button">کپی درخواست</button>
+          <div id="prepare-message" class="message" role="status"></div>
+        </div>
+        <div>
+          <h3>۳. مدیر: تأیید و ساخت Challenge</h3>
+          <p class="hint">پس از ورود مدیر روی دستگاه مجاز، درخواست دستگاه جدید را اینجا وارد کنید.</p>
+          <textarea id="manager-enrollment-request" rows="5" placeholder="درخواست JSON دستگاه جدید"></textarea>
+          <button id="manager-challenge-button" class="primary" type="button">ساخت Challenge مدیریتی</button>
+          <textarea id="enrollment-challenge" rows="5" placeholder="Challenge یک‌بارمصرف"></textarea>
+          <button id="copy-challenge-button" class="secondary" type="button">کپی Challenge</button>
+          <div id="manager-enrollment-message" class="message" role="status"></div>
+        </div>
+        <div>
+          <h3>۴. تکمیل ثبت روی دستگاه جدید</h3>
+          <p class="hint">Challenge را به دستگاه جدید برگردانید و اینجا وارد کنید. Challenge کوتاه‌عمر و یک‌بارمصرف است.</p>
+          <textarea id="candidate-enrollment-challenge" rows="5" placeholder="Challenge تأییدشده از مدیر"></textarea>
+          <button id="complete-enrollment-button" class="primary" type="button">تکمیل ثبت امن</button>
+          <div id="complete-enrollment-message" class="message" role="status"></div>
+        </div>
+      </div>
+    </section>
+
     <section id="login-panel" class="panel login-panel">
       <div class="section-heading">
         <div>
