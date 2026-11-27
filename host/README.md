@@ -46,6 +46,10 @@ The disposable POC now includes:
 
 The API never accepts a Manager/actor ID as authority from the request body. Protected routes derive the actor from the authenticated PostgreSQL session. JSON bodies are bounded to 24 KiB; unexpected fields, invalid JSON, unsupported content encodings and non-JSON bodies fail closed.
 
+Every request from an already-enrolled device to the identity API (including login and session checks) must also carry an Ed25519 request signature. The signature binds the device ID, HTTP method, request path, a Unix-millisecond timestamp, a fresh 128-bit nonce and the SHA-256 digest of the exact raw request body. The Host verifies the enrolled device's public key and consumes the nonce through a database function; the Runtime role cannot read, alter or delete the replay ledger directly. Timestamps outside a 60-second clock-skew window, modified request bodies, missing proofs and replayed nonces fail closed. Completing a Manager-approved, short-lived enrollment challenge is the only route exempt from an enrolled-device request signature; the one-time challenge itself must be signed by the new device key.
+
+Request signatures provide device authenticity, request integrity and replay resistance. They do **not** encrypt traffic. The current Host listener is still plain HTTP on loopback only; do not expose it to a LAN or public network. HTTPS with pinned Host trust, TLS certificate lifecycle and protected service identity are still required.
+
 **This remains a local disposable POC, not a production login or LAN security system.** Windows DPAPI current-user protection and first-Manager/first-device bootstrap are implemented for local POC use, but there is no TLS/mTLS listener, Host certificate provisioning/rotation, refresh-token rotation, Windows service supervision or Electron Client integration. The Host must remain loopback-only and must not be exposed to the LAN. The API must not be used with clinic data or production credentials.
 
 ## First-run Manager/device bootstrap (disposable POC)
