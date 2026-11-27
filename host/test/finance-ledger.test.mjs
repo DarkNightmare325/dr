@@ -116,7 +116,7 @@ test('insurer receivables are grouped by insurer and returned as IRR strings', a
     criteria: {}, page: { limit: 25 },
     client: { query: async (_sql, params) => {
       assert.equal(params[0], null);
-      if (_sql.includes('FROM dr.insurer_settlements st')) return { rows: [{
+      if (_sql.trim().startsWith('SELECT st.id::text AS settlement_id')) return { rows: [{
         settlement_id:'623e4567-e89b-12d3-a456-426614174000',
         insurer_id:'523e4567-e89b-12d3-a456-426614174000',amount_rial:'800000',
         payment_method:'transfer',payment_reference:'BANK-1',recorded_date_jalali:null,
