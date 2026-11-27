@@ -196,6 +196,11 @@ export function jalaliToGregorian(value) {
   return Object.freeze(jdnToGregorian(jdn));
 }
 
+export function jalaliToGregorianIsoDate(value) {
+  const { year, month, day } = jalaliToGregorian(value);
+  return [String(year).padStart(4, '0'), String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+}
+
 export function gregorianToJalali(year, month, day) {
   requireInteger(year, 'Gregorian year');
   requireInteger(month, 'Gregorian month');

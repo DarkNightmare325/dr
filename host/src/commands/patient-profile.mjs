@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getCurrentJalaliDate, normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
+import { getCurrentJalaliDate, normalizeJalaliDateInput, jalaliToGregorianIsoDate } from '../calendar/jalali-date.mjs';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
 
 const COMMAND_ID = 'patient.profile.create';
@@ -72,6 +72,7 @@ export function normalizePatientCreatePayload(payload) {
   if (!['', 'مرد', 'زن'].includes(gender)) invalid('INVALID_GENDER');
 
   let birthDateJalali = null;
+  let birthDateGregorian = null;
   if (payload.birthDateJalali !== undefined && payload.birthDateJalali !== null
     && payload.birthDateJalali !== '') {
     if (typeof payload.birthDateJalali !== 'string' || payload.birthDateJalali.length > 24) {
@@ -79,6 +80,7 @@ export function normalizePatientCreatePayload(payload) {
     }
     try {
       birthDateJalali = normalizeJalaliDateInput(payload.birthDateJalali);
+      birthDateGregorian = jalaliToGregorianIsoDate(birthDateJalali);
     } catch {
       invalid('INVALID_BIRTH_DATE');
     }
@@ -102,6 +104,7 @@ export function normalizePatientCreatePayload(payload) {
     nationalId,
     fatherName: textField(payload, 'fatherName', { maxLength: 120 }),
     birthDateJalali,
+    birthDateGregorian,
     gender,
     phone: textField(payload, 'phone', { maxLength: 40 }),
     mobile: textField(payload, 'mobile', { maxLength: 40, defaultValue: '' }),
@@ -129,8 +132,10 @@ async function createPatient({ client, payload }) {
   }
 
   let registrationDateJalali;
+  let registrationDateGregorian;
   try {
     registrationDateJalali = getCurrentJalaliDate({ timeZone: clinic.rows[0].time_zone });
+    registrationDateGregorian = jalaliToGregorianIsoDate(registrationDateJalali);
   } catch {
     throw new CommandAuthorizationError('CLINIC_TIME_ZONE_INVALID', 500);
   }
@@ -157,14 +162,14 @@ async function createPatient({ client, payload }) {
     inserted = await client.query(
       'INSERT INTO dr.patients (' +
       'id, file_number, national_id_normalized, first_name, last_name, father_name, ' +
-      'birth_date_jalali, gender, phone, mobile, address, organization_name, job, education, ' +
+      'birth_date_jalali, birth_date_gregorian, gender, phone, mobile, address, organization_name, job, education, ' +
       'marital_status, acquaintance, referrer, primary_doctor_id, imaging_handed_to_reception, ' +
-      'registration_date_jalali, notes' +
+      'registration_date_jalali, registration_date_gregorian, notes' +
       ') VALUES (' +
-      '$1::uuid, $2::bigint, $3, $4, $5, $6, $7::dr.jalali_date, $8, $9, $10, $11, $12, ' +
-      '$13, $14, $15, $16, $17, $18::uuid, $19, $20::dr.jalali_date, $21' +
+      '$1::uuid, $2::bigint, $3, $4, $5, $6, $7::dr.jalali_date, $8::date, $9, $10, $11, $12, $13, ' +
+      '$14, $15, $16, $17, $18, $19::uuid, $20, $21::dr.jalali_date, $22::date, $23' +
       ') RETURNING id::text AS patient_id, file_number::text AS file_number, ' +
-      'registration_date_jalali::text AS registration_date_jalali, first_name, last_name',
+      'registration_date_jalali::text AS registration_date_jalali, registration_date_gregorian::text AS registration_date_gregorian, first_name, last_name',
       [
         patientId,
         allocated.rows[0].file_number,
@@ -173,6 +178,7 @@ async function createPatient({ client, payload }) {
         normalized.lastName,
         normalized.fatherName,
         normalized.birthDateJalali,
+        normalized.birthDateGregorian,
         normalized.gender,
         normalized.phone,
         normalized.mobile,
@@ -186,6 +192,7 @@ async function createPatient({ client, payload }) {
         normalized.primaryDoctorId,
         normalized.imagingHandedToReception,
         registrationDateJalali,
+        registrationDateGregorian,
         normalized.notes,
       ],
     );
@@ -204,6 +211,7 @@ async function createPatient({ client, payload }) {
     entityId: row.patient_id,
     fileNumber: row.file_number,
     registrationDateJalali: row.registration_date_jalali,
+    registrationDateGregorian: row.registration_date_gregorian,
     firstName: row.first_name,
     lastName: row.last_name,
   };
