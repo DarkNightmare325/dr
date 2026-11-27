@@ -99,3 +99,10 @@ The query is a read model only. It does not create accruals or payments. Rate-hi
 The core command registry now exposes manager-only `payroll.doctor.commission.pay`. It records a bucket-allocated payment with a Jalali payment date and derived Gregorian storage date, requires the payment total to equal the explicit accrual allocations, locks each target accrual, and rejects cross-doctor/cross-period allocations or amounts above the remaining accrual balance. The ledger remains append-only; no issued accrual or payment is edited in place. The command relies on the existing Host command transaction for atomic rollback, audit and idempotency.
 
 The unit test covers exact payment allocation and date conversion. It has been added but **not executed**. This closes payment posting for already-generated accruals; automatic accrual generation and a UI remain open.
+
+
+## Staff directory command/query slice — 2026-11-27
+
+The Host now registers `staff.directory.manage` for Manager-scoped staff create, profile update, deactivate and reactivate operations, plus `staff.directory.view` for bounded directory search and paging. Profiles include full name, optional normalized Iranian HR national ID, phone/mobile, position, employment dates and notes. Duplicate HR IDs are rejected; dates are normalized as Jalali. Migration 0045 adds the missing profile timestamps/mobile/end-date fields and least-privilege column grants. The query does not expose HR national IDs or banking details.
+
+Tests cover create, ID normalization/duplicate rejection, profile update and directory query validation. They are added to the project checks but have **not been executed**. This is a functional Host backend slice; staff payment/banking details, profile UI, and owner acceptance remain open.
