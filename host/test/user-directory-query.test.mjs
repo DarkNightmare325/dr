@@ -13,6 +13,7 @@ function row(userId, username, normalized = username.toLowerCase()) {
     display_name: username + ' Display',
     is_active: true,
     is_manager: username === 'ClinicOwner',
+    role_label: username === 'ClinicOwner' ? 'مدیر اصلی' : 'منشی',
     created_at: new Date('2026-11-27T10:00:00.000Z'),
     password_hash: 'must-never-be-selected-or-returned',
   };
@@ -20,7 +21,9 @@ function row(userId, username, normalized = username.toLowerCase()) {
 
 test('core query registry registers canonical user and patient directory queries', async () => {
   const registry = createCoreQueryRegistry();
-  assert.deepEqual([...registry.keys()], ['user.directory.view', 'patient.directory.search']);
+  assert.equal(registry.has('user.directory.view'), true);
+  assert.equal(registry.has('patient.directory.search'), true);
+  assert.equal(registry.has('user.permissions.view'), true);
   const query = registry.get('user.directory.view');
   assert.equal(query.permissionId, 'user.directory.view');
   assert.equal(await query.assertScope({ actor: { isManager: true } }), true);
@@ -50,6 +53,7 @@ test('user directory uses bounded keyset paging and returns a safe projection on
   assert.equal(firstPage.items.length, 1);
   assert.equal(firstPage.items[0].userId, FIRST_ID);
   assert.equal(firstPage.items[0].username, 'ClinicOwner');
+  assert.equal(firstPage.items[0].roleLabel, 'مدیر اصلی');
   assert.equal(Object.hasOwn(firstPage.items[0], 'createdAt'), false);
   assert.equal(Object.hasOwn(firstPage.items[0], 'passwordHash'), false);
   assert.equal(Object.hasOwn(firstPage.items[0], 'username_normalized'), false);

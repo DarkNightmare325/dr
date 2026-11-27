@@ -43,7 +43,7 @@ function decodeCursor(value) {
     || typeof decoded.usernameNormalized !== 'string'
     || decoded.usernameNormalized.length < 2 || decoded.usernameNormalized.length > 80
     || typeof decoded.userId !== 'string' || !UUID_PATTERN.test(decoded.userId)) {
-    throw new TypeError('Invalid user-directory cursor.');
+    throw new QueryAuthorizationError('INVALID_QUERY_CURSOR', 400);
   }
   return decoded;
 }
@@ -81,7 +81,7 @@ export function createCoreQueryRegistry() {
       const cursor = decodeCursor(page.cursor);
       const result = await client.query(
         'SELECT user_id::text AS user_id, username, username_normalized, display_name, ' +
-        'is_active, is_manager ' +
+        'is_active, is_manager, role_label ' +
         'FROM dr.users ' +
         'WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0 ' +
         'OR strpos(lower(display_name), lower($1)) > 0) ' +
@@ -105,6 +105,7 @@ export function createCoreQueryRegistry() {
         displayName: row.display_name,
         isActive: row.is_active,
         isManager: row.is_manager,
+        roleLabel: row.role_label,
       }));
       return {
         items,

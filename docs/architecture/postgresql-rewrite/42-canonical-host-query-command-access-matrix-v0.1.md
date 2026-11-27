@@ -291,3 +291,9 @@ The Manager-only `user.permissions.view` query returns the canonical permission 
 
 Focused unit tests are authored. PostgreSQL lock interleavings and the complete 162-operation allow/deny matrix remain open.
 Audit implementation detail: the permission-edit handler returns a private typed command-output envelope containing the public result and bounded audit metadata. The common command transaction writes exactly one audit event with the reason, before/after grant-set versions and exact granted/revoked IDs; audit metadata is not returned to the Renderer or stored in the idempotency response snapshot. Grant rows are immutable: only append/revoke operations are permitted, and the Runtime role has no UPDATE privilege.
+
+### User account lifecycle
+
+The Manager-only \`user.account.create\` command creates only ordinary accounts, requires one active staff member and stores a scrypt password hash. A staff member can be linked to at most one login account. New accounts receive no permissions automatically; the Manager must grant each assignable operation explicitly through the versioned permission editor. The database requires an active staff link for ordinary accounts, prevents changing that link after creation, and prevents deactivating a staff member while their linked account remains active.
+
+The Manager-only \`user.account.status.change\` command refuses Manager targets, increments \`auth_version\`, and revokes all active sessions whenever an ordinary account is activated/deactivated. Reactivation is allowed only while the linked staff record is active. \`user.role.label.change\` changes descriptive text only; a label such as “مسئول فنی” never grants permissions or bypasses the exact operation grant. Password reset, own-password change and role-preset application are still open.
