@@ -137,10 +137,10 @@ export function registerDoctorCommissionReversalCommand(registry) {
       }
       if(total!==BigInt(amount)) fail('COMMISSION_REVERSAL_TOTAL_MISMATCH');
       const originalPayment=await client.query(
-        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model FROM dr.doctor_commission_payments WHERE id=$1::uuid FOR UPDATE',
+        'SELECT id,doctor_staff_id,doctor_name_snapshot,period_key,payment_model,payment_date_jalali::text AS payment_date_jalali FROM dr.doctor_commission_payments WHERE id=$1::uuid FOR UPDATE',
         [payload.paymentId],
       );
-      if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);
+      if(originalPayment.rowCount!==1 || originalPayment.rows[0].payment_model!=='bucket_allocated') fail('REVERSIBLE_COMMISSION_PAYMENT_NOT_FOUND',404);\n      if(paymentDate<originalPayment.rows[0].payment_date_jalali) fail('COMMISSION_REVERSAL_DATE_PRECEDES_PAYMENT',409);
       const originals=[];
       for(const allocation of allocations) {
         const original=await client.query(
