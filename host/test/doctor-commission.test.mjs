@@ -78,7 +78,7 @@ test('doctor commission payment records exact allocations against outstanding ac
   const client={query:async(sql,params)=>{
     calls.push({sql,params});
     if(sql.includes('FROM dr.staff_members')) return {rowCount:1,rows:[{id:doctorId,full_name:'دکتر نمونه'}]};
-    if(sql.includes('FROM dr.doctor_commission_accruals WHERE')) return {rowCount:1,rows:[{id:accrualId,doctor_staff_id:doctorId,bucket_code:'insurance',period_key:'1405-02',calculated_amount_rial:'20000'}]};
+    if(sql.includes('FROM dr.doctor_commission_accruals WHERE')) return {rowCount:1,rows:[{id:accrualId,doctor_staff_id:doctorId,bucket_code:'insurance',period_key:'1405-02',calculated_amount_rial:'20000',payout_cadence:'monthly'}]};
     if(sql.includes('AS paid FROM')) return {rowCount:1,rows:[{paid:'5000'}]};
     return {rowCount:1,rows:[]};
   }};
@@ -91,4 +91,33 @@ test('doctor commission payment records exact allocations against outstanding ac
   assert.equal(result.allocatedAmountRial,'7000');
   assert.equal(calls.filter(x=>x.sql.includes('INSERT INTO dr.doctor_commission_payment_allocations')).length,1);
   assert.equal(calls[1].params[4],'2026-05-10');
+});
+
+test('quarterly commission payments require a closed quarter and allow all three monthly accruals',async()=>{
+  const registry=new Map();
+  registerDoctorCommissionCommands(registry);
+  const command=registry.get('payroll.doctor.commission.pay');
+  const ids=[
+    '33333333-3333-4333-8333-333333333331',
+    '33333333-3333-4333-8333-333333333332',
+    '33333333-3333-4333-8333-333333333333',
+  ];
+  const makeClient=()=>({query:async(sql,params)=>{
+    if(sql.includes('FROM dr.staff_members')) return {rowCount:1,rows:[{id:doctorId,full_name:'دکتر نمونه'}]};
+    if(sql.includes('FROM dr.doctor_commission_accruals WHERE')) {
+      const month=ids.indexOf(params[0]) + 1;
+      return {rowCount:1,rows:[{id:params[0],doctor_staff_id:doctorId,bucket_code:'insurance',
+        period_key:`1405-0${month}`,payout_cadence:'quarterly',calculated_amount_rial:'10000'}]};
+    }
+    if(sql.includes('AS paid FROM')) return {rowCount:1,rows:[{paid:'0'}]};
+    return {rowCount:1,rows:[]};
+  }});
+  const allocations=ids.map(accrualId=>({accrualId,amountRial:'10000'}));
+  const base={doctorStaffId:doctorId,periodKey:'1405-01',amountRial:'30000',method:'transfer',allocations};
+  await assert.rejects(command.operation({client:makeClient(),actor:{userId:actor.userId,displayName:'مدیر'},
+    payload:{...base,paymentDateJalali:'1405-03-29'}}),{code:'COMMISSION_QUARTER_NOT_CLOSED'});
+  const result=await command.operation({client:makeClient(),actor:{userId:actor.userId,displayName:'مدیر'},
+    payload:{...base,paymentDateJalali:'1405-04-01'}});
+  assert.equal(result.amountRial,'30000');
+  assert.equal(result.periodKey,'1405-01');
 });
