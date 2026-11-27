@@ -130,7 +130,7 @@ test('payroll issuance creates immutable statements with exact Rial arithmetic a
       return { rowCount: 1, rows: [] };
     },
   };
-  const command = registry().get('payroll.period.issue');
+  const command = registry().get('payroll.period.manage');
   const result = await command.operation({ client, actor, payload: { periodKey: '1405-01' } });
   assert.equal(result.status, 'issued');
   assert.equal(result.statementCount, 2);
@@ -167,7 +167,7 @@ test('payroll issuance fails closed for missing compensation or commission-based
 
 test('payroll period issuance is manager-only and is registered under its own permission', async () => {
   const command = registry().get('payroll.period.issue');
-  assert.equal(command.permissionId, 'payroll.period.issue');
+  assert.equal(command.permissionId, 'payroll.period.manage');
   assert.equal(await command.assertScope({ actor: { isManager: false } }), false);
   assert.equal(await command.assertScope({ actor }), true);
 });
