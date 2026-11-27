@@ -221,6 +221,9 @@ export function addJalaliMonths(value, monthDelta) {
   const parts = parseJalaliDate(value);
   requireInteger(monthDelta, 'monthDelta');
   const monthIndex = parts.year * 12 + (parts.month - 1) + monthDelta;
+  if (!Number.isSafeInteger(monthIndex)) {
+    throw new RangeError('Month arithmetic exceeded the safe integer range.');
+  }
   const year = div(monthIndex, 12);
   const month = mod(monthIndex, 12) + 1;
   if (year < MIN_JALALI_YEAR || year > MAX_JALALI_YEAR) {
