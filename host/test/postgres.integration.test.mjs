@@ -1161,7 +1161,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
           }),
           (error) => error.code === 'IDEMPOTENCY_KEY_REUSED' && error.status === 409,
         );
-        const persistedCommandEffects = await runtimeIdentityPool.query(
+        const persistedCommandEffects = await pool.query(
           'SELECT ' +
           '(SELECT count(*) FROM dr.audit_events WHERE command_id = $1) AS audit_count, ' +
           '(SELECT count(*) FROM dr.idempotency_records WHERE actor_user_id = $2 AND command_id = $1 AND idempotency_key = $3) AS idempotency_count, ' +
