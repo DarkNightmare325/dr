@@ -31,8 +31,8 @@ test('treatment posting derives Mode D split from immutable tariff snapshots', a
   assert.equal(result.patientAmountRial, '300');
   assert.equal(result.insurerAmountRial, '700');
   assert.equal(calls.filter((x) => x.sql.includes('INSERT INTO dr.finance_ledger_entries')).length, 2);
-  assert.equal(calls[2].params[2], '300');
-  assert.equal(calls[3].params[2], '700');
+  assert.equal(calls[3].params[2], '300');
+  assert.equal(calls[4].params[2], '700');
 });
 
 test('Mode D refuses an incomplete split rather than inventing a price', async () => {
@@ -41,7 +41,7 @@ test('Mode D refuses an incomplete split rather than inventing a price', async (
     actor: { userId: actorId }, payload: { treatmentId },
     client: { query: async (sql) => sql.includes('FROM dr.treatment_events')
       ? { rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'D', status: 'performed', performed_service_name_snapshot: 'درمان', tariff_contract_price_rial_snapshot: '1000', tariff_patient_share_rial_snapshot: null, tariff_patient_share_percent_snapshot: null, tariff_insurer_share_rial_snapshot: null, tariff_insurer_share_percent_snapshot: null }] }
-      : { rowCount: 0, rows: [] } },
+      : sql.includes('FROM dr.patients') ? { rowCount: 1, rows: [{ id: patientId }] } : { rowCount: 0, rows: [] } },
   }), (e) => e.code === 'MODE_D_SHARE_SPLIT_INCOMPLETE_OR_MISMATCHED');
 });
 
@@ -49,7 +49,7 @@ test('non-insurance treatment requires explicit positive IRR patient amount', as
   const registry = registerFinanceCommands(new Map());
   await assert.rejects(() => registry.get('finance.treatment.post').operation({
     actor: { userId: actorId }, payload: { treatmentId },
-    client: { query: async (sql) => sql.includes('FROM dr.treatment_events') ? ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) : ({ rowCount: 0, rows: [] }) },
+    client: { query: async (sql) => sql.includes('FROM dr.treatment_events') ? ({ rowCount: 1, rows: [{ id: treatmentId, patient_id: patientId, treatment_mode: 'A', status: 'performed', performed_service_name_snapshot: 'درمان' }] }) : sql.includes('FROM dr.patients') ? ({ rowCount: 1, rows: [{ id: patientId }] }) : ({ rowCount: 0, rows: [] }) },
   }), (e) => e.code === 'PATIENT_AMOUNT_REQUIRED');
 });
 
