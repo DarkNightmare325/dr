@@ -19,7 +19,7 @@ function date(value) {
   try { return normalizeJalaliDateInput(value); } catch { fail('INVALID_EXPENSE_DATE'); }
 }
 export function registerClinicExpenseCommand(registry) {
-  const id = 'finance.expense.record';
+  const id = 'expense.create';
   if (!(registry instanceof Map) || registry.has(id)) throw new TypeError('Clinic expense command registry collision.');
   registry.set(id, Object.freeze({
     permissionId:id, entityType:'clinic_expense', resource:'clinic_finance', maxExecutionMs:5000,
@@ -35,12 +35,12 @@ export function registerClinicExpenseCommand(registry) {
       if (!METHODS.includes(payload.method)) fail('INVALID_EXPENSE_PAYMENT_METHOD');
       const reference=payload.reference == null || payload.reference === '' ? null : text(payload.reference,1,120,'INVALID_EXPENSE_REFERENCE');
       if (reference) {
-        const duplicate=await client.query('SELECT id FROM dr.clinic_expenses WHERE payment_reference=$1 FOR UPDATE',[reference]);
+        const duplicate=await client.query('SELECT id FROM dr.expenses WHERE payment_reference=$1 FOR UPDATE',[reference]);
         if (duplicate.rowCount) fail('DUPLICATE_EXPENSE_REFERENCE',409);
       }
       const idValue=randomUUID();
       await client.query(
-        'INSERT INTO dr.clinic_expenses (id,expense_date_jalali,expense_date_gregorian,category_label,payee_label,description,amount_rial,payment_method,payment_reference,created_by_user_id,creator_label_snapshot) VALUES ($1::uuid,$2::dr.jalali_date,$3::date,$4,$5,$6,$7::bigint,$8,$9,$10::uuid,$11)',
+        'INSERT INTO dr.expenses (id,expense_date_jalali,expense_date_gregorian,category_label,payee_label,description,amount_rial,payment_method,payment_reference,created_by_user_id,creator_label_snapshot) VALUES ($1::uuid,$2::dr.jalali_date,$3::date,$4,$5,$6,$7::bigint,$8,$9,$10::uuid,$11)',
         [idValue,expenseDate,jalaliToGregorianIsoDate(expenseDate),category,payee,description,amountRial,payload.method,reference,actor.userId,actor.displayName],
       );
       return {entityId:idValue,expenseDateJalali:expenseDate,category,amountRial,method:payload.method,status:'recorded'};
