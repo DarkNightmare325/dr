@@ -10,6 +10,9 @@ const dnsNames = (process.env.DR_HOST_TLS_DNS_NAMES || 'localhost,127.0.0.1')
   .filter(Boolean);
 const serverName = process.env.DR_HOST_TLS_SERVER_NAME || '127.0.0.1';
 const trustBundlePath = process.env.DR_HOST_TRUST_BUNDLE_FILE || path.join(path.dirname(identityPath), 'host-trust.json');
+if (path.resolve(identityPath) === path.resolve(trustBundlePath)) {
+  throw new Error('Host identity and public trust bundle must use different file paths.');
+}
 if (!dnsNames.map((value) => value.toLowerCase()).includes(serverName.toLowerCase())) {
   throw new Error('DR_HOST_TLS_SERVER_NAME must be included in DR_HOST_TLS_DNS_NAMES.');
 }
