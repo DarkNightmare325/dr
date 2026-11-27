@@ -74,6 +74,23 @@ test('clinic-local current date uses Gregorian parts then the single Jalali engi
   assert.throws(() => getCurrentJalaliDate({ timeZone: 'Not/A_Zone', now }), RangeError);
 });
 
+test('Jalali and Gregorian conversion round-trips every day across cycle and range boundaries', () => {
+  const years = [1, 2, 4, 1399, 1400, 1403, 1404, 1405, 1406, 1407, 1408, 1634, 1635, 1636, 3176, 3177];
+  for (const year of years) {
+    for (let month = 1; month <= 12; month += 1) {
+      for (let day = 1; day <= daysInJalaliMonth(year, month); day += 1) {
+        const jalali = formatJalaliDate({ year, month, day });
+        const gregorian = jalaliToGregorian(jalali);
+        assert.equal(
+          gregorianToJalali(gregorian.year, gregorian.month, gregorian.day),
+          jalali,
+          'round-trip mismatch for ' + jalali,
+        );
+      }
+    }
+  }
+});
+
 test('formatting rejects invalid numeric components', () => {
   assert.equal(formatJalaliDate({ year: 1405, month: 8, day: 20 }), '1405-08-20');
   assert.throws(() => formatJalaliDate({ year: 1405, month: 13, day: 1 }), RangeError);
