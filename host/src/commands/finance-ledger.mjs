@@ -99,7 +99,7 @@ async function postTreatment({ client, actor, payload }) {
       patientAfter: patientAfter.toString(), insurer: '0', discount: value.treatmentDiscount,
       fullDiscount: isFullDiscount, discountCategory: value.discountCategory, discountReason: value.discountReason };
   }
-  const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE source_key IN ($1, $2)", ['treatment:' + value.treatmentId, 'treatment-insurer:' + value.treatmentId]);
+  const exists = await client.query("SELECT 1 FROM dr.finance_ledger_entries WHERE source_key IN ($1, $2) UNION ALL SELECT 1 FROM dr.treatment_financial_snapshots WHERE treatment_id = $3::uuid LIMIT 1", ['treatment:' + value.treatmentId, 'treatment-insurer:' + value.treatmentId, value.treatmentId]);
   if (exists.rowCount) fail('TREATMENT_ALREADY_POSTED', 409);
   const financialSnapshotId = randomUUID();
   await client.query(
