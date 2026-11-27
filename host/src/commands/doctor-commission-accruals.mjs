@@ -61,19 +61,20 @@ WITH candidates AS (
   UNION ALL
 
   SELECT t.doctor_staff_id, 'insurance'::text,
-    substring(st.payment_date_jalali::text,1,7),
+    substring(COALESCE(reconciled_date.payment_date_jalali, st.payment_date_jalali)::text,1,7),
     sa.amount_rial::text, r.insurance_rate::text,
     r.id::text, t.id::text, 'settlement:'||st.id::text, r.insurance_payout_cadence
   FROM dr.insurer_settlement_allocations sa
   JOIN dr.insurer_settlements st ON st.id=sa.settlement_id
+  LEFT JOIN LATERAL (SELECT x.payment_date_jalali FROM dr.insurer_settlement_date_reconciliations x WHERE x.settlement_id=st.id ORDER BY x.created_at_utc DESC,x.id DESC LIMIT 1) reconciled_date ON TRUE
   JOIN dr.finance_ledger_entries e ON e.id=sa.receivable_entry_id AND e.account_type='insurer_receivable'
   JOIN dr.treatment_events t ON t.id=e.treatment_id
   JOIN dr.doctor_commission_rate_history r ON r.doctor_staff_id=t.doctor_staff_id
     AND t.service_date_jalali >= r.effective_from_jalali
     AND (r.effective_to_jalali IS NULL OR t.service_date_jalali <= r.effective_to_jalali)
   WHERE t.status='performed' AND r.insurance_payout_basis='collected_only'
-    AND st.payment_date_jalali IS NOT NULL
-    AND substring(st.payment_date_jalali::text,1,7)=$1
+    AND COALESCE(reconciled_date.payment_date_jalali, st.payment_date_jalali) IS NOT NULL
+    AND substring(COALESCE(reconciled_date.payment_date_jalali, st.payment_date_jalali)::text,1,7)=$1
 )
 SELECT doctor_staff_id::text, bucket_code, period_key, basis_amount_rial,
   applied_rate, rate_id, treatment_id, source_ref, payout_cadence
