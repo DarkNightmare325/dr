@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerInsuranceCatalogCommands } from '../src/commands/insurance-catalog.mjs';
-import { registerInsuranceDirectoryQuery } from '../src/queries/insurance-catalog.mjs';
+import { registerInsuranceDirectoryQuery, registerPatientInsuranceReferralQuery } from '../src/queries/insurance-catalog.mjs';
 
 const insurerId = '123e4567-e89b-12d3-a456-426614174000';
 const actorId = '223e4567-e89b-12d3-a456-426614174000';
 const versionId = '323e4567-e89b-12d3-a456-426614174000';
 
-test('insurance catalog registers exact independent permissions', () => {
+test('insurance catalog registers exact independent permissions', async () => {
   const registry = registerInsuranceCatalogCommands(new Map());
   for (const id of ['insurance.insurer.create', 'insurance.contract.create', 'insurance.tariff_version.create', 'insurance.tariff_line.create', 'insurance.tariff_version.activate']) {
     assert.equal(registry.get(id).permissionId, id);
@@ -85,4 +85,18 @@ test('patient referral insert binds patient, insurer, contract, referral, policy
   assert.equal(call.params[6], '1405-01-01');
   assert.equal(call.params[7], '1405-12-29');
   assert.equal(result.referralNumber, 'REF-9');
+});
+
+test('patient referral directory returns patient-scoped referral snapshots', async () => {
+  const registry = registerPatientInsuranceReferralQuery(new Map());
+  const query = registry.get('insurance.referral.directory.view');
+  const result = await query.query({
+    criteria: { patientId: insurerId }, page: { limit: 20 },
+    client: { query: async (_sql, params) => {
+      assert.equal(params[0], insurerId);
+      return { rows: [{ referral_id: versionId, patient_id: insurerId, insurer_id: actorId, insurer_name: 'بیمه نمونه', contract_id: null, contract_number: null, referral_number: 'R-10', policy_number: 'P-10', issued_date_jalali: '1405-01-01', expiry_date_jalali: '1405-12-29', status: 'active', notes: null, created_at_utc: '2026-11-27T00:00:00Z' }] };
+    } },
+  });
+  assert.equal(result.items[0].referralNumber, 'R-10');
+  assert.equal(result.items[0].expiryDateJalali, '1405-12-29');
 });
