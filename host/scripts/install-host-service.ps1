@@ -126,6 +126,7 @@ try {
     '/nologo',
     '/target:exe',
     "/out:$serviceExecutable",
+    "/reference:$(Join-Path $frameworkDirectory 'System.dll')",
     "/reference:$(Join-Path $frameworkDirectory 'System.ServiceProcess.dll')",
     "/reference:$(Join-Path $frameworkDirectory 'System.Security.dll')",
     $serviceSource
