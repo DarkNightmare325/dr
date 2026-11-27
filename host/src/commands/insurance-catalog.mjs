@@ -171,9 +171,31 @@ async function createPatientReferral({ client, actor, payload }) {
   return { entityId: id, patientId, insurerId, referralNumber, expiryDateJalali: expiry, status: 'active' };
 }
 
+
+async function updatePatientReferralStatus({ client, actor, payload }) {
+  object(payload);
+  for (const key of Object.keys(payload)) if (!['referralId','status','reason'].includes(key)) fail('UNEXPECTED_REFERRAL_STATUS_FIELD');
+  const id = uuid(payload.referralId, 'INVALID_REFERRAL_ID');
+  if (!['active','inactive','exhausted','cancelled'].includes(payload.status)) fail('INVALID_REFERRAL_STATUS');
+  const reason = text(payload.reason, 'INVALID_REFERRAL_STATUS_REASON', 500);
+  if (reason.length < 3) fail('INVALID_REFERRAL_STATUS_REASON');
+  const current = await client.query('SELECT id, status FROM dr.patient_insurance_referrals WHERE id = $1::uuid FOR UPDATE', [id]);
+  if (current.rowCount !== 1) fail('PATIENT_REFERRAL_NOT_FOUND', 404);
+  const previous = current.rows[0].status;
+  if (previous === payload.status) fail('REFERRAL_STATUS_UNCHANGED');
+  if (previous === 'cancelled' || previous === 'exhausted') fail('REFERRAL_STATUS_TERMINAL', 409);
+  if (payload.status === 'active' && previous !== 'inactive') fail('INVALID_REFERRAL_STATUS_TRANSITION', 409);
+  await client.query('UPDATE dr.patient_insurance_referrals SET status = $2 WHERE id = $1::uuid', [id, payload.status]);
+  const eventId = randomUUID();
+  await client.query('INSERT INTO dr.patient_insurance_referral_events (id, referral_id, previous_status, new_status, reason, changed_by_user_id) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::uuid)',
+    [eventId, id, previous, payload.status, reason, actor.userId]);
+  return { entityId: id, previousStatus: previous, status: payload.status, auditEventId: eventId };
+}
+
 export function registerInsuranceCatalogCommands(registry) {
   register(registry, 'insurance.insurer.create', createInsurer);
   register(registry, 'insurance.referral.create', createPatientReferral);
+  register(registry, 'insurance.referral.status.update', updatePatientReferralStatus);
   register(registry, 'insurance.contract.create', createContract);
   register(registry, 'insurance.tariff_version.create', createTariffVersion);
   register(registry, 'insurance.tariff_line.create', createTariffLine);

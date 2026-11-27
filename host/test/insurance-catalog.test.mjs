@@ -100,3 +100,25 @@ test('patient referral directory returns patient-scoped referral snapshots', asy
   assert.equal(result.items[0].referralNumber, 'R-10');
   assert.equal(result.items[0].expiryDateJalali, '1405-12-29');
 });
+
+test('referral status updates append an audit event and block terminal reactivation', async () => {
+  const registry = registerInsuranceCatalogCommands(new Map());
+  const command = registry.get('insurance.referral.status.update');
+  const calls = [];
+  const result = await command.operation({
+    actor: { userId: actorId },
+    payload: { referralId: versionId, status: 'inactive', reason: 'تمدید قرارداد' },
+    client: { query: async (sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes('SELECT id, status FROM dr.patient_insurance_referrals')) return { rowCount: 1, rows: [{ id: versionId, status: 'active' }] };
+      return { rowCount: 1, rows: [] };
+    } },
+  });
+  assert.equal(result.previousStatus, 'active');
+  assert.equal(result.status, 'inactive');
+  assert.ok(calls.some((x) => x.sql.includes('INSERT INTO dr.patient_insurance_referral_events')));
+  await assert.rejects(() => command.operation({
+    actor: { userId: actorId }, payload: { referralId: versionId, status: 'active', reason: 'بازگشت' },
+    client: { query: async () => ({ rowCount: 1, rows: [{ id: versionId, status: 'cancelled' }] }) },
+  }), (e) => e.code === 'REFERRAL_STATUS_TERMINAL');
+});
