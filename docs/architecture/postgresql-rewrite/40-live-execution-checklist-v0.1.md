@@ -18,7 +18,7 @@ A check mark is never awarded for a document alone where the item requires worki
 
 - Implementation branch: `implementation/postgresql-host-poc-20261127`
 - Last owner-verified test baseline: `2fa8cc7d51538c0c163ecea9cd73db8e1dd5785f`
-- Current implementation head: `b59e26c2f53378c75d14f457fd797b26f41eb34b` (query integration fixture corrected; owner rerun pending)
+- Current implementation head: `MIGRATION_0008_COMMIT_PENDING` (Runtime authorization-metadata read grants; owner rerun pending)
 - Checklist closure: **23 / 60 items verified (38%)**
 - In progress: **2 items**
 - Not started: **35 items**

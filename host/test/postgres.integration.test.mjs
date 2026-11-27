@@ -997,6 +997,25 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         () => runtimePool.query('DELETE FROM dr.device_request_nonces'),
         (error) => error.code === '42501',
       );
+
+      const runtimeAuthorizationMetadata = await runtimePool.query(
+        'SELECT ' +
+        '(SELECT count(*) FROM dr.permission_catalogue) AS permission_count, ' +
+        '(SELECT count(*) FROM dr.user_permission_grants) AS grant_count',
+      );
+      assert.ok(Number(runtimeAuthorizationMetadata.rows[0].permission_count) > 0);
+      assert.equal(runtimeAuthorizationMetadata.rows[0].grant_count, '0');
+      await assert.rejects(
+        () => runtimePool.query(
+          "INSERT INTO dr.permission_catalogue (permission_id, description, assignable, catalogue_version) " +
+          "VALUES ('poc.runtime.forbidden', 'forbidden', TRUE, 'poc')",
+        ),
+        (error) => error.code === '42501',
+      );
+      await assert.rejects(
+        () => runtimePool.query('DELETE FROM dr.user_permission_grants'),
+        (error) => error.code === '42501',
+      );
     } finally {
       await runtimePool.end();
     }

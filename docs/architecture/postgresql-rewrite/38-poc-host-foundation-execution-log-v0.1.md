@@ -879,3 +879,21 @@ The integration harness intentionally truncates \`dr.permission_catalogue\` whil
 Commit \`b59e26c2f53378c75d14f457fd797b26f41eb34b\` recreates the exact \`user.directory.view\` permission (assignable, catalogue v0.3) after the disposable catalogue reset and before the signed HTTPS query test. No production migration, persistent database or permission policy was changed.
 
 **Status: correction committed; owner Windows/PostgreSQL rerun pending.** The previous run is not marked as a passing end-to-end query integration. The next run must show the signed HTTPS query test passing against \`dr_host_integration_poc\`.
+
+
+## 35. Runtime authorization-metadata read privileges — implementation committed, owner verification pending
+
+The signed HTTPS query request initially passed all unit tests but PostgreSQL returned a generic internal error. The integration path uses the production-like least-privilege Runtime database role.
+
+### 35.1 Root cause
+
+The read-query executor resolves permission assignability from \`dr.permission_catalogue\` and checks ordinary users' grants in \`dr.user_permission_grants\`. The original Runtime role policy deliberately withheld SELECT on both tables because the identity-only Host had not needed them. Query authorization now requires read-only access to this metadata.
+
+### 35.2 Correction
+
+- Added migration 0008, leaving already-checksummed migration 0004 unchanged.
+- Granted Runtime SELECT only on \`dr.permission_catalogue\` and \`dr.user_permission_grants\`.
+- No INSERT, UPDATE or DELETE permission is granted by this migration.
+- Extended PostgreSQL integration assertions to prove Runtime can read both authorization metadata tables but cannot mutate the canonical catalogue or grants.
+
+**Status:** migration and tests committed; Windows/PostgreSQL owner rerun pending. Only disposable \`dr_host_integration_poc\` is used by the integration harness; persistent \`dr_host_poc\` is not reset.
