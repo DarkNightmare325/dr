@@ -26,7 +26,7 @@ GRANT UPDATE (
 
 
 CREATE FUNCTION dr.validate_draft_tariff_line_edit()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
   version_status TEXT;
 BEGIN
@@ -48,7 +48,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION dr.validate_draft_tariff_line_edit() FROM PUBLIC;
 CREATE TRIGGER tariff_lines_edit_only_unused_draft
   BEFORE UPDATE ON dr.tariff_lines
