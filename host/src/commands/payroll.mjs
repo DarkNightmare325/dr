@@ -233,9 +233,138 @@ async function issuePeriod({ client, actor, payload }) {
   return { periodKey: period.period_key, status: 'issued', statementCount: issued.length, statements: issued };
 }
 
+
+function nonNegativeRial(value, code) {
+  const normalized = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+  if (typeof normalized !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(normalized)
+    || BigInt(normalized) > MAX_RIAL) fail(code);
+  return normalized;
+}
+function cleanText(value, code, max, minimum = 1) {
+  if (typeof value !== 'string') fail(code);
+  const result = value.normalize('NFC').trim();
+  if (result.length < minimum || result.length > max || /[\u0000-\u001f\u007f]/.test(result)) fail(code);
+  return result;
+}
+function uuid(value, code) {
+  if (typeof value !== 'string' || !UUID.test(value)) fail(code);
+  return value;
+}
+function registerManagerCommand(registry, permissionId, operation) {
+  register(registry, permissionId, operation);
+}
+
+async function createCompensationTerm({ client, actor, payload }) {
+  object(payload);
+  const allowed = ['staffId','effectiveFromJalali','effectiveToJalali','compensationModel',
+    'baseAmountRial','hourlyAmountRial','perShiftAmountRial','overtimeMultiplier','reason'];
+  if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_COMPENSATION_FIELD');
+  const staffId = uuid(payload.staffId, 'INVALID_PAYROLL_STAFF_ID');
+  const start = date(payload.effectiveFromJalali, 'INVALID_COMPENSATION_START_DATE');
+  const end = payload.effectiveToJalali == null ? null : date(payload.effectiveToJalali, 'INVALID_COMPENSATION_END_DATE');
+  if (end && end < start) fail('INVALID_COMPENSATION_DATE_RANGE');
+  if (!['monthly','hourly','per_shift','fixed_plus_commission'].includes(payload.compensationModel)) fail('INVALID_COMPENSATION_MODEL');
+  const base = nonNegativeRial(payload.baseAmountRial ?? '0', 'INVALID_COMPENSATION_BASE_AMOUNT');
+  const hourly = nonNegativeRial(payload.hourlyAmountRial ?? '0', 'INVALID_COMPENSATION_HOURLY_AMOUNT');
+  const perShift = nonNegativeRial(payload.perShiftAmountRial ?? '0', 'INVALID_COMPENSATION_SHIFT_AMOUNT');
+  if (payload.compensationModel === 'hourly' && BigInt(hourly) === 0n) fail('HOURLY_RATE_REQUIRED');
+  if (payload.compensationModel === 'per_shift' && BigInt(perShift) === 0n) fail('SHIFT_RATE_REQUIRED');
+  const multiplierInput = payload.overtimeMultiplier ?? '1.400';
+  const multiplierText = typeof multiplierInput === 'number' ? String(multiplierInput) : multiplierInput;
+  if (typeof multiplierText !== 'string' || !/^[1-5](?:\.\d{1,3})?$/.test(multiplierText)) fail('INVALID_OVERTIME_MULTIPLIER');
+  const multiplier = Number(multiplierText).toFixed(3);
+  const reason = cleanText(payload.reason, 'INVALID_COMPENSATION_REASON', 500, 3);
+  const staff = await client.query('SELECT id FROM dr.staff_members WHERE id=$1::uuid AND status=\'active\'', [staffId]);
+  if (staff.rowCount !== 1) fail('ACTIVE_STAFF_NOT_FOUND', 404);
+  const id = randomUUID();
+  await client.query(
+    'INSERT INTO dr.staff_compensation_terms (id,staff_id,effective_from_jalali,effective_to_jalali,' +
+    'compensation_model,base_amount_rial,hourly_amount_rial,per_shift_amount_rial,overtime_multiplier,' +
+    'reason,created_by_user_id,creator_label_snapshot) VALUES ($1::uuid,$2::uuid,$3::dr.jalali_date,' +
+    '$4::dr.jalali_date,$5,$6::bigint,$7::bigint,$8::bigint,$9::numeric,$10,$11::uuid,$12)',
+    [id,staffId,start,end,payload.compensationModel,base,hourly,perShift,multiplier,reason,actor.userId,actor.displayName],
+  );
+  return { entityId:id, staffId, compensationModel:payload.compensationModel, effectiveFromJalali:start, status:'recorded' };
+}
+
+async function createPayrollAdjustment({ client, actor, payload }) {
+  object(payload);
+  const allowed = ['staffId','periodKey','direction','amountRial','categoryCode','reason'];
+  if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_PAYROLL_ADJUSTMENT_FIELD');
+  const staffId = uuid(payload.staffId, 'INVALID_PAYROLL_STAFF_ID');
+  if (typeof payload.periodKey !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.periodKey)) fail('INVALID_PAYROLL_PERIOD_KEY');
+  if (!['addition','deduction'].includes(payload.direction)) fail('INVALID_PAYROLL_ADJUSTMENT_DIRECTION');
+  const amount = rial(payload.amountRial);
+  const category = cleanText(payload.categoryCode, 'INVALID_PAYROLL_ADJUSTMENT_CATEGORY', 80, 2);
+  const reason = cleanText(payload.reason, 'INVALID_PAYROLL_ADJUSTMENT_REASON', 1000, 3);
+  const staff = await client.query('SELECT id FROM dr.staff_members WHERE id=$1::uuid AND status=\'active\'', [staffId]);
+  if (staff.rowCount !== 1) fail('ACTIVE_STAFF_NOT_FOUND', 404);
+  const id = randomUUID();
+  await client.query(
+    'INSERT INTO dr.payroll_adjustments (id,staff_id,payroll_period_key,direction,amount_rial,category_code,reason,created_by_user_id,creator_label_snapshot) ' +
+    'VALUES ($1::uuid,$2::uuid,$3,$4,$5::bigint,$6,$7,$8::uuid,$9)',
+    [id,staffId,payload.periodKey,payload.direction,amount,category,reason,actor.userId,actor.displayName],
+  );
+  return { entityId:id, staffId, periodKey:payload.periodKey, direction:payload.direction, amountRial:amount, status:'recorded' };
+}
+
+async function createStaffShift({ client, actor, payload }) {
+  object(payload);
+  const allowed = ['staffId','workDateJalali','startTimeLocal','endTimeLocal','attendanceState','overtimeMinutes','notes','doctorStaffIds'];
+  if (Object.keys(payload).some((key) => !allowed.includes(key))) fail('UNEXPECTED_STAFF_SHIFT_FIELD');
+  const staffId = uuid(payload.staffId, 'INVALID_SHIFT_STAFF_ID');
+  const workDate = date(payload.workDateJalali, 'INVALID_SHIFT_DATE');
+  const startTime = payload.startTimeLocal;
+  const endTime = payload.endTimeLocal;
+  const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+  if (typeof startTime !== 'string' || !timePattern.test(startTime)
+    || typeof endTime !== 'string' || !timePattern.test(endTime) || startTime === endTime) fail('INVALID_SHIFT_TIME');
+  const start = startTime.length === 5 ? startTime + ':00' : startTime;
+  const end = endTime.length === 5 ? endTime + ':00' : endTime;
+  if (!['present','absent','late','leave','holiday'].includes(payload.attendanceState)) fail('INVALID_ATTENDANCE_STATE');
+  const overtime = payload.overtimeMinutes ?? 0;
+  if (!Number.isSafeInteger(overtime) || overtime < 0 || overtime > 1440) fail('INVALID_OVERTIME_MINUTES');
+  let notes = null;
+  if (payload.notes !== undefined && payload.notes !== null) notes = cleanText(payload.notes, 'INVALID_SHIFT_NOTES', 2000, 0);
+  const doctorIds = payload.doctorStaffIds ?? [];
+  if (!Array.isArray(doctorIds) || doctorIds.length > 8
+    || doctorIds.some((id) => typeof id !== 'string' || !UUID.test(id))
+    || new Set(doctorIds).size !== doctorIds.length) fail('INVALID_SHIFT_DOCTOR_ASSIGNMENTS');
+  const staff = await client.query('SELECT id::text AS id,full_name FROM dr.staff_members WHERE id=$1::uuid AND status=\'active\'', [staffId]);
+  if (staff.rowCount !== 1) fail('ACTIVE_STAFF_NOT_FOUND', 404);
+  let doctors = [];
+  if (doctorIds.length) {
+    const result = await client.query(
+      'SELECT id::text AS id,full_name FROM dr.staff_members WHERE id = ANY($1::uuid[]) AND status=\'active\' ORDER BY id',
+      [doctorIds],
+    );
+    if (result.rowCount !== doctorIds.length) fail('ACTIVE_SHIFT_DOCTOR_NOT_FOUND', 404);
+    doctors = result.rows;
+  }
+  const id = randomUUID();
+  await client.query(
+    'INSERT INTO dr.staff_shifts (id,staff_id,staff_name_snapshot,work_date_jalali,work_date_gregorian,' +
+    'start_time_local,end_time_local,attendance_state,overtime_minutes,notes,created_by_user_id,creator_label_snapshot,status) ' +
+    'VALUES ($1::uuid,$2::uuid,$3,$4::dr.jalali_date,$5::date,$6::time,$7::time,$8,$9,$10,$11::uuid,$12,\'approved\')',
+    [id,staffId,staff.rows[0].full_name,workDate,jalaliToGregorianIsoDate(workDate),start,end,
+      payload.attendanceState,overtime,notes,actor.userId,actor.displayName],
+  );
+  for (let index=0; index<doctors.length; index+=1) {
+    const doctor = doctors[index];
+    await client.query(
+      'INSERT INTO dr.shift_doctor_assignments (shift_id,doctor_staff_id,assignment_order,doctor_name_snapshot) VALUES ($1::uuid,$2::uuid,$3,$4)',
+      [id,doctor.id,index+1,doctor.full_name],
+    );
+  }
+  return { entityId:id, staffId, workDateJalali:workDate, assignedDoctorCount:doctors.length, status:'approved' };
+}
+
 export function registerPayrollCommands(registry) {
   register(registry, 'payroll.period.create', createPeriod);
   register(registry, 'payroll.payment.record', recordEmployeePayment);
   register(registry, 'payroll.period.manage', issuePeriod);
+  register(registry, 'payroll.compensation.manage', createCompensationTerm);
+  register(registry, 'payroll.adjustment.manage', createPayrollAdjustment);
+  register(registry, 'staff.shift.manage', createStaffShift);
   return registry;
 }
