@@ -136,6 +136,14 @@ Resume requires the expected copied Host files and runtime to be present, refuse
 
 The default database target is `dr_host_poc`; only a disposable `_poc` or `_test` database is permitted, and the integration-test database is explicitly rejected. The service is bound to `127.0.0.1:48321` and PostgreSQL remains on loopback. No firewall rule or LAN listener is created.
 
+If the service has been registered but exits during startup, the wrapper writes a sanitized bootstrap diagnostic to `%ProgramData%\DR Clinic\Host\Logs\service-bootstrap.log`. To update only the wrapper and retry startup without changing the protected DPAPI configuration or Host TLS identity, use the guarded repair command from an elevated terminal:
+
+```powershell
+npm run service:repair
+```
+
+The repair script verifies the existing SCM binary path and virtual service account, requires the existing protected config and TLS identity, stops the service before replacing only its wrapper executable, and preserves PostgreSQL data and all TLS material.
+
 To unregister only the SCM service entry:
 
 ```powershell
