@@ -3,6 +3,7 @@ import { createHostServer } from './host-server.mjs';
 import { createPostgresPool } from './postgres.mjs';
 import { loadHostTlsIdentity } from './security/host-tls-identity.mjs';
 import { attachHostServiceControl } from './service-control.mjs';
+import { backfillDualCalendarDates } from './calendar/dual-date-backfill.mjs';
 
 const config = loadConfig();
 // Production Host startup is HTTPS-only: missing, expired or damaged TLS identity
@@ -12,6 +13,9 @@ const pool = createPostgresPool(config.postgres);
 pool.on('error', (error) => {
   process.stderr.write(`[host] PostgreSQL pool error: ${error.code || 'UNKNOWN'}\n`);
 });
+
+const dateBackfill = await backfillDualCalendarDates(pool);
+process.stdout.write(`[host] Jalali/Gregorian date backfill complete: ${JSON.stringify(dateBackfill)}\n`);
 const server = createHostServer({
   pool,
   tlsOptions: tlsIdentity,
