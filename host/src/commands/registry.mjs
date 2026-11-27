@@ -12,6 +12,7 @@ import { registerCalendarCommands } from './calendar-dataset.mjs';
 import { registerAppointmentCommands } from './appointments.mjs';
 import { registerPayrollCommands } from './payroll.mjs';
 import { registerDoctorCommissionCommands } from './doctor-commission.mjs';
+import { registerStaffDirectoryCommand } from './staff-directory.mjs';
 
 export function createCoreCommandRegistry() {
   const registry = new Map();
@@ -29,5 +30,6 @@ export function createCoreCommandRegistry() {
   registerAppointmentCommands(registry);
   registerPayrollCommands(registry);
   registerDoctorCommissionCommands(registry);
+  registerStaffDirectoryCommand(registry);
   return registry;
 }
