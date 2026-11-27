@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CommandAuthorizationError } from '../security/command-authorization.mjs';
+import { normalizeJalaliDateInput } from '../calendar/jalali-date.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const JALALI = /^\d{4}-\d{2}-\d{2}$/;
@@ -22,7 +23,7 @@ function uuid(value, code, nullable = false) {
 function jalali(value, code, nullable = false) {
   if (nullable && (value === undefined || value === null || value === '')) return null;
   if (typeof value !== 'string' || !JALALI.test(value)) fail(code);
-  return value;
+  try { return normalizeJalaliDateInput(value); } catch { fail(code); }
 }
 function rial(value, code) {
   if (value === undefined || value === null || value === '') return null;
