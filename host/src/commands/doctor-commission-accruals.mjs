@@ -4,7 +4,7 @@ import { CommandAuthorizationError } from '../security/command-authorization.mjs
 function fail(code, status = 400) { throw new CommandAuthorizationError(code, status); }
 function rateBasisPoints(value) {
   const s = String(value);
-  if (!/^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,2})?$/.test(s)) fail('INVALID_STORED_COMMISSION_RATE', 500);
+  if (!/^(?:(?:0|[1-9][0-9]?)(?:\.[0-9]{1,2})?|100(?:\.0{1,2})?)$/.test(s)) fail('INVALID_STORED_COMMISSION_RATE', 500);
   const [whole, fraction = ''] = s.split('.');
   return BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));
 }
