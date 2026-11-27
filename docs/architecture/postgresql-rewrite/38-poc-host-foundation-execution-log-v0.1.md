@@ -322,3 +322,36 @@ The earlier test-fixture issue that sent the tampering probe as `text/plain` was
 - **POC-3/4/5:** not started. Broad patient/business schema work remains gated on the POC-2 transport and Host-trust evidence.
 
 The integration target was only `dr_host_integration_poc` on PostgreSQL loopback. No clinic SQLite data, production branch, installer or live database was accessed.
+
+
+## 15. HTTPS Host listener and pinned Client trust — implementation committed, Windows verification pending
+
+This increment moves the real Host entry point from plain HTTP to HTTPS and adds a reusable Client-side trust verifier. The implementation remains loopback-only and does not enable LAN access.
+
+### 15.1 Implementation added
+
+- `host/src/security/host-tls-identity.mjs` provisions a 3072-bit RSA self-signed server certificate in the Windows current-user certificate store, exports it temporarily to PKCS#12, and protects the PFX plus its random passphrase using DPAPI `LocalMachine` scope and application-specific entropy.
+- The Host identity directory ACL is explicitly limited to the provisioning Windows user, SYSTEM and local Administrators. The temporary PFX and temporary certificate-store entry are deleted after the protected payload is created. Existing identity files/directories are never overwritten or silently re-ACL'd.
+- Host certificate SANs include `localhost` and `127.0.0.1`; identity loading checks the certificate validity window, exact certificate SHA-256, SPKI pin, localhost name and loopback IP before the Host can start.
+- `host/scripts/setup-host-tls.mjs` and `npm run setup:host-tls` create the protected Host identity and a public `host-trust.json` bundle. The bundle contains the server name, public certificate, certificate fingerprint and SPKI pin only; it contains no private key. It must be transferred to Clients out of band.
+- `host/src/security/host-trust.mjs` validates the trust-bundle schema, SAN, certificate lifetime, exact certificate fingerprint and SPKI pin. `createPinnedHttpsAgent()` also uses normal TLS chain/hostname validation and rejects a different leaf certificate or public key.
+- `host/src/main.mjs` now loads the protected TLS identity before creating/listening on the Host. It always starts HTTPS and has no plain-HTTP fallback.
+- `host/src/host-server.mjs` enforces TLS by default, limits TLS to 1.2–1.3 / HTTP/1.1, and emits HSTS only on encrypted responses. Plain HTTP is available only by explicitly passing `allowPlainHttpForTests: true` in isolated test harnesses.
+- Unit tests include a test-only self-signed certificate/private key fixture (documented as public and never valid for deployment), pinned HTTPS handshake, pin-mismatch rejection, the no-HTTP-default guard and a Windows-only real certificate/DPAPI provisioning-load round trip.
+- `host/README.md` and `.env.example` document provisioning, trust handoff and the current service identity boundary.
+
+### 15.2 Preliminary implementation checks
+
+The isolated development workspace ran the focused TLS/config/server tests under Node.js `v22.16.0`: 18 tests discovered, 17 passed, 0 failed, and 1 skipped because the real Windows DPAPI test is platform-specific. This is only a preliminary source-level check; it is below the pinned Node.js 26.13.1 target and is not owner Windows/PostgreSQL verification.
+
+### 15.3 Open verification and security boundary
+
+- **Owner verification pending:** run the complete `npm run test:postgres:local` on Windows with the pinned Node.js 26.13.1 environment. The Windows-only test must prove actual certificate provisioning, LocalMachine DPAPI protect/unprotect, protected file contents, and refusal to overwrite.
+- **First Host startup pending:** after the local validation passes, explicitly run `npm run setup:host-tls` once on the disposable POC Host machine, inspect and securely transfer `host-trust.json`, then start the Host and verify HTTPS readiness with the pinned trust bundle. Do not run this setup command against a clinic installation.
+- **Client integration remains open:** the pinned Node/Electron-main-process Agent exists, but the actual Electron Client networking path has not yet been wired to it or verified.
+- **Host lifecycle remains open:** the POC uses the interactive Windows account that provisions the certificate. A dedicated Windows service identity, service installation/supervision, ACL transfer and restart-after-logout tests are not implemented.
+- **Certificate lifecycle remains open:** the current setup is one-shot and refuses overwrite. Renewal, two-pin overlap, trusted rotation and recovery from lost Host identity need a separate migration procedure.
+- **LAN exposure remains prohibited:** Host and PostgreSQL listeners must remain loopback-only. A self-signed pinned certificate alone does not authorize LAN binding or production deployment.
+- **POC-3/4/5 remain gated:** do not start the broad patient/business domain schema until the full POC-2 HTTPS/device/Host-trust and Client integration gates have evidence.
+
+No live clinic data, production database, existing SQLite store, installer or production application branch was accessed by this increment.
