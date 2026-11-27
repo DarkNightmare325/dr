@@ -731,7 +731,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
         'SELECT user_id, username_normalized, password_hash, is_active, is_manager, auth_version FROM dr.users LIMIT 1',
       );
       assert.equal(runtimeIdentityRead.rowCount, 1);
-      const hostServer = createHostServer({ pool: runtimePool });
+      const hostServer = createHostServer({ pool: runtimePool, allowPlainHttpForTests: true });
       await new Promise((resolve, reject) => {
         hostServer.once('error', reject);
         hostServer.listen(0, '127.0.0.1', resolve);
@@ -917,7 +917,7 @@ test('PostgreSQL 18 disposable integration: migrations, constraints, manager gua
     });
     const runtimeIdentityPool = createPostgresPool(runtimeIdentityConfig.postgres);
     try {
-      const runtimeIdentityServer = createHostServer({ pool: runtimeIdentityPool });
+      const runtimeIdentityServer = createHostServer({ pool: runtimeIdentityPool, allowPlainHttpForTests: true });
       await new Promise((resolve, reject) => {
         runtimeIdentityServer.once('error', reject);
         runtimeIdentityServer.listen(0, '127.0.0.1', resolve);
