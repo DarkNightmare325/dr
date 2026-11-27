@@ -979,3 +979,28 @@ Correction in source head 6fc78f3f21a370cdce3fd43fb0c0de0669bf884a:
 - No grant was added to patient INSERT/UPDATE/DELETE, and no unrelated Runtime column access was widened.
 
 Status: source correction committed; owner rerun pending. The prior run is recorded as a failed integration validation, not a pass. The next local run must prove the full 0001–0009 migration chain, Runtime query permissions, patient constraints and signed HTTPS query path together.
+
+## 41. Patient-directory migration SQL tail — owner rerun pending (2026-11-27)
+
+The owner updated the isolated worktree to the branch head after the previous migration-chain correction and ran `npm run test:postgres:local`.
+
+### 41.1 Results
+
+- `npm run check`: PASS.
+- `npm run check:windows-service`: PASS; temporary service wrapper SHA-256 `da642ef7a96b7407999c9f577eccc90fd8d993ef706dcf16af7be9d367baaaaa`. No service installation was performed.
+- Unit tests: 109 discovered, 108 passed, 0 failed, 1 expected PostgreSQL integration skip during the unit-only phase.
+- PostgreSQL 18 integration: FAILED while applying the complete migration set. PostgreSQL returned SQLSTATE `42601` (syntax error at or near `)`) at migration execution from `host/test/postgres.integration.test.mjs:344`, error position 4440.
+
+### 41.2 Three-why root cause
+
+1. **Why did PostgreSQL reject the migration?** Migration `0009_patient_directory_foundation.sql` contained an orphaned table-constraint fragment beginning immediately after the completed `patient_file_number` counter seed. PostgreSQL's reported position 4440 mapped to that extra closing parenthesis.
+2. **Why was the fragment present?** The earlier national-ID constraint correction added the correct table-level unique constraint but did not remove the obsolete trailing copy of the constraint/index/grant/seed block. The resulting migration had a valid first section followed by a second, syntactically invalid fragment.
+3. **Why was this not caught earlier?** The PostgreSQL integration fixture had previously stopped before applying migration 0009, so it never parsed this file. The migration-directory unit test checked ordering, names and checksums, but not this migration's terminal SQL structure.
+
+### 41.3 Correction
+
+- Removed all content after the first complete `ON CONFLICT (counter_key) DO NOTHING;` patient counter seed. The migration now has one patient-table definition, one national-ID unique constraint, one set of directory indexes/grants, and one final counter seed.
+- Added a regression assertion in `host/test/migrate.test.mjs` that the national-ID unique constraint appears exactly once and that the counter seed is the final complete statement.
+- Correction commits: `c1f580439cef562372c5c6b2ae9c935a7d554fab` (migration cleanup), with follow-up test assertion commits ending at `c359be3a1da62b3c8d30ade5713f4df4f892c6ac`.
+
+**Status: source correction committed; owner PostgreSQL rerun pending.** The previous integration run is recorded as failed, not passed. The next local run must pass migration application and the full patient-directory/Runtime/HTTPS integration path. The run is still restricted to disposable `dr_host_integration_poc`; persistent `dr_host_poc`, production SQLite, installed Host service and clinic data remain out of scope.
