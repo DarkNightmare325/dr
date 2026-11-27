@@ -100,6 +100,8 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     referral = selectedReferral.rows[0];
     if (referral.insurer_name !== tariff.insurer_name) fail('REFERRAL_INSURER_MISMATCH');
   }
+  const performedServiceCode = insuranceOnly ? tariff.service_code : value.serviceCode;
+  const performedServiceName = insuranceOnly ? tariff.service_name : value.serviceName;
   const treatmentId = randomUUID();
   const created = await client.query(
     'INSERT INTO dr.treatment_events (' +
@@ -108,8 +110,8 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
     'insurer_id, referral_id, insurer_name_snapshot, referral_number_snapshot, policy_number_snapshot, referral_expiry_snapshot, ' +
     'tariff_version_id, tariff_line_id, tariff_version_label_snapshot, tariff_type_snapshot, tariff_service_code_snapshot, tariff_service_name_snapshot, ' +
     'tariff_free_price_rial_snapshot, tariff_contract_price_rial_snapshot, tariff_insurer_share_rial_snapshot, tariff_insurer_share_percent_snapshot, tariff_patient_share_rial_snapshot, tariff_patient_share_percent_snapshot' +
-    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15, $16, $17, $18::dr.jalali_date, $19::uuid, $21::uuid, $22, $23, $24, $25, $26::bigint, $27::bigint, $28::bigint, $29::numeric(5,2), $30::bigint, $31::numeric(5,2)) RETURNING id::text AS id',
-    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, insuranceOnly ? tariff.service_code : value.serviceCode, insuranceOnly ? tariff.service_name : value.serviceName,
+    ') VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7::dr.jalali_date, $8::time, $9, $10, $11, $12::uuid, $13, \'performed\', $14::uuid, $15::uuid, $16, $17, $18, $19::dr.jalali_date, $20::uuid, $21::uuid, $22, $23, $24, $25, $26::bigint, $27::bigint, $28::bigint, $29::numeric(5,2), $30::bigint, $31::numeric(5,2)) RETURNING id::text AS id',
+    [treatmentId, value.patientId, value.doctorStaffId, value.assistantStaffId, performedServiceCode, performedServiceName,
       value.serviceDateJalali, value.localTime, value.mode, value.clinicalNotes, insuranceOnly, actor.userId, actor.displayName,
       tariff?.insurer_id ?? null, referral?.referral_id ?? null, tariff?.insurer_name ?? null,
       referral?.referral_number ?? null, referral?.policy_number ?? null,
@@ -123,7 +125,7 @@ async function persistTreatment({ client, actor, payload, insuranceOnly = false 
       [treatmentId, JSON.stringify(value.surfaces.map((x) => ({ tooth_number: x.toothNumber, surface_code: x.surfaceCode })))]);
   }
   await client.query('INSERT INTO dr.treatment_clinical_versions (id, treatment_id, version_number, performed_service_code, performed_service_name, doctor_staff_id, assistant_staff_id, service_date_jalali, local_time, clinical_notes, changed_by_user_id, change_reason, is_current) VALUES ($1::uuid, $2::uuid, 1, $3, $4, $5::uuid, $6::uuid, $7::dr.jalali_date, $8::time, $9, $10::uuid, $11, TRUE)',
-    [randomUUID(), treatmentId, value.serviceCode, value.serviceName, value.doctorStaffId, value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes, actor.userId, 'ثبت اولیه درمان']);
+    [randomUUID(), treatmentId, performedServiceCode, performedServiceName, value.doctorStaffId, value.assistantStaffId, value.serviceDateJalali, value.localTime, value.clinicalNotes, actor.userId, 'ثبت اولیه درمان']);
   return { entityId: created.rows[0].id, patientId: value.patientId, status: 'performed', mode: value.mode, tariffVersionId: tariff?.tariff_version_id ?? null };
 }
 export async function createTreatment(context) { return persistTreatment(context); }
