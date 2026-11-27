@@ -92,3 +92,10 @@ This is rate-history administration only. Commission accrual calculation, quarte
 A Manager-only `payroll.doctor.commission.view` query is now registered. It returns paginated accrual records with calculated net paid/outstanding values, effective-dated rate history, bucket schedules/basis, and payment history. Filters support doctor, Jalali payroll period key and commission bucket. It exposes Jalali dates and integer Rial strings only. Reversal allocations are netted against their original accrual allocations in the paid projection.
 
 The query is a read model only. It does not create accruals or payments. Rate-history period filtering uses lexicographic Jalali date bounds without constructing invalid Jalali month-end dates.
+
+
+## Doctor commission settlement command — 2026-11-27
+
+The core command registry now exposes manager-only `payroll.doctor.commission.pay`. It records a bucket-allocated payment with a Jalali payment date and derived Gregorian storage date, requires the payment total to equal the explicit accrual allocations, locks each target accrual, and rejects cross-doctor/cross-period allocations or amounts above the remaining accrual balance. The ledger remains append-only; no issued accrual or payment is edited in place. The command relies on the existing Host command transaction for atomic rollback, audit and idempotency.
+
+The unit test covers exact payment allocation and date conversion. It has been added but **not executed**. This closes payment posting for already-generated accruals; automatic accrual generation and a UI remain open.
